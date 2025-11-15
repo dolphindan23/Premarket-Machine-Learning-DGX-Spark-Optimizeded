@@ -6,6 +6,18 @@ This project is a Streamlit-based web application that uses LSTM (Long Short-Ter
 
 The system combines data preprocessing, interactive visualization, deep learning model training, and predictive analytics into a cohesive interface for stock market analysis.
 
+## Recent Updates (November 2025)
+
+1. **ML Method Selection System**: Added future-proof dropdown in ML Training tab allowing selection between different ML algorithms (LSTM currently implemented, with GRU, Transformer, and Random Forest as placeholders for future development).
+
+2. **Enhanced Predictions Output**: Predictions now display a clear price range (min-max based on uncertainty), main price target with percentage change, and confidence intervals for better decision-making.
+
+3. **Volume Chart Error Handling**: Implemented graceful degradation when volume data is missing from CSV files - displays informative message instead of crashing.
+
+4. **Streamlit Deprecation Fixes**: Updated all `use_container_width` parameters to new `width='stretch'` syntax for future compatibility.
+
+5. **API Key Management**: Integrated Alpha Vantage API key through Replit Secrets for future live data integration.
+
 ## User Preferences
 
 Preferred communication style: Simple, everyday language.
