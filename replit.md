@@ -15,20 +15,24 @@ The system combines data preprocessing, interactive visualization, deep learning
    - Future price targets table showing day-by-day predictions
    - Forecast summary with percentage change from current price
 
-2. **AI Pattern Detection (YOLOv8)**: Computer vision integrated into Data Explorer for chart pattern recognition:
-   - **Integrated into Data Explorer**: Pattern detection checkbox directly in the chart exploration tab
+2. **AI Pattern Detection (YOLOv8)**: Dedicated Vision Prediction Tools tab with comprehensive pattern recognition:
+   - **Dedicated Tab**: Vision tools completely separate from Data Explorer for specialized use
    - **System Status Dashboard**: Real-time ultralytics package detection with visual status indicators
-   - **Console Output Window**: Terminal-style live logging of analysis pipeline execution
-   - **Region Selection**: Choose specific time ranges (30/60/90 days, 6 months, 1 year, all data) for focused analysis
-   - **Resolution Control**: Adjustable chart resolution (Standard/High/Ultra) for detection accuracy
-   - **Dual-Model Analysis**: Runs BOTH Pattern Detection and Trend Prediction models simultaneously
-   - **Pattern Detection Model**: Identifies 6 classic patterns (Head & Shoulders, Double Top/Bottom, Triangle, StockLine) with 93.2% accuracy
+   - **Refresh Status Button**: Check for ultralytics installation without refreshing app (preserves uploaded data)
+   - **Dual Analysis Modes**: Two tabs for analyzing YOUR data and external chart screenshots
+   - **Your Data Analysis**: 
+     - Region Selection: Choose time ranges (30/60/90 days, 6 months, 1 year, all data)
+     - Resolution Control: Adjustable chart resolution (Standard 1200x800 / High 1600x1000 / Ultra 2000x1200)
+     - Technical Indicators: Add SMA, EMA, RSI, MACD, Bollinger Bands to charts before analysis
+     - Console Output Window: Terminal-style live logging showing analysis pipeline execution
+     - Dual-Model Analysis: Runs BOTH Pattern Detection and Trend Prediction models simultaneously
+   - **External Image Analysis**: Upload screenshots from TradingView, Yahoo Finance, etc.
+   - **Pattern Detection Model**: Identifies 6 classic patterns (Head & Shoulders, Double Top/Bottom, Triangle, StockLine) with 93.2% mAP
    - **Trend Prediction Model**: Detects "Up" and "Down" visual patterns with bullish/bearish signal counts
    - **Directional Forecasting**: AI-predicted market direction based on trend signal analysis
-   - **Tabbed Results**: Separate tabs for pattern detection and trend prediction results
+   - **Tabbed Results**: Separate result tabs for pattern detection and trend prediction
    - **Automatic Trading Signals**: Shows bearish/bullish/continuation signals based on detected patterns
-   - **External Image Analysis**: Vision Prediction Tools tab allows analyzing screenshots from other sources
-   - Graceful handling when ultralytics package unavailable with clear installation instructions
+   - Graceful error handling when ultralytics package unavailable with installation instructions
 
 3. **Expanded Technical Indicators**: Data Explorer now includes 9 indicator options:
    - Simple Moving Averages: SMA(20), SMA(50), SMA(100), SMA(200)
