@@ -8,15 +8,23 @@ The system combines data preprocessing, interactive visualization, deep learning
 
 ## Recent Updates (November 2025)
 
-1. **ML Method Selection System**: Added future-proof dropdown in ML Training tab allowing selection between different ML algorithms (LSTM currently implemented, with GRU, Transformer, and Random Forest as placeholders for future development).
+1. **Multiple ML Algorithms**: Implemented three neural network architectures for stock prediction:
+   - **LSTM (Long Short-Term Memory)**: Hybrid CNN-LSTM architecture for capturing long-term dependencies
+   - **GRU (Gated Recurrent Unit)**: Faster alternative to LSTM with simpler architecture
+   - **Bidirectional LSTM**: Processes sequences in both directions for enhanced pattern recognition
+   - Future: XGBoost and Transformer models planned
 
-2. **Enhanced Predictions Output**: Predictions now display a clear price range (min-max based on uncertainty), main price target with percentage change, and confidence intervals for better decision-making.
+2. **Enhanced Data Range Selection**: Expanded prediction data range options with 11 choices including Last Week, Last 2 Weeks, Year to Date, 1 Year, 2 Years, 5 Years, and All Data options.
 
-3. **Volume Chart Error Handling**: Implemented graceful degradation when volume data is missing from CSV files - displays informative message instead of crashing.
+3. **Configurable Prediction Speed**: Added Monte Carlo samples slider (5-50 samples) allowing users to balance speed vs accuracy, with visual speed estimates.
 
-4. **Streamlit Deprecation Fixes**: Updated all `use_container_width` parameters to new `width='stretch'` syntax for future compatibility.
+4. **Live Progress Tracking**: Real-time progress bar with status updates during prediction generation showing completion percentage.
 
-5. **API Key Management**: Integrated Alpha Vantage API key through Replit Secrets for future live data integration.
+5. **Enhanced Predictions Output**: Predictions display price range (min-max based on uncertainty), main price target with percentage change, and confidence intervals for better decision-making.
+
+6. **Volume Chart Error Handling**: Implemented graceful degradation when volume data is missing from CSV files.
+
+7. **Streamlit Deprecation Fixes**: Updated all `use_container_width` parameters to new `width='stretch'` syntax.
 
 ## User Preferences
 
@@ -45,15 +53,27 @@ The application uses Streamlit as the web framework, providing a reactive single
 3. **ModelTrainer**: Prepares training data and builds/trains LSTM models
 4. **StockPredictor**: Generates predictions with uncertainty quantification
 
-**Deep Learning Architecture**: The system uses a hybrid CNN-LSTM architecture combining convolutional layers for feature extraction with LSTM layers for temporal sequence learning. The model architecture includes:
+**Deep Learning Architecture**: The system supports multiple neural network architectures:
 
+**LSTM (Long Short-Term Memory) - Default**:
 - Conv1D layer (64 filters) for pattern recognition in price sequences
 - MaxPooling for dimensionality reduction
 - Two stacked LSTM layers (128 and 64 units) for capturing long-term dependencies
 - Dropout layers (configurable rate, default 0.2) for regularization
 - Dense output layer for single-step price prediction
 
-**Rationale**: This hybrid approach was chosen because CNNs can detect local patterns in price sequences while LSTMs excel at capturing long-term temporal dependencies. The architecture is deeper than a simple LSTM to capture hierarchical features in stock price movements.
+**GRU (Gated Recurrent Unit)**:
+- Same hybrid CNN-RNN architecture but replaces LSTM layers with GRU layers
+- GRU is computationally more efficient than LSTM while maintaining similar performance
+- Faster training times, especially beneficial for large datasets
+
+**Bidirectional LSTM**:
+- Processes sequences in both forward and backward directions
+- Wraps LSTM layers with Bidirectional wrapper
+- Captures context from both past and future time steps
+- Best for complex temporal patterns where future context helps prediction
+
+**Rationale**: The hybrid CNN-RNN approach was chosen because CNNs detect local patterns in price sequences while recurrent layers (LSTM/GRU) excel at capturing long-term temporal dependencies. Multiple architecture options allow users to experiment with speed-accuracy tradeoffs.
 
 **Data Preprocessing**: MinMaxScaler normalizes price data to [0,1] range before training, which is essential for LSTM convergence. A sliding window approach creates sequences of `lookback` days (default 60) to predict the next day's closing price.
 
