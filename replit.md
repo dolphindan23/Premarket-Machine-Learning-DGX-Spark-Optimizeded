@@ -15,15 +15,14 @@ The system combines data preprocessing, interactive visualization, deep learning
    - Future price targets table showing day-by-day predictions
    - Forecast summary with percentage change from current price
 
-2. **Vision Prediction Tools (YOLOv8)**: New tab for AI-powered visual chart pattern detection:
-   - **Auto-Display Charts**: Automatically shows charts from uploaded data when you open the tab
+2. **AI Pattern Detection (YOLOv8)**: Computer vision integrated into Data Explorer for chart pattern recognition:
+   - **Integrated into Data Explorer**: Pattern detection checkbox directly in the chart exploration tab
    - **Pattern Detection Model**: Identifies 6 classic patterns (Head & Shoulders, Double Top/Bottom, Triangle, StockLine) with 93.2% accuracy
    - **Trend Prediction Model**: Detects "Up" and "Down" visual patterns in charts
-   - **One-Click Analysis**: Simple "Analyze Chart for Patterns" button to run detection
-   - Adjustable chart settings (days to display, chart type)
-   - Upload existing chart images as an alternative
-   - Annotated output images with detected patterns and confidence scores
-   - Graceful handling when ultralytics package unavailable
+   - **Automatic Trading Signals**: Shows bearish/bullish/continuation signals based on detected patterns
+   - **Side-by-Side View**: Annotated chart with pattern overlays shown alongside detection details
+   - **External Image Analysis**: Vision Prediction Tools tab allows analyzing screenshots from other sources
+   - Graceful handling when ultralytics package unavailable with clear installation instructions
 
 3. **Expanded Technical Indicators**: Data Explorer now includes 9 indicator options:
    - Simple Moving Averages: SMA(20), SMA(50), SMA(100), SMA(200)
