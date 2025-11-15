@@ -7,7 +7,7 @@ class StockPredictor:
     def __init__(self):
         self.scaler = MinMaxScaler()
     
-    def predict(self, model, df, config, scaler=None, n_forward=1, mc_samples=30, progress_callback=None):
+    def predict(self, model, df, config, scaler=None, days_ahead=1, mc_samples=30, progress_callback=None):
         try:
             lookback = config.get('lookback', 60)
             
@@ -37,7 +37,7 @@ class StockPredictor:
                     pred = model(X, training=True)
                     mc_predictions.append(pred.numpy()[0][0])
                 
-                if progress_callback:
+                if progress_callback and days_ahead == 1:
                     progress = int(((i - lookback + 1) / total_steps) * 100)
                     progress_callback(progress)
                 
@@ -105,11 +105,61 @@ class StockPredictor:
             results_df['prob_up'] = prob_up
             results_df['signal'] = signals
             
+            if days_ahead > 1:
+                future_predictions = self._forecast_future(
+                    model, scaled_data, scaler, lookback, days_ahead, mc_samples, progress_callback
+                )
+                results_df['future_forecast'] = [future_predictions] * len(results_df)
+            
             return results_df
             
         except Exception as e:
             print(f"Prediction error: {str(e)}")
             return df
+    
+    def _forecast_future(self, model, scaled_data, scaler, lookback, days_ahead, mc_samples, progress_callback):
+        future_predictions = []
+        future_uncertainties = []
+        
+        current_sequence = scaled_data[-lookback:, 0].copy()
+        
+        for day in range(days_ahead):
+            X = np.reshape(current_sequence, (1, lookback, 1))
+            
+            mc_predictions = []
+            for _ in range(mc_samples):
+                pred = model(X, training=True)
+                mc_predictions.append(pred.numpy()[0][0])
+            
+            if progress_callback:
+                progress = int(((day + 1) / days_ahead) * 100)
+                progress_callback(progress)
+            
+            pred_mean = np.mean(mc_predictions)
+            pred_std = np.std(mc_predictions)
+            
+            uncertainty_growth = 1.0 + (day * 0.1)
+            pred_std_adjusted = pred_std * uncertainty_growth
+            
+            pred_price = scaler.inverse_transform([[pred_mean]])[0][0]
+            
+            if hasattr(scaler, 'scale_') and scaler.scale_ is not None:
+                uncertainty_in_price = pred_std_adjusted / scaler.scale_[0]
+            else:
+                price_range = scaler.data_max_[0] - scaler.data_min_[0]
+                uncertainty_in_price = pred_std_adjusted * price_range
+            
+            future_predictions.append(pred_price)
+            future_uncertainties.append(uncertainty_in_price)
+            
+            current_sequence = np.roll(current_sequence, -1)
+            current_sequence[-1] = pred_mean
+        
+        return {
+            'predictions': future_predictions,
+            'uncertainties': future_uncertainties,
+            'days_ahead': days_ahead
+        }
     
     def plot_predictions(self, predictions_df):
         fig = go.Figure()
@@ -173,6 +223,92 @@ class StockPredictor:
         
         fig.update_layout(
             title='Stock Price Predictions with Uncertainty Bands',
+            xaxis_title='Date',
+            yaxis_title='Price ($)',
+            template='plotly_dark',
+            height=600,
+            hovermode='x unified',
+            legend=dict(
+                orientation="h",
+                yanchor="bottom",
+                y=1.02,
+                xanchor="right",
+                x=1
+            )
+        )
+        
+        return fig
+    
+    def plot_future_forecast(self, predictions_df, last_date=None):
+        if 'future_forecast' not in predictions_df.columns:
+            return None
+        
+        future_data = predictions_df['future_forecast'].iloc[0]
+        
+        if future_data is None or not isinstance(future_data, dict):
+            return None
+        
+        fig = go.Figure()
+        
+        x_data_historical = predictions_df['date'] if 'date' in predictions_df.columns else predictions_df.index
+        
+        fig.add_trace(go.Scatter(
+            x=x_data_historical,
+            y=predictions_df['close'],
+            mode='lines',
+            name='Historical Price',
+            line=dict(color='#4a9eff', width=2)
+        ))
+        
+        if last_date and 'date' in predictions_df.columns:
+            import pandas as pd
+            future_dates = pd.date_range(
+                start=last_date + pd.Timedelta(days=1),
+                periods=future_data['days_ahead'],
+                freq='D'
+            )
+        else:
+            future_dates = list(range(len(predictions_df), len(predictions_df) + future_data['days_ahead']))
+        
+        last_price = predictions_df['close'].iloc[-1]
+        future_x = [x_data_historical.iloc[-1]] + list(future_dates)
+        future_y = [last_price] + future_data['predictions']
+        
+        fig.add_trace(go.Scatter(
+            x=future_x,
+            y=future_y,
+            mode='lines+markers',
+            name='Future Forecast',
+            line=dict(color='#00ff88', width=2, dash='dash'),
+            marker=dict(size=6, color='#00ff88')
+        ))
+        
+        future_uncertainties = [0] + future_data['uncertainties']
+        upper_bound = [y + u for y, u in zip(future_y, future_uncertainties)]
+        lower_bound = [y - u for y, u in zip(future_y, future_uncertainties)]
+        
+        fig.add_trace(go.Scatter(
+            x=future_x,
+            y=upper_bound,
+            mode='lines',
+            name='Upper Confidence',
+            line=dict(color='rgba(0, 255, 136, 0.2)', width=0),
+            showlegend=False
+        ))
+        
+        fig.add_trace(go.Scatter(
+            x=future_x,
+            y=lower_bound,
+            mode='lines',
+            name='Confidence Band',
+            line=dict(color='rgba(0, 255, 136, 0.2)', width=0),
+            fill='tonexty',
+            fillcolor='rgba(0, 255, 136, 0.15)',
+            showlegend=True
+        ))
+        
+        fig.update_layout(
+            title=f'{future_data["days_ahead"]}-Day Future Price Forecast',
             xaxis_title='Date',
             yaxis_title='Price ($)',
             template='plotly_dark',

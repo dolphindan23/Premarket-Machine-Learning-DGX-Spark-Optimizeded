@@ -460,6 +460,23 @@ with tab4:
             st.caption(f"Using {len(df_filtered)} days of data")
         
         with col2:
+            prediction_horizon = st.slider(
+                "📅 Prediction Horizon (Days Ahead)",
+                min_value=1,
+                max_value=30,
+                value=1,
+                step=1,
+                help="How many days into the future to predict. 1 = next day only, 30 = full month forecast."
+            )
+            
+            if prediction_horizon > 1:
+                st.caption(f"🔮 Forecasting {prediction_horizon} days into the future")
+            else:
+                st.caption("📊 Single-day ahead prediction")
+        
+        col3, col4 = st.columns(2)
+        
+        with col3:
             mc_samples = st.slider(
                 "🎲 Monte Carlo Samples",
                 min_value=5,
@@ -471,6 +488,14 @@ with tab4:
             
             speed_estimate = "⚡ Very Fast" if mc_samples <= 10 else "🚀 Fast" if mc_samples <= 20 else "⏱️ Moderate" if mc_samples <= 30 else "🐌 Slower"
             st.caption(f"Speed: {speed_estimate}")
+        
+        with col4:
+            forecast_mode = st.radio(
+                "Forecast Method",
+                ["Recursive", "Direct"],
+                index=0,
+                help="Recursive: Each prediction feeds into next (good for short-term). Direct: Independent predictions (experimental)."
+            ) if prediction_horizon > 1 else "Single"
         
         st.markdown("---")
         
@@ -499,6 +524,7 @@ with tab4:
                         df_filtered,
                         st.session_state.get('model_config', {}),
                         scaler=scaler,
+                        days_ahead=prediction_horizon,
                         mc_samples=mc_samples,
                         progress_callback=lambda p: progress_bar.progress(p)
                     )
@@ -560,7 +586,38 @@ with tab4:
                             st.markdown('</div>', unsafe_allow_html=True)
                         
                         st.markdown("---")
-                        st.subheader("📊 Prediction vs Actual")
+                        
+                        if prediction_horizon > 1 and 'future_forecast' in predictions.columns:
+                            st.subheader(f"🔮 {prediction_horizon}-Day Future Forecast")
+                            
+                            future_data = predictions['future_forecast'].iloc[0]
+                            if future_data and isinstance(future_data, dict):
+                                last_date = predictions['date'].iloc[-1] if 'date' in predictions.columns else None
+                                forecast_fig = predictor.plot_future_forecast(predictions, last_date)
+                                
+                                if forecast_fig:
+                                    st.plotly_chart(forecast_fig, width='stretch')
+                                    
+                                    st.markdown("### 📈 Future Price Targets")
+                                    forecast_df = pd.DataFrame({
+                                        'Day': range(1, len(future_data['predictions']) + 1),
+                                        'Predicted Price': [f"${p:.2f}" for p in future_data['predictions']],
+                                        'Uncertainty': [f"±${u:.2f}" for u in future_data['uncertainties']]
+                                    })
+                                    st.dataframe(forecast_df, width='stretch')
+                                    
+                                    final_forecast = future_data['predictions'][-1]
+                                    current_price = predictions['close'].iloc[-1]
+                                    price_change_pct = ((final_forecast - current_price) / current_price) * 100
+                                    
+                                    st.info(f"📊 **{prediction_horizon}-Day Forecast Summary:** "
+                                           f"Starting at ${current_price:.2f}, "
+                                           f"predicted to reach ${final_forecast:.2f} "
+                                           f"({price_change_pct:+.2f}%) in {prediction_horizon} days.")
+                            
+                            st.markdown("---")
+                        
+                        st.subheader("📊 Historical Predictions vs Actual")
                         
                         fig = predictor.plot_predictions(predictions)
                         st.plotly_chart(fig, width='stretch')
