@@ -7,10 +7,12 @@ from sklearn.preprocessing import MinMaxScaler
 import plotly.graph_objects as go
 import json
 import os
+import xgboost as xgb
 
 class ModelTrainer:
     def __init__(self):
         self.scaler = MinMaxScaler()
+        self.model_type = 'lstm'
     
     def prepare_data(self, df, lookback=60):
         data = df[['close']].values
@@ -32,21 +34,58 @@ class ModelTrainer:
         return X_train, X_test, y_train, y_test
     
     def build_model(self, config, input_shape):
-        model = keras.Sequential([
-            layers.Conv1D(filters=64, kernel_size=3, activation='relu', input_shape=input_shape),
-            layers.MaxPooling1D(pool_size=2),
-            
-            layers.LSTM(config.get('lstm_units_1', 128), return_sequences=True),
-            layers.Dropout(config.get('dropout_rate', 0.2)),
-            
-            layers.LSTM(config.get('lstm_units_2', 64), return_sequences=False),
-            layers.Dropout(config.get('dropout_rate', 0.2)),
-            
-            layers.Dense(32, activation='relu'),
-            layers.Dropout(config.get('dropout_rate', 0.2)),
-            
-            layers.Dense(1)
-        ])
+        model_type = config.get('model_type', 'lstm')
+        
+        if model_type == 'gru':
+            model = keras.Sequential([
+                layers.Conv1D(filters=64, kernel_size=3, activation='relu', input_shape=input_shape),
+                layers.MaxPooling1D(pool_size=2),
+                
+                layers.GRU(config.get('lstm_units_1', 128), return_sequences=True),
+                layers.Dropout(config.get('dropout_rate', 0.2)),
+                
+                layers.GRU(config.get('lstm_units_2', 64), return_sequences=False),
+                layers.Dropout(config.get('dropout_rate', 0.2)),
+                
+                layers.Dense(32, activation='relu'),
+                layers.Dropout(config.get('dropout_rate', 0.2)),
+                
+                layers.Dense(1)
+            ])
+        
+        elif model_type == 'bidirectional_lstm':
+            model = keras.Sequential([
+                layers.Conv1D(filters=64, kernel_size=3, activation='relu', input_shape=input_shape),
+                layers.MaxPooling1D(pool_size=2),
+                
+                layers.Bidirectional(layers.LSTM(config.get('lstm_units_1', 128), return_sequences=True)),
+                layers.Dropout(config.get('dropout_rate', 0.2)),
+                
+                layers.Bidirectional(layers.LSTM(config.get('lstm_units_2', 64), return_sequences=False)),
+                layers.Dropout(config.get('dropout_rate', 0.2)),
+                
+                layers.Dense(32, activation='relu'),
+                layers.Dropout(config.get('dropout_rate', 0.2)),
+                
+                layers.Dense(1)
+            ])
+        
+        else:
+            model = keras.Sequential([
+                layers.Conv1D(filters=64, kernel_size=3, activation='relu', input_shape=input_shape),
+                layers.MaxPooling1D(pool_size=2),
+                
+                layers.LSTM(config.get('lstm_units_1', 128), return_sequences=True),
+                layers.Dropout(config.get('dropout_rate', 0.2)),
+                
+                layers.LSTM(config.get('lstm_units_2', 64), return_sequences=False),
+                layers.Dropout(config.get('dropout_rate', 0.2)),
+                
+                layers.Dense(32, activation='relu'),
+                layers.Dropout(config.get('dropout_rate', 0.2)),
+                
+                layers.Dense(1)
+            ])
         
         model.compile(
             optimizer='adam',
