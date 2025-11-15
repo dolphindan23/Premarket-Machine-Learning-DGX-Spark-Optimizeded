@@ -366,6 +366,45 @@ with tab4:
     if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
         df = st.session_state.cleaned_df
         
+        st.markdown("### ⚙️ Prediction Settings")
+        
+        col1, col2 = st.columns(2)
+        
+        with col1:
+            data_range = st.selectbox(
+                "📅 Data Range",
+                ["Last 30 days", "Last 60 days", "Last 100 days", "Last 200 days", "All Data"],
+                index=2,
+                help="Select how much historical data to use. Less data = faster predictions."
+            )
+            
+            range_mapping = {
+                "Last 30 days": 30,
+                "Last 60 days": 60,
+                "Last 100 days": 100,
+                "Last 200 days": 200,
+                "All Data": len(df)
+            }
+            num_days = range_mapping[data_range]
+            df_filtered = df.tail(num_days).copy()
+            
+            st.caption(f"Using {len(df_filtered)} days of data")
+        
+        with col2:
+            mc_samples = st.slider(
+                "🎲 Monte Carlo Samples",
+                min_value=5,
+                max_value=50,
+                value=30,
+                step=5,
+                help="More samples = more accurate but slower. 10-15 samples is usually fast and accurate enough."
+            )
+            
+            speed_estimate = "⚡ Very Fast" if mc_samples <= 10 else "🚀 Fast" if mc_samples <= 20 else "⏱️ Moderate" if mc_samples <= 30 else "🐌 Slower"
+            st.caption(f"Speed: {speed_estimate}")
+        
+        st.markdown("---")
+        
         model_choice = st.selectbox(
             "Select Model",
             ["Current Session Model"] + [f for f in os.listdir('models') if f.endswith('.h5')] if os.path.exists('models') else ["Current Session Model"]
@@ -373,85 +412,94 @@ with tab4:
         
         if st.button("🔮 Generate Predictions", type="primary", width='stretch'):
             if 'trained_model' in st.session_state:
-                with st.spinner("Generating predictions with Monte Carlo uncertainty estimation..."):
-                    predictor = StockPredictor()
-                    
-                    scaler = st.session_state.get('scaler', None)
-                    predictions = predictor.predict(
-                        st.session_state.trained_model,
-                        df,
-                        st.session_state.get('model_config', {}),
-                        scaler=scaler
-                    )
-                    
-                    st.session_state.predictions = predictions
-                    
-                    st.success("✓ Predictions generated!")
-                    
-                    latest = predictions.iloc[-1]
-                    price_min = latest['predicted_price'] - latest['uncertainty']
-                    price_max = latest['predicted_price'] + latest['uncertainty']
-                    
-                    st.markdown("### 🎯 Main Price Target")
-                    col1, col2 = st.columns([1, 1])
-                    with col1:
-                        st.markdown('<div class="metric-card">', unsafe_allow_html=True)
-                        st.metric("Target Price", f"${latest['predicted_price']:.2f}", 
-                                 f"{((latest['predicted_price'] - latest['close']) / latest['close'] * 100):+.2f}%")
-                        st.markdown('</div>', unsafe_allow_html=True)
-                    
-                    with col2:
-                        st.markdown('<div class="metric-card">', unsafe_allow_html=True)
-                        st.markdown(f"**Price Range:** ${price_min:.2f} - ${price_max:.2f}")
-                        st.markdown(f"**Confidence:** ±${latest['uncertainty']:.2f}")
-                        st.markdown('</div>', unsafe_allow_html=True)
-                    
-                    st.markdown("---")
-                    st.markdown("### 📊 Detailed Metrics")
-                    
-                    col1, col2, col3, col4 = st.columns(4)
-                    
-                    with col1:
-                        st.markdown('<div class="metric-card">', unsafe_allow_html=True)
-                        st.metric("Current Price", f"${latest['close']:.2f}")
-                        st.markdown('</div>', unsafe_allow_html=True)
-                    
-                    with col2:
-                        st.markdown('<div class="metric-card">', unsafe_allow_html=True)
-                        st.metric("Min Target", f"${price_min:.2f}")
-                        st.markdown('</div>', unsafe_allow_html=True)
-                    
-                    with col3:
-                        st.markdown('<div class="metric-card">', unsafe_allow_html=True)
-                        st.metric("Max Target", f"${price_max:.2f}")
-                        st.markdown('</div>', unsafe_allow_html=True)
-                    
-                    with col4:
-                        st.markdown('<div class="metric-card">', unsafe_allow_html=True)
-                        signal = latest['signal']
-                        prob_up = latest['prob_up'] * 100
-                        signal_class = 'buy-signal' if signal == 'BUY' else 'hold-signal'
-                        st.markdown(f'<p class="{signal_class}">{signal} ({prob_up:.1f}%)</p>', unsafe_allow_html=True)
-                        st.markdown('</div>', unsafe_allow_html=True)
-                    
-                    st.markdown("---")
-                    st.subheader("📊 Prediction vs Actual")
-                    
-                    fig = predictor.plot_predictions(predictions)
-                    st.plotly_chart(fig, width='stretch')
-                    
-                    st.markdown("---")
-                    st.subheader("📋 Prediction Details")
-                    st.dataframe(predictions.tail(20), width='stretch')
-                    
-                    csv = predictions.to_csv(index=False)
-                    st.download_button(
-                        label="💾 Download Predictions",
-                        data=csv,
-                        file_name=f"predictions_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
-                        mime="text/csv",
-                        width='stretch'
-                    )
+                progress_bar = st.progress(0)
+                status_text = st.empty()
+                
+                status_text.text(f"🔄 Generating predictions with {mc_samples} Monte Carlo samples...")
+                
+                predictor = StockPredictor()
+                
+                scaler = st.session_state.get('scaler', None)
+                predictions = predictor.predict(
+                    st.session_state.trained_model,
+                    df_filtered,
+                    st.session_state.get('model_config', {}),
+                    scaler=scaler,
+                    mc_samples=mc_samples,
+                    progress_callback=lambda p: progress_bar.progress(p)
+                )
+                
+                progress_bar.progress(100)
+                status_text.text("✅ Predictions complete!")
+                
+                st.session_state.predictions = predictions
+                
+                st.success("✓ Predictions generated!")
+                
+                latest = predictions.iloc[-1]
+                price_min = latest['predicted_price'] - latest['uncertainty']
+                price_max = latest['predicted_price'] + latest['uncertainty']
+                
+                st.markdown("### 🎯 Main Price Target")
+                col1, col2 = st.columns([1, 1])
+                with col1:
+                    st.markdown('<div class="metric-card">', unsafe_allow_html=True)
+                    st.metric("Target Price", f"${latest['predicted_price']:.2f}", 
+                             f"{((latest['predicted_price'] - latest['close']) / latest['close'] * 100):+.2f}%")
+                    st.markdown('</div>', unsafe_allow_html=True)
+                
+                with col2:
+                    st.markdown('<div class="metric-card">', unsafe_allow_html=True)
+                    st.markdown(f"**Price Range:** ${price_min:.2f} - ${price_max:.2f}")
+                    st.markdown(f"**Confidence:** ±${latest['uncertainty']:.2f}")
+                    st.markdown('</div>', unsafe_allow_html=True)
+                
+                st.markdown("---")
+                st.markdown("### 📊 Detailed Metrics")
+                
+                col1, col2, col3, col4 = st.columns(4)
+                
+                with col1:
+                    st.markdown('<div class="metric-card">', unsafe_allow_html=True)
+                    st.metric("Current Price", f"${latest['close']:.2f}")
+                    st.markdown('</div>', unsafe_allow_html=True)
+                
+                with col2:
+                    st.markdown('<div class="metric-card">', unsafe_allow_html=True)
+                    st.metric("Min Target", f"${price_min:.2f}")
+                    st.markdown('</div>', unsafe_allow_html=True)
+                
+                with col3:
+                    st.markdown('<div class="metric-card">', unsafe_allow_html=True)
+                    st.metric("Max Target", f"${price_max:.2f}")
+                    st.markdown('</div>', unsafe_allow_html=True)
+                
+                with col4:
+                    st.markdown('<div class="metric-card">', unsafe_allow_html=True)
+                    signal = latest['signal']
+                    prob_up = latest['prob_up'] * 100
+                    signal_class = 'buy-signal' if signal == 'BUY' else 'hold-signal'
+                    st.markdown(f'<p class="{signal_class}">{signal} ({prob_up:.1f}%)</p>', unsafe_allow_html=True)
+                    st.markdown('</div>', unsafe_allow_html=True)
+                
+                st.markdown("---")
+                st.subheader("📊 Prediction vs Actual")
+                
+                fig = predictor.plot_predictions(predictions)
+                st.plotly_chart(fig, width='stretch')
+                
+                st.markdown("---")
+                st.subheader("📋 Prediction Details")
+                st.dataframe(predictions.tail(20), width='stretch')
+                
+                csv = predictions.to_csv(index=False)
+                st.download_button(
+                    label="💾 Download Predictions",
+                    data=csv,
+                    file_name=f"predictions_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
+                    mime="text/csv",
+                    width='stretch'
+                )
             else:
                 st.warning("⚠️ Please train a model first in the 'ML Training' tab.")
     
