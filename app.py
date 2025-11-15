@@ -275,23 +275,53 @@ with tab3:
         
         ml_method = st.selectbox(
             "🔬 Select ML Method",
-            ["LSTM (Long Short-Term Memory)", "GRU (Coming Soon)", "Transformer (Coming Soon)", "Random Forest (Coming Soon)"],
+            [
+                "LSTM (Long Short-Term Memory)",
+                "GRU (Gated Recurrent Unit)",
+                "Bidirectional LSTM",
+                "XGBoost (Coming Soon)",
+                "Transformer (Coming Soon)"
+            ],
             index=0,
-            help="Choose the machine learning algorithm for stock prediction. Currently only LSTM is implemented."
+            help="Choose the machine learning algorithm for stock prediction."
         )
         
-        if ml_method != "LSTM (Long Short-Term Memory)":
-            st.info("🚧 This ML method is not yet implemented. Currently only LSTM is available.")
+        model_type_mapping = {
+            "LSTM (Long Short-Term Memory)": "lstm",
+            "GRU (Gated Recurrent Unit)": "gru",
+            "Bidirectional LSTM": "bidirectional_lstm",
+            "XGBoost (Coming Soon)": "xgboost",
+            "Transformer (Coming Soon)": "transformer"
+        }
+        
+        selected_model_type = model_type_mapping[ml_method]
+        
+        if ml_method in ["XGBoost (Coming Soon)", "Transformer (Coming Soon)"]:
+            st.info("🚧 This ML method is not yet implemented. Currently LSTM, GRU, and Bidirectional LSTM are available.")
+        else:
+            model_descriptions = {
+                "LSTM (Long Short-Term Memory)": "📘 LSTM excels at learning long-term dependencies in time series data. Uses memory cells to remember important patterns over time.",
+                "GRU (Gated Recurrent Unit)": "⚡ GRU is similar to LSTM but simpler and faster to train. Great for when you need quick results with good accuracy.",
+                "Bidirectional LSTM": "🔄 Bi-LSTM processes data in both forward and backward directions, capturing context from past and future. Best for complex patterns."
+            }
+            if ml_method in model_descriptions:
+                st.info(model_descriptions[ml_method])
         
         st.markdown("---")
         
         col1, col2 = st.columns(2)
         
         with col1:
-            st.subheader("LSTM Architecture")
-            lstm_units_1 = st.slider("LSTM Layer 1 Units", 32, 256, 128, 32)
-            lstm_units_2 = st.slider("LSTM Layer 2 Units", 32, 128, 64, 32)
-            dropout_rate = st.slider("Dropout Rate", 0.1, 0.5, 0.2, 0.05)
+            if selected_model_type in ['lstm', 'gru', 'bidirectional_lstm']:
+                layer_name = "LSTM" if selected_model_type == 'lstm' else "GRU" if selected_model_type == 'gru' else "Bi-LSTM"
+                st.subheader(f"{layer_name} Architecture")
+                lstm_units_1 = st.slider(f"{layer_name} Layer 1 Units", 32, 256, 128, 32)
+                lstm_units_2 = st.slider(f"{layer_name} Layer 2 Units", 32, 128, 64, 32)
+                dropout_rate = st.slider("Dropout Rate", 0.1, 0.5, 0.2, 0.05)
+            else:
+                lstm_units_1 = 128
+                lstm_units_2 = 64
+                dropout_rate = 0.2
             
         with col2:
             st.subheader("Training Parameters")
@@ -306,6 +336,7 @@ with tab3:
                 trainer = ModelTrainer()
                 
                 config = {
+                    'model_type': selected_model_type,
                     'lstm_units_1': lstm_units_1,
                     'lstm_units_2': lstm_units_2,
                     'dropout_rate': dropout_rate,
