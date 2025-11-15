@@ -273,6 +273,18 @@ with tab3:
         
         st.markdown("### Model Configuration")
         
+        ml_method = st.selectbox(
+            "🔬 Select ML Method",
+            ["LSTM (Long Short-Term Memory)", "GRU (Coming Soon)", "Transformer (Coming Soon)", "Random Forest (Coming Soon)"],
+            index=0,
+            help="Choose the machine learning algorithm for stock prediction. Currently only LSTM is implemented."
+        )
+        
+        if ml_method != "LSTM (Long Short-Term Memory)":
+            st.info("🚧 This ML method is not yet implemented. Currently only LSTM is available.")
+        
+        st.markdown("---")
+        
         col1, col2 = st.columns(2)
         
         with col1:
@@ -377,6 +389,25 @@ with tab4:
                     st.success("✓ Predictions generated!")
                     
                     latest = predictions.iloc[-1]
+                    price_min = latest['predicted_price'] - latest['uncertainty']
+                    price_max = latest['predicted_price'] + latest['uncertainty']
+                    
+                    st.markdown("### 🎯 Main Price Target")
+                    col1, col2 = st.columns([1, 1])
+                    with col1:
+                        st.markdown('<div class="metric-card">', unsafe_allow_html=True)
+                        st.metric("Target Price", f"${latest['predicted_price']:.2f}", 
+                                 f"{((latest['predicted_price'] - latest['close']) / latest['close'] * 100):+.2f}%")
+                        st.markdown('</div>', unsafe_allow_html=True)
+                    
+                    with col2:
+                        st.markdown('<div class="metric-card">', unsafe_allow_html=True)
+                        st.markdown(f"**Price Range:** ${price_min:.2f} - ${price_max:.2f}")
+                        st.markdown(f"**Confidence:** ±${latest['uncertainty']:.2f}")
+                        st.markdown('</div>', unsafe_allow_html=True)
+                    
+                    st.markdown("---")
+                    st.markdown("### 📊 Detailed Metrics")
                     
                     col1, col2, col3, col4 = st.columns(4)
                     
@@ -387,20 +418,20 @@ with tab4:
                     
                     with col2:
                         st.markdown('<div class="metric-card">', unsafe_allow_html=True)
-                        st.metric("Predicted Price", f"${latest['predicted_price']:.2f}")
+                        st.metric("Min Target", f"${price_min:.2f}")
                         st.markdown('</div>', unsafe_allow_html=True)
                     
                     with col3:
                         st.markdown('<div class="metric-card">', unsafe_allow_html=True)
-                        prob_up = latest['prob_up'] * 100
-                        st.metric("Prob Up", f"{prob_up:.1f}%")
+                        st.metric("Max Target", f"${price_max:.2f}")
                         st.markdown('</div>', unsafe_allow_html=True)
                     
                     with col4:
                         st.markdown('<div class="metric-card">', unsafe_allow_html=True)
                         signal = latest['signal']
+                        prob_up = latest['prob_up'] * 100
                         signal_class = 'buy-signal' if signal == 'BUY' else 'hold-signal'
-                        st.markdown(f'<p class="{signal_class}">Signal: {signal}</p>', unsafe_allow_html=True)
+                        st.markdown(f'<p class="{signal_class}">{signal} ({prob_up:.1f}%)</p>', unsafe_allow_html=True)
                         st.markdown('</div>', unsafe_allow_html=True)
                     
                     st.markdown("---")
