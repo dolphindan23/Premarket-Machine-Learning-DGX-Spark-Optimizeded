@@ -16,9 +16,12 @@ The system combines data preprocessing, interactive visualization, deep learning
    - Forecast summary with percentage change from current price
 
 2. **Vision Prediction Tools (YOLOv8)**: New tab for AI-powered visual chart pattern detection:
+   - **Auto-Display Charts**: Automatically shows charts from uploaded data when you open the tab
    - **Pattern Detection Model**: Identifies 6 classic patterns (Head & Shoulders, Double Top/Bottom, Triangle, StockLine) with 93.2% accuracy
    - **Trend Prediction Model**: Detects "Up" and "Down" visual patterns in charts
-   - Upload existing chart images or generate from current data
+   - **One-Click Analysis**: Simple "Analyze Chart for Patterns" button to run detection
+   - Adjustable chart settings (days to display, chart type)
+   - Upload existing chart images as an alternative
    - Annotated output images with detected patterns and confidence scores
    - Graceful handling when ultralytics package unavailable
 
