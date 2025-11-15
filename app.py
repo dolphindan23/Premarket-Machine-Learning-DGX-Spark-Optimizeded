@@ -113,12 +113,13 @@ with st.sidebar:
 st.title("🤖 AI Stock Market Prediction Dashboard")
 st.markdown("*Powered by LSTM Neural Networks with Monte Carlo Dropout*")
 
-tab1, tab2, tab3, tab4, tab5 = st.tabs([
+tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
     "📤 Data Upload & Cleaning",
     "📊 Data Explorer", 
     "🧠 ML Training",
     "🎯 Predictions",
-    "💾 Models"
+    "💾 Models",
+    "👁️ Vision Prediction Tools"
 ])
 
 with tab1:
@@ -685,6 +686,205 @@ with tab5:
     - Each model includes its configuration
     - Compare different architectures and parameters
     - Use the best performing model for predictions
+    """)
+
+with tab6:
+    st.header("👁️ Vision Prediction Tools - AI Pattern Detection")
+    st.markdown("*Powered by YOLOv8 Computer Vision Models from Hugging Face*")
+    
+    st.info("🎯 **What is Vision Prediction?** These AI models analyze chart images (not raw data) to detect visual patterns like humans do when reading charts. They can identify classic patterns (Head & Shoulders, Double Tops, etc.) and predict trend direction.")
+    
+    from utils.pattern_detector import PatternDetector
+    
+    st.markdown("### ⚙️ Model Selection")
+    
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        vision_model = st.selectbox(
+            "Select Vision Model",
+            [
+                "Pattern Detection (6 Patterns)",
+                "Trend Prediction (Up/Down)"
+            ],
+            help="Choose which type of visual analysis to perform"
+        )
+    
+    with col2:
+        source_type = st.radio(
+            "Chart Source",
+            ["Generate from Current Data", "Upload Chart Image"],
+            help="Generate a chart from your loaded data or upload an existing chart screenshot"
+        )
+    
+    st.markdown("---")
+    
+    if vision_model == "Pattern Detection (6 Patterns)":
+        st.markdown("### 📊 Pattern Detection Model")
+        st.markdown("""
+        This model detects 6 classic chart patterns:
+        - **Head and Shoulders Top** - Bearish reversal pattern
+        - **Head and Shoulders Bottom** - Bullish reversal pattern
+        - **M_Head (Double Top)** - Bearish reversal pattern
+        - **W_Bottom (Double Bottom)** - Bullish reversal pattern
+        - **Triangle** - Continuation pattern (can be bullish or bearish)
+        - **StockLine** - Trendlines and support/resistance levels
+        
+        **Accuracy:** 93.2% mAP@0.5
+        """)
+    else:
+        st.markdown("### 📈 Trend Prediction Model")
+        st.markdown("""
+        This model detects visual patterns that predict price direction:
+        - **Up Pattern** - Visual signals suggesting upward price movement
+        - **Down Pattern** - Visual signals suggesting downward price movement
+        
+        This model analyzes chart formations similar to how experienced traders read charts.
+        """)
+    
+    st.markdown("---")
+    
+    pattern_detector = PatternDetector()
+    
+    if not pattern_detector.model_available:
+        st.warning("⚠️ **Ultralytics Package Not Installed**")
+        st.markdown("""
+        To use Vision Prediction Tools, you need to install the ultralytics package:
+        
+        **Installation Instructions:**
+        1. Open a terminal
+        2. Run: `pip install ultralytics==8.0.43`
+        3. Restart this application
+        
+        **Why is this needed?**
+        The YOLOv8 models require the ultralytics library to load and run inference. Due to platform compatibility, 
+        this package needs to be installed manually.
+        
+        **Alternative:** You can also download the model weights manually from:
+        - Pattern Detection: https://huggingface.co/foduucom/stockmarket-pattern-detection-yolov8
+        - Trend Prediction: https://huggingface.co/foduucom/stockmarket-future-prediction
+        """)
+        
+    else:
+        st.success("✓ Ultralytics is available!")
+        
+        if st.button("🚀 Load Vision Model", type="primary", width='stretch'):
+            with st.spinner(f"Loading {vision_model} model from Hugging Face..."):
+                if vision_model == "Pattern Detection (6 Patterns)":
+                    result = pattern_detector.load_pattern_detection_model()
+                else:
+                    result = pattern_detector.load_future_prediction_model()
+                
+                if result['success']:
+                    st.session_state.vision_model_loaded = True
+                    st.session_state.vision_model_type = vision_model
+                    st.success(f"✓ {result['model_type']} model loaded successfully!")
+                    st.info(f"Detects: {', '.join(result['patterns'])}")
+                else:
+                    st.error(f"❌ {result['error']}")
+        
+        if st.session_state.get('vision_model_loaded', False):
+            st.markdown("---")
+            st.markdown("### 📸 Chart Input")
+            
+            if source_type == "Upload Chart Image":
+                uploaded_chart = st.file_uploader(
+                    "Upload Chart Screenshot",
+                    type=['png', 'jpg', 'jpeg'],
+                    help="Upload a screenshot of a stock chart"
+                )
+                
+                if uploaded_chart:
+                    st.image(uploaded_chart, caption="Uploaded Chart", width='stretch')
+                    
+                    if st.button("🔍 Detect Patterns", type="primary", width='stretch'):
+                        with st.spinner("Analyzing chart for patterns..."):
+                            image_bytes = uploaded_chart.read()
+                            result = pattern_detector.detect_patterns(image_bytes)
+                            
+                            if result['success']:
+                                st.success(f"✓ Found {result['count']} pattern(s)!")
+                                
+                                st.subheader("Annotated Chart with Detections")
+                                st.image(result['annotated_image'], caption="Detected Patterns", width='stretch')
+                                
+                                if result['detections']:
+                                    st.subheader("📋 Detection Details")
+                                    for i, detection in enumerate(result['detections'], 1):
+                                        st.markdown(f"**{i}. {detection['pattern']}**")
+                                        st.markdown(f"- Confidence: {detection['confidence']*100:.1f}%")
+                                        st.markdown(f"- Bounding Box: {detection['bbox']}")
+                                        st.markdown("---")
+                            else:
+                                st.error(f"❌ {result['error']}")
+            
+            else:
+                if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
+                    st.info("Generating chart from your current data...")
+                    
+                    df = st.session_state.cleaned_df
+                    
+                    col1, col2 = st.columns(2)
+                    with col1:
+                        chart_days = st.slider("Days to Display", 30, 365, 100, 10)
+                    with col2:
+                        chart_type_vision = st.selectbox("Chart Type", ["Candlestick", "Line Chart"])
+                    
+                    df_chart = df.tail(chart_days)
+                    
+                    from utils.data_viz import StockVisualizer
+                    viz = StockVisualizer()
+                    
+                    if chart_type_vision == "Candlestick":
+                        chart_fig = viz.create_candlestick(df_chart, [])
+                    else:
+                        chart_fig = viz.create_line_chart(df_chart, [])
+                    
+                    st.plotly_chart(chart_fig, width='stretch')
+                    
+                    if st.button("🔍 Detect Patterns on Chart", type="primary", width='stretch'):
+                        with st.spinner("Converting chart to image and analyzing..."):
+                            chart_img = pattern_detector.plotly_to_image(chart_fig, 1200, 800)
+                            
+                            if chart_img is not None:
+                                result = pattern_detector.detect_patterns(chart_img)
+                                
+                                if result['success']:
+                                    st.success(f"✓ Found {result['count']} pattern(s)!")
+                                    
+                                    st.subheader("Annotated Chart with Detections")
+                                    st.image(result['annotated_image'], caption="Detected Patterns", width='stretch')
+                                    
+                                    if result['detections']:
+                                        st.subheader("📋 Detection Details")
+                                        for i, detection in enumerate(result['detections'], 1):
+                                            st.markdown(f"**{i}. {detection['pattern']}**")
+                                            st.markdown(f"- Confidence: {detection['confidence']*100:.1f}%")
+                                            st.markdown("---")
+                                else:
+                                    st.error(f"❌ {result['error']}")
+                            else:
+                                st.error("Failed to convert chart to image. Make sure kaleido is installed.")
+                
+                else:
+                    st.warning("👆 Please load and clean data in the 'Data Upload & Cleaning' tab first.")
+    
+    st.markdown("---")
+    st.markdown("### ℹ️ About These Models")
+    st.markdown("""
+    **Data Source:** Hugging Face - foduucom  
+    **Technology:** YOLOv8 (You Only Look Once) Object Detection  
+    **Use Case:** Visual chart pattern recognition for stock analysis
+    
+    **Important Notes:**
+    - These models work on visual patterns, not raw numerical data
+    - Results should be combined with other analysis methods
+    - Pattern detection accuracy depends on chart quality and clarity
+    - Not financial advice - always do your own research
+    
+    **Learn More:**
+    - [Pattern Detection Model](https://huggingface.co/foduucom/stockmarket-pattern-detection-yolov8)
+    - [Future Prediction Model](https://huggingface.co/foduucom/stockmarket-future-prediction)
     """)
 
 st.markdown("---")

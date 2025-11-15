@@ -8,23 +8,36 @@ The system combines data preprocessing, interactive visualization, deep learning
 
 ## Recent Updates (November 2025)
 
-1. **Multiple ML Algorithms**: Implemented three neural network architectures for stock prediction:
+1. **Multi-Day Predictions (1-30 Days)**: Extended forecasting capabilities from single-day to 1-30 day horizons:
+   - Recursive forecasting where each prediction feeds into the next
+   - Uncertainty propagation grows 10% per day to reflect increasing uncertainty
+   - Dedicated forecast visualization with confidence bands
+   - Future price targets table showing day-by-day predictions
+   - Forecast summary with percentage change from current price
+
+2. **Vision Prediction Tools (YOLOv8)**: New tab for AI-powered visual chart pattern detection:
+   - **Pattern Detection Model**: Identifies 6 classic patterns (Head & Shoulders, Double Top/Bottom, Triangle, StockLine) with 93.2% accuracy
+   - **Trend Prediction Model**: Detects "Up" and "Down" visual patterns in charts
+   - Upload existing chart images or generate from current data
+   - Annotated output images with detected patterns and confidence scores
+   - Graceful handling when ultralytics package unavailable
+
+3. **Expanded Technical Indicators**: Data Explorer now includes 9 indicator options:
+   - Simple Moving Averages: SMA(20), SMA(50), SMA(100), SMA(200)
+   - Exponential Moving Averages: EMA(20), EMA(50)
+   - RSI, MACD, Bollinger Bands
+
+4. **Multiple ML Algorithms**: Implemented three neural network architectures for stock prediction:
    - **LSTM (Long Short-Term Memory)**: Hybrid CNN-LSTM architecture for capturing long-term dependencies
    - **GRU (Gated Recurrent Unit)**: Faster alternative to LSTM with simpler architecture
    - **Bidirectional LSTM**: Processes sequences in both directions for enhanced pattern recognition
    - Future: XGBoost and Transformer models planned
 
-2. **Enhanced Data Range Selection**: Expanded prediction data range options with 11 choices including Last Week, Last 2 Weeks, Year to Date, 1 Year, 2 Years, 5 Years, and All Data options.
+5. **Enhanced Data Range Selection**: Expanded prediction data range options with 11 choices including Last Week, Last 2 Weeks, Year to Date, 1 Year, 2 Years, 5 Years, and All Data options.
 
-3. **Configurable Prediction Speed**: Added Monte Carlo samples slider (5-50 samples) allowing users to balance speed vs accuracy, with visual speed estimates.
+6. **Configurable Prediction Speed**: Added Monte Carlo samples slider (5-50 samples) allowing users to balance speed vs accuracy, with visual speed estimates.
 
-4. **Live Progress Tracking**: Real-time progress bar with status updates during prediction generation showing completion percentage.
-
-5. **Enhanced Predictions Output**: Predictions display price range (min-max based on uncertainty), main price target with percentage change, and confidence intervals for better decision-making.
-
-6. **Volume Chart Error Handling**: Implemented graceful degradation when volume data is missing from CSV files.
-
-7. **Streamlit Deprecation Fixes**: Updated all `use_container_width` parameters to new `width='stretch'` syntax.
+7. **Live Progress Tracking**: Real-time progress bar with status updates during prediction generation showing completion percentage.
 
 ## User Preferences
 

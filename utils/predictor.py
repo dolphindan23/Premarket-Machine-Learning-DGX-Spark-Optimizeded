@@ -240,12 +240,16 @@ class StockPredictor:
         return fig
     
     def plot_future_forecast(self, predictions_df, last_date=None):
+        """Plot future forecast with historical data"""
         if 'future_forecast' not in predictions_df.columns:
             return None
         
         future_data = predictions_df['future_forecast'].iloc[0]
         
         if future_data is None or not isinstance(future_data, dict):
+            return None
+        
+        if 'predictions' not in future_data or 'uncertainties' not in future_data:
             return None
         
         fig = go.Figure()
@@ -262,16 +266,24 @@ class StockPredictor:
         
         if last_date and 'date' in predictions_df.columns:
             import pandas as pd
-            future_dates = pd.date_range(
-                start=last_date + pd.Timedelta(days=1),
-                periods=future_data['days_ahead'],
-                freq='D'
-            )
+            try:
+                future_dates = pd.date_range(
+                    start=last_date + pd.Timedelta(days=1),
+                    periods=future_data['days_ahead'],
+                    freq='D'
+                )
+            except:
+                future_dates = list(range(1, future_data['days_ahead'] + 1))
         else:
-            future_dates = list(range(len(predictions_df), len(predictions_df) + future_data['days_ahead']))
+            future_dates = list(range(1, future_data['days_ahead'] + 1))
         
         last_price = predictions_df['close'].iloc[-1]
-        future_x = [x_data_historical.iloc[-1]] + list(future_dates)
+        
+        try:
+            future_x = [x_data_historical.iloc[-1]] + list(future_dates)
+        except:
+            future_x = [len(x_data_historical)] + list(future_dates)
+        
         future_y = [last_price] + future_data['predictions']
         
         fig.add_trace(go.Scatter(
@@ -284,8 +296,8 @@ class StockPredictor:
         ))
         
         future_uncertainties = [0] + future_data['uncertainties']
-        upper_bound = [y + u for y, u in zip(future_y, future_uncertainties)]
-        lower_bound = [y - u for y, u in zip(future_y, future_uncertainties)]
+        upper_bound = [max(0, y + u) for y, u in zip(future_y, future_uncertainties)]
+        lower_bound = [max(0, y - u) for y, u in zip(future_y, future_uncertainties)]
         
         fig.add_trace(go.Scatter(
             x=future_x,
