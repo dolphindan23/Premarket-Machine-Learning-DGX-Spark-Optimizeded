@@ -1,0 +1,478 @@
+import streamlit as st
+import pandas as pd
+import numpy as np
+import plotly.graph_objects as go
+from datetime import datetime
+import os
+
+from utils.csv_cleaner import CSVCleaner
+from utils.data_viz import StockVisualizer
+from utils.ml_trainer import ModelTrainer
+from utils.predictor import StockPredictor
+
+st.set_page_config(
+    page_title="Stock Market AI Predictor",
+    page_icon="📈",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
+
+if 'theme' not in st.session_state:
+    st.session_state.theme = 'dark'
+
+def apply_custom_css():
+    if st.session_state.theme == 'dark':
+        bg_color = '#0e1117'
+        text_color = '#fafafa'
+        card_bg = '#262730'
+        accent = '#00ff88'
+    else:
+        bg_color = '#ffffff'
+        text_color = '#31333F'
+        card_bg = '#f0f2f6'
+        accent = '#00cc70'
+    
+    st.markdown(f"""
+        <style>
+        .main {{
+            background-color: {bg_color};
+        }}
+        .stTabs [data-baseweb="tab-list"] {{
+            gap: 8px;
+        }}
+        .stTabs [data-baseweb="tab"] {{
+            border-radius: 8px 8px 0px 0px;
+            padding: 10px 20px;
+            background-color: {card_bg};
+        }}
+        .metric-card {{
+            background-color: {card_bg};
+            padding: 20px;
+            border-radius: 10px;
+            border-left: 4px solid {accent};
+            margin: 10px 0;
+        }}
+        .buy-signal {{
+            color: #00ff88;
+            font-weight: bold;
+            font-size: 1.2em;
+        }}
+        .hold-signal {{
+            color: #888888;
+            font-weight: bold;
+            font-size: 1.2em;
+        }}
+        .sell-signal {{
+            color: #ff4444;
+            font-weight: bold;
+            font-size: 1.2em;
+        }}
+        h1, h2, h3 {{
+            color: {text_color};
+        }}
+        .stButton>button {{
+            border-radius: 8px;
+            padding: 10px 24px;
+            font-weight: 600;
+        }}
+        </style>
+    """, unsafe_allow_html=True)
+
+apply_custom_css()
+
+with st.sidebar:
+    st.title("📈 Stock AI Predictor")
+    st.markdown("---")
+    
+    theme_toggle = st.toggle("Dark Mode", value=st.session_state.theme == 'dark')
+    if theme_toggle != (st.session_state.theme == 'dark'):
+        st.session_state.theme = 'dark' if theme_toggle else 'light'
+        st.rerun()
+    
+    st.markdown("---")
+    st.markdown("### About")
+    st.markdown("""
+    This AI-powered dashboard helps you:
+    - Clean and prepare stock data
+    - Visualize market trends
+    - Train LSTM models
+    - Generate predictions
+    - Analyze trading signals
+    """)
+    
+    st.markdown("---")
+    st.markdown("### Features")
+    st.markdown("""
+    ✓ AI-powered CSV cleaning  
+    ✓ Technical indicators  
+    ✓ LSTM predictions  
+    ✓ Monte Carlo uncertainty  
+    ✓ Buy/Hold signals  
+    """)
+
+st.title("🤖 AI Stock Market Prediction Dashboard")
+st.markdown("*Powered by LSTM Neural Networks with Monte Carlo Dropout*")
+
+tab1, tab2, tab3, tab4, tab5 = st.tabs([
+    "📤 Data Upload & Cleaning",
+    "📊 Data Explorer", 
+    "🧠 ML Training",
+    "🎯 Predictions",
+    "💾 Models"
+])
+
+with tab1:
+    st.header("📤 Smart CSV Upload & Cleaning")
+    st.markdown("Upload any CSV file with stock data. The AI agent will automatically identify and extract the required columns.")
+    
+    col1, col2 = st.columns([2, 1])
+    
+    with col1:
+        uploaded_file = st.file_uploader(
+            "Upload your stock data CSV",
+            type=['csv'],
+            help="Upload a CSV file with stock data. It should contain date, open, high, low, close, and volume data."
+        )
+        
+        if uploaded_file is not None:
+            with st.spinner("Loading CSV file..."):
+                try:
+                    df_raw = pd.read_csv(uploaded_file)
+                    st.success(f"✓ Loaded {len(df_raw)} rows and {len(df_raw.columns)} columns")
+                    
+                    st.subheader("Raw Data Preview")
+                    st.dataframe(df_raw.head(10), use_container_width=True)
+                    
+                    st.subheader("Column Information")
+                    col_info = pd.DataFrame({
+                        'Column': df_raw.columns,
+                        'Type': df_raw.dtypes.values,
+                        'Non-Null': df_raw.count().values,
+                        'Sample': [str(df_raw[col].iloc[0])[:50] if len(df_raw) > 0 else '' for col in df_raw.columns]
+                    })
+                    st.dataframe(col_info, use_container_width=True)
+                    
+                    if st.button("🤖 Clean with AI Agent", type="primary", use_container_width=True):
+                        with st.spinner("AI is analyzing your data and identifying required columns..."):
+                            cleaner = CSVCleaner()
+                            result = cleaner.clean_csv(df_raw)
+                            
+                            if result['success']:
+                                st.session_state.cleaned_df = result['cleaned_df']
+                                st.session_state.cleaning_report = result['report']
+                                st.success("✓ Data cleaned successfully!")
+                                st.rerun()
+                            else:
+                                st.error(f"Error: {result['error']}")
+                    
+                    if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
+                        st.markdown("---")
+                        st.subheader("✨ Cleaned Data")
+                        st.dataframe(st.session_state.cleaned_df.head(20), use_container_width=True)
+                        
+                        st.subheader("📋 Cleaning Report")
+                        if 'cleaning_report' in st.session_state:
+                            st.info(st.session_state.cleaning_report)
+                        
+                        st.subheader("📊 Data Statistics")
+                        st.dataframe(st.session_state.cleaned_df.describe(), use_container_width=True)
+                        
+                        csv = st.session_state.cleaned_df.to_csv(index=False)
+                        st.download_button(
+                            label="💾 Download Cleaned CSV",
+                            data=csv,
+                            file_name=f"cleaned_stock_data_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
+                            mime="text/csv",
+                            use_container_width=True
+                        )
+                        
+                except Exception as e:
+                    st.error(f"Error loading file: {str(e)}")
+    
+    with col2:
+        st.markdown("### Required Columns")
+        st.markdown("""
+        The AI will identify and extract:
+        - **Date**: Trading date
+        - **Open**: Opening price
+        - **High**: Highest price
+        - **Low**: Lowest price
+        - **Close**: Closing price
+        - **Volume**: Trading volume
+        """)
+        
+        st.markdown("### Features")
+        st.markdown("""
+        ✓ Auto-detect columns  
+        ✓ Handle missing data  
+        ✓ Convert data types  
+        ✓ Remove duplicates  
+        ✓ Sort by date  
+        ✓ Validate ranges  
+        """)
+
+with tab2:
+    st.header("📊 Data Explorer & Technical Analysis")
+    
+    if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
+        df = st.session_state.cleaned_df
+        
+        col1, col2, col3 = st.columns(3)
+        with col1:
+            st.markdown('<div class="metric-card">', unsafe_allow_html=True)
+            st.metric("Total Days", len(df))
+            st.markdown('</div>', unsafe_allow_html=True)
+        
+        with col2:
+            st.markdown('<div class="metric-card">', unsafe_allow_html=True)
+            if 'close' in df.columns:
+                latest_price = df['close'].iloc[-1]
+                st.metric("Latest Close", f"${latest_price:.2f}")
+            st.markdown('</div>', unsafe_allow_html=True)
+        
+        with col3:
+            st.markdown('<div class="metric-card">', unsafe_allow_html=True)
+            if 'close' in df.columns and len(df) > 1:
+                price_change = ((df['close'].iloc[-1] / df['close'].iloc[0]) - 1) * 100
+                st.metric("Total Change", f"{price_change:.2f}%")
+            st.markdown('</div>', unsafe_allow_html=True)
+        
+        st.markdown("---")
+        
+        viz = StockVisualizer()
+        
+        chart_type = st.selectbox("Select Chart Type", ["Candlestick", "Line Chart", "OHLC"])
+        
+        indicators = st.multiselect(
+            "Add Technical Indicators",
+            ["Moving Average (20)", "Moving Average (50)", "RSI", "MACD", "Bollinger Bands"],
+            default=["Moving Average (20)"]
+        )
+        
+        if chart_type == "Candlestick":
+            fig = viz.create_candlestick(df, indicators)
+        elif chart_type == "Line Chart":
+            fig = viz.create_line_chart(df, indicators)
+        else:
+            fig = viz.create_ohlc(df, indicators)
+        
+        st.plotly_chart(fig, use_container_width=True)
+        
+        if st.checkbox("Show Volume Chart"):
+            volume_fig = viz.create_volume_chart(df)
+            st.plotly_chart(volume_fig, use_container_width=True)
+        
+    else:
+        st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
+
+with tab3:
+    st.header("🧠 ML Model Training")
+    
+    if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
+        df = st.session_state.cleaned_df
+        
+        st.markdown("### Model Configuration")
+        
+        col1, col2 = st.columns(2)
+        
+        with col1:
+            st.subheader("LSTM Architecture")
+            lstm_units_1 = st.slider("LSTM Layer 1 Units", 32, 256, 128, 32)
+            lstm_units_2 = st.slider("LSTM Layer 2 Units", 32, 128, 64, 32)
+            dropout_rate = st.slider("Dropout Rate", 0.1, 0.5, 0.2, 0.05)
+            
+        with col2:
+            st.subheader("Training Parameters")
+            epochs = st.slider("Epochs", 10, 200, 50, 10)
+            batch_size = st.selectbox("Batch Size", [16, 32, 64, 128], index=1)
+            lookback = st.slider("Lookback Period (days)", 10, 90, 60, 5)
+        
+        st.markdown("---")
+        
+        if st.button("🚀 Start Training", type="primary", use_container_width=True):
+            with st.spinner("Training model... This may take a few minutes."):
+                trainer = ModelTrainer()
+                
+                config = {
+                    'lstm_units_1': lstm_units_1,
+                    'lstm_units_2': lstm_units_2,
+                    'dropout_rate': dropout_rate,
+                    'epochs': epochs,
+                    'batch_size': batch_size,
+                    'lookback': lookback
+                }
+                
+                progress_bar = st.progress(0)
+                status_text = st.empty()
+                
+                result = trainer.train_model(df, config, progress_bar, status_text)
+                
+                if result['success']:
+                    st.session_state.trained_model = result['model']
+                    st.session_state.training_history = result['history']
+                    st.session_state.model_config = config
+                    st.session_state.scaler = trainer.scaler
+                    
+                    st.success("✓ Model trained successfully!")
+                    
+                    col1, col2 = st.columns(2)
+                    with col1:
+                        st.subheader("Training Loss")
+                        fig_loss = trainer.plot_training_history(result['history'], 'loss')
+                        st.plotly_chart(fig_loss, use_container_width=True)
+                    
+                    with col2:
+                        st.subheader("Validation Loss")
+                        fig_val = trainer.plot_training_history(result['history'], 'val_loss')
+                        st.plotly_chart(fig_val, use_container_width=True)
+                    
+                    model_name = f"lstm_model_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+                    trainer.save_model(result['model'], model_name, config)
+                    st.info(f"Model saved as: {model_name}")
+                    
+                else:
+                    st.error(f"Training failed: {result.get('error', 'Unknown error')}")
+        
+        if 'training_history' in st.session_state:
+            st.markdown("---")
+            st.subheader("📈 Training Metrics")
+            
+            history = st.session_state.training_history
+            metrics_df = pd.DataFrame({
+                'Epoch': range(1, len(history['loss']) + 1),
+                'Training Loss': history['loss'],
+                'Validation Loss': history.get('val_loss', [0] * len(history['loss']))
+            })
+            st.dataframe(metrics_df, use_container_width=True)
+    
+    else:
+        st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
+
+with tab4:
+    st.header("🎯 Stock Predictions & Trading Signals")
+    
+    if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
+        df = st.session_state.cleaned_df
+        
+        model_choice = st.selectbox(
+            "Select Model",
+            ["Current Session Model"] + [f for f in os.listdir('models') if f.endswith('.h5')] if os.path.exists('models') else ["Current Session Model"]
+        )
+        
+        if st.button("🔮 Generate Predictions", type="primary", use_container_width=True):
+            if 'trained_model' in st.session_state:
+                with st.spinner("Generating predictions with Monte Carlo uncertainty estimation..."):
+                    predictor = StockPredictor()
+                    
+                    scaler = st.session_state.get('scaler', None)
+                    predictions = predictor.predict(
+                        st.session_state.trained_model,
+                        df,
+                        st.session_state.get('model_config', {}),
+                        scaler=scaler
+                    )
+                    
+                    st.session_state.predictions = predictions
+                    
+                    st.success("✓ Predictions generated!")
+                    
+                    latest = predictions.iloc[-1]
+                    
+                    col1, col2, col3, col4 = st.columns(4)
+                    
+                    with col1:
+                        st.markdown('<div class="metric-card">', unsafe_allow_html=True)
+                        st.metric("Current Price", f"${latest['close']:.2f}")
+                        st.markdown('</div>', unsafe_allow_html=True)
+                    
+                    with col2:
+                        st.markdown('<div class="metric-card">', unsafe_allow_html=True)
+                        st.metric("Predicted Price", f"${latest['predicted_price']:.2f}")
+                        st.markdown('</div>', unsafe_allow_html=True)
+                    
+                    with col3:
+                        st.markdown('<div class="metric-card">', unsafe_allow_html=True)
+                        prob_up = latest['prob_up'] * 100
+                        st.metric("Prob Up", f"{prob_up:.1f}%")
+                        st.markdown('</div>', unsafe_allow_html=True)
+                    
+                    with col4:
+                        st.markdown('<div class="metric-card">', unsafe_allow_html=True)
+                        signal = latest['signal']
+                        signal_class = 'buy-signal' if signal == 'BUY' else 'hold-signal'
+                        st.markdown(f'<p class="{signal_class}">Signal: {signal}</p>', unsafe_allow_html=True)
+                        st.markdown('</div>', unsafe_allow_html=True)
+                    
+                    st.markdown("---")
+                    st.subheader("📊 Prediction vs Actual")
+                    
+                    fig = predictor.plot_predictions(predictions)
+                    st.plotly_chart(fig, use_container_width=True)
+                    
+                    st.markdown("---")
+                    st.subheader("📋 Prediction Details")
+                    st.dataframe(predictions.tail(20), use_container_width=True)
+                    
+                    csv = predictions.to_csv(index=False)
+                    st.download_button(
+                        label="💾 Download Predictions",
+                        data=csv,
+                        file_name=f"predictions_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
+                        mime="text/csv",
+                        use_container_width=True
+                    )
+            else:
+                st.warning("⚠️ Please train a model first in the 'ML Training' tab.")
+    
+    else:
+        st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
+
+with tab5:
+    st.header("💾 Saved Models")
+    
+    if os.path.exists('models') and os.listdir('models'):
+        model_files = [f for f in os.listdir('models') if f.endswith('.h5')]
+        
+        if model_files:
+            st.subheader(f"📁 {len(model_files)} Saved Models")
+            
+            for model_file in sorted(model_files, reverse=True):
+                with st.expander(f"📊 {model_file}"):
+                    model_path = os.path.join('models', model_file)
+                    
+                    config_file = model_path.replace('.h5', '_config.json')
+                    if os.path.exists(config_file):
+                        import json
+                        with open(config_file, 'r') as f:
+                            config = json.load(f)
+                        
+                        st.json(config)
+                    
+                    col1, col2 = st.columns(2)
+                    with col1:
+                        if st.button(f"Load {model_file}", key=f"load_{model_file}"):
+                            st.info(f"Loading {model_file}...")
+                    
+                    with col2:
+                        if st.button(f"Delete {model_file}", key=f"del_{model_file}"):
+                            os.remove(model_path)
+                            if os.path.exists(config_file):
+                                os.remove(config_file)
+                            st.success(f"Deleted {model_file}")
+                            st.rerun()
+        else:
+            st.info("No saved models found. Train a model in the 'ML Training' tab.")
+    else:
+        st.info("No saved models yet. Train your first model in the 'ML Training' tab!")
+        
+    st.markdown("---")
+    st.subheader("💡 Model Management Tips")
+    st.markdown("""
+    - Models are automatically saved after training
+    - Each model includes its configuration
+    - Compare different architectures and parameters
+    - Use the best performing model for predictions
+    """)
+
+st.markdown("---")
+st.markdown("*Built with Streamlit • Powered by TensorFlow & OpenAI*")
