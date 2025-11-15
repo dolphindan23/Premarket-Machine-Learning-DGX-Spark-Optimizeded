@@ -713,13 +713,12 @@ with tab6:
     
     with col_action:
         st.markdown("**Quick Actions**")
-        if st.button("🔄 Refresh Status", use_container_width=True):
-            st.rerun()
-        
         if not pattern_detector.model_available:
-            st.markdown("**Installation Required:**")
+            st.markdown("**Installation Steps:**")
+            st.markdown("1️⃣ Open Shell")
             st.code("pip install ultralytics==8.0.43", language="bash")
-            st.caption("⚠️ Run in Shell, then click Refresh Status")
+            st.markdown("2️⃣ Restart workflow above ↗️")
+            st.caption("💡 Installation persists across restarts")
     
     st.markdown("---")
     
@@ -961,18 +960,23 @@ with tab6:
         st.markdown("### 📤 Analyze External Chart Screenshots")
         st.markdown("Upload a screenshot from TradingView, Yahoo Finance, or any other source to detect patterns.")
         
-        if not pattern_detector.model_available:
-            st.warning("⚠️ Install ultralytics package to use this feature (see System Status above)")
-        else:
-            uploaded_chart = st.file_uploader(
-                "Upload Chart Screenshot",
-                type=['png', 'jpg', 'jpeg'],
-                help="Upload a screenshot of a stock chart to analyze"
-            )
+        uploaded_chart = st.file_uploader(
+            "Upload Chart Screenshot",
+            type=['png', 'jpg', 'jpeg'],
+            help="Upload a screenshot of a stock chart to analyze",
+            key="external_chart_upload"
+        )
+        
+        run_analysis = False
+        vision_model = "Pattern Detection (6 Patterns)"
+        
+        if uploaded_chart:
+            st.image(uploaded_chart, caption="Uploaded Chart", use_container_width=True)
             
-            if uploaded_chart:
-                st.image(uploaded_chart, caption="Uploaded Chart", use_container_width=True)
-                
+            if not pattern_detector.model_available:
+                st.error("❌ Ultralytics package required for analysis")
+                st.info("📋 See System Status above for installation instructions")
+            else:
                 col1, col2 = st.columns([2, 1])
                 
                 with col1:
@@ -990,71 +994,70 @@ with tab6:
                     st.write("")
                     run_analysis = st.button("🚀 Analyze Image", type="primary", 
                                             use_container_width=True)
-            else:
-                run_analysis = False
-                vision_model = "Pattern Detection (6 Patterns)"
+        else:
+            st.info("👆 Upload a chart image to begin analysis")
+        
+        with st.expander("ℹ️ About Vision Models", expanded=False):
+            st.markdown("""
+            **Pattern Detection (6 Patterns):**
+            - Head and Shoulders Top/Bottom (reversal patterns)
+            - M_Head (Double Top) / W_Bottom (Double Bottom)
+            - Triangle (continuation pattern)
+            - StockLine (trendlines and support/resistance)
+            - **Accuracy:** 93.2% mAP@0.5
             
-            with st.expander("ℹ️ About Vision Models", expanded=False):
-                st.markdown("""
-                **Pattern Detection (6 Patterns):**
-                - Head and Shoulders Top/Bottom (reversal patterns)
-                - M_Head (Double Top) / W_Bottom (Double Bottom)
-                - Triangle (continuation pattern)
-                - StockLine (trendlines and support/resistance)
-                - **Accuracy:** 93.2% mAP@0.5
-                
-                **Trend Prediction (Up/Down):**
-                - Detects visual signals for upward price movement
-                - Detects visual signals for downward price movement
-                - Analyzes chart formations like experienced traders
-                """)
+            **Trend Prediction (Up/Down):**
+            - Detects visual signals for upward price movement
+            - Detects visual signals for downward price movement
+            - Analyzes chart formations like experienced traders
+            """)
+        
+        if run_analysis and uploaded_chart and pattern_detector.model_available:
+            st.markdown("---")
+            st.markdown("### 🔍 Pattern Detection Results")
             
-            if run_analysis and uploaded_chart:
-                st.markdown("---")
-                st.markdown("### 🔍 Pattern Detection Results")
+            with st.spinner(f"Loading {vision_model} model and analyzing image..."):
+                if vision_model == "Pattern Detection (6 Patterns)":
+                    load_result = pattern_detector.load_pattern_detection_model()
+                else:
+                    load_result = pattern_detector.load_future_prediction_model()
                 
-                with st.spinner(f"Loading {vision_model} model and analyzing image..."):
-                    if vision_model == "Pattern Detection (6 Patterns)":
-                        load_result = pattern_detector.load_pattern_detection_model()
-                    else:
-                        load_result = pattern_detector.load_future_prediction_model()
+                if not load_result['success']:
+                    st.error(f"❌ Failed to load model: {load_result['error']}")
+                else:
+                    image_bytes = uploaded_chart.read()
+                    result = pattern_detector.detect_patterns(image_bytes)
                     
-                    if not load_result['success']:
-                        st.error(f"❌ Failed to load model: {load_result['error']}")
-                    else:
-                        image_bytes = uploaded_chart.read()
-                        result = pattern_detector.detect_patterns(image_bytes)
+                    if result['success']:
+                        st.success(f"✓ Analysis Complete! Found {result['count']} pattern(s)")
                         
-                        if result['success']:
-                            st.success(f"✓ Analysis Complete! Found {result['count']} pattern(s)")
-                            
-                            col_img, col_details = st.columns([2, 1])
-                            
-                            with col_img:
-                                st.markdown("**Annotated Chart with Detected Patterns**")
-                                st.image(result['annotated_image'], use_container_width=True)
-                            
-                            with col_details:
-                                st.markdown("**Detection Details**")
-                                if result['detections'] and len(result['detections']) > 0:
-                                    for i, detection in enumerate(result['detections'], 1):
-                                        st.markdown(f"**{i}. {detection['pattern']}**")
-                                        confidence_pct = detection['confidence'] * 100
-                                        st.metric("Confidence", f"{confidence_pct:.1f}%")
-                                        st.markdown("---")
-                                    
-                                    pattern_names = [d['pattern'] for d in result['detections']]
-                                    
-                                    if any('Head and shoulders top' in p for p in pattern_names) or any('M_Head' in p for p in pattern_names):
-                                        st.warning("⚠️ **Bearish Signal**")
-                                    elif any('Head and shoulders bottom' in p for p in pattern_names) or any('W_Bottom' in p for p in pattern_names):
-                                        st.success("✅ **Bullish Signal**")
-                                    elif any('Triangle' in p for p in pattern_names):
-                                        st.info("📊 **Continuation Pattern**")
-                                else:
-                                    st.info("No clear patterns detected.")
-                        else:
-                            st.error(f"❌ Pattern detection failed: {result['error']}")
+                        col_img, col_details = st.columns([2, 1])
+                        
+                        with col_img:
+                            st.markdown("**Annotated Chart with Detected Patterns**")
+                            st.image(result['annotated_image'], use_container_width=True)
+                        
+                        with col_details:
+                            st.markdown("**Detection Details**")
+                            if result['detections'] and len(result['detections']) > 0:
+                                for i, detection in enumerate(result['detections'], 1):
+                                    st.markdown(f"**{i}. {detection['pattern']}**")
+                                    confidence_pct = detection['confidence'] * 100
+                                    st.metric("Confidence", f"{confidence_pct:.1f}%")
+                                    st.markdown("---")
+                                
+                                pattern_names = [d['pattern'] for d in result['detections']]
+                                
+                                if any('Head and shoulders top' in p for p in pattern_names) or any('M_Head' in p for p in pattern_names):
+                                    st.warning("⚠️ **Bearish Signal**")
+                                elif any('Head and shoulders bottom' in p for p in pattern_names) or any('W_Bottom' in p for p in pattern_names):
+                                    st.success("✅ **Bullish Signal**")
+                                elif any('Triangle' in p for p in pattern_names):
+                                    st.info("📊 **Continuation Pattern**")
+                            else:
+                                st.info("No clear patterns detected.")
+                    else:
+                        st.error(f"❌ Pattern detection failed: {result['error']}")
     
     st.markdown("---")
     st.markdown("### ℹ️ About These Models")
