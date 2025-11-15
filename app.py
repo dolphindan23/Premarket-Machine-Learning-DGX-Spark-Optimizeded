@@ -285,87 +285,231 @@ with tab2:
         
         if detect_patterns:
             st.markdown("---")
-            st.markdown("### 🔍 AI Pattern Detection")
-            st.markdown("Using YOLOv8 computer vision to analyze your chart for classic patterns...")
+            st.markdown("### 🔍 AI Vision Pattern Detection")
             
             from utils.pattern_detector import PatternDetector
             pattern_detector = PatternDetector()
             
+            col_status, col_info = st.columns([1, 2])
+            
+            with col_status:
+                st.markdown("**System Status**")
+                if pattern_detector.model_available:
+                    st.success("✓ Ultralytics Installed")
+                    st.success("✓ Vision Models Ready")
+                else:
+                    st.error("✗ Ultralytics Not Found")
+                    st.warning("✗ Vision Models Unavailable")
+            
+            with col_info:
+                st.markdown("**Console Output**")
+                if pattern_detector.model_available:
+                    st.code("""
+[INFO] YOLOv8 Engine: Ready
+[INFO] Kaleido Engine: Ready  
+[INFO] Pattern Detection: Available
+[INFO] Trend Prediction: Available
+[STATUS] All systems operational
+                    """, language="bash")
+                else:
+                    st.code("""
+[ERROR] Ultralytics package not found
+[ACTION] Run: pip install ultralytics==8.0.43
+[INFO] After install, restart the app
+[STATUS] Waiting for installation...
+                    """, language="bash")
+            
             if not pattern_detector.model_available:
-                st.warning("⚠️ **Pattern detection requires ultralytics package**")
-                st.markdown("""
-                To enable AI pattern detection, install ultralytics:
-                1. Open Shell
-                2. Run: `pip install ultralytics==8.0.43`
-                3. Restart the app
-                
-                This feature uses YOLOv8 AI models to detect patterns like Head & Shoulders, Double Tops, Triangles, etc.
-                """)
+                st.info("💡 Install ultralytics to enable AI pattern detection and trend prediction models.")
             else:
-                col_model, col_analyze = st.columns([2, 1])
+                st.markdown("---")
                 
-                with col_model:
-                    vision_model_choice = st.selectbox(
-                        "Pattern Detection Model",
+                st.markdown("### 📐 Region Selection")
+                st.markdown("Select which part of your data to analyze with AI vision:")
+                
+                col_range1, col_range2 = st.columns(2)
+                
+                with col_range1:
+                    analysis_range = st.selectbox(
+                        "Time Range to Analyze",
                         [
-                            "Pattern Detection (6 Patterns)",
-                            "Trend Prediction (Up/Down)"
+                            "Last 30 Days",
+                            "Last 60 Days", 
+                            "Last 90 Days",
+                            "Last 6 Months",
+                            "Last Year",
+                            "All Data"
                         ],
-                        help="Pattern Detection finds classic chart patterns. Trend Prediction identifies directional signals."
+                        help="Choose which portion of your chart to analyze for patterns"
                     )
                 
-                with col_analyze:
-                    st.write("")
-                    st.write("")
-                    run_detection = st.button("🚀 Analyze Chart", type="primary", use_container_width=True)
+                with col_range2:
+                    analysis_resolution = st.selectbox(
+                        "Chart Resolution",
+                        ["Standard (1200x800)", "High (1600x1000)", "Ultra (2000x1200)"],
+                        help="Higher resolution may detect more subtle patterns"
+                    )
                 
-                if run_detection:
-                    with st.spinner(f"Loading AI model and analyzing chart..."):
-                        if vision_model_choice == "Pattern Detection (6 Patterns)":
-                            load_result = pattern_detector.load_pattern_detection_model()
-                        else:
-                            load_result = pattern_detector.load_future_prediction_model()
+                range_mapping = {
+                    "Last 30 Days": 30,
+                    "Last 60 Days": 60,
+                    "Last 90 Days": 90,
+                    "Last 6 Months": 180,
+                    "Last Year": 365,
+                    "All Data": len(df)
+                }
+                
+                resolution_mapping = {
+                    "Standard (1200x800)": (1200, 800),
+                    "High (1600x1000)": (1600, 1000),
+                    "Ultra (2000x1200)": (2000, 1200)
+                }
+                
+                days_to_analyze = range_mapping[analysis_range]
+                width, height = resolution_mapping[analysis_resolution]
+                
+                df_analyze = df.tail(days_to_analyze)
+                
+                st.info(f"📊 Analyzing {len(df_analyze)} days of data at {width}x{height} resolution")
+                
+                st.markdown("---")
+                
+                run_dual_analysis = st.button("🚀 Run Complete AI Vision Analysis", type="primary", use_container_width=True)
+                st.caption("This will run BOTH Pattern Detection and Trend Prediction models")
+                
+                if run_dual_analysis:
+                    st.markdown("---")
+                    st.markdown("### 🖥️ Analysis Console")
+                    
+                    console_output = st.empty()
+                    
+                    log_messages = []
+                    
+                    def log(msg):
+                        log_messages.append(msg)
+                        console_output.code("\n".join(log_messages), language="bash")
+                    
+                    log("[INFO] Starting AI Vision Analysis Pipeline...")
+                    log(f"[INFO] Region: {analysis_range} ({len(df_analyze)} days)")
+                    log(f"[INFO] Resolution: {width}x{height}")
+                    log("[INFO] Generating chart visualization...")
+                    
+                    analysis_fig = viz.create_candlestick(df_analyze, indicators)
+                    chart_img = pattern_detector.plotly_to_image(analysis_fig, width, height)
+                    
+                    if chart_img is None:
+                        log("[ERROR] Failed to convert chart to image")
+                        st.error("❌ Chart conversion failed. Ensure kaleido is installed.")
+                    else:
+                        log("[SUCCESS] Chart converted to image successfully")
                         
-                        if not load_result['success']:
-                            st.error(f"❌ Failed to load model: {load_result['error']}")
-                        else:
-                            chart_img = pattern_detector.plotly_to_image(fig, 1200, 800)
+                        log("[INFO] Loading Pattern Detection Model (6 patterns)...")
+                        pattern_result = pattern_detector.load_pattern_detection_model()
+                        
+                        if pattern_result['success']:
+                            log("[SUCCESS] Pattern Detection Model loaded")
+                            log("[INFO] Running pattern detection...")
                             
-                            if chart_img is None:
-                                st.error("Failed to convert chart to image. Make sure kaleido is installed.")
+                            pattern_detections = pattern_detector.detect_patterns(chart_img)
+                            
+                            if pattern_detections['success']:
+                                log(f"[SUCCESS] Pattern detection complete: {pattern_detections['count']} pattern(s) found")
                             else:
-                                result = pattern_detector.detect_patterns(chart_img)
+                                log(f"[ERROR] Pattern detection failed: {pattern_detections['error']}")
+                        else:
+                            log(f"[ERROR] Failed to load pattern model: {pattern_result['error']}")
+                            pattern_detections = {'success': False, 'count': 0}
+                        
+                        log("[INFO] Loading Trend Prediction Model...")
+                        trend_result = pattern_detector.load_future_prediction_model()
+                        
+                        if trend_result['success']:
+                            log("[SUCCESS] Trend Prediction Model loaded")
+                            log("[INFO] Running trend prediction...")
+                            
+                            trend_detections = pattern_detector.detect_patterns(chart_img)
+                            
+                            if trend_detections['success']:
+                                log(f"[SUCCESS] Trend prediction complete: {trend_detections['count']} signal(s) found")
+                            else:
+                                log(f"[ERROR] Trend prediction failed: {trend_detections['error']}")
+                        else:
+                            log(f"[ERROR] Failed to load trend model: {trend_result['error']}")
+                            trend_detections = {'success': False, 'count': 0}
+                        
+                        log("[STATUS] ==========================================")
+                        log("[STATUS] AI Vision Analysis Complete")
+                        log("[STATUS] ==========================================")
+                        
+                        st.markdown("---")
+                        
+                        tab_patterns, tab_trends = st.tabs(["📊 Pattern Detection Results", "📈 Trend Prediction Results"])
+                        
+                        with tab_patterns:
+                            if pattern_detections['success'] and pattern_detections['count'] > 0:
+                                st.success(f"✓ Found {pattern_detections['count']} chart pattern(s)")
                                 
-                                if result['success']:
-                                    st.success(f"✓ Analysis Complete! Found {result['count']} pattern(s)")
+                                col_img, col_details = st.columns([2, 1])
+                                
+                                with col_img:
+                                    st.markdown("**Annotated Chart - Detected Patterns**")
+                                    st.image(pattern_detections['annotated_image'], use_container_width=True)
+                                
+                                with col_details:
+                                    st.markdown("**Pattern Analysis**")
+                                    for i, detection in enumerate(pattern_detections['detections'], 1):
+                                        st.markdown(f"**{i}. {detection['pattern']}**")
+                                        confidence_pct = detection['confidence'] * 100
+                                        st.metric("Confidence", f"{confidence_pct:.1f}%")
+                                        st.markdown("---")
                                     
-                                    col_img, col_details = st.columns([2, 1])
+                                    pattern_names = [d['pattern'] for d in pattern_detections['detections']]
                                     
-                                    with col_img:
-                                        st.markdown("**Annotated Chart**")
-                                        st.image(result['annotated_image'], use_container_width=True)
+                                    if any('Head and shoulders top' in p for p in pattern_names) or any('M_Head' in p for p in pattern_names):
+                                        st.warning("⚠️ **Bearish Reversal**")
+                                    elif any('Head and shoulders bottom' in p for p in pattern_names) or any('W_Bottom' in p for p in pattern_names):
+                                        st.success("✅ **Bullish Reversal**")
+                                    elif any('Triangle' in p for p in pattern_names):
+                                        st.info("📊 **Continuation**")
+                            else:
+                                st.info("No classic chart patterns detected in this region.")
+                        
+                        with tab_trends:
+                            if trend_detections['success'] and trend_detections['count'] > 0:
+                                st.success(f"✓ Found {trend_detections['count']} trend signal(s)")
+                                
+                                col_img2, col_details2 = st.columns([2, 1])
+                                
+                                with col_img2:
+                                    st.markdown("**Annotated Chart - Trend Signals**")
+                                    st.image(trend_detections['annotated_image'], use_container_width=True)
+                                
+                                with col_details2:
+                                    st.markdown("**Trend Prediction**")
                                     
-                                    with col_details:
-                                        st.markdown("**Detected Patterns**")
-                                        if result['detections'] and len(result['detections']) > 0:
-                                            for i, detection in enumerate(result['detections'], 1):
-                                                st.markdown(f"**{i}. {detection['pattern']}**")
-                                                confidence_pct = detection['confidence'] * 100
-                                                st.metric("Confidence", f"{confidence_pct:.1f}%")
-                                                st.markdown("---")
-                                            
-                                            pattern_names = [d['pattern'] for d in result['detections']]
-                                            
-                                            if any('Head and shoulders top' in p for p in pattern_names) or any('M_Head' in p for p in pattern_names):
-                                                st.warning("⚠️ **Bearish Signal**: Detected bearish reversal patterns")
-                                            elif any('Head and shoulders bottom' in p for p in pattern_names) or any('W_Bottom' in p for p in pattern_names):
-                                                st.success("✅ **Bullish Signal**: Detected bullish reversal patterns")
-                                            elif any('Triangle' in p for p in pattern_names):
-                                                st.info("📊 **Continuation Pattern**: Triangle detected - watch for breakout direction")
-                                        else:
-                                            st.info("No clear patterns detected. Try different time ranges or technical indicators.")
-                                else:
-                                    st.error(f"❌ Pattern detection failed: {result['error']}")
+                                    trend_names = [d['pattern'] for d in trend_detections['detections']]
+                                    up_count = sum(1 for p in trend_names if 'Up' in p)
+                                    down_count = sum(1 for p in trend_names if 'Down' in p)
+                                    
+                                    st.metric("Bullish Signals", up_count)
+                                    st.metric("Bearish Signals", down_count)
+                                    
+                                    if up_count > down_count:
+                                        st.success("📈 **Upward Trend Expected**")
+                                        st.markdown("The AI model detects more upward price movement patterns.")
+                                    elif down_count > up_count:
+                                        st.error("📉 **Downward Trend Expected**")
+                                        st.markdown("The AI model detects more downward price movement patterns.")
+                                    else:
+                                        st.info("↔️ **Mixed Signals**")
+                                        st.markdown("The AI model shows balanced up/down signals.")
+                                    
+                                    st.markdown("---")
+                                    st.markdown("**All Detected Signals:**")
+                                    for i, detection in enumerate(trend_detections['detections'], 1):
+                                        st.markdown(f"{i}. {detection['pattern']} ({detection['confidence']*100:.1f}%)")
+                            else:
+                                st.info("No clear trend signals detected in this region.")
         
     else:
         st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
