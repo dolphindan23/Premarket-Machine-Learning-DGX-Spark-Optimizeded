@@ -141,7 +141,7 @@ with tab1:
                     st.success(f"✓ Loaded {len(df_raw)} rows and {len(df_raw.columns)} columns")
                     
                     st.subheader("Raw Data Preview")
-                    st.dataframe(df_raw.head(10), use_container_width=True)
+                    st.dataframe(df_raw.head(10), width='stretch')
                     
                     st.subheader("Column Information")
                     col_info = pd.DataFrame({
@@ -150,9 +150,9 @@ with tab1:
                         'Non-Null': df_raw.count().values,
                         'Sample': [str(df_raw[col].iloc[0])[:50] if len(df_raw) > 0 else '' for col in df_raw.columns]
                     })
-                    st.dataframe(col_info, use_container_width=True)
+                    st.dataframe(col_info, width='stretch')
                     
-                    if st.button("🤖 Clean with AI Agent", type="primary", use_container_width=True):
+                    if st.button("🤖 Clean with AI Agent", type="primary", width='stretch'):
                         with st.spinner("AI is analyzing your data and identifying required columns..."):
                             cleaner = CSVCleaner()
                             result = cleaner.clean_csv(df_raw)
@@ -168,14 +168,14 @@ with tab1:
                     if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
                         st.markdown("---")
                         st.subheader("✨ Cleaned Data")
-                        st.dataframe(st.session_state.cleaned_df.head(20), use_container_width=True)
+                        st.dataframe(st.session_state.cleaned_df.head(20), width='stretch')
                         
                         st.subheader("📋 Cleaning Report")
                         if 'cleaning_report' in st.session_state:
                             st.info(st.session_state.cleaning_report)
                         
                         st.subheader("📊 Data Statistics")
-                        st.dataframe(st.session_state.cleaned_df.describe(), use_container_width=True)
+                        st.dataframe(st.session_state.cleaned_df.describe(), width='stretch')
                         
                         csv = st.session_state.cleaned_df.to_csv(index=False)
                         st.download_button(
@@ -183,7 +183,7 @@ with tab1:
                             data=csv,
                             file_name=f"cleaned_stock_data_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
                             mime="text/csv",
-                            use_container_width=True
+                            width='stretch'
                         )
                         
                 except Exception as e:
@@ -256,11 +256,11 @@ with tab2:
         else:
             fig = viz.create_ohlc(df, indicators)
         
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width='stretch')
         
         if st.checkbox("Show Volume Chart"):
             volume_fig = viz.create_volume_chart(df)
-            st.plotly_chart(volume_fig, use_container_width=True)
+            st.plotly_chart(volume_fig, width='stretch')
         
     else:
         st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
@@ -301,7 +301,7 @@ with tab3:
         
         st.markdown("---")
         
-        if st.button("🚀 Start Training", type="primary", use_container_width=True):
+        if st.button("🚀 Start Training", type="primary", width='stretch'):
             with st.spinner("Training model... This may take a few minutes."):
                 trainer = ModelTrainer()
                 
@@ -331,12 +331,12 @@ with tab3:
                     with col1:
                         st.subheader("Training Loss")
                         fig_loss = trainer.plot_training_history(result['history'], 'loss')
-                        st.plotly_chart(fig_loss, use_container_width=True)
+                        st.plotly_chart(fig_loss, width='stretch')
                     
                     with col2:
                         st.subheader("Validation Loss")
                         fig_val = trainer.plot_training_history(result['history'], 'val_loss')
-                        st.plotly_chart(fig_val, use_container_width=True)
+                        st.plotly_chart(fig_val, width='stretch')
                     
                     model_name = f"lstm_model_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
                     trainer.save_model(result['model'], model_name, config)
@@ -355,7 +355,7 @@ with tab3:
                 'Training Loss': history['loss'],
                 'Validation Loss': history.get('val_loss', [0] * len(history['loss']))
             })
-            st.dataframe(metrics_df, use_container_width=True)
+            st.dataframe(metrics_df, width='stretch')
     
     else:
         st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
@@ -371,7 +371,7 @@ with tab4:
             ["Current Session Model"] + [f for f in os.listdir('models') if f.endswith('.h5')] if os.path.exists('models') else ["Current Session Model"]
         )
         
-        if st.button("🔮 Generate Predictions", type="primary", use_container_width=True):
+        if st.button("🔮 Generate Predictions", type="primary", width='stretch'):
             if 'trained_model' in st.session_state:
                 with st.spinner("Generating predictions with Monte Carlo uncertainty estimation..."):
                     predictor = StockPredictor()
@@ -438,11 +438,11 @@ with tab4:
                     st.subheader("📊 Prediction vs Actual")
                     
                     fig = predictor.plot_predictions(predictions)
-                    st.plotly_chart(fig, use_container_width=True)
+                    st.plotly_chart(fig, width='stretch')
                     
                     st.markdown("---")
                     st.subheader("📋 Prediction Details")
-                    st.dataframe(predictions.tail(20), use_container_width=True)
+                    st.dataframe(predictions.tail(20), width='stretch')
                     
                     csv = predictions.to_csv(index=False)
                     st.download_button(
@@ -450,7 +450,7 @@ with tab4:
                         data=csv,
                         file_name=f"predictions_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
                         mime="text/csv",
-                        use_container_width=True
+                        width='stretch'
                     )
             else:
                 st.warning("⚠️ Please train a model first in the 'ML Training' tab.")
