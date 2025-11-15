@@ -7,7 +7,7 @@ class StockPredictor:
     def __init__(self):
         self.scaler = MinMaxScaler()
     
-    def predict(self, model, df, config, scaler=None, n_forward=1, mc_samples=30):
+    def predict(self, model, df, config, scaler=None, n_forward=1, mc_samples=30, progress_callback=None):
         try:
             lookback = config.get('lookback', 60)
             
@@ -26,6 +26,8 @@ class StockPredictor:
             uncertainties = []
             actual_prices = []
             
+            total_steps = len(scaled_data) - lookback
+            
             for i in range(lookback, len(scaled_data)):
                 X = scaled_data[i-lookback:i, 0]
                 X = np.reshape(X, (1, lookback, 1))
@@ -34,6 +36,10 @@ class StockPredictor:
                 for _ in range(mc_samples):
                     pred = model(X, training=True)
                     mc_predictions.append(pred.numpy()[0][0])
+                
+                if progress_callback:
+                    progress = int(((i - lookback + 1) / total_steps) * 100)
+                    progress_callback(progress)
                 
                 pred_mean = np.mean(mc_predictions)
                 pred_std = np.std(mc_predictions)
