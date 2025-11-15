@@ -134,6 +134,46 @@ class StockVisualizer:
                     line=dict(color='purple', width=1.5)
                 ))
             
+            elif indicator == "SMA (100)":
+                ma100 = SMAIndicator(df['close'], window=100).sma_indicator()
+                fig.add_trace(go.Scatter(
+                    x=x_data,
+                    y=ma100,
+                    mode='lines',
+                    name='SMA(100)',
+                    line=dict(color='#FF1493', width=1.5)
+                ))
+            
+            elif indicator == "SMA (200)":
+                ma200 = SMAIndicator(df['close'], window=200).sma_indicator()
+                fig.add_trace(go.Scatter(
+                    x=x_data,
+                    y=ma200,
+                    mode='lines',
+                    name='SMA(200)',
+                    line=dict(color='#00CED1', width=1.5)
+                ))
+            
+            elif indicator == "EMA (20)":
+                ema20 = EMAIndicator(df['close'], window=20).ema_indicator()
+                fig.add_trace(go.Scatter(
+                    x=x_data,
+                    y=ema20,
+                    mode='lines',
+                    name='EMA(20)',
+                    line=dict(color='#FFD700', width=1.5, dash='dot')
+                ))
+            
+            elif indicator == "EMA (50)":
+                ema50 = EMAIndicator(df['close'], window=50).ema_indicator()
+                fig.add_trace(go.Scatter(
+                    x=x_data,
+                    y=ema50,
+                    mode='lines',
+                    name='EMA(50)',
+                    line=dict(color='#9370DB', width=1.5, dash='dot')
+                ))
+            
             elif indicator == "Bollinger Bands":
                 bb = BollingerBands(df['close'])
                 fig.add_trace(go.Scatter(

@@ -245,7 +245,17 @@ with tab2:
         
         indicators = st.multiselect(
             "Add Technical Indicators",
-            ["Moving Average (20)", "Moving Average (50)", "RSI", "MACD", "Bollinger Bands"],
+            [
+                "Moving Average (20)",
+                "Moving Average (50)",
+                "SMA (100)",
+                "SMA (200)",
+                "EMA (20)",
+                "EMA (50)",
+                "RSI",
+                "MACD",
+                "Bollinger Bands"
+            ],
             default=["Moving Average (20)"]
         )
         
