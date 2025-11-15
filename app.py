@@ -373,20 +373,48 @@ with tab4:
         with col1:
             data_range = st.selectbox(
                 "📅 Data Range",
-                ["Last 30 days", "Last 60 days", "Last 100 days", "Last 200 days", "All Data"],
-                index=2,
+                [
+                    "Last Week",
+                    "Last 2 Weeks",
+                    "Last 30 Days",
+                    "Last 60 Days",
+                    "Last 100 Days",
+                    "Last 200 Days",
+                    "Year to Date",
+                    "1 Year",
+                    "2 Years",
+                    "5 Years",
+                    "All Data"
+                ],
+                index=4,
                 help="Select how much historical data to use. Less data = faster predictions."
             )
             
-            range_mapping = {
-                "Last 30 days": 30,
-                "Last 60 days": 60,
-                "Last 100 days": 100,
-                "Last 200 days": 200,
-                "All Data": len(df)
-            }
-            num_days = range_mapping[data_range]
-            df_filtered = df.tail(num_days).copy()
+            if data_range == "Year to Date":
+                if 'date' in df.columns:
+                    current_year = pd.Timestamp.now().year
+                    ytd_start = pd.Timestamp(f"{current_year}-01-01")
+                    df_filtered = df[df['date'] >= ytd_start].copy()
+                else:
+                    df_filtered = df.tail(252).copy()
+            elif data_range == "1 Year":
+                df_filtered = df.tail(252).copy()
+            elif data_range == "2 Years":
+                df_filtered = df.tail(504).copy()
+            elif data_range == "5 Years":
+                df_filtered = df.tail(1260).copy()
+            else:
+                range_mapping = {
+                    "Last Week": 7,
+                    "Last 2 Weeks": 14,
+                    "Last 30 Days": 30,
+                    "Last 60 Days": 60,
+                    "Last 100 Days": 100,
+                    "Last 200 Days": 200,
+                    "All Data": len(df)
+                }
+                num_days = range_mapping[data_range]
+                df_filtered = df.tail(num_days).copy()
             
             st.caption(f"Using {len(df_filtered)} days of data")
         
