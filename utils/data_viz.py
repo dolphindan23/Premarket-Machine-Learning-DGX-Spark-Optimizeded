@@ -189,6 +189,22 @@ class StockVisualizer:
                     ))
     
     def create_volume_chart(self, df):
+        if 'volume' not in df.columns:
+            fig = go.Figure()
+            fig.add_annotation(
+                text="Volume data not available in this dataset",
+                xref="paper", yref="paper",
+                x=0.5, y=0.5, showarrow=False,
+                font=dict(size=20, color="gray")
+            )
+            fig.update_layout(
+                template='plotly_dark',
+                height=300,
+                xaxis=dict(visible=False),
+                yaxis=dict(visible=False)
+            )
+            return fig
+        
         colors = [self.colors['up'] if df['close'].iloc[i] >= df['open'].iloc[i] 
                  else self.colors['down'] for i in range(len(df))]
         
