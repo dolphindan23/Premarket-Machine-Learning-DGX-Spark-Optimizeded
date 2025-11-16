@@ -8,6 +8,31 @@ The system combines data preprocessing, interactive visualization, deep learning
 
 ## Recent Updates (November 2025)
 
+**Latest Enhancements:**
+
+1. **Ticker Information Header**: Persistent header displayed across all tabs showing:
+   - Ticker symbol extracted from CSV filename (supports 20+ common tickers like AAPL, MSFT, GOOGL, NVDA, TSLA, etc.)
+   - Company name mapping for known tickers
+   - Last closing price with dollar formatting
+   - Most recent date from the dataset
+   - Graceful N/A fallbacks when data is unavailable
+   - Styled with blue gradient background for visual prominence
+
+2. **Prediction Confidence Level**: Enhanced prediction results with confidence scoring:
+   - Confidence percentage (0-100%) based on Monte Carlo uncertainty estimates
+   - Formula: 100 - (relative_uncertainty × 2), clamped to valid range
+   - Color-coded display: Green (≥70%), Orange (≥50%), Red (<50%)
+   - Explicit "Unavailable" state with warning when data quality is insufficient
+   - Robust handling of zero/NaN values in price and uncertainty data
+
+3. **HuggingFace API Integration**: Successfully configured cloud-based pattern detection:
+   - API token stored securely in Replit Secrets
+   - Zero local dependencies required
+   - GPU-accelerated inference on HuggingFace's cloud infrastructure
+   - Real-time connection status in System Status dashboard
+
+## Previous Updates
+
 1. **Multi-Day Predictions (1-30 Days)**: Extended forecasting capabilities from single-day to 1-30 day horizons:
    - Recursive forecasting where each prediction feeds into the next
    - Uncertainty propagation grows 10% per day to reflect increasing uncertainty
