@@ -15,7 +15,7 @@ class PatternDetector:
     def __init__(self):
         self.api_token = os.getenv('HUGGINGFACE_API_TOKEN', '')
         self.model_available = bool(self.api_token)
-        self.api_url = "https://api-inference.huggingface.co/models/foduucom/stockmarket-pattern-detection-yolov8"
+        self.api_url = "https://router.huggingface.co/hf-inference/models/foduucom/stockmarket-pattern-detection-yolov8"
         self.pattern_names = [
             'Head and shoulders bottom',
             'Head and shoulders top',
