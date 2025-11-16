@@ -341,14 +341,45 @@ class StockPredictor:
         actual = predictions_df['close'].values
         predicted = predictions_df['predicted_price'].values
         
-        mse = np.mean((actual - predicted) ** 2)
-        rmse = np.sqrt(mse)
-        mae = np.mean(np.abs(actual - predicted))
-        mape = np.mean(np.abs((actual - predicted) / actual)) * 100
+        valid_mask = (actual > 0) & ~np.isnan(actual) & ~np.isnan(predicted)
+        
+        if np.sum(valid_mask) > 0:
+            actual_valid = actual[valid_mask]
+            predicted_valid = predicted[valid_mask]
+            
+            mse = np.mean((actual_valid - predicted_valid) ** 2)
+            rmse = np.sqrt(mse)
+            mae = np.mean(np.abs(actual_valid - predicted_valid))
+            mape = np.mean(np.abs((actual_valid - predicted_valid) / actual_valid)) * 100
+        else:
+            mse = None
+            rmse = None
+            mae = None
+            mape = None
+        
+        if 'uncertainty' in predictions_df.columns and 'close' in predictions_df.columns:
+            valid_mask_conf = (predictions_df['close'] > 0) & ~np.isnan(predictions_df['close']) & ~np.isnan(predictions_df['uncertainty'])
+            valid_data = predictions_df[valid_mask_conf].copy()
+            
+            if len(valid_data) > 0:
+                avg_uncertainty = valid_data['uncertainty'].mean()
+                avg_price = valid_data['close'].mean()
+                
+                if avg_price > 0 and avg_uncertainty > 0 and not np.isnan(avg_uncertainty) and not np.isnan(avg_price):
+                    relative_uncertainty = (avg_uncertainty / avg_price) * 100
+                    
+                    confidence = max(0, min(100, 100 - (relative_uncertainty * 2)))
+                else:
+                    confidence = None
+            else:
+                confidence = None
+        else:
+            confidence = None
         
         return {
             'MSE': mse,
             'RMSE': rmse,
             'MAE': mae,
-            'MAPE': mape
+            'MAPE': mape,
+            'confidence': confidence
         }

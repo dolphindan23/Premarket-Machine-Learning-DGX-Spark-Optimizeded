@@ -114,6 +114,42 @@ with st.sidebar:
 st.title("🤖 AI Stock Market Prediction Dashboard")
 st.markdown("*Powered by LSTM Neural Networks with Monte Carlo Dropout*")
 
+if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
+    ticker = st.session_state.get('ticker', 'Unknown')
+    company_name = st.session_state.get('company_name', 'Unknown Company')
+    last_close = st.session_state.get('last_close')
+    last_date = st.session_state.get('last_date')
+    
+    date_str = last_date.strftime('%Y-%m-%d') if last_date and hasattr(last_date, 'strftime') else (str(last_date) if last_date else 'N/A')
+    last_close_str = f"${last_close:.2f}" if last_close is not None else "N/A"
+    
+    st.markdown(f"""
+    <div style='background: linear-gradient(90deg, #1e3a8a 0%, #3b82f6 100%); 
+                padding: 20px; 
+                border-radius: 10px; 
+                margin-bottom: 20px;
+                border-left: 5px solid #60a5fa;'>
+        <div style='display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;'>
+            <div style='margin: 10px;'>
+                <div style='font-size: 0.9em; color: #93c5fd; margin-bottom: 5px;'>TICKER SYMBOL</div>
+                <div style='font-size: 1.8em; font-weight: bold; color: #ffffff;'>{ticker}</div>
+            </div>
+            <div style='margin: 10px;'>
+                <div style='font-size: 0.9em; color: #93c5fd; margin-bottom: 5px;'>COMPANY</div>
+                <div style='font-size: 1.2em; font-weight: 600; color: #ffffff;'>{company_name}</div>
+            </div>
+            <div style='margin: 10px;'>
+                <div style='font-size: 0.9em; color: #93c5fd; margin-bottom: 5px;'>LAST CLOSE</div>
+                <div style='font-size: 1.5em; font-weight: bold; color: #34d399;'>{last_close_str}</div>
+            </div>
+            <div style='margin: 10px;'>
+                <div style='font-size: 0.9em; color: #93c5fd; margin-bottom: 5px;'>DATE</div>
+                <div style='font-size: 1.2em; font-weight: 600; color: #ffffff;'>{date_str}</div>
+            </div>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
+
 tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
     "📤 Data Upload & Cleaning",
     "📊 Data Explorer", 
@@ -157,11 +193,15 @@ with tab1:
                     if st.button("🤖 Clean with AI Agent", type="primary", width='stretch'):
                         with st.spinner("AI is analyzing your data and identifying required columns..."):
                             cleaner = CSVCleaner()
-                            result = cleaner.clean_csv(df_raw)
+                            result = cleaner.clean_csv(df_raw, filename=uploaded_file.name)
                             
                             if result['success']:
                                 st.session_state.cleaned_df = result['cleaned_df']
                                 st.session_state.cleaning_report = result['report']
+                                st.session_state.ticker = result.get('ticker', 'Unknown')
+                                st.session_state.company_name = result.get('company_name', 'Unknown Company')
+                                st.session_state.last_close = result.get('last_close')
+                                st.session_state.last_date = result.get('last_date')
                                 st.success("✓ Data cleaned successfully!")
                                 st.rerun()
                             else:
@@ -564,7 +604,9 @@ with tab4:
                         st.markdown("---")
                         st.markdown("### 📊 Detailed Metrics")
                         
-                        col1, col2, col3, col4 = st.columns(4)
+                        metrics = predictor.calculate_metrics(predictions)
+                        
+                        col1, col2, col3, col4, col5 = st.columns(5)
                         
                         with col1:
                             st.markdown('<div class="metric-card">', unsafe_allow_html=True)
@@ -582,6 +624,19 @@ with tab4:
                             st.markdown('</div>', unsafe_allow_html=True)
                         
                         with col4:
+                            st.markdown('<div class="metric-card">', unsafe_allow_html=True)
+                            confidence_score = metrics.get('confidence')
+                            if confidence_score is not None:
+                                confidence_color = '#00ff88' if confidence_score >= 70 else '#ffa500' if confidence_score >= 50 else '#ff4444'
+                                st.markdown(f'<p style="color: {confidence_color}; font-weight: bold; font-size: 1.2em;">Confidence</p>', unsafe_allow_html=True)
+                                st.markdown(f'<p style="color: {confidence_color}; font-weight: bold; font-size: 1.5em;">{confidence_score:.1f}%</p>', unsafe_allow_html=True)
+                            else:
+                                st.markdown('<p style="color: #ffa500; font-weight: bold; font-size: 1.2em;">Confidence</p>', unsafe_allow_html=True)
+                                st.markdown('<p style="color: #ffa500; font-weight: bold; font-size: 1.2em;">Unavailable</p>', unsafe_allow_html=True)
+                                st.caption("⚠️ Invalid data")
+                            st.markdown('</div>', unsafe_allow_html=True)
+                        
+                        with col5:
                             st.markdown('<div class="metric-card">', unsafe_allow_html=True)
                             signal = latest['signal']
                             prob_up = latest['prob_up'] * 100

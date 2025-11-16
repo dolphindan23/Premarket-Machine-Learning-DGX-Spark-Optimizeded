@@ -41,7 +41,53 @@ class CSVCleaner:
         
         return mappings
     
-    def clean_csv(self, df):
+    def extract_ticker_info(self, df, filename=''):
+        ticker = None
+        company_name = None
+        
+        if filename:
+            filename_upper = filename.upper()
+            common_tickers = {
+                'AAPL': 'Apple Inc.',
+                'MSFT': 'Microsoft Corporation',
+                'GOOGL': 'Alphabet Inc.',
+                'GOOG': 'Alphabet Inc.',
+                'AMZN': 'Amazon.com Inc.',
+                'TSLA': 'Tesla Inc.',
+                'META': 'Meta Platforms Inc.',
+                'NVDA': 'NVIDIA Corporation',
+                'JPM': 'JPMorgan Chase & Co.',
+                'V': 'Visa Inc.',
+                'WMT': 'Walmart Inc.',
+                'DIS': 'The Walt Disney Company',
+                'NFLX': 'Netflix Inc.',
+                'BA': 'The Boeing Company',
+                'IBM': 'International Business Machines',
+                'INTC': 'Intel Corporation',
+                'AMD': 'Advanced Micro Devices',
+                'PYPL': 'PayPal Holdings Inc.',
+                'CRM': 'Salesforce Inc.',
+                'ORCL': 'Oracle Corporation'
+            }
+            
+            for tick, name in common_tickers.items():
+                if tick in filename_upper:
+                    ticker = tick
+                    company_name = name
+                    break
+        
+        if 'ticker' in df.columns or 'symbol' in df.columns:
+            ticker_col = 'ticker' if 'ticker' in df.columns else 'symbol'
+            ticker_value = df[ticker_col].iloc[0] if len(df) > 0 else None
+            if ticker_value:
+                ticker = str(ticker_value).upper()
+        
+        return {
+            'ticker': ticker if ticker else 'Unknown',
+            'company_name': company_name if company_name else 'Unknown Company'
+        }
+    
+    def clean_csv(self, df, filename=''):
         try:
             column_names = df.columns.tolist()
             sample_data = df.head(5).to_dict('records')
@@ -123,6 +169,11 @@ Please respond with ONLY a JSON object (no markdown, no explanations) in this ex
             
             df_cleaned = df_cleaned.dropna()
             
+            ticker_info = self.extract_ticker_info(df, filename)
+            
+            last_close = df_cleaned['close'].iloc[-1] if 'close' in df_cleaned.columns and len(df_cleaned) > 0 else None
+            last_date = df_cleaned['date'].iloc[-1] if 'date' in df_cleaned.columns and len(df_cleaned) > 0 else None
+            
             report = f"""
 ✓ Successfully mapped {len(rename_dict)} columns
 ✓ Confidence: {result.get('confidence', 'unknown')}
@@ -139,7 +190,11 @@ Notes: {result.get('notes', 'N/A')}
                 'success': True,
                 'cleaned_df': df_cleaned,
                 'report': report,
-                'mappings': mappings
+                'mappings': mappings,
+                'ticker': ticker_info['ticker'],
+                'company_name': ticker_info['company_name'],
+                'last_close': last_close,
+                'last_date': last_date
             }
             
         except Exception as e:
