@@ -9,7 +9,20 @@ Preferred communication style: Simple, everyday language.
 ## System Architecture
 
 ### Frontend Architecture
-The application uses Streamlit as its web framework, providing a reactive single-page experience with support for both dark and light themes. Plotly is utilized for interactive visualizations, including candlestick charts with technical indicators (SMA, EMA, MACD, RSI, Bollinger Bands). `st.session_state` manages user preferences and application state. Streamlit was chosen for rapid development and built-in reactivity suitable for data science applications.
+The application uses Streamlit as its web framework, providing a reactive single-page experience with support for both dark and light themes. The interface is organized into 8 main tabs:
+
+1. **How to Use** - Interactive guide with screenshots demonstrating the complete workflow
+2. **Data Upload & Cleaning** - CSV file upload with AI-powered column mapping
+3. **Data Explorer** - Interactive candlestick charts with technical indicators
+4. **ML Training** - Neural network configuration and training interface
+5. **Predictions** - Price forecasting with uncertainty quantification
+6. **Models** - Saved model management
+7. **Vision Prediction Tools** - Chart pattern detection (beta)
+8. **Support the Project** - Developer information and donation options
+
+Plotly is utilized for interactive visualizations, including candlestick charts with technical indicators (SMA, EMA, MACD, RSI, Bollinger Bands). `st.session_state` manages user preferences and application state. Streamlit was chosen for rapid development and built-in reactivity suitable for data science applications.
+
+The "How to Use" tab serves as an onboarding guide featuring real application screenshots that demonstrate data cleaning, visualization, and prediction workflows, helping new users understand the application's capabilities.
 
 ### Backend Architecture
 The backend employs a modular pipeline: `CSVCleaner` for data ingestion, `StockVisualizer` for charting, `ModelTrainer` for model building, and `StockPredictor` for generating predictions.
