@@ -1152,7 +1152,7 @@ with tab7:
         st.markdown("#### 💳 Donate via Stripe (USD)")
         st.markdown("Accept credit cards, debit cards, and other payment methods")
         
-        stripe_payment_link = "PLACEHOLDER_FOR_STRIPE_LINK"
+        stripe_payment_link = "https://donate.stripe.com/6oU9AT1eu1WxgU70E9fw400"
         
         if "PLACEHOLDER" in stripe_payment_link:
             st.info("""
