@@ -773,6 +773,21 @@ with tab6:
     st.header("👁️ Vision Prediction Tools - Pattern Detection")
     st.markdown("*Cloud-Powered by HuggingFace YOLOv8 API (GPU-Accelerated)*")
     
+    st.error("🚧 **EARLY BETA - Currently Not Functional**")
+    st.warning("""
+    **Important Notice:**  
+    This feature is in early beta development and **does not currently work** due to HuggingFace API limitations. 
+    The YOLOv8 pattern detection model is not deployed on HuggingFace's Serverless Inference API.
+    
+    **Status:** This is a high priority for the development team. We're actively working on:
+    - Migrating to a supported inference provider
+    - Deploying the model to a dedicated endpoint
+    - Finding alternative pattern detection solutions
+    
+    Thank you for your patience as we work to bring this feature online! 🙏
+    """)
+    st.markdown("---")
+    
     from utils.pattern_detector import PatternDetector
     pattern_detector = PatternDetector()
     
@@ -980,13 +995,11 @@ with tab6:
     with vision_tab2:
         st.markdown("### 📤 Analyze External Chart Screenshots")
         
-        st.warning("⚠️ **BETA FEATURE - Currently Not Functional**")
         st.info("""
-        This feature is currently under development and not operational at the moment. 
-        We're working to improve external image analysis capabilities.
+        **Note:** This sub-feature is part of the Vision Prediction Tools early beta. 
+        Like the main feature, it's currently not functional due to API limitations.
         
-        **In the meantime:** Please use the "📊 Analyze Your Data" tab which is fully functional 
-        and works great with your uploaded stock data!
+        Please refer to the main disclaimer above for more information about the development status.
         """)
         
         st.markdown("---")
