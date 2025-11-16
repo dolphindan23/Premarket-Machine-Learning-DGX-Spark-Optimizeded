@@ -956,6 +956,17 @@ with tab6:
     
     with vision_tab2:
         st.markdown("### 📤 Analyze External Chart Screenshots")
+        
+        st.warning("⚠️ **BETA FEATURE - Currently Not Functional**")
+        st.info("""
+        This feature is currently under development and not operational at the moment. 
+        We're working to improve external image analysis capabilities.
+        
+        **In the meantime:** Please use the "📊 Analyze Your Data" tab which is fully functional 
+        and works great with your uploaded stock data!
+        """)
+        
+        st.markdown("---")
         st.markdown("Upload a screenshot from TradingView, Yahoo Finance, or any other source to detect patterns.")
         
         uploaded_chart = st.file_uploader(
