@@ -163,7 +163,7 @@ if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
     </div>
     """, unsafe_allow_html=True)
 
-tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8 = st.tabs([
+tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9 = st.tabs([
     "📚 How to Use",
     "📤 Data Upload & Cleaning",
     "📊 Data Explorer", 
@@ -171,7 +171,8 @@ tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8 = st.tabs([
     "🎯 Predictions",
     "💾 Models",
     "👁️ Vision Prediction Tools",
-    "💝 Support the Project"
+    "💝 Support the Project",
+    "👥 Community"
 ])
 
 with tab1:
@@ -1502,6 +1503,98 @@ with tab8:
     
     st.markdown("---")
     st.success("Thank you for considering supporting this project! Every contribution helps keep this tool free and open-source. 🙏")
+
+with tab9:
+    st.header("👥 Join Our Community")
+    
+    st.markdown("""
+    Connect with other users, share insights, get help, and stay updated on new features!
+    """)
+    
+    st.markdown("---")
+    
+    col1, col2 = st.columns([2, 1])
+    
+    with col1:
+        st.subheader("💬 Discord Community")
+        st.markdown("""
+        Join our Discord server to:
+        - 🤝 Connect with other traders and data enthusiasts
+        - 💡 Share trading strategies and insights
+        - 🐛 Report bugs and request features
+        - 📈 Discuss market predictions and ML models
+        - 🎓 Learn from the community
+        - 🔔 Get announcements about updates and new features
+        
+        Whether you're just starting out or you're an experienced trader, everyone is welcome!
+        """)
+        
+        discord_link = "https://discord.gg/gswqZbWW"
+        
+        st.markdown(f"""
+        <a href="{discord_link}" target="_blank">
+            <button style="
+                background: linear-gradient(90deg, #5865F2 0%, #7289DA 100%);
+                color: white;
+                padding: 15px 40px;
+                border: none;
+                border-radius: 8px;
+                font-size: 18px;
+                font-weight: bold;
+                cursor: pointer;
+                width: 100%;
+                margin: 20px 0;
+                box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+            ">
+                🎮 Join Discord Server
+            </button>
+        </a>
+        """, unsafe_allow_html=True)
+        
+        st.caption("Click the button above to join our Discord community • Free to join!")
+    
+    with col2:
+        st.markdown("### 📊 Community Stats")
+        st.markdown("""
+        Join a growing community of:
+        - Stock market enthusiasts
+        - ML/AI developers
+        - Data scientists
+        - Trading algorithm builders
+        
+        **Active discussions on:**
+        - LSTM model optimization
+        - Technical indicator strategies
+        - Data preprocessing tips
+        - Prediction accuracy improvements
+        """)
+    
+    st.markdown("---")
+    
+    st.subheader("🌟 Community Guidelines")
+    st.markdown("""
+    To keep our community welcoming and productive:
+    
+    ✅ **Do:**
+    - Be respectful and supportive
+    - Share knowledge and help others
+    - Provide constructive feedback
+    - Discuss trading ideas and ML techniques
+    - Report technical issues
+    
+    ❌ **Don't:**
+    - Share financial advice as fact (disclaimer: not financial advice!)
+    - Spam or advertise unrelated products
+    - Share harmful or offensive content
+    - Guarantee specific returns or outcomes
+    
+    **Remember:** All predictions and discussions are for educational purposes only. 
+    Always do your own research and consult with qualified financial advisors.
+    """)
+    
+    st.markdown("---")
+    
+    st.info("👋 **New to Discord?** Discord is a free chat platform where communities gather. You can use it in your browser or download the app!")
 
 st.markdown("---")
 st.markdown("*Built with Streamlit • Powered by TensorFlow & OpenAI*")
