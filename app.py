@@ -163,7 +163,8 @@ if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
     </div>
     """, unsafe_allow_html=True)
 
-tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs([
+tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8 = st.tabs([
+    "📚 How to Use",
     "📤 Data Upload & Cleaning",
     "📊 Data Explorer", 
     "🧠 ML Training",
@@ -174,6 +175,130 @@ tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs([
 ])
 
 with tab1:
+    st.header("📚 How to Use This Application")
+    st.markdown("""
+    Welcome to the **AI Stock Market Prediction Dashboard**! This guide will walk you through 
+    the complete workflow from uploading data to generating predictions.
+    """)
+    
+    st.markdown("---")
+    
+    st.subheader("🎯 Overview")
+    st.markdown("""
+    This application provides a complete pipeline for stock market analysis and prediction:
+    
+    1. **Upload & Clean** - Import CSV files with intelligent AI-powered data cleaning
+    2. **Explore & Visualize** - Analyze trends with interactive charts and technical indicators
+    3. **Train Models** - Build custom LSTM/GRU neural networks for your data
+    4. **Generate Predictions** - Create multi-day forecasts with uncertainty estimates
+    """)
+    
+    st.markdown("---")
+    
+    st.subheader("📋 Step 1: Upload & Clean Your Data")
+    st.markdown("""
+    Start by uploading a CSV file containing stock market data. The AI agent will automatically:
+    - Identify the correct columns (Date, Open, High, Low, Close, Volume)
+    - Clean and standardize the data format
+    - Extract ticker symbol and company information
+    - Provide detailed statistics and cleaning reports
+    """)
+    
+    st.image("attached_assets/Screenshot from 2025-11-16 12-32-28_1763325247149.png", 
+             caption="Example: CSV Upload showing raw data, column mapping, cleaned data, and statistics",
+             use_container_width=True)
+    
+    st.markdown("""
+    **What you see in this example:**
+    - **Raw Data Preview** - Your original CSV file contents
+    - **Column Information** - Automatic detection of data types and formats
+    - **Cleaned Data** - Standardized output ready for analysis
+    - **Cleaning Report** - Summary of transformations applied
+    - **Data Statistics** - Mean, std dev, min/max values for all columns
+    """)
+    
+    st.markdown("---")
+    
+    st.subheader("📊 Step 2: Explore & Visualize")
+    st.markdown("""
+    Once your data is cleaned, navigate to the **Data Explorer** tab to:
+    - View interactive candlestick charts
+    - Add technical indicators (SMA, EMA, MACD, RSI, Bollinger Bands)
+    - Analyze price movements and volume patterns
+    - Identify trends and support/resistance levels
+    """)
+    
+    st.image("attached_assets/Screenshot from 2025-11-16 12-26-15_1763325247149.png",
+             caption="Example: Interactive candlestick chart with SMA and EMA technical indicators for VISA (V)",
+             use_container_width=True)
+    
+    st.markdown("""
+    **What you see in this example:**
+    - **Stock Information** - Ticker symbol (V), company name (Visa Inc.), last price ($100.05), and date
+    - **Data Metrics** - Total data points (1899), latest price, and total change percentage (809.24%)
+    - **Candlestick Chart** - Historical price movements with green (up) and red (down) candles
+    - **Technical Indicators** - SMA and EMA lines overlaid on the price chart
+    - **Interactive Controls** - Chart type selection and indicator toggles
+    """)
+    
+    st.markdown("---")
+    
+    st.subheader("🎯 Step 3: Train Models & Generate Predictions")
+    st.markdown("""
+    Use the **ML Training** tab to build your neural network, then view results in the **Predictions** tab:
+    - Choose model architecture (LSTM, GRU, or Bidirectional LSTM)
+    - Configure training parameters (epochs, batch size, sequence length)
+    - Generate predictions for 1-30 days ahead
+    - View confidence intervals using Monte Carlo dropout
+    - Compare historical predictions vs actual prices
+    """)
+    
+    st.image("attached_assets/Screenshot from 2025-11-16 12-25-47_1763325247149.png",
+             caption="Example: Prediction results showing price targets, confidence levels, and detailed forecasts",
+             use_container_width=True)
+    
+    st.markdown("""
+    **What you see in this example:**
+    - **Main Price Target** - Predicted price ($316.77) with confidence interval
+    - **Detailed Metrics** - Current price, predicted price, confidence level (89.8%), and RMSE
+    - **Historical Predictions vs Actual** - Chart comparing model predictions (green line) against real prices (white line) with uncertainty bands
+    - **Prediction Details Table** - Day-by-day breakdown with Open, High, Low, Close predictions and confidence scores
+    """)
+    
+    st.markdown("---")
+    
+    st.subheader("💡 Tips for Best Results")
+    st.markdown("""
+    **Data Quality:**
+    - Use at least 500-1000 data points for reliable training
+    - Ensure your CSV has consistent date formatting
+    - Remove any gaps or missing trading days if possible
+    
+    **Model Training:**
+    - Start with default parameters (60-day sequence, 50 epochs)
+    - LSTM works well for most stocks; try Bidirectional LSTM for complex patterns
+    - More epochs = better training but longer wait time
+    
+    **Making Predictions:**
+    - Shorter prediction windows (1-7 days) are generally more accurate
+    - Pay attention to confidence levels - higher is better
+    - Use predictions as one of many tools, not the only factor
+    
+    **Understanding Uncertainty:**
+    - The shaded bands show prediction uncertainty ranges
+    - Wider bands = less confident prediction
+    - Monte Carlo dropout provides probabilistic estimates
+    """)
+    
+    st.markdown("---")
+    
+    st.info("""
+    **🚀 Quick Start:** Upload CSV → Clean Data → Train Model → View Predictions
+    
+    Need help? Check the sidebar for feature descriptions and important disclaimers.
+    """)
+
+with tab2:
     st.header("📤 Smart CSV Upload & Cleaning")
     st.markdown("Upload any CSV file with stock data. The AI agent will automatically identify and extract the required columns.")
     
@@ -267,7 +392,7 @@ with tab1:
         ✓ Validate ranges  
         """)
 
-with tab2:
+with tab3:
     st.header("📊 Data Explorer & Technical Analysis")
     
     if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
@@ -333,7 +458,7 @@ with tab2:
     else:
         st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
 
-with tab3:
+with tab4:
     st.header("🧠 ML Model Training")
     
     if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
@@ -459,7 +584,7 @@ with tab3:
     else:
         st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
 
-with tab4:
+with tab5:
     st.header("🎯 Stock Predictions & Trading Signals")
     
     st.error("⚠️ **IMPORTANT DISCLAIMER**")
@@ -723,7 +848,7 @@ with tab4:
     else:
         st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
 
-with tab5:
+with tab6:
     st.header("💾 Saved Models")
     
     if os.path.exists('models') and os.listdir('models'):
@@ -770,7 +895,7 @@ with tab5:
     - Use the best performing model for predictions
     """)
 
-with tab6:
+with tab7:
     st.header("👁️ Vision Prediction Tools - Pattern Detection")
     st.markdown("*Cloud-Powered by HuggingFace YOLOv8 API (GPU-Accelerated)*")
     
@@ -1093,7 +1218,7 @@ with tab6:
     - [HuggingFace Pricing](https://huggingface.co/pricing) - Free tier available!
     """)
 
-with tab7:
+with tab8:
     st.header("💝 Support the Project")
     
     col_bio, col_spacer = st.columns([2, 1])
