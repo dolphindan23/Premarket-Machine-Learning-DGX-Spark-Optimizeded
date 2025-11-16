@@ -9,9 +9,6 @@ from utils.csv_cleaner import CSVCleaner
 from utils.data_viz import StockVisualizer
 from utils.ml_trainer import ModelTrainer
 from utils.predictor import StockPredictor
-from utils.auth import Auth
-from utils.payment import PaymentSystem
-from utils.database import Database
 
 st.set_page_config(
     page_title="Stock Market AI Predictor",
@@ -83,47 +80,9 @@ def apply_custom_css():
 
 apply_custom_css()
 
-auth = Auth()
-payment_system = PaymentSystem()
-db = Database()
-
-auth.init_session_state()
-
 with st.sidebar:
     st.title("📈 Stock AI Predictor")
     st.markdown("---")
-    
-    if st.session_state.get('authentication_status'):
-        user_id = st.session_state.get('user_id')
-        tier_info = payment_system.get_user_tier_info(user_id)
-        
-        st.success(f"👤 {st.session_state.get('username')}")
-        
-        tier_display = {
-            'free': '🆓 Free Tier',
-            'pay_per_use': '💳 Pay-Per-Use',
-            'subscription': '⭐ Premium Subscriber'
-        }.get(tier_info['tier'], 'Unknown')
-        
-        st.info(f"**Plan:** {tier_display}")
-        st.metric("CSV Uploads Used", tier_info['upload_count'])
-        
-        if tier_info['tier'] == 'subscription':
-            st.success("✅ Unlimited uploads active")
-        elif tier_info['tier'] == 'free' and tier_info['upload_count'] == 0:
-            st.info("1 free upload remaining")
-        elif tier_info['tier'] == 'free' and tier_info['upload_count'] >= 1:
-            st.warning("Free tier limit reached")
-        
-        if st.button("🚪 Logout", use_container_width=True):
-            auth.logout()
-        
-        st.markdown("---")
-    else:
-        st.info("🔒 Login to track your usage")
-        if auth.login_form():
-            st.rerun()
-        st.markdown("---")
     
     theme_toggle = st.toggle("Dark Mode", value=st.session_state.theme == 'dark')
     if theme_toggle != (st.session_state.theme == 'dark'):
@@ -217,73 +176,6 @@ with tab1:
     st.header("📤 Smart CSV Upload & Cleaning")
     st.markdown("Upload any CSV file with stock data. The AI agent will automatically identify and extract the required columns.")
     
-    if not st.session_state.get('authentication_status'):
-        st.warning("🔒 Please login to upload and analyze stock data")
-        st.info("Create a free account in the sidebar to get started with 1 free CSV upload!")
-        st.stop()
-    
-    user_id = st.session_state.get('user_id')
-    can_upload, upload_count, message = db.can_upload_csv(user_id)
-    tier_info = payment_system.get_user_tier_info(user_id)
-    
-    if not can_upload:
-        st.error("❌ Upload Limit Reached")
-        st.warning(message)
-        
-        st.markdown("---")
-        st.markdown("### 💎 Upgrade Your Plan")
-        
-        col_upgrade1, col_upgrade2 = st.columns(2)
-        
-        with col_upgrade1:
-            st.markdown("""
-            <div style='background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); 
-                        padding: 20px; border-radius: 10px; text-align: center;'>
-                <h3 style='color: white; margin: 0;'>💳 Pay-Per-Use</h3>
-                <div style='font-size: 2em; color: white; margin: 10px 0;'>$2.99</div>
-                <div style='color: #e0e0e0;'>per CSV upload</div>
-            </div>
-            """, unsafe_allow_html=True)
-            
-            if payment_system.is_configured():
-                if st.button("🛒 Buy Single Upload ($2.99)", use_container_width=True, type="primary"):
-                    checkout_url = payment_system.create_checkout_session_one_time(user_id, 2.99)
-                    if checkout_url:
-                        st.success("✅ Redirecting to secure payment...")
-                        st.markdown(f'<meta http-equiv="refresh" content="0;url={checkout_url}">', unsafe_allow_html=True)
-                        st.markdown(f"[Click here if not redirected]({checkout_url})")
-            else:
-                st.info("💳 Payment system setup in progress")
-        
-        with col_upgrade2:
-            st.markdown("""
-            <div style='background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); 
-                        padding: 20px; border-radius: 10px; text-align: center;'>
-                <h3 style='color: white; margin: 0;'>⭐ Premium Monthly</h3>
-                <div style='font-size: 2em; color: white; margin: 10px 0;'>$14.99</div>
-                <div style='color: #e0e0e0;'>unlimited uploads/month</div>
-            </div>
-            """, unsafe_allow_html=True)
-            
-            if payment_system.is_configured():
-                if st.button("🚀 Subscribe Monthly ($14.99)", use_container_width=True, type="primary"):
-                    checkout_url = payment_system.create_checkout_session_subscription(user_id)
-                    if checkout_url:
-                        st.success("✅ Redirecting to secure payment...")
-                        st.markdown(f'<meta http-equiv="refresh" content="0;url={checkout_url}">', unsafe_allow_html=True)
-                        st.markdown(f"[Click here if not redirected]({checkout_url})")
-            else:
-                st.info("💳 Payment system setup in progress")
-        
-        st.markdown("---")
-        st.info("🔒 **Secure Payment**: All payments processed by Stripe. We never store your card details.")
-        st.stop()
-    
-    if tier_info['tier'] == 'free' and upload_count == 0:
-        st.success(f"🎉 {message}")
-    elif tier_info['tier'] == 'subscription':
-        st.success(f"⭐ {message}")
-    
     col1, col2 = st.columns([2, 1])
     
     with col1:
@@ -323,10 +215,6 @@ with tab1:
                                 st.session_state.company_name = result.get('company_name', 'Unknown Company')
                                 st.session_state.last_close = result.get('last_close')
                                 st.session_state.last_date = result.get('last_date')
-                                
-                                ticker = result.get('ticker', 'Unknown')
-                                db.record_csv_upload(user_id, ticker)
-                                
                                 st.success("✓ Data cleaned successfully!")
                                 st.rerun()
                             else:
