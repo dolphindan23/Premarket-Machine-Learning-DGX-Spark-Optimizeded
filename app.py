@@ -163,13 +163,14 @@ if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
     </div>
     """, unsafe_allow_html=True)
 
-tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
+tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs([
     "📤 Data Upload & Cleaning",
     "📊 Data Explorer", 
     "🧠 ML Training",
     "🎯 Predictions",
     "💾 Models",
-    "👁️ Vision Prediction Tools"
+    "👁️ Vision Prediction Tools",
+    "💝 Support the Project"
 ])
 
 with tab1:
@@ -1091,6 +1092,291 @@ with tab6:
     - [Model on HuggingFace](https://huggingface.co/foduucom/stockmarket-pattern-detection-yolov8)
     - [HuggingFace Pricing](https://huggingface.co/pricing) - Free tier available!
     """)
+
+with tab7:
+    st.header("💝 Support the Project")
+    
+    col_bio, col_spacer = st.columns([2, 1])
+    
+    with col_bio:
+        st.markdown("""
+        ### 👨‍💻 About the Developer
+        
+        **Daniel Cuevas** - Solo Developer & Creator
+        
+        #### 🎓 Education & Credentials
+        - **Bachelor of Science** in Plant and Soil Science
+        - **Associate of Computer Science** in Information Technology *(Graduating December 2024)*
+        - Currently pursuing **NVIDIA AI Operations** and **Data Center Certificates**
+        
+        #### 🌱 My Journey
+        
+        After earning my degree in agriculture, I spent years working in physical agricultural science. 
+        However, becoming physically disabled forced me to pivot my career path. What started as a 
+        necessity has become a profound passion.
+        
+        I discovered a new world in:
+        - 💻 Programming (Hardware & Software)
+        - 🤖 Machine Learning & AI
+        - 🧠 Large Language Model (LLM) Interface and Interaction Systems
+        
+        This stock market prediction dashboard represents countless hours of learning, coding, and 
+        innovation. As a solo developer, every feature you see—from the LSTM neural networks to the 
+        AI-powered CSV cleaning—is a labor of love and dedication to my new craft.
+        
+        #### 🎯 Why Support This Project?
+        
+        Your donations help me:
+        - Continue developing free, open-source AI tools
+        - Invest in better computing resources for ML research
+        - Dedicate more time to creating educational content
+        - Support my transition into the tech industry
+        
+        Thank you for considering supporting this journey! 🙏
+        """)
+    
+    st.markdown("---")
+    
+    st.markdown("### 💰 Donation Options")
+    st.markdown("Choose your preferred method to support the development of this project:")
+    
+    donate_tab1, donate_tab2, donate_tab3, donate_tab4, donate_tab5 = st.tabs([
+        "💵 USD (Stripe)", 
+        "₿ Bitcoin", 
+        "🔷 Cardano", 
+        "Ł Litecoin",
+        "ℹ️ Setup Guide"
+    ])
+    
+    with donate_tab1:
+        st.markdown("#### 💳 Donate via Stripe (USD)")
+        st.markdown("Accept credit cards, debit cards, and other payment methods")
+        
+        stripe_payment_link = "PLACEHOLDER_FOR_STRIPE_LINK"
+        
+        if "PLACEHOLDER" in stripe_payment_link:
+            st.info("""
+            **🔧 Stripe Setup Required**
+            
+            To enable USD donations, you need to:
+            1. Create a free Stripe account at [stripe.com](https://stripe.com)
+            2. Create a Payment Link in your Stripe Dashboard
+            3. Copy your payment link and replace the placeholder in the code
+            
+            See the 'ℹ️ Setup Guide' tab for detailed instructions!
+            """)
+        else:
+            st.markdown(f"""
+            <a href="{stripe_payment_link}" target="_blank">
+                <button style="background-color: #635BFF; color: white; padding: 15px 32px; 
+                               text-align: center; font-size: 16px; border: none; 
+                               border-radius: 8px; cursor: pointer; width: 100%;">
+                    💳 Donate via Stripe
+                </button>
+            </a>
+            """, unsafe_allow_html=True)
+            
+            st.caption("Secure payment processing by Stripe • All major cards accepted")
+    
+    with donate_tab2:
+        st.markdown("#### ₿ Bitcoin Donation")
+        
+        btc_address = "PLACEHOLDER_BTC_ADDRESS"
+        
+        if "PLACEHOLDER" in btc_address:
+            st.warning("⚠️ Bitcoin wallet address not configured yet")
+            st.info("Add your Bitcoin wallet address to enable BTC donations")
+        else:
+            try:
+                import qrcode
+                from io import BytesIO
+                
+                qr = qrcode.QRCode(version=1, box_size=10, border=4)
+                qr.add_data(btc_address)
+                qr.make(fit=True)
+                qr_img = qr.make_image(fill_color="#F7931A", back_color="white")
+                
+                buf = BytesIO()
+                qr_img.save(buf, format='PNG')
+                buf.seek(0)
+                
+                col1, col2 = st.columns([1, 1])
+                with col1:
+                    st.image(buf, width=250, caption="Scan with your Bitcoin wallet")
+                with col2:
+                    st.markdown("**Bitcoin Address:**")
+                    st.code(btc_address, language=None)
+                    st.caption("Copy and paste this address into your Bitcoin wallet")
+            except ImportError:
+                st.code(btc_address, language=None)
+                st.caption("Copy this address to your Bitcoin wallet")
+    
+    with donate_tab3:
+        st.markdown("#### 🔷 Cardano (ADA) Donation")
+        
+        ada_address = "PLACEHOLDER_ADA_ADDRESS"
+        
+        if "PLACEHOLDER" in ada_address:
+            st.warning("⚠️ Cardano wallet address not configured yet")
+            st.info("Add your Cardano wallet address to enable ADA donations")
+        else:
+            try:
+                import qrcode
+                from io import BytesIO
+                
+                qr = qrcode.QRCode(version=1, box_size=10, border=4)
+                qr.add_data(ada_address)
+                qr.make(fit=True)
+                qr_img = qr.make_image(fill_color="#0033AD", back_color="white")
+                
+                buf = BytesIO()
+                qr_img.save(buf, format='PNG')
+                buf.seek(0)
+                
+                col1, col2 = st.columns([1, 1])
+                with col1:
+                    st.image(buf, width=250, caption="Scan with your Cardano wallet")
+                with col2:
+                    st.markdown("**Cardano Address:**")
+                    st.code(ada_address, language=None)
+                    st.caption("Copy and paste this address into your Cardano wallet")
+            except ImportError:
+                st.code(ada_address, language=None)
+                st.caption("Copy this address to your Cardano wallet")
+    
+    with donate_tab4:
+        st.markdown("#### Ł Litecoin Donation")
+        
+        ltc_address = "PLACEHOLDER_LTC_ADDRESS"
+        
+        if "PLACEHOLDER" in ltc_address:
+            st.warning("⚠️ Litecoin wallet address not configured yet")
+            st.info("Add your Litecoin wallet address to enable LTC donations")
+        else:
+            try:
+                import qrcode
+                from io import BytesIO
+                
+                qr = qrcode.QRCode(version=1, box_size=10, border=4)
+                qr.add_data(ltc_address)
+                qr.make(fit=True)
+                qr_img = qr.make_image(fill_color="#345D9D", back_color="white")
+                
+                buf = BytesIO()
+                qr_img.save(buf, format='PNG')
+                buf.seek(0)
+                
+                col1, col2 = st.columns([1, 1])
+                with col1:
+                    st.image(buf, width=250, caption="Scan with your Litecoin wallet")
+                with col2:
+                    st.markdown("**Litecoin Address:**")
+                    st.code(ltc_address, language=None)
+                    st.caption("Copy and paste this address into your Litecoin wallet")
+            except ImportError:
+                st.code(ltc_address, language=None)
+                st.caption("Copy this address to your Litecoin wallet")
+    
+    with donate_tab5:
+        st.markdown("### 📋 Complete Setup Guide")
+        
+        st.markdown("#### 🔧 How to Configure Donation Methods")
+        
+        with st.expander("💳 Setting Up Stripe (USD Donations)", expanded=True):
+            st.markdown("""
+            **Step 1: Create a Stripe Account**
+            1. Go to [stripe.com](https://stripe.com) and click "Start now"
+            2. Fill in your business information (you can use your name as a sole proprietor)
+            3. Verify your email address
+            
+            **Step 2: Create a Payment Link**
+            1. Log into your Stripe Dashboard
+            2. Click on "Payment Links" in the left sidebar (under "Payments")
+            3. Click "New" or "+ New payment link"
+            4. Configure your payment link:
+               - **Product**: "Donation to Stock Market AI Predictor"
+               - **Price**: Select "Customer chooses price" (allows any amount)
+               - **Currency**: USD
+            5. Click "Create link"
+            6. Copy the payment link URL (looks like: `https://buy.stripe.com/...`)
+            
+            **Step 3: Add the Link to Your App**
+            1. Open `app.py` in your code editor
+            2. Find the line: `stripe_payment_link = "PLACEHOLDER_FOR_STRIPE_LINK"`
+            3. Replace it with: `stripe_payment_link = "YOUR_ACTUAL_STRIPE_LINK"`
+            4. Save the file and restart the app
+            
+            **Fees:** Stripe charges 2.9% + $0.30 per transaction
+            
+            **Payout:** Funds are deposited to your bank account within 2-7 business days
+            """)
+        
+        with st.expander("₿ Adding Bitcoin Address"):
+            st.markdown("""
+            **Step 1: Get a Bitcoin Wallet**
+            - Popular options: Coinbase, Blockchain.com, Exodus, Electrum
+            - Download and set up your preferred wallet
+            
+            **Step 2: Find Your Receive Address**
+            1. Open your Bitcoin wallet
+            2. Look for "Receive" or "Receive Bitcoin"
+            3. Copy your Bitcoin address (starts with `1`, `3`, or `bc1`)
+            
+            **Step 3: Add to Your App**
+            1. Open `app.py`
+            2. Find: `btc_address = "PLACEHOLDER_BTC_ADDRESS"`
+            3. Replace with: `btc_address = "your_actual_bitcoin_address"`
+            4. Save and restart the app
+            
+            **Security Tip:** Never share your private keys, only your public receiving address!
+            """)
+        
+        with st.expander("🔷 Adding Cardano Address"):
+            st.markdown("""
+            **Step 1: Get a Cardano Wallet**
+            - Recommended: Daedalus (full node), Yoroi (light wallet), or Eternl
+            - Download and set up your wallet
+            
+            **Step 2: Find Your Receive Address**
+            1. Open your Cardano wallet
+            2. Navigate to "Receive" section
+            3. Copy your ADA address (starts with `addr1`)
+            
+            **Step 3: Add to Your App**
+            1. Open `app.py`
+            2. Find: `ada_address = "PLACEHOLDER_ADA_ADDRESS"`
+            3. Replace with: `ada_address = "your_actual_cardano_address"`
+            4. Save and restart the app
+            """)
+        
+        with st.expander("Ł Adding Litecoin Address"):
+            st.markdown("""
+            **Step 1: Get a Litecoin Wallet**
+            - Options: Litecoin Core, Exodus, Coinbase, Electrum-LTC
+            - Install and configure your wallet
+            
+            **Step 2: Find Your Receive Address**
+            1. Open your Litecoin wallet
+            2. Click on "Receive" or "Receive Litecoin"
+            3. Copy your LTC address (starts with `L`, `M`, or `ltc1`)
+            
+            **Step 3: Add to Your App**
+            1. Open `app.py`
+            2. Find: `ltc_address = "PLACEHOLDER_LTC_ADDRESS"`
+            3. Replace with: `ltc_address = "your_actual_litecoin_address"`
+            4. Save and restart the app
+            """)
+        
+        st.markdown("---")
+        st.info("""
+        **💡 Quick Tip:** You can configure any combination of these methods. 
+        Start with just Stripe for USD donations, then add crypto addresses as you set up wallets.
+        
+        **Need Help?** All wallet addresses are public and safe to share. Only keep your private keys/seed phrases secret!
+        """)
+    
+    st.markdown("---")
+    st.success("Thank you for considering supporting this project! Every contribution helps keep this tool free and open-source. 🙏")
 
 st.markdown("---")
 st.markdown("*Built with Streamlit • Powered by TensorFlow & OpenAI*")
