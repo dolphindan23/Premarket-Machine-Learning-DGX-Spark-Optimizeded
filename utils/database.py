@@ -20,14 +20,13 @@ class Database:
         finally:
             conn.close()
     
-    def get_or_create_user(self, user_id, email=None, username=None):
-        """Get existing user or create new one with free tier"""
+    def get_user_by_username(self, username):
+        """Get user by username"""
         with self.get_connection() as conn:
             cursor = conn.cursor()
-            
             cursor.execute(
-                "SELECT user_id, email, username, tier, subscription_status FROM users WHERE user_id = %s",
-                (user_id,)
+                "SELECT user_id, email, username, tier, subscription_status, password_hash FROM users WHERE user_id = %s",
+                (username,)
             )
             user = cursor.fetchone()
             
@@ -37,14 +36,20 @@ class Database:
                     'email': user[1],
                     'username': user[2],
                     'tier': user[3],
-                    'subscription_status': user[4]
+                    'subscription_status': user[4],
+                    'password_hash': user[5]
                 }
-            
+            return None
+    
+    def create_user(self, user_id, email, username, password_hash):
+        """Create a new user with hashed password"""
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
             cursor.execute(
-                """INSERT INTO users (user_id, email, username, tier) 
-                   VALUES (%s, %s, %s, 'free') 
+                """INSERT INTO users (user_id, email, username, password_hash, tier) 
+                   VALUES (%s, %s, %s, %s, 'free') 
                    RETURNING user_id, email, username, tier, subscription_status""",
-                (user_id, email, username)
+                (user_id, email, username, password_hash)
             )
             new_user = cursor.fetchone()
             
@@ -55,6 +60,20 @@ class Database:
                 'tier': new_user[3],
                 'subscription_status': new_user[4]
             }
+    
+    def get_or_create_user(self, user_id, email=None, username=None):
+        """Get existing user or create new one with free tier (backward compatibility)"""
+        user = self.get_user_by_username(user_id)
+        if user:
+            return user
+        
+        return {
+            'user_id': user_id,
+            'email': email,
+            'username': username,
+            'tier': 'free',
+            'subscription_status': None
+        }
     
     def get_upload_count(self, user_id):
         """Get total CSV uploads for a user"""
@@ -111,6 +130,33 @@ class Database:
             return True, upload_count, "Free tier: 1 CSV remaining"
         
         if tier == 'pay_per_use':
-            return True, upload_count, "Pay-per-use: $2.99 per CSV"
+            purchased_credits = self.get_available_credits(user_id)
+            if purchased_credits > 0:
+                return True, upload_count, f"Pay-per-use: {purchased_credits} credit(s) remaining"
+            else:
+                return False, upload_count, "No credits remaining. Purchase more to continue."
         
         return False, upload_count, "Upload limit reached. Please upgrade your plan."
+    
+    def get_available_credits(self, user_id):
+        """Get number of available upload credits for pay-per-use tier"""
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                """SELECT COUNT(*) FROM payments 
+                   WHERE user_id = %s AND payment_type = 'pay_per_use' AND status = 'completed'""",
+                (user_id,)
+            )
+            total_payments = cursor.fetchone()[0]
+            
+            cursor.execute(
+                "SELECT COUNT(*) FROM csv_uploads WHERE user_id = %s",
+                (user_id,)
+            )
+            total_uploads = cursor.fetchone()[0]
+            
+            free_tier_allowance = 1
+            credits_purchased = total_payments
+            credits_used = max(0, total_uploads - free_tier_allowance)
+            
+            return max(0, credits_purchased - credits_used)

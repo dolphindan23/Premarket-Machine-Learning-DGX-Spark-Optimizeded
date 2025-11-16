@@ -1,10 +1,21 @@
 import streamlit as st
 import streamlit_authenticator as stauth
+import bcrypt
 from utils.database import Database
 
 class Auth:
     def __init__(self):
         self.db = Database()
+    
+    def hash_password(self, password):
+        """Hash a password using bcrypt"""
+        return bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
+    
+    def verify_password(self, password, hashed):
+        """Verify a password against its hash"""
+        if not hashed:
+            return False
+        return bcrypt.checkpw(password.encode('utf-8'), hashed.encode('utf-8'))
         
     def init_session_state(self):
         """Initialize authentication session state"""
@@ -35,17 +46,17 @@ class Auth:
                 
                 if submit:
                     if username and password:
-                        user_data = self.db.get_or_create_user(
-                            user_id=username,
-                            username=username
-                        )
+                        user = self.db.get_user_by_username(username)
                         
-                        st.session_state['authentication_status'] = True
-                        st.session_state['username'] = username
-                        st.session_state['user_id'] = username
-                        st.session_state['user_data'] = user_data
-                        st.success("✓ Login successful!")
-                        st.rerun()
+                        if user and self.verify_password(password, user.get('password_hash')):
+                            st.session_state['authentication_status'] = True
+                            st.session_state['username'] = username
+                            st.session_state['user_id'] = username
+                            st.session_state['user_data'] = user
+                            st.success("✓ Login successful!")
+                            st.rerun()
+                        else:
+                            st.error("❌ Invalid username or password")
                     else:
                         st.error("Please enter both username and password")
         
@@ -63,19 +74,27 @@ class Auth:
                         st.error("Please fill in all fields")
                     elif new_password != confirm_password:
                         st.error("Passwords do not match")
+                    elif len(new_password) < 6:
+                        st.error("Password must be at least 6 characters long")
                     else:
-                        user_data = self.db.get_or_create_user(
-                            user_id=new_username,
-                            email=new_email,
-                            username=new_username
-                        )
-                        
-                        st.session_state['authentication_status'] = True
-                        st.session_state['username'] = new_username
-                        st.session_state['user_id'] = new_username
-                        st.session_state['user_data'] = user_data
-                        st.success("✓ Account created successfully!")
-                        st.rerun()
+                        existing_user = self.db.get_user_by_username(new_username)
+                        if existing_user:
+                            st.error("❌ Username already exists. Please choose another.")
+                        else:
+                            password_hash = self.hash_password(new_password)
+                            user_data = self.db.create_user(
+                                user_id=new_username,
+                                email=new_email,
+                                username=new_username,
+                                password_hash=password_hash
+                            )
+                            
+                            st.session_state['authentication_status'] = True
+                            st.session_state['username'] = new_username
+                            st.session_state['user_id'] = new_username
+                            st.session_state['user_data'] = user_data
+                            st.success("✓ Account created successfully!")
+                            st.rerun()
         
         return False
     
