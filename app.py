@@ -9,6 +9,7 @@ from utils.csv_cleaner import CSVCleaner
 from utils.data_viz import StockVisualizer
 from utils.ml_trainer import ModelTrainer
 from utils.predictor import StockPredictor
+from utils.premarketml_client import PreMarketMLClient
 
 st.set_page_config(
     page_title="Stock Market AI Predictor",
@@ -88,6 +89,29 @@ with st.sidebar:
     if theme_toggle != (st.session_state.theme == 'dark'):
         st.session_state.theme = 'dark' if theme_toggle else 'light'
         st.rerun()
+    
+    st.markdown("---")
+    
+    st.markdown("### 🖥️ Backend Status")
+    jetson_client = PreMarketMLClient()
+    status = jetson_client.get_status()
+    
+    if status['success']:
+        st.success("🟢 Jetson Online")
+        col1, col2 = st.columns(2)
+        with col1:
+            if status.get('ml_available', False):
+                st.markdown("✅ **ML Ready**")
+            else:
+                st.markdown("❌ **ML Offline**")
+        with col2:
+            if status.get('vision_available', False):
+                st.markdown("✅ **Vision Ready**")
+            else:
+                st.markdown("❌ **Vision Offline**")
+    else:
+        st.error("🔴 Backend Offline")
+        st.caption(status.get('error', 'Connection failed'))
     
     st.markdown("---")
     st.markdown("### About")
@@ -898,21 +922,18 @@ with tab6:
 
 with tab7:
     st.header("👁️ Vision Prediction Tools - Pattern Detection")
-    st.markdown("*Cloud-Powered by HuggingFace YOLOv8 API (GPU-Accelerated)*")
+    st.markdown("*GPU-Powered by Jetson Thor via YOLOv8 (Cloudflare Tunnel)*")
     
-    st.error("🚧 **EARLY BETA - Currently Not Functional**")
-    st.warning("""
-    **Important Notice:**  
-    This feature is in early beta development and **does not currently work** due to HuggingFace API limitations. 
-    The YOLOv8 pattern detection model is not deployed on HuggingFace's Serverless Inference API.
+    jetson_vision_client = PreMarketMLClient()
+    jetson_status = jetson_vision_client.get_status()
     
-    **Status:** This is a high priority for the development team. We're actively working on:
-    - Migrating to a supported inference provider
-    - Deploying the model to a dedicated endpoint
-    - Finding alternative pattern detection solutions
+    if jetson_status.get('vision_available', False):
+        st.success("✅ **Vision Tools Active** - Jetson Thor backend is online and ready!")
+    else:
+        st.warning("⚠️ **Vision Backend Offline** - Pattern detection requires Jetson Thor to be running")
+        if not jetson_status.get('success', False):
+            st.error(f"Connection Error: {jetson_status.get('error', 'Unknown error')}")
     
-    Thank you for your patience as we work to bring this feature online! 🙏
-    """)
     st.markdown("---")
     
     from utils.pattern_detector import PatternDetector
@@ -922,34 +943,36 @@ with tab7:
     col_status, col_setup = st.columns([2, 1])
     
     with col_status:
-        if pattern_detector.model_available:
-            st.success("✅ HuggingFace API: Connected")
-            st.success("✅ Pattern Detection: Ready")
+        if jetson_status.get('success', False):
+            st.success("✅ Jetson Thor: Connected")
+            if jetson_status.get('vision_available', False):
+                st.success("✅ YOLOv8 Pattern Detection: Ready")
+            else:
+                st.warning("⚠️ YOLOv8 Pattern Detection: Loading")
             st.success("✅ Kaleido Image Engine: Ready")
-            st.info("☁️ Running on cloud GPU (no local installation needed!)")
+            st.info("🖥️ Running on Jetson Thor GPU (high performance!)")
         else:
-            st.error("❌ HuggingFace API: Not Configured")
+            st.error("❌ Jetson Thor: Offline")
             st.warning("⚠️ Pattern Detection: Unavailable")
             st.info("ℹ️ Kaleido Image Engine: Ready")
     
     with col_setup:
-        if not pattern_detector.model_available:
-            st.markdown("**⚡ Quick Setup:**")
-            st.markdown("1️⃣ Get [free HF token](https://huggingface.co/settings/tokens)")
-            st.markdown("2️⃣ Add to Secrets:")
-            st.code("HUGGINGFACE_API_TOKEN", language="text")
-            st.markdown("3️⃣ Restart workflow ↗️")
-            st.caption("💡 Free tier available!")
+        if not jetson_status.get('success', False):
+            st.markdown("**🔧 Troubleshooting:**")
+            st.markdown("1️⃣ Ensure Jetson Thor is running")
+            st.markdown("2️⃣ Verify Cloudflare tunnel is active")
+            st.markdown("3️⃣ Check PREMARKETML_API_URL in Secrets")
+            st.markdown("4️⃣ Restart Streamlit workflow")
         else:
-            st.success("✅ Ready to detect patterns!")
+            st.success("✅ Backend connected!")
             with st.expander("ℹ️ How it works"):
                 st.markdown("""
-                **Cloud-Based Detection:**
-                - Your charts are sent to HuggingFace's servers
-                - GPU-accelerated inference (~20ms per image)
-                - No local installation required
-                - Free tier: Limited requests/month
-                - PRO: $9/mo + $2 credits (~$0.0000024/detection)
+                **Jetson Thor GPU Detection:**
+                - Charts sent via Cloudflare Tunnel
+                - YOLOv8 GPU inference on Jetson Thor
+                - Detects Head & Shoulders, Triangles, Double Tops/Bottoms
+                - Sub-second detection time
+                - Private, dedicated backend (your Jetson!)
                 """)
     
     st.markdown("---")
@@ -961,8 +984,8 @@ with tab7:
         
         if 'cleaned_df' not in st.session_state or st.session_state.cleaned_df is None:
             st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
-        elif not pattern_detector.model_available:
-            st.warning("⚠️ Install ultralytics package to use this feature (see System Status above)")
+        elif not jetson_status.get('vision_available', False):
+            st.warning("⚠️ Jetson Thor vision backend is offline. Please check the System Status above.")
         else:
             df = st.session_state.cleaned_df
             from utils.data_viz import StockVisualizer
@@ -1063,24 +1086,20 @@ with tab7:
                 else:
                     log("[SUCCESS] Chart visualization complete")
                     log("")
-                    log("[CLOUD API] Sending to HuggingFace Inference API...")
+                    log("[JETSON API] Sending to Jetson Thor via Cloudflare Tunnel...")
                     log("-" * 60)
                     
-                    pattern_result = pattern_detector.load_pattern_detection_model()
+                    log("[INFO] Connecting to Jetson backend...")
+                    log(f"[INFO] Endpoint: {jetson_vision_client.base_url}/vision/detect")
+                    log("[INFO] Running YOLOv8 pattern detection on Jetson GPU...")
                     
-                    if pattern_result['success']:
-                        log("[SUCCESS] API connection verified")
-                        log("[INFO] Running pattern detection on cloud GPU...")
-                        
-                        pattern_detections = pattern_detector.detect_patterns(chart_img)
-                        
-                        if pattern_detections['success']:
-                            log(f"[SUCCESS] Pattern detection complete: {pattern_detections['count']} pattern(s) detected")
-                        else:
-                            log(f"[ERROR] Pattern detection failed: {pattern_detections['error']}")
+                    pattern_detections = jetson_vision_client.detect_patterns(chart_img, "chart.png")
+                    
+                    if pattern_detections.get('success', False):
+                        log(f"[SUCCESS] Pattern detection complete: {pattern_detections.get('count', 0)} pattern(s) detected")
+                        log(f"[INFO] {pattern_detections.get('message', 'Detection completed')}")
                     else:
-                        log(f"[ERROR] API connection failed: {pattern_result['error']}")
-                        pattern_detections = {'success': False, 'count': 0}
+                        log(f"[ERROR] Pattern detection failed: {pattern_detections.get('error', 'Unknown error')}")
                     
                     log("")
                     log("=" * 60)
@@ -1090,43 +1109,60 @@ with tab7:
                     st.markdown("---")
                     st.markdown("### 📊 Detected Patterns")
                     
-                    if pattern_detections['success'] and pattern_detections['count'] > 0:
-                        st.success(f"✓ Found {pattern_detections['count']} chart pattern(s)")
+                    if pattern_detections.get('success', False):
+                        pattern_count = pattern_detections.get('count', 0)
                         
-                        col_img, col_details = st.columns([2, 1])
-                        
-                        with col_img:
-                            st.markdown("**Annotated Chart**")
-                            st.image(pattern_detections['annotated_image'], use_container_width=True)
-                        
-                        with col_details:
-                            st.markdown("**Detected Patterns**")
-                            for i, detection in enumerate(pattern_detections['detections'], 1):
-                                st.markdown(f"**{i}. {detection['pattern']}**")
-                                confidence_pct = detection['confidence'] * 100
-                                st.metric("Confidence", f"{confidence_pct:.1f}%")
-                                st.markdown("---")
+                        if pattern_count > 0:
+                            st.success(f"✓ Found {pattern_count} chart pattern(s)")
                             
-                            pattern_names = [d['pattern'] for d in pattern_detections['detections']]
+                            col_img, col_details = st.columns([2, 1])
                             
-                            st.markdown("**Trading Signal:**")
-                            if any('Head and shoulders top' in p for p in pattern_names) or any('M_Head' in p for p in pattern_names):
-                                st.warning("⚠️ **Bearish Reversal**")
-                            elif any('Head and shoulders bottom' in p for p in pattern_names) or any('W_Bottom' in p for p in pattern_names):
-                                st.success("✅ **Bullish Reversal**")
-                            elif any('Triangle' in p for p in pattern_names):
-                                st.info("📊 **Continuation Pattern**")
+                            with col_img:
+                                st.markdown("**Annotated Chart**")
+                                if 'annotated_image' in pattern_detections:
+                                    st.image(pattern_detections['annotated_image'], use_container_width=True)
+                                elif 'annotated_image_url' in pattern_detections:
+                                    st.info(f"📸 Annotated image available at: {pattern_detections['annotated_image_url']}")
+                                    st.markdown(f"[View Annotated Chart]({pattern_detections['annotated_image_url']})")
+                                else:
+                                    st.warning("Annotated image not available in response")
+                            
+                            with col_details:
+                                st.markdown("**Detected Patterns**")
+                                if 'detections' in pattern_detections and len(pattern_detections['detections']) > 0:
+                                    for i, detection in enumerate(pattern_detections['detections'], 1):
+                                        pattern_name = detection.get('pattern', detection.get('label', 'Unknown'))
+                                        st.markdown(f"**{i}. {pattern_name}**")
+                                        
+                                        confidence = detection.get('confidence', detection.get('score', 0))
+                                        confidence_pct = confidence * 100 if confidence < 1.5 else confidence
+                                        st.metric("Confidence", f"{confidence_pct:.1f}%")
+                                        st.markdown("---")
+                                    
+                                    pattern_names = [d.get('pattern', d.get('label', '')) for d in pattern_detections['detections']]
+                                    
+                                    st.markdown("**Trading Signal:**")
+                                    if any('Head and shoulders top' in p for p in pattern_names) or any('M_Head' in p for p in pattern_names):
+                                        st.warning("⚠️ **Bearish Reversal**")
+                                    elif any('Head and shoulders bottom' in p for p in pattern_names) or any('W_Bottom' in p for p in pattern_names):
+                                        st.success("✅ **Bullish Reversal**")
+                                    elif any('Triangle' in p for p in pattern_names):
+                                        st.info("📊 **Continuation Pattern**")
+                                else:
+                                    st.info("Detection data not available in response")
+                        else:
+                            st.info("No classic chart patterns detected in this region. Try a different time range or resolution.")
                     else:
-                        st.info("No classic chart patterns detected in this region. Try a different time range or resolution.")
+                        error_msg = pattern_detections.get('error', 'Unknown error occurred')
+                        st.error(f"❌ Pattern detection failed: {error_msg}")
+                        st.info("Please check the System Status above and ensure Jetson Thor backend is online.")
     
     with vision_tab2:
         st.markdown("### 📤 Analyze External Chart Screenshots")
         
         st.info("""
-        **Note:** This sub-feature is part of the Vision Prediction Tools early beta. 
-        Like the main feature, it's currently not functional due to API limitations.
-        
-        Please refer to the main disclaimer above for more information about the development status.
+        **Upload any stock chart screenshot** from TradingView, Yahoo Finance, or other sources. 
+        Your Jetson Thor backend will analyze it using YOLOv8 pattern detection.
         """)
         
         st.markdown("---")
@@ -1142,9 +1178,9 @@ with tab7:
         if uploaded_chart:
             st.image(uploaded_chart, caption="Uploaded Chart", use_container_width=True)
             
-            if not pattern_detector.model_available:
-                st.error("❌ HuggingFace API not configured")
-                st.info("📋 See System Status above for setup instructions")
+            if not jetson_status.get('vision_available', False):
+                st.error("❌ Jetson Thor vision backend is offline")
+                st.info("📋 See System Status above for troubleshooting steps")
             else:
                 run_external_analysis = st.button("🚀 Detect Patterns", type="primary", use_container_width=True)
                 
@@ -1152,55 +1188,55 @@ with tab7:
                     st.markdown("---")
                     st.markdown("### 🔍 Pattern Detection Results")
                     
-                    with st.spinner("Sending to cloud API for pattern detection..."):
-                        load_result = pattern_detector.load_pattern_detection_model()
+                    with st.spinner("Sending to Jetson Thor for GPU-accelerated pattern detection..."):
+                        image_bytes = uploaded_chart.getvalue()
+                        result = jetson_vision_client.detect_patterns(image_bytes, uploaded_chart.name)
                         
-                        if not load_result['success']:
-                            st.error(f"❌ API connection failed: {load_result['error']}")
-                        else:
-                            image_bytes = uploaded_chart.getvalue()
-                            result = pattern_detector.detect_patterns(image_bytes)
+                        if result['success']:
+                            st.success(f"✓ Analysis Complete! Found {result.get('count', 0)} pattern(s)")
                             
-                            if result['success']:
-                                st.success(f"✓ Analysis Complete! Found {result['count']} pattern(s)")
-                                
-                                col_img, col_details = st.columns([2, 1])
-                                
-                                with col_img:
-                                    st.markdown("**Annotated Chart with Detected Patterns**")
+                            col_img, col_details = st.columns([2, 1])
+                            
+                            with col_img:
+                                st.markdown("**Annotated Chart with Detected Patterns**")
+                                if 'annotated_image' in result:
                                     st.image(result['annotated_image'], use_container_width=True)
-                                
-                                with col_details:
-                                    st.markdown("**Detection Details**")
-                                    if result['detections'] and len(result['detections']) > 0:
-                                        for i, detection in enumerate(result['detections'], 1):
-                                            st.markdown(f"**{i}. {detection['pattern']}**")
-                                            confidence_pct = detection['confidence'] * 100
-                                            st.metric("Confidence", f"{confidence_pct:.1f}%")
-                                            st.markdown("---")
-                                        
-                                        pattern_names = [d['pattern'] for d in result['detections']]
-                                        
-                                        st.markdown("**Trading Signal:**")
-                                        if any('Head and shoulders top' in p for p in pattern_names) or any('M_Head' in p for p in pattern_names):
-                                            st.warning("⚠️ **Bearish Signal**")
-                                        elif any('Head and shoulders bottom' in p for p in pattern_names) or any('W_Bottom' in p for p in pattern_names):
-                                            st.success("✅ **Bullish Signal**")
-                                        elif any('Triangle' in p for p in pattern_names):
-                                            st.info("📊 **Continuation Pattern**")
-                                    else:
-                                        st.info("No clear patterns detected.")
-                            else:
-                                st.error(f"❌ Pattern detection failed: {result['error']}")
+                                elif 'annotated_image_url' in result:
+                                    st.info(f"Annotated image available at: {result['annotated_image_url']}")
+                            
+                            with col_details:
+                                st.markdown("**Detection Details**")
+                                if result.get('detections') and len(result['detections']) > 0:
+                                    for i, detection in enumerate(result['detections'], 1):
+                                        pattern_name = detection.get('pattern', detection.get('label', 'Unknown'))
+                                        st.markdown(f"**{i}. {pattern_name}**")
+                                        confidence = detection.get('confidence', detection.get('score', 0))
+                                        confidence_pct = confidence * 100 if confidence < 1.5 else confidence
+                                        st.metric("Confidence", f"{confidence_pct:.1f}%")
+                                        st.markdown("---")
+                                    
+                                    pattern_names = [d.get('pattern', d.get('label', '')) for d in result['detections']]
+                                    
+                                    st.markdown("**Trading Signal:**")
+                                    if any('Head and shoulders top' in p for p in pattern_names) or any('M_Head' in p for p in pattern_names):
+                                        st.warning("⚠️ **Bearish Signal**")
+                                    elif any('Head and shoulders bottom' in p for p in pattern_names) or any('W_Bottom' in p for p in pattern_names):
+                                        st.success("✅ **Bullish Signal**")
+                                    elif any('Triangle' in p for p in pattern_names):
+                                        st.info("📊 **Continuation Pattern**")
+                                else:
+                                    st.info("No clear patterns detected.")
+                        else:
+                            st.error(f"❌ Pattern detection failed: {result.get('error', 'Unknown error')}")
         else:
             st.info("👆 Upload a chart image to begin analysis")
     
     st.markdown("---")
-    st.markdown("### ℹ️ About This Model")
+    st.markdown("### ℹ️ About This System")
     st.markdown("""
-    **Data Source:** Hugging Face - foduucom/stockmarket-pattern-detection-yolov8  
-    **Technology:** YOLOv8 Object Detection (Cloud GPU-Accelerated)  
-    **Accuracy:** 93.2% mAP@0.5
+    **Backend:** Jetson Thor GPU via Cloudflare Tunnel  
+    **Technology:** YOLOv8 Object Detection (Private GPU-Accelerated)  
+    **Model Accuracy:** 93.2% mAP@0.5
     
     **Detected Patterns:**
     - Head and Shoulders Top/Bottom (reversal patterns)
@@ -1213,10 +1249,12 @@ with tab7:
     - Complements your LSTM predictions with chart pattern insights
     - Pattern detection accuracy depends on chart quality and clarity
     - Not financial advice - combine with other analysis methods
+    - Powered by your private Jetson Thor backend
     
-    **Learn More:**
-    - [Model on HuggingFace](https://huggingface.co/foduucom/stockmarket-pattern-detection-yolov8)
-    - [HuggingFace Pricing](https://huggingface.co/pricing) - Free tier available!
+    **Technical Details:**
+    - Model: YOLOv8 from Hugging Face (foduucom/stockmarket-pattern-detection-yolov8)
+    - Inference: Jetson Thor GPU (high performance, low latency)
+    - Connection: Cloudflare Tunnel (secure, reliable)
     """)
 
 with tab8:
