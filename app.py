@@ -2,8 +2,10 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 import plotly.graph_objects as go
+import plotly.express as px
 from datetime import datetime
 import os
+import io
 
 from utils.csv_cleaner import CSVCleaner
 from utils.data_viz import StockVisualizer
@@ -94,24 +96,27 @@ with st.sidebar:
     
     st.markdown("### 🖥️ Backend Status")
     jetson_client = PreMarketMLClient()
-    status = jetson_client.get_status()
+    jetson_status = jetson_client.get_status()
     
-    if status['success']:
+    jetson_ml_client = jetson_client
+    jetson_vision_client = jetson_client
+    
+    if jetson_status.get('success', False):
         st.success("🟢 Jetson Online")
         col1, col2 = st.columns(2)
         with col1:
-            if status.get('ml_available', False):
+            if jetson_status.get('ml_available', False):
                 st.markdown("✅ **ML Ready**")
             else:
                 st.markdown("❌ **ML Offline**")
         with col2:
-            if status.get('vision_available', False):
+            if jetson_status.get('vision_available', False):
                 st.markdown("✅ **Vision Ready**")
             else:
                 st.markdown("❌ **Vision Offline**")
     else:
         st.error("🔴 Backend Offline")
-        st.caption(status.get('error', 'Connection failed'))
+        st.caption(jetson_status.get('error', 'Connection failed'))
     
     st.markdown("---")
     st.markdown("### About")
@@ -489,6 +494,21 @@ with tab4:
     if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
         df = st.session_state.cleaned_df
         
+        st.markdown("### Training Backend")
+        
+        training_backend = st.radio(
+            "🖥️ Choose Training Backend",
+            ["Local (CPU/GPU)", "Jetson Thor (Remote GPU)"],
+            index=1 if jetson_status.get('ml_available', False) else 0,
+            help="Local: Train on this Replit instance. Jetson Thor: Train on your remote GPU for faster results.",
+            horizontal=True
+        )
+        
+        if training_backend == "Jetson Thor (Remote GPU)" and not jetson_status.get('ml_available', False):
+            st.warning("⚠️ Jetson Thor ML backend is offline. Using local training instead.")
+            training_backend = "Local (CPU/GPU)"
+        
+        st.markdown("---")
         st.markdown("### Model Configuration")
         
         ml_method = st.selectbox(
@@ -550,49 +570,116 @@ with tab4:
         st.markdown("---")
         
         if st.button("🚀 Start Training", type="primary", width='stretch'):
-            with st.spinner("Training model... This may take a few minutes."):
-                trainer = ModelTrainer()
-                
-                config = {
-                    'model_type': selected_model_type,
-                    'lstm_units_1': lstm_units_1,
-                    'lstm_units_2': lstm_units_2,
-                    'dropout_rate': dropout_rate,
-                    'epochs': epochs,
-                    'batch_size': batch_size,
-                    'lookback': lookback
-                }
-                
-                progress_bar = st.progress(0)
-                status_text = st.empty()
-                
-                result = trainer.train_model(df, config, progress_bar, status_text)
-                
-                if result['success']:
-                    st.session_state.trained_model = result['model']
-                    st.session_state.training_history = result['history']
-                    st.session_state.model_config = config
-                    st.session_state.scaler = trainer.scaler
+            config = {
+                'model_type': selected_model_type,
+                'lstm_units_1': lstm_units_1,
+                'lstm_units_2': lstm_units_2,
+                'dropout_rate': dropout_rate,
+                'epochs': epochs,
+                'batch_size': batch_size,
+                'lookback': lookback
+            }
+            
+            progress_bar = st.progress(0)
+            status_text = st.empty()
+            
+            if training_backend == "Jetson Thor (Remote GPU)":
+                with st.spinner("Sending data to Jetson Thor for GPU-accelerated training..."):
+                    status_text.text("📡 Connecting to Jetson Thor backend...")
+                    progress_bar.progress(10)
                     
-                    st.success("✓ Model trained successfully!")
+                    csv_buffer = io.StringIO()
+                    df.to_csv(csv_buffer, index=False)
+                    csv_bytes = csv_buffer.getvalue().encode('utf-8')
                     
-                    col1, col2 = st.columns(2)
-                    with col1:
-                        st.subheader("Training Loss")
-                        fig_loss = trainer.plot_training_history(result['history'], 'loss')
-                        st.plotly_chart(fig_loss, width='stretch')
+                    result = jetson_ml_client.train_model(csv_bytes, config)
                     
-                    with col2:
-                        st.subheader("Validation Loss")
-                        fig_val = trainer.plot_training_history(result['history'], 'val_loss')
-                        st.plotly_chart(fig_val, width='stretch')
+                    if result.get('success', False):
+                        progress_bar.progress(90)
+                        
+                        st.session_state.jetson_model_id = result.get('model_id')
+                        st.session_state.model_config = config
+                        st.session_state.training_backend = 'jetson'
+                        
+                        if 'history' in result:
+                            st.session_state.training_history = result['history']
+                        
+                        progress_bar.progress(100)
+                        status_text.text("✅ Training complete!")
+                        
+                        st.success(f"✓ Model trained successfully on Jetson Thor!")
+                        st.info(f"📋 Model ID: `{result.get('model_id', 'N/A')}`")
+                        
+                        if 'metrics' in result:
+                            st.markdown("### 📊 Training Metrics")
+                            metrics = result['metrics']
+                            col1, col2, col3 = st.columns(3)
+                            with col1:
+                                st.metric("Final Loss", f"{metrics.get('final_loss', 0):.4f}")
+                            with col2:
+                                st.metric("Val Loss", f"{metrics.get('val_loss', 0):.4f}")
+                            with col3:
+                                st.metric("Accuracy", f"{metrics.get('accuracy', 0):.2%}")
+                        
+                        if 'history' in result:
+                            col1, col2 = st.columns(2)
+                            with col1:
+                                st.subheader("Training Loss")
+                                history_fig = px.line(
+                                    x=list(range(1, len(result['history'].get('loss', [])) + 1)),
+                                    y=result['history'].get('loss', []),
+                                    labels={'x': 'Epoch', 'y': 'Loss'},
+                                    title='Training Loss Over Epochs'
+                                )
+                                st.plotly_chart(history_fig, width='stretch')
+                            
+                            with col2:
+                                st.subheader("Validation Loss")
+                                val_fig = px.line(
+                                    x=list(range(1, len(result['history'].get('val_loss', [])) + 1)),
+                                    y=result['history'].get('val_loss', []),
+                                    labels={'x': 'Epoch', 'y': 'Val Loss'},
+                                    title='Validation Loss Over Epochs'
+                                )
+                                st.plotly_chart(val_fig, width='stretch')
+                    else:
+                        progress_bar.progress(0)
+                        status_text.text("")
+                        st.error(f"❌ Jetson training failed: {result.get('error', 'Unknown error')}")
+                        st.info("💡 Try using local training instead, or check System Status above.")
+            
+            else:
+                with st.spinner("Training model locally... This may take a few minutes."):
+                    status_text.text("🔧 Training model on local CPU/GPU...")
+                    trainer = ModelTrainer()
                     
-                    model_name = f"lstm_model_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
-                    trainer.save_model(result['model'], model_name, config)
-                    st.info(f"Model saved as: {model_name}")
+                    result = trainer.train_model(df, config, progress_bar, status_text)
                     
-                else:
-                    st.error(f"Training failed: {result.get('error', 'Unknown error')}")
+                    if result.get('success', False):
+                        st.session_state.trained_model = result['model']
+                        st.session_state.training_history = result['history']
+                        st.session_state.model_config = config
+                        st.session_state.scaler = trainer.scaler
+                        st.session_state.training_backend = 'local'
+                        
+                        st.success("✓ Model trained successfully!")
+                        
+                        col1, col2 = st.columns(2)
+                        with col1:
+                            st.subheader("Training Loss")
+                            fig_loss = trainer.plot_training_history(result['history'], 'loss')
+                            st.plotly_chart(fig_loss, width='stretch')
+                        
+                        with col2:
+                            st.subheader("Validation Loss")
+                            fig_val = trainer.plot_training_history(result['history'], 'val_loss')
+                            st.plotly_chart(fig_val, width='stretch')
+                        
+                        model_name = f"lstm_model_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+                        trainer.save_model(result['model'], model_name, config)
+                        st.info(f"Model saved as: {model_name}")
+                    else:
+                        st.error(f"Training failed: {result.get('error', 'Unknown error')}")
         
         if 'training_history' in st.session_state:
             st.markdown("---")
@@ -625,6 +712,21 @@ with tab5:
     if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
         df = st.session_state.cleaned_df
         
+        st.markdown("### Prediction Backend")
+        
+        prediction_backend = st.radio(
+            "🖥️ Choose Prediction Backend",
+            ["Local (Current Session Model)", "Jetson Thor (Remote GPU)"],
+            index=1 if (jetson_status.get('ml_available', False) and st.session_state.get('jetson_model_id')) else 0,
+            help="Local: Use model from current session. Jetson: Use model trained on Jetson or send data for GPU prediction.",
+            horizontal=True
+        )
+        
+        if prediction_backend == "Jetson Thor (Remote GPU)" and not jetson_status.get('ml_available', False):
+            st.warning("⚠️ Jetson Thor ML backend is offline. Using local prediction instead.")
+            prediction_backend = "Local (Current Session Model)"
+        
+        st.markdown("---")
         st.markdown("### ⚙️ Prediction Settings")
         
         col1, col2 = st.columns(2)
@@ -723,7 +825,12 @@ with tab5:
         )
         
         if st.button("🔮 Generate Predictions", type="primary", width='stretch'):
-            if 'trained_model' in st.session_state:
+            has_local_model = 'trained_model' in st.session_state
+            has_jetson_model = 'jetson_model_id' in st.session_state
+            
+            if not has_local_model and not has_jetson_model:
+                st.error("❌ No trained model available. Please train a model first in the ML Training tab.")
+            else:
                 lookback = st.session_state.get('model_config', {}).get('lookback', 60)
                 
                 if len(df_filtered) <= lookback:
@@ -732,23 +839,66 @@ with tab5:
                     progress_bar = st.progress(0)
                     status_text = st.empty()
                     
-                    status_text.text(f"🔄 Generating predictions with {mc_samples} Monte Carlo samples...")
+                    if prediction_backend == "Jetson Thor (Remote GPU)":
+                        with st.spinner("Sending data to Jetson Thor for GPU-accelerated predictions..."):
+                            status_text.text("📡 Connecting to Jetson Thor backend...")
+                            progress_bar.progress(10)
+                            
+                            csv_buffer = io.StringIO()
+                            df_filtered.to_csv(csv_buffer, index=False)
+                            csv_bytes = csv_buffer.getvalue().encode('utf-8')
+                            
+                            model_id = st.session_state.get('jetson_model_id', None)
+                            config = st.session_state.get('model_config', {})
+                            config['days_ahead'] = prediction_horizon
+                            config['mc_samples'] = mc_samples
+                            
+                            result = jetson_ml_client.predict(csv_bytes, config, model_id)
+                            
+                            if result.get('success', False):
+                                progress_bar.progress(90)
+                                
+                                predictions_data = result.get('predictions', [])
+                                if predictions_data:
+                                    predictions = pd.DataFrame(predictions_data)
+                                    st.session_state.predictions = predictions
+                                    
+                                    progress_bar.progress(100)
+                                    status_text.text("✅ Predictions complete!")
+                                else:
+                                    progress_bar.progress(0)
+                                    status_text.text("")
+                                    st.error("⚠️ Jetson returned empty predictions")
+                                    predictions = pd.DataFrame()
+                            else:
+                                progress_bar.progress(0)
+                                status_text.text("")
+                                st.error(f"❌ Jetson prediction failed: {result.get('error', 'Unknown error')}")
+                                st.info("💡 Try using local prediction instead, or check System Status above.")
+                                predictions = pd.DataFrame()
                     
-                    predictor = StockPredictor()
-                    
-                    scaler = st.session_state.get('scaler', None)
-                    predictions = predictor.predict(
-                        st.session_state.trained_model,
-                        df_filtered,
-                        st.session_state.get('model_config', {}),
-                        scaler=scaler,
-                        days_ahead=prediction_horizon,
-                        mc_samples=mc_samples,
-                        progress_callback=lambda p: progress_bar.progress(p)
-                    )
-                    
-                    progress_bar.progress(100)
-                    status_text.text("✅ Predictions complete!")
+                    else:
+                        if not has_local_model:
+                            st.error("❌ No local model available. Please train a model locally or use Jetson Thor prediction.")
+                            predictions = pd.DataFrame()
+                        else:
+                            status_text.text(f"🔄 Generating predictions with {mc_samples} Monte Carlo samples...")
+                            
+                            predictor = StockPredictor()
+                            
+                            scaler = st.session_state.get('scaler', None)
+                            predictions = predictor.predict(
+                                st.session_state.trained_model,
+                                df_filtered,
+                                st.session_state.get('model_config', {}),
+                                scaler=scaler,
+                                days_ahead=prediction_horizon,
+                                mc_samples=mc_samples,
+                                progress_callback=lambda p: progress_bar.progress(p)
+                            )
+                            
+                            progress_bar.progress(100)
+                            status_text.text("✅ Predictions complete!")
                     
                     if len(predictions) == 0:
                         st.error("⚠️ Prediction generation failed. No predictions were generated. Please try increasing the data range.")
@@ -864,11 +1014,8 @@ with tab5:
                             label="💾 Download Predictions",
                             data=csv,
                             file_name=f"predictions_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
-                            mime="text/csv",
-                            width='stretch'
+                            mime="text/csv"
                         )
-            else:
-                st.warning("⚠️ Please train a model first in the 'ML Training' tab.")
     
     else:
         st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
@@ -923,9 +1070,6 @@ with tab6:
 with tab7:
     st.header("👁️ Vision Prediction Tools - Pattern Detection")
     st.markdown("*GPU-Powered by Jetson Thor via YOLOv8 (Cloudflare Tunnel)*")
-    
-    jetson_vision_client = PreMarketMLClient()
-    jetson_status = jetson_vision_client.get_status()
     
     if jetson_status.get('vision_available', False):
         st.success("✅ **Vision Tools Active** - Jetson Thor backend is online and ready!")
@@ -1119,11 +1263,10 @@ with tab7:
                             
                             with col_img:
                                 st.markdown("**Annotated Chart**")
-                                if 'annotated_image' in pattern_detections:
+                                if 'annotated_image_url' in pattern_detections:
+                                    st.image(pattern_detections['annotated_image_url'], use_container_width=True, caption="YOLOv8 Pattern Detection")
+                                elif 'annotated_image' in pattern_detections:
                                     st.image(pattern_detections['annotated_image'], use_container_width=True)
-                                elif 'annotated_image_url' in pattern_detections:
-                                    st.info(f"📸 Annotated image available at: {pattern_detections['annotated_image_url']}")
-                                    st.markdown(f"[View Annotated Chart]({pattern_detections['annotated_image_url']})")
                                 else:
                                     st.warning("Annotated image not available in response")
                             
@@ -1192,17 +1335,19 @@ with tab7:
                         image_bytes = uploaded_chart.getvalue()
                         result = jetson_vision_client.detect_patterns(image_bytes, uploaded_chart.name)
                         
-                        if result['success']:
+                        if result.get('success', False):
                             st.success(f"✓ Analysis Complete! Found {result.get('count', 0)} pattern(s)")
                             
                             col_img, col_details = st.columns([2, 1])
                             
                             with col_img:
                                 st.markdown("**Annotated Chart with Detected Patterns**")
-                                if 'annotated_image' in result:
+                                if 'annotated_image_url' in result:
+                                    st.image(result['annotated_image_url'], use_container_width=True, caption="YOLOv8 Pattern Detection")
+                                elif 'annotated_image' in result:
                                     st.image(result['annotated_image'], use_container_width=True)
-                                elif 'annotated_image_url' in result:
-                                    st.info(f"Annotated image available at: {result['annotated_image_url']}")
+                                else:
+                                    st.warning("Annotated image not available in response")
                             
                             with col_details:
                                 st.markdown("**Detection Details**")
