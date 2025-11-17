@@ -37,6 +37,53 @@ These architectures combine CNNs for local pattern detection with recurrent laye
 
 **Uncertainty Quantification**: Monte Carlo dropout sampling generates probabilistic predictions with confidence intervals.
 
+### Jetson Thor Backend Integration
+The application features comprehensive integration with a remote Jetson Thor GPU backend accessible via Cloudflare Tunnel at `api.premarketml.com`. This provides hardware-accelerated capabilities for three core functions:
+
+**1. Vision Tools - YOLOv8 Pattern Detection**
+- Endpoint: `/vision/detect`
+- Converts Plotly charts to PNG images and sends to Jetson for GPU-accelerated pattern recognition
+- Detects classic chart patterns: Head & Shoulders, Double Tops/Bottoms, Triangles, Trendlines
+- Returns annotated images with bounding boxes and pattern classifications
+- Model: YOLOv8 (93.2% mAP@0.5) from Hugging Face's foduucom/stockmarket-pattern-detection
+- Replaces previous non-functional HuggingFace API integration
+
+**2. ML Training - Remote GPU Training**
+- Endpoint: `/ml/train`
+- Serializes DataFrames to CSV bytes for HTTP transmission
+- Supports LSTM, GRU, and Bidirectional LSTM architectures
+- Returns model_id for later use in predictions, plus training history and metrics
+- Significantly faster than local CPU training on Replit
+- User can choose between local and Jetson training via UI radio button
+
+**3. Predictions - GPU-Accelerated Forecasting**
+- Endpoint: `/ml/predict`
+- Accepts historical data (as CSV bytes) and optional model_id from prior training
+- Performs multi-day predictions with Monte Carlo uncertainty quantification
+- Returns predictions array that integrates seamlessly with existing visualization pipeline
+- User can choose between local and Jetson prediction backends
+
+**PreMarketMLClient Architecture:**
+- Shared client instance created in sidebar and aliased for all tabs
+- Status endpoint (`GET /`) checks `ml_available` and `vision_available` flags
+- Health widget displays real-time backend status with green/red indicators
+- Timeout handling: 15s (status), 30s (vision), 60s (predict), 300s (train)
+- Automatic fallback to local operations when Jetson backend is offline
+- All API responses use defensive `.get()` access to prevent KeyErrors
+
+**Data Serialization:**
+DataFrames are serialized to CSV bytes using `io.StringIO()` before transmission:
+```python
+csv_buffer = io.StringIO()
+df.to_csv(csv_buffer, index=False)
+csv_bytes = csv_buffer.getvalue().encode('utf-8')
+```
+
+**Configuration:**
+- Backend URL: Environment variable `PREMARKETML_API_URL` (defaults to https://api.premarketml.com)
+- Managed via Replit Secrets
+- Cloudflare Tunnel provides secure, reliable connection to on-premise Jetson hardware
+
 ### AI Integration Strategy
 The `CSVCleaner` includes optional OpenAI integration via Replit's AI Integrations service for intelligent column mapping in CSV files. This provides automatic identification of stock data columns. If AI credentials are unavailable, the system gracefully falls back to rule-based column mapping, ensuring functionality without external AI services.
 
