@@ -341,64 +341,78 @@ with tab2:
             help="Upload a CSV file with stock data. It should contain date, open, high, low, close, and volume data."
         )
         
+        st.markdown("**OR**")
+        
+        if st.button("📊 Load Sample Data", help="Load a sample stock dataset to try the application"):
+            st.session_state.sample_data_loaded = True
+            st.rerun()
+        
+        df_raw = None
+        filename = None
+        
         if uploaded_file is not None:
-            with st.spinner("Loading CSV file..."):
-                try:
-                    df_raw = pd.read_csv(uploaded_file)
-                    st.success(f"✓ Loaded {len(df_raw)} rows and {len(df_raw.columns)} columns")
-                    
-                    st.subheader("Raw Data Preview")
-                    st.dataframe(df_raw.head(10), width='stretch')
-                    
-                    st.subheader("Column Information")
-                    col_info = pd.DataFrame({
-                        'Column': df_raw.columns,
-                        'Type': df_raw.dtypes.values,
-                        'Non-Null': df_raw.count().values,
-                        'Sample': [str(df_raw[col].iloc[0])[:50] if len(df_raw) > 0 else '' for col in df_raw.columns]
-                    })
-                    st.dataframe(col_info, width='stretch')
-                    
-                    if st.button("🤖 Clean with AI Agent", type="primary", width='stretch'):
-                        with st.spinner("AI is analyzing your data and identifying required columns..."):
-                            cleaner = CSVCleaner()
-                            result = cleaner.clean_csv(df_raw, filename=uploaded_file.name)
-                            
-                            if result['success']:
-                                st.session_state.cleaned_df = result['cleaned_df']
-                                st.session_state.cleaning_report = result['report']
-                                st.session_state.ticker = result.get('ticker', 'Unknown')
-                                st.session_state.company_name = result.get('company_name', 'Unknown Company')
-                                st.session_state.last_close = result.get('last_close')
-                                st.session_state.last_date = result.get('last_date')
-                                st.success("✓ Data cleaned successfully!")
-                                st.rerun()
-                            else:
-                                st.error(f"Error: {result['error']}")
-                    
-                    if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
-                        st.markdown("---")
-                        st.subheader("✨ Cleaned Data")
-                        st.dataframe(st.session_state.cleaned_df.head(20), width='stretch')
+            df_raw = pd.read_csv(uploaded_file)
+            filename = uploaded_file.name
+            st.success(f"✓ Loaded {len(df_raw)} rows and {len(df_raw.columns)} columns")
+        elif st.session_state.get('sample_data_loaded', False):
+            df_raw = pd.read_csv("sample_stock_data.csv")
+            filename = "sample_stock_data.csv"
+            st.info(f"✓ Loaded {len(df_raw)} rows of sample stock data")
+        
+        if df_raw is not None:
+            try:
+                st.subheader("Raw Data Preview")
+                st.dataframe(df_raw.head(10), width='stretch')
+                
+                st.subheader("Column Information")
+                col_info = pd.DataFrame({
+                    'Column': df_raw.columns,
+                    'Type': df_raw.dtypes.values,
+                    'Non-Null': df_raw.count().values,
+                    'Sample': [str(df_raw[col].iloc[0])[:50] if len(df_raw) > 0 else '' for col in df_raw.columns]
+                })
+                st.dataframe(col_info, width='stretch')
+                
+                if st.button("🤖 Clean with AI Agent", type="primary", width='stretch'):
+                    with st.spinner("AI is analyzing your data and identifying required columns..."):
+                        cleaner = CSVCleaner()
+                        result = cleaner.clean_csv(df_raw, filename=filename)
                         
-                        st.subheader("📋 Cleaning Report")
-                        if 'cleaning_report' in st.session_state:
-                            st.info(st.session_state.cleaning_report)
-                        
-                        st.subheader("📊 Data Statistics")
-                        st.dataframe(st.session_state.cleaned_df.describe(), width='stretch')
-                        
-                        csv = st.session_state.cleaned_df.to_csv(index=False)
-                        st.download_button(
-                            label="💾 Download Cleaned CSV",
-                            data=csv,
-                            file_name=f"cleaned_stock_data_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
-                            mime="text/csv",
-                            width='stretch'
-                        )
-                        
-                except Exception as e:
-                    st.error(f"Error loading file: {str(e)}")
+                        if result['success']:
+                            st.session_state.cleaned_df = result['cleaned_df']
+                            st.session_state.cleaning_report = result['report']
+                            st.session_state.ticker = result.get('ticker', 'Unknown')
+                            st.session_state.company_name = result.get('company_name', 'Unknown Company')
+                            st.session_state.last_close = result.get('last_close')
+                            st.session_state.last_date = result.get('last_date')
+                            st.success("✓ Data cleaned successfully!")
+                            st.rerun()
+                        else:
+                            st.error(f"Error: {result['error']}")
+                
+                if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
+                    st.markdown("---")
+                    st.subheader("✨ Cleaned Data")
+                    st.dataframe(st.session_state.cleaned_df.head(20), width='stretch')
+                    
+                    st.subheader("📋 Cleaning Report")
+                    if 'cleaning_report' in st.session_state:
+                        st.info(st.session_state.cleaning_report)
+                    
+                    st.subheader("📊 Data Statistics")
+                    st.dataframe(st.session_state.cleaned_df.describe(), width='stretch')
+                    
+                    csv = st.session_state.cleaned_df.to_csv(index=False)
+                    st.download_button(
+                        label="💾 Download Cleaned CSV",
+                        data=csv,
+                        file_name=f"cleaned_stock_data_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
+                        mime="text/csv",
+                        width='stretch'
+                    )
+                    
+            except Exception as e:
+                st.error(f"Error loading file: {str(e)}")
     
     with col2:
         st.markdown("### Required Columns")
