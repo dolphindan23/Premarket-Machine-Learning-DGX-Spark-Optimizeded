@@ -1,0 +1,36 @@
+(.venv-api) thorium-agx@thorium-agx:~/PreMarketMLai$ # still in ~/PreMarketMLai with (.venv-api) active
+pip install pandas python-multipart
+Collecting pandas
+  Using cached pandas-2.3.3-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl.metadata (91 kB)
+Collecting python-multipart
+  Using cached python_multipart-0.0.20-py3-none-any.whl.metadata (1.8 kB)
+Collecting numpy>=1.26.0 (from pandas)
+  Downloading numpy-2.3.5-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl.metadata (62 kB)
+Collecting python-dateutil>=2.8.2 (from pandas)
+  Using cached python_dateutil-2.9.0.post0-py2.py3-none-any.whl.metadata (8.4 kB)
+Collecting pytz>=2020.1 (from pandas)
+  Using cached pytz-2025.2-py2.py3-none-any.whl.metadata (22 kB)
+Collecting tzdata>=2022.7 (from pandas)
+  Using cached tzdata-2025.2-py2.py3-none-any.whl.metadata (1.4 kB)
+Collecting six>=1.5 (from python-dateutil>=2.8.2->pandas)
+  Using cached six-1.17.0-py2.py3-none-any.whl.metadata (1.7 kB)
+Using cached pandas-2.3.3-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl (11.7 MB)
+Using cached python_multipart-0.0.20-py3-none-any.whl (24 kB)
+Downloading numpy-2.3.5-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl (14.3 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 14.3/14.3 MB 47.7 MB/s  0:00:00
+Using cached python_dateutil-2.9.0.post0-py2.py3-none-any.whl (229 kB)
+Using cached pytz-2025.2-py2.py3-none-any.whl (509 kB)
+Using cached six-1.17.0-py2.py3-none-any.whl (11 kB)
+Using cached tzdata-2025.2-py2.py3-none-any.whl (347 kB)
+Installing collected packages: pytz, tzdata, six, python-multipart, numpy, python-dateutil, pandas
+Successfully installed numpy-2.3.5 pandas-2.3.3 python-dateutil-2.9.0.post0 python-multipart-0.0.20 pytz-2025.2 six-1.17.0 tzdata-2025.2
+(.venv-api) thorium-agx@thorium-agx:~/PreMarketMLai$ cd ~/PreMarketMLai
+python -m uvicorn api:app --host 0.0.0.0 --port 8008
+INFO:     Started server process [21068]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8008 (Press CTRL+C to quit)
+INFO:     127.0.0.1:56336 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48386 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44328 - "GET / HTTP/1.1" 200 OK
+
