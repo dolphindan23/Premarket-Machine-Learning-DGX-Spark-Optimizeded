@@ -96,6 +96,9 @@ with st.sidebar:
     
     st.markdown("### 🖥️ Backend Status")
     jetson_client = PreMarketMLClient()
+    
+    st.caption(f"🔗 API: {jetson_client.base_url}")
+    
     jetson_status = jetson_client.get_status()
     
     jetson_ml_client = jetson_client
