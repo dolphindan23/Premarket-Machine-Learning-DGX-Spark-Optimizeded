@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+75#!/usr/bin/env python3
 """
 Backend Connectivity and Logging Test
 Tests the Jetson Thor GPU backend connection and logs detailed information.

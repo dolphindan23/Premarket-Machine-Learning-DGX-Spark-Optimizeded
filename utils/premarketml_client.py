@@ -277,3 +277,55 @@ class PreMarketMLClient:
             return response.status_code == 200
         except:
             return False
+    
+    def get_pytorch_status(self) -> Dict[str, Any]:
+        """
+        Check PyTorch installation and GPU readiness on Jetson backend.
+        
+        Returns:
+            dict: PyTorch status information with keys:
+                - success: bool
+                - pytorch_installed: bool
+                - cuda_available: bool
+                - gpu_name: str
+                - pytorch_version: str
+                - cuda_version: str
+                - vision_dependencies: dict
+                - ml_dependencies: dict
+                - ml_ready: bool
+                - vision_ready: bool
+                - error: str (if failed)
+        """
+        try:
+            response = self.session.get(
+                f"{self.base_url}/pytorch/status",
+                timeout=10
+            )
+            
+            if response.status_code == 200:
+                data = response.json()
+                return {
+                    'success': True,
+                    **data
+                }
+            else:
+                return {
+                    'success': False,
+                    'error': f'HTTP {response.status_code}: {response.text}'
+                }
+                
+        except requests.exceptions.Timeout:
+            return {
+                'success': False,
+                'error': 'Connection timeout'
+            }
+        except requests.exceptions.ConnectionError:
+            return {
+                'success': False,
+                'error': 'Cannot connect to backend'
+            }
+        except Exception as e:
+            return {
+                'success': False,
+                'error': f'Unexpected error: {str(e)}'
+            }
