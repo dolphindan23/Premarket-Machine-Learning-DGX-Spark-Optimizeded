@@ -9,19 +9,19 @@ Preferred communication style: Simple, everyday language.
 ## Recent Changes
 
 ### November 19, 2025
-**Fixed Tab Navigation Issues (Major UI Update)**
-- **Replaced Streamlit tabs with sidebar radio navigation** to fix persistent tab switching bugs
-- Implemented robust session state management for navigation (`st.session_state.active_tab`)
-- Users can now interact with technical indicators, widgets, and controls WITHOUT being redirected to "How to Use" tab
-- Navigation persists correctly across all widget interactions and page reruns
-- Fixed CSV cleaning redirect by removing unnecessary `st.rerun()` call
-- Updated success message: "✓ Data cleaned successfully! Scroll down to see the results."
+**Navigation Redesign - Back to Horizontal Tabs**
+- **Converted sidebar radio navigation back to horizontal tabs (st.tabs)** for improved user experience
+- User feedback indicated sidebar navigation made it difficult to see all available sections at once
+- Horizontal tabs provide immediate visibility of all 9 navigation options at the top of the page
+- Removed `st.session_state.active_tab` session management (no longer needed with native tabs)
+- All navigation sections converted from `if/elif` conditional blocks to `with tab#:` context managers
+- Successfully tested tab switching, content rendering, and widget interactions across all sections
 
 **Technical Details:**
-- Root cause: Streamlit tabs (st.tabs) have known bugs (#6257, #7435) where widgets trigger unwanted tab switches
-- Solution: Sidebar radio button navigation with conditional content rendering
-- All 9 sections now controlled via `if/elif` statements based on session state
-- Session state initialized at app startup to prevent AttributeErrors
+- Navigation structure: 9 horizontal tabs using `st.tabs()` API
+- Tabs: "📚 How to Use", "📤 Data Upload & Cleaning", "📊 Data Explorer", "🧠 ML Training", "🎯 Predictions", "💾 Models", "👁️ Vision Prediction Tools", "💝 Support the Project", "👥 Community"
+- Each tab maintains its own context with proper scoping of widgets and state
+- Shared resources (jetson status, session data, training/prediction helpers) remain accessible across all tabs
 
 **Company Name Extraction Fix**
 - Created comprehensive ticker symbol database (`utils/ticker_database.json`) with 300+ ticker-to-company mappings
