@@ -134,7 +134,7 @@ tunnel: YOUR_TUNNEL_ID
 credentials-file: /home/YOUR_USER/.cloudflared/YOUR_TUNNEL_ID.json
 
 ingress:
-  - hostname: api.premarketml.com
+  - hostname: api.croptech.ai
     service: http://localhost:8008
   - service: http_status:404
 ```
@@ -142,7 +142,7 @@ ingress:
 ### 5. Route DNS
 
 ```bash
-cloudflared tunnel route dns premarketml-api api.premarketml.com
+cloudflared tunnel route dns premarketml-api api.croptech.ai
 ```
 
 ### 6. Run as systemd service
@@ -163,25 +163,25 @@ sudo systemctl status cloudflared
 
 ### Health Check
 ```bash
-curl https://api.premarketml.com/
+curl https://api.croptech.ai/
 ```
 
 ### Test Vision Detection
 ```bash
-curl -X POST https://api.premarketml.com/vision/detect \
+curl -X POST https://api.croptech.ai/vision/detect \
   -F "file=@test_chart.png"
 ```
 
 ### Test ML Training
 ```bash
-curl -X POST https://api.premarketml.com/ml/train \
+curl -X POST https://api.croptech.ai/ml/train \
   -F "file=@stock_data.csv" \
   -F 'config={"model_type":"lstm","sequence_length":60,"epochs":10,"batch_size":32}'
 ```
 
 ### Test Predictions
 ```bash
-curl -X POST https://api.premarketml.com/ml/predict \
+curl -X POST https://api.croptech.ai/ml/predict \
   -F "file=@stock_data.csv" \
   -F 'config={"days_ahead":7,"mc_samples":100}'
 ```
