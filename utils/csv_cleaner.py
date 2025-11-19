@@ -18,6 +18,16 @@ class CSVCleaner:
                 self.client = OpenAI(api_key=api_key, base_url=base_url)
             except Exception:
                 self.ai_available = False
+        
+        self.ticker_database = self._load_ticker_database()
+    
+    def _load_ticker_database(self):
+        try:
+            ticker_db_path = os.path.join(os.path.dirname(__file__), 'ticker_database.json')
+            with open(ticker_db_path, 'r') as f:
+                return json.load(f)
+        except Exception:
+            return {}
     
     def _manual_column_mapping(self, df):
         column_names = df.columns.tolist()
@@ -45,42 +55,20 @@ class CSVCleaner:
         ticker = None
         company_name = None
         
-        if filename:
-            filename_upper = filename.upper()
-            common_tickers = {
-                'AAPL': 'Apple Inc.',
-                'MSFT': 'Microsoft Corporation',
-                'GOOGL': 'Alphabet Inc.',
-                'GOOG': 'Alphabet Inc.',
-                'AMZN': 'Amazon.com Inc.',
-                'TSLA': 'Tesla Inc.',
-                'META': 'Meta Platforms Inc.',
-                'NVDA': 'NVIDIA Corporation',
-                'JPM': 'JPMorgan Chase & Co.',
-                'V': 'Visa Inc.',
-                'WMT': 'Walmart Inc.',
-                'DIS': 'The Walt Disney Company',
-                'NFLX': 'Netflix Inc.',
-                'BA': 'The Boeing Company',
-                'IBM': 'International Business Machines',
-                'INTC': 'Intel Corporation',
-                'AMD': 'Advanced Micro Devices',
-                'PYPL': 'PayPal Holdings Inc.',
-                'CRM': 'Salesforce Inc.',
-                'ORCL': 'Oracle Corporation'
-            }
-            
-            for tick, name in common_tickers.items():
-                if tick in filename_upper:
-                    ticker = tick
-                    company_name = name
-                    break
-        
         if 'ticker' in df.columns or 'symbol' in df.columns:
             ticker_col = 'ticker' if 'ticker' in df.columns else 'symbol'
             ticker_value = df[ticker_col].iloc[0] if len(df) > 0 else None
             if ticker_value:
-                ticker = str(ticker_value).upper()
+                ticker = str(ticker_value).upper().strip()
+                company_name = self.ticker_database.get(ticker)
+        
+        if not ticker and filename:
+            filename_upper = filename.upper()
+            for tick in self.ticker_database.keys():
+                if tick in filename_upper:
+                    ticker = tick
+                    company_name = self.ticker_database.get(tick)
+                    break
         
         return {
             'ticker': ticker if ticker else 'Unknown',
