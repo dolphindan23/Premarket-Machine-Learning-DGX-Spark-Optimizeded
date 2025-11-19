@@ -114,6 +114,71 @@ with st.sidebar:
                 st.markdown("✅ **Vision Ready**")
             else:
                 st.markdown("❌ **Vision Offline**")
+        
+        if st.button("🔍 Check PyTorch Status"):
+            with st.spinner("Checking PyTorch and GPU..."):
+                pytorch_status = jetson_client.get_pytorch_status()
+                
+                if pytorch_status.get('success', False):
+                    st.markdown("#### PyTorch Details")
+                    
+                    if pytorch_status.get('pytorch_installed', False):
+                        st.success(f"✅ PyTorch {pytorch_status.get('pytorch_version', 'unknown')}")
+                        
+                        if pytorch_status.get('cuda_available', False):
+                            st.success(f"✅ CUDA {pytorch_status.get('cuda_version', 'unknown')}")
+                            st.info(f"🎮 GPU: {pytorch_status.get('gpu_name', 'Unknown')}")
+                        else:
+                            st.warning("⚠️ CUDA not available - running on CPU")
+                    else:
+                        st.error("❌ PyTorch not installed")
+                        if 'pytorch_error' in pytorch_status:
+                            st.caption(f"Error: {pytorch_status['pytorch_error']}")
+                    
+                    st.markdown("**Vision Dependencies:**")
+                    vision_deps = pytorch_status.get('vision_dependencies', {})
+                    col_v1, col_v2 = st.columns(2)
+                    with col_v1:
+                        if vision_deps.get('cv2', False):
+                            st.markdown("✅ OpenCV")
+                        else:
+                            st.markdown("❌ OpenCV")
+                    with col_v2:
+                        if vision_deps.get('ultralytics', False):
+                            st.markdown("✅ Ultralytics")
+                        else:
+                            st.markdown("❌ Ultralytics")
+                    
+                    st.markdown("**ML Dependencies:**")
+                    ml_deps = pytorch_status.get('ml_dependencies', {})
+                    col_m1, col_m2, col_m3 = st.columns(3)
+                    with col_m1:
+                        if ml_deps.get('torch', False):
+                            st.markdown("✅ Torch")
+                        else:
+                            st.markdown("❌ Torch")
+                    with col_m2:
+                        if ml_deps.get('sklearn', False):
+                            st.markdown("✅ Sklearn")
+                        else:
+                            st.markdown("❌ Sklearn")
+                    with col_m3:
+                        if ml_deps.get('pandas', False):
+                            st.markdown("✅ Pandas")
+                        else:
+                            st.markdown("❌ Pandas")
+                    
+                    if pytorch_status.get('ml_ready', False):
+                        st.success("🚀 ML Backend Ready for GPU Training")
+                    else:
+                        st.warning("⚠️ ML Backend needs PyTorch + dependencies")
+                    
+                    if pytorch_status.get('vision_ready', False):
+                        st.success("🚀 Vision Backend Ready for Pattern Detection")
+                    else:
+                        st.warning("⚠️ Vision Backend needs PyTorch + OpenCV + Ultralytics")
+                else:
+                    st.error(f"Failed to check PyTorch: {pytorch_status.get('error', 'Unknown error')}")
     else:
         st.error("🔴 Backend Offline")
         st.caption(jetson_status.get('error', 'Connection failed'))

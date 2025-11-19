@@ -91,6 +91,84 @@ async def health_check():
     }
 
 
+@app.get("/pytorch/status")
+async def pytorch_status():
+    """
+    Check PyTorch installation and GPU readiness
+    
+    Returns detailed information about PyTorch, CUDA, and model dependencies
+    for both ML and Vision backends.
+    """
+    status = {
+        "pytorch_installed": False,
+        "cuda_available": False,
+        "gpu_name": None,
+        "pytorch_version": None,
+        "cuda_version": None,
+        "vision_dependencies": {
+            "cv2": False,
+            "ultralytics": False,
+        },
+        "ml_dependencies": {
+            "torch": False,
+            "sklearn": False,
+            "pandas": False,
+        }
+    }
+    
+    try:
+        import torch
+        status["pytorch_installed"] = True
+        status["pytorch_version"] = torch.__version__
+        status["cuda_available"] = torch.cuda.is_available()
+        status["ml_dependencies"]["torch"] = True
+        
+        if torch.cuda.is_available():
+            status["gpu_name"] = torch.cuda.get_device_name(0)
+            status["cuda_version"] = torch.version.cuda
+    except Exception as e:
+        status["pytorch_error"] = str(e)
+    
+    try:
+        import cv2
+        status["vision_dependencies"]["cv2"] = True
+    except:
+        pass
+    
+    try:
+        from ultralytics import YOLO
+        status["vision_dependencies"]["ultralytics"] = True
+    except:
+        pass
+    
+    try:
+        import sklearn
+        status["ml_dependencies"]["sklearn"] = True
+    except:
+        pass
+    
+    try:
+        import pandas
+        status["ml_dependencies"]["pandas"] = True
+    except:
+        pass
+    
+    # Overall readiness
+    status["ml_ready"] = (
+        status["pytorch_installed"] and 
+        status["ml_dependencies"]["sklearn"] and 
+        status["ml_dependencies"]["pandas"]
+    )
+    
+    status["vision_ready"] = (
+        status["pytorch_installed"] and 
+        status["vision_dependencies"]["cv2"] and 
+        status["vision_dependencies"]["ultralytics"]
+    )
+    
+    return status
+
+
 @app.post("/ml/train")
 async def train_model(
     file: UploadFile = File(...),

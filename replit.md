@@ -9,6 +9,18 @@ Preferred communication style: Simple, everyday language.
 ## Recent Changes
 
 ### November 19, 2025
+
+**PyTorch Backend Conversion Complete**
+- **Converted entire Jetson backend from TensorFlow to PyTorch** for optimal Jetson Thor hardware compatibility
+- Updated ml_trainer.py and predictor.py with PyTorch implementations of LSTM/GRU/Bidirectional LSTM
+- Fixed critical scaler serialization bug by switching from JSON to pickle (preserves all MinMaxScaler attributes)
+- Models now saved as `.pt` files with `.pkl` scaler files
+- Updated API to use `import torch` and detect CUDA GPU availability
+- Updated requirements.txt with PyTorch installation instructions for Jetson
+- Added new `/pytorch/status` API endpoint for detailed PyTorch and GPU diagnostics
+- Added "Check PyTorch Status" button in sidebar to verify backend readiness and dependencies
+- Documentation updated (README.md, QUICK_START.md, replit.md) with PyTorch installation steps
+
 **Navigation Redesign - Back to Horizontal Tabs**
 - **Converted sidebar radio navigation back to horizontal tabs (st.tabs)** for improved user experience
 - User feedback indicated sidebar navigation made it difficult to see all available sections at once
