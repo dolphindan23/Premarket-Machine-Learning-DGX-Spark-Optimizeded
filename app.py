@@ -304,7 +304,7 @@ with tab1:
     
     st.image("attached_assets/Screenshot from 2025-11-16 12-32-28_1763325247149.png", 
              caption="Example: CSV Upload showing raw data, column mapping, cleaned data, and statistics",
-             use_container_width=True)
+             width='stretch')
     
     st.markdown("""
     **What you see in this example:**
@@ -328,7 +328,7 @@ with tab1:
     
     st.image("attached_assets/Screenshot from 2025-11-16 12-26-15_1763325247149.png",
              caption="Example: Interactive candlestick chart with SMA and EMA technical indicators for VISA (V)",
-             use_container_width=True)
+             width='stretch')
     
     st.markdown("""
     **What you see in this example:**
@@ -353,7 +353,7 @@ with tab1:
     
     st.image("attached_assets/Screenshot from 2025-11-16 12-25-47_1763325247149.png",
              caption="Example: Prediction results showing price targets, confidence levels, and detailed forecasts",
-             use_container_width=True)
+             width='stretch')
     
     st.markdown("""
     **What you see in this example:**
@@ -1294,7 +1294,7 @@ with tab7:
             
             st.markdown("---")
             
-            run_analysis = st.button("🚀 Detect Chart Patterns", type="primary", use_container_width=True)
+            run_analysis = st.button("🚀 Detect Chart Patterns", type="primary", width='stretch')
             st.caption("⚡ Cloud-based AI pattern detection (GPU-accelerated)")
             
             if run_analysis:
@@ -1359,9 +1359,9 @@ with tab7:
                             with col_img:
                                 st.markdown("**Annotated Chart**")
                                 if 'annotated_image_url' in pattern_detections:
-                                    st.image(pattern_detections['annotated_image_url'], use_container_width=True, caption="YOLOv8 Pattern Detection")
+                                    st.image(pattern_detections['annotated_image_url'], width='stretch', caption="YOLOv8 Pattern Detection")
                                 elif 'annotated_image' in pattern_detections:
-                                    st.image(pattern_detections['annotated_image'], use_container_width=True)
+                                    st.image(pattern_detections['annotated_image'], width='stretch')
                                 else:
                                     st.warning("Annotated image not available in response")
                             
@@ -1414,13 +1414,13 @@ with tab7:
         )
         
         if uploaded_chart:
-            st.image(uploaded_chart, caption="Uploaded Chart", use_container_width=True)
+            st.image(uploaded_chart, caption="Uploaded Chart", width='stretch')
             
             if not jetson_status.get('vision_available', False):
                 st.error("❌ Jetson Thor vision backend is offline")
                 st.info("📋 See System Status above for troubleshooting steps")
             else:
-                run_external_analysis = st.button("🚀 Detect Patterns", type="primary", use_container_width=True)
+                run_external_analysis = st.button("🚀 Detect Patterns", type="primary", width='stretch')
                 
                 if run_external_analysis:
                     st.markdown("---")
@@ -1438,9 +1438,9 @@ with tab7:
                             with col_img:
                                 st.markdown("**Annotated Chart with Detected Patterns**")
                                 if 'annotated_image_url' in result:
-                                    st.image(result['annotated_image_url'], use_container_width=True, caption="YOLOv8 Pattern Detection")
+                                    st.image(result['annotated_image_url'], width='stretch', caption="YOLOv8 Pattern Detection")
                                 elif 'annotated_image' in result:
-                                    st.image(result['annotated_image'], use_container_width=True)
+                                    st.image(result['annotated_image'], width='stretch')
                                 else:
                                     st.warning("Annotated image not available in response")
                             
