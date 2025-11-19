@@ -6,6 +6,26 @@ This project is a Streamlit-based web application designed for stock market pred
 ## User Preferences
 Preferred communication style: Simple, everyday language.
 
+## Recent Changes
+
+### November 19, 2025
+**Fixed Tab Navigation Issue After Data Cleaning**
+- Removed unnecessary `st.rerun()` call after CSV cleaning completes
+- Users now remain on the "Data Upload & Cleaning" tab instead of being redirected to "How to Use"
+- Updated success message to guide users: "✓ Data cleaned successfully! Scroll down to see the results."
+- Cleaned data, reports, and statistics now render inline without page reload
+
+**Company Name Extraction Fix**
+- Created comprehensive ticker symbol database (`utils/ticker_database.json`) with 300+ ticker-to-company mappings
+- Fixed issue where all companies displayed as "Visa Inc." regardless of actual ticker
+- CSV cleaner now correctly looks up company names from ticker symbols in uploaded files
+- Supports both `ticker` and `symbol` column names, with filename fallback
+
+**Security Updates**
+- Updated `fastapi` and `python-multipart` dependencies in response to security scan
+- Verified application functionality after dependency updates
+- No compatibility issues detected
+
 ## System Architecture
 
 ### Frontend Architecture

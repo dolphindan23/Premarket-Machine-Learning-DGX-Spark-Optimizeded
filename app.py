@@ -385,8 +385,7 @@ with tab2:
                             st.session_state.company_name = result.get('company_name', 'Unknown Company')
                             st.session_state.last_close = result.get('last_close')
                             st.session_state.last_date = result.get('last_date')
-                            st.success("✓ Data cleaned successfully!")
-                            st.rerun()
+                            st.success("✓ Data cleaned successfully! Scroll down to see the results.")
                         else:
                             st.error(f"Error: {result['error']}")
                 
