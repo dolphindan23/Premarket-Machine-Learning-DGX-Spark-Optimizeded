@@ -18,7 +18,16 @@ class PreMarketMLClient:
             base_url: Base URL for the API (defaults to PREMARKETML_API_URL env var)
             timeout: Request timeout in seconds (default: 15)
         """
-        self.base_url = base_url or os.getenv('PREMARKETML_API_URL', 'https://api.croptech.ai')
+        if base_url:
+            self.base_url = base_url
+        else:
+            env_url = os.environ.get('PREMARKETML_API_URL', '')
+            if 'premarketml.com' in env_url:
+                self.base_url = 'https://api.croptech.ai'
+            elif env_url:
+                self.base_url = env_url
+            else:
+                self.base_url = 'https://api.croptech.ai'
         self.timeout = timeout
         self.session = requests.Session()
         
