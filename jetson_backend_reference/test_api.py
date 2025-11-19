@@ -8,7 +8,7 @@ import json
 import pandas as pd
 import io
 
-BASE_URL = "http://localhost:8008"
+BASE_URL = "https://api.croptech.ai"
 
 
 def test_health():

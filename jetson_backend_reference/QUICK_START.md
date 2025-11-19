@@ -81,7 +81,7 @@ tunnel: YOUR_TUNNEL_ID  # From step 4
 credentials-file: /home/YOUR_USER/.cloudflared/YOUR_TUNNEL_ID.json
 
 ingress:
-  - hostname: api.premarketml.com
+  - hostname: api.croptech.ai
     service: http://localhost:8008
   - service: http_status:404
 ```
@@ -89,7 +89,7 @@ ingress:
 ## Step 6: Route DNS
 
 ```bash
-cloudflared tunnel route dns premarketml-api api.premarketml.com
+cloudflared tunnel route dns premarketml-api api.croptech.ai
 ```
 
 ## Step 7: Start Services
@@ -107,7 +107,7 @@ sudo systemctl enable cloudflared
 
 ## Step 8: Update Domain Nameservers
 
-Go to your domain registrar (where you bought premarketml.com) and update nameservers to:
+Go to your domain registrar (where you bought croptech.ai) and update nameservers to:
 - `dante.ns.cloudflare.com`
 - `fiona.ns.cloudflare.com`
 
@@ -116,7 +116,7 @@ Go to your domain registrar (where you bought premarketml.com) and update namese
 ## Step 9: Test Public Access
 
 ```bash
-curl https://api.premarketml.com/
+curl https://api.croptech.ai/
 ```
 
 ## Step 10: Connect Streamlit App
@@ -152,9 +152,9 @@ sudo journalctl -u cloudflared -f
 **DNS not resolving?**
 ```bash
 # Check DNS propagation
-nslookup api.premarketml.com 8.8.8.8
+nslookup api.croptech.ai 8.8.8.8
 
-# Or use: https://dnschecker.org/#A/api.premarketml.com
+# Or use: https://dnschecker.org/#A/api.croptech.ai
 ```
 
 **GPU not detected?**
