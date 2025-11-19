@@ -66,7 +66,7 @@ These architectures combine CNNs for local pattern detection with recurrent laye
 **Uncertainty Quantification**: Monte Carlo dropout sampling generates probabilistic predictions with confidence intervals.
 
 ### Jetson Thor Backend Integration
-The application features comprehensive integration with a remote Jetson Thor GPU backend accessible via Cloudflare Tunnel at `api.premarketml.com`. This provides hardware-accelerated capabilities for three core functions:
+The application features comprehensive integration with a remote Jetson Thor GPU backend accessible via Cloudflare Tunnel at `api.croptech.ai`. This provides hardware-accelerated capabilities for three core functions:
 
 **1. Vision Tools - YOLOv8 Pattern Detection**
 - Endpoint: `/vision/detect`
@@ -108,7 +108,7 @@ csv_bytes = csv_buffer.getvalue().encode('utf-8')
 ```
 
 **Configuration:**
-- Backend URL: Environment variable `PREMARKETML_API_URL` (defaults to https://api.premarketml.com)
+- Backend URL: Environment variable `PREMARKETML_API_URL` (defaults to https://api.croptech.ai)
 - Managed via Replit Secrets
 - Cloudflare Tunnel provides secure, reliable connection to on-premise Jetson hardware
 

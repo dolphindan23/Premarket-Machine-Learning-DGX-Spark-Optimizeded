@@ -4,7 +4,7 @@ This document explains exactly what the Streamlit Stock Market AI Predictor app 
 
 ## 🔗 Connection Flow
 
-1. **Startup**: Streamlit app checks `PREMARKETML_API_URL` environment variable (default: `https://api.premarketml.com`)
+1. **Startup**: Streamlit app checks `PREMARKETML_API_URL` environment variable (default: `https://api.croptech.ai`)
 2. **Health Check**: App calls `GET /` to check backend availability
 3. **Status Display**: Sidebar shows green/red indicators based on `ml_available` and `vision_available` flags
 4. **User Actions**: When user selects Jetson backend, requests are sent to respective endpoints
@@ -267,26 +267,26 @@ app.add_middleware(
 
 1. **Health Check:**
    ```bash
-   curl https://api.premarketml.com/
+   curl https://api.croptech.ai/
    ```
 
 2. **Training:**
    ```bash
-   curl -X POST https://api.premarketml.com/ml/train \
+   curl -X POST https://api.croptech.ai/ml/train \
      -F "file=@stock_data.csv" \
      -F 'config={"model_type":"lstm","epochs":10}'
    ```
 
 3. **Predictions:**
    ```bash
-   curl -X POST https://api.premarketml.com/ml/predict \
+   curl -X POST https://api.croptech.ai/ml/predict \
      -F "file=@stock_data.csv" \
      -F 'config={"days_ahead":7}'
    ```
 
 4. **Vision:**
    ```bash
-   curl -X POST https://api.premarketml.com/vision/detect \
+   curl -X POST https://api.croptech.ai/vision/detect \
      -F "file=@chart.png"
    ```
 
@@ -318,7 +318,7 @@ Once your DNS is propagated and backend is running:
 ## 🆘 Common Issues
 
 **Issue**: "Backend Offline" in sidebar
-- **Check**: `curl https://api.premarketml.com/` returns 200 OK
+- **Check**: `curl https://api.croptech.ai/` returns 200 OK
 - **Fix**: Ensure Cloudflare tunnel is running and DNS is propagated
 
 **Issue**: Training/Prediction fails with "invalid data format"
