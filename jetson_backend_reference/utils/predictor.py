@@ -1,21 +1,22 @@
 """
 Stock Price Predictor for Jetson Thor
-Generates multi-day predictions with Monte Carlo uncertainty quantification
+Generates multi-day predictions with Monte Carlo uncertainty quantification using PyTorch
 """
 
-import tensorflow as tf
-from tensorflow import keras
+import torch
+import torch.nn as nn
 import numpy as np
 import pandas as pd
 from sklearn.preprocessing import MinMaxScaler
 from datetime import datetime, timedelta
 import os
-import json
+import pickle
+from .ml_trainer import StockLSTMModel
 
 
 class JetsonPredictor:
     """
-    Generate stock price predictions using trained models
+    Generate stock price predictions using trained PyTorch models
     Supports Monte Carlo dropout for uncertainty estimation
     """
     
@@ -24,6 +25,7 @@ class JetsonPredictor:
         self.loaded_model = None
         self.loaded_scaler = None
         self.current_model_id = None
+        self.device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     
     def predict(self, df: pd.DataFrame, config: dict, model_id: str = None) -> dict:
         """
@@ -50,12 +52,13 @@ class JetsonPredictor:
         if model_id and model_id != self.current_model_id:
             self._load_model(model_id)
         elif not self.loaded_model:
-            model = self._build_default_model(sequence_length)
+            model = StockLSTMModel(sequence_length, 'lstm').to(self.device)
             scaler = MinMaxScaler(feature_range=(0, 1))
             data = df[['Close']].values
             scaler.fit(data)
             self.loaded_model = model
             self.loaded_scaler = scaler
+            print("⚠ Using default model (not trained)")
         
         if 'Close' not in df.columns:
             raise ValueError("DataFrame must contain 'Close' column")
@@ -64,22 +67,27 @@ class JetsonPredictor:
         scaled_data = self.loaded_scaler.transform(data)
         
         last_sequence = scaled_data[-sequence_length:].reshape(1, sequence_length, 1)
+        last_sequence_tensor = torch.FloatTensor(last_sequence).to(self.device)
+        
+        self.loaded_model.train()
         
         predictions = []
         for _ in range(mc_samples):
-            current_sequence = last_sequence.copy()
+            current_sequence = last_sequence_tensor.clone()
             day_predictions = []
             
             for _ in range(days_ahead):
-                pred = self.loaded_model(current_sequence, training=True)
-                pred_value = pred.numpy()[0, 0]
+                with torch.no_grad():
+                    pred = self.loaded_model(current_sequence)
+                
+                pred_value = pred.cpu().numpy()[0, 0]
                 day_predictions.append(pred_value)
                 
-                current_sequence = np.append(
+                new_value = torch.FloatTensor([[pred_value]]).to(self.device)
+                current_sequence = torch.cat([
                     current_sequence[:, 1:, :],
-                    [[pred_value]],
-                    axis=1
-                ).reshape(1, sequence_length, 1)
+                    new_value.unsqueeze(1)
+                ], dim=1)
             
             predictions.append(day_predictions)
         
@@ -102,46 +110,28 @@ class JetsonPredictor:
     
     def _load_model(self, model_id: str):
         """Load a previously trained model and its scaler"""
-        model_path = os.path.join(self.models_dir, f"{model_id}.h5")
-        scaler_path = os.path.join(self.models_dir, f"{model_id}_scaler.json")
+        model_path = os.path.join(self.models_dir, f"{model_id}.pt")
+        scaler_path = os.path.join(self.models_dir, f"{model_id}_scaler.pkl")
         
         if not os.path.exists(model_path):
             raise FileNotFoundError(f"Model not found: {model_id}")
         
-        self.loaded_model = keras.models.load_model(model_path)
+        checkpoint = torch.load(model_path, map_location=self.device)
+        
+        model_type = checkpoint.get('model_type', 'lstm')
+        sequence_length = checkpoint.get('sequence_length', 60)
+        
+        model = StockLSTMModel(sequence_length, model_type).to(self.device)
+        model.load_state_dict(checkpoint['model_state_dict'])
+        
+        self.loaded_model = model
         
         if os.path.exists(scaler_path):
-            with open(scaler_path, 'r') as f:
-                scaler_data = json.load(f)
-            
-            scaler = MinMaxScaler(feature_range=(0, 1))
-            scaler.data_min_ = np.array(scaler_data['min'])
-            scaler.data_max_ = np.array(scaler_data['max'])
-            scaler.scale_ = np.array(scaler_data['scale'])
-            self.loaded_scaler = scaler
+            with open(scaler_path, 'rb') as f:
+                self.loaded_scaler = pickle.load(f)
         else:
             print("⚠ Scaler not found, predictions may be inaccurate")
             self.loaded_scaler = MinMaxScaler(feature_range=(0, 1))
         
         self.current_model_id = model_id
         print(f"✓ Loaded model: {model_id}")
-    
-    def _build_default_model(self, sequence_length: int):
-        """Build a default LSTM model for predictions when no model_id is provided"""
-        from tensorflow.keras import layers
-        
-        model = keras.Sequential([
-            layers.Conv1D(64, 3, activation='relu', input_shape=(sequence_length, 1)),
-            layers.MaxPooling1D(2),
-            layers.LSTM(100, return_sequences=True),
-            layers.Dropout(0.2),
-            layers.LSTM(100, return_sequences=False),
-            layers.Dropout(0.2),
-            layers.Dense(50, activation='relu'),
-            layers.Dense(1)
-        ])
-        
-        model.compile(optimizer='adam', loss='mse')
-        print("⚠ Using default model (not trained)")
-        
-        return model
