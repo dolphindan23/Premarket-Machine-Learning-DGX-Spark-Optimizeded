@@ -425,6 +425,17 @@ with tab2:
             df_raw = pd.read_csv("sample_stock_data.csv")
             filename = "sample_stock_data.csv"
             st.info(f"✓ Loaded {len(df_raw)} rows of sample stock data")
+            
+            cleaner = CSVCleaner()
+            result = cleaner.clean_csv(df_raw, filename=filename)
+            
+            if result['success']:
+                st.session_state.cleaned_df = result['cleaned_df']
+                st.session_state.cleaning_report = result['report']
+                st.session_state.ticker = result.get('ticker', 'AAPL')
+                st.session_state.company_name = result.get('company_name', 'Apple Inc.')
+                st.session_state.last_close = result.get('last_close')
+                st.session_state.last_date = result.get('last_date')
         
         if df_raw is not None:
             try:
