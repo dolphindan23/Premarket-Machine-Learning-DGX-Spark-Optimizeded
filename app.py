@@ -87,10 +87,9 @@ with st.sidebar:
     st.title("📈 Stock AI Predictor")
     st.markdown("---")
     
-    theme_toggle = st.toggle("Dark Mode", value=st.session_state.theme == 'dark')
+    theme_toggle = st.toggle("Dark Mode", value=st.session_state.theme == 'dark', key='theme_toggle')
     if theme_toggle != (st.session_state.theme == 'dark'):
         st.session_state.theme = 'dark' if theme_toggle else 'light'
-        st.rerun()
     
     st.markdown("---")
     
@@ -121,7 +120,7 @@ with st.sidebar:
         st.error("🔴 Backend Offline")
         st.caption(jetson_status.get('error', 'Connection failed'))
     
-    if st.button("🔍 Check PyTorch Status"):
+    if st.button("🔍 Check PyTorch Status", key='check_pytorch_status'):
         with st.spinner("Checking PyTorch and GPU..."):
             pytorch_status = jetson_client.get_pytorch_status()
             
@@ -406,14 +405,14 @@ with tab2:
         uploaded_file = st.file_uploader(
             "Upload your stock data CSV",
             type=['csv'],
-            help="Upload a CSV file with stock data. It should contain date, open, high, low, close, and volume data."
+            help="Upload a CSV file with stock data. It should contain date, open, high, low, close, and volume data.",
+            key='csv_uploader'
         )
         
         st.markdown("**OR**")
         
-        if st.button("📊 Load Sample Data", help="Load a sample stock dataset to try the application"):
+        if st.button("📊 Load Sample Data", help="Load a sample stock dataset to try the application", key='load_sample_data'):
             st.session_state.sample_data_loaded = True
-            st.rerun()
         
         df_raw = None
         filename = None
@@ -441,7 +440,7 @@ with tab2:
                 })
                 st.dataframe(col_info, width='stretch')
                 
-                if st.button("🤖 Clean with AI Agent", type="primary", width='stretch'):
+                if st.button("🤖 Clean with AI Agent", type="primary", width='stretch', key='clean_data_btn'):
                     with st.spinner("AI is analyzing your data and identifying required columns..."):
                         cleaner = CSVCleaner()
                         result = cleaner.clean_csv(df_raw, filename=filename)
@@ -574,7 +573,7 @@ with tab3:
         
         st.plotly_chart(fig, width='stretch')
         
-        show_volume = st.checkbox("Show Volume Chart")
+        show_volume = st.checkbox("Show Volume Chart", key='show_volume_chart')
         
         if show_volume:
             volume_fig = viz.create_volume_chart(df)
@@ -596,7 +595,8 @@ with tab4:
             ["Local (CPU/GPU)", "Jetson Thor (Remote GPU)"],
             index=1 if jetson_status.get('ml_available', False) else 0,
             help="Local: Train on this Replit instance. Jetson Thor: Train on your remote GPU for faster results.",
-            horizontal=True
+            horizontal=True,
+            key='training_backend_selector'
         )
         
         if training_backend == "Jetson Thor (Remote GPU)" and not jetson_status.get('ml_available', False):
@@ -616,7 +616,8 @@ with tab4:
                 "Transformer (Coming Soon)"
             ],
             index=0,
-            help="Choose the machine learning algorithm for stock prediction."
+            help="Choose the machine learning algorithm for stock prediction.",
+            key='ml_method_selector'
         )
         
         model_type_mapping = {
@@ -648,9 +649,9 @@ with tab4:
             if selected_model_type in ['lstm', 'gru', 'bidirectional_lstm']:
                 layer_name = "LSTM" if selected_model_type == 'lstm' else "GRU" if selected_model_type == 'gru' else "Bi-LSTM"
                 st.subheader(f"{layer_name} Architecture")
-                lstm_units_1 = st.slider(f"{layer_name} Layer 1 Units", 32, 256, 128, 32)
-                lstm_units_2 = st.slider(f"{layer_name} Layer 2 Units", 32, 128, 64, 32)
-                dropout_rate = st.slider("Dropout Rate", 0.1, 0.5, 0.2, 0.05)
+                lstm_units_1 = st.slider(f"{layer_name} Layer 1 Units", 32, 256, 128, 32, key='lstm_units_1')
+                lstm_units_2 = st.slider(f"{layer_name} Layer 2 Units", 32, 128, 64, 32, key='lstm_units_2')
+                dropout_rate = st.slider("Dropout Rate", 0.1, 0.5, 0.2, 0.05, key='dropout_rate')
             else:
                 lstm_units_1 = 128
                 lstm_units_2 = 64
@@ -658,13 +659,13 @@ with tab4:
             
         with col2:
             st.subheader("Training Parameters")
-            epochs = st.slider("Epochs", 10, 200, 50, 10)
-            batch_size = st.selectbox("Batch Size", [16, 32, 64, 128], index=1)
-            lookback = st.slider("Lookback Period (days)", 10, 90, 60, 5)
+            epochs = st.slider("Epochs", 10, 200, 50, 10, key='epochs_slider')
+            batch_size = st.selectbox("Batch Size", [16, 32, 64, 128], index=1, key='batch_size_selector')
+            lookback = st.slider("Lookback Period (days)", 10, 90, 60, 5, key='lookback_slider')
         
         st.markdown("---")
         
-        if st.button("🚀 Start Training", type="primary", width='stretch'):
+        if st.button("🚀 Start Training", type="primary", width='stretch', key='start_training_btn'):
             config = {
                 'model_type': selected_model_type,
                 'lstm_units_1': lstm_units_1,
@@ -814,7 +815,8 @@ with tab5:
             ["Local (Current Session Model)", "Jetson Thor (Remote GPU)"],
             index=1 if (jetson_status.get('ml_available', False) and st.session_state.get('jetson_model_id')) else 0,
             help="Local: Use model from current session. Jetson: Use model trained on Jetson or send data for GPU prediction.",
-            horizontal=True
+            horizontal=True,
+            key='prediction_backend_selector'
         )
         
         if prediction_backend == "Jetson Thor (Remote GPU)" and not jetson_status.get('ml_available', False):
@@ -843,7 +845,8 @@ with tab5:
                     "All Data"
                 ],
                 index=4,
-                help="Select how much historical data to use. Less data = faster predictions."
+                help="Select how much historical data to use. Less data = faster predictions.",
+                key='prediction_data_range'
             )
             
             if data_range == "Year to Date":
@@ -881,7 +884,8 @@ with tab5:
                 max_value=30,
                 value=1,
                 step=1,
-                help="How many days into the future to predict. 1 = next day only, 30 = full month forecast."
+                help="How many days into the future to predict. 1 = next day only, 30 = full month forecast.",
+                key='prediction_horizon_slider'
             )
             
             if prediction_horizon > 1:
@@ -898,7 +902,8 @@ with tab5:
                 max_value=50,
                 value=30,
                 step=5,
-                help="More samples = more accurate but slower. 10-15 samples is usually fast and accurate enough."
+                help="More samples = more accurate but slower. 10-15 samples is usually fast and accurate enough.",
+                key='mc_samples_slider'
             )
             
             speed_estimate = "⚡ Very Fast" if mc_samples <= 10 else "🚀 Fast" if mc_samples <= 20 else "⏱️ Moderate" if mc_samples <= 30 else "🐌 Slower"
@@ -909,17 +914,19 @@ with tab5:
                 "Forecast Method",
                 ["Recursive", "Direct"],
                 index=0,
-                help="Recursive: Each prediction feeds into next (good for short-term). Direct: Independent predictions (experimental)."
+                help="Recursive: Each prediction feeds into next (good for short-term). Direct: Independent predictions (experimental).",
+                key='forecast_mode_radio'
             ) if prediction_horizon > 1 else "Single"
         
         st.markdown("---")
         
         model_choice = st.selectbox(
             "Select Model",
-            ["Current Session Model"] + [f for f in os.listdir('models') if f.endswith('.h5')] if os.path.exists('models') else ["Current Session Model"]
+            ["Current Session Model"] + [f for f in os.listdir('models') if f.endswith('.h5')] if os.path.exists('models') else ["Current Session Model"],
+            key='model_choice_selector'
         )
         
-        if st.button("🔮 Generate Predictions", type="primary", width='stretch'):
+        if st.button("🔮 Generate Predictions", type="primary", width='stretch', key='generate_predictions_btn'):
             has_local_model = 'trained_model' in st.session_state
             has_jetson_model = 'jetson_model_id' in st.session_state
             
@@ -1245,14 +1252,16 @@ with tab7:
                         "Last Year",
                         "All Data"
                     ],
-                    help="Select which portion of your data to analyze"
+                    help="Select which portion of your data to analyze",
+                    key='vision_analysis_range'
                 )
             
             with col_resolution:
                 analysis_resolution = st.selectbox(
                     "🔍 Chart Resolution",
                     ["Standard (1200x800)", "High (1600x1000)", "Ultra (2000x1200)"],
-                    help="Higher resolution provides more detail for pattern detection"
+                    help="Higher resolution provides more detail for pattern detection",
+                    key='vision_analysis_resolution'
                 )
             
             range_mapping = {
@@ -1289,12 +1298,13 @@ with tab7:
                     "MACD",
                     "Bollinger Bands"
                 ],
-                default=["Moving Average (20)", "Moving Average (50)"]
+                default=["Moving Average (20)", "Moving Average (50)"],
+                key='vision_indicators'
             )
             
             st.markdown("---")
             
-            run_analysis = st.button("🚀 Detect Chart Patterns", type="primary", width='stretch')
+            run_analysis = st.button("🚀 Detect Chart Patterns", type="primary", width='stretch', key='detect_patterns_btn')
             st.caption("⚡ Cloud-based AI pattern detection (GPU-accelerated)")
             
             if run_analysis:
@@ -1420,7 +1430,7 @@ with tab7:
                 st.error("❌ Jetson Thor vision backend is offline")
                 st.info("📋 See System Status above for troubleshooting steps")
             else:
-                run_external_analysis = st.button("🚀 Detect Patterns", type="primary", width='stretch')
+                run_external_analysis = st.button("🚀 Detect Patterns", type="primary", width='stretch', key='detect_external_patterns_btn')
                 
                 if run_external_analysis:
                     st.markdown("---")
