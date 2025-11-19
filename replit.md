@@ -9,11 +9,19 @@ Preferred communication style: Simple, everyday language.
 ## Recent Changes
 
 ### November 19, 2025
-**Fixed Tab Navigation Issue After Data Cleaning**
-- Removed unnecessary `st.rerun()` call after CSV cleaning completes
-- Users now remain on the "Data Upload & Cleaning" tab instead of being redirected to "How to Use"
-- Updated success message to guide users: "✓ Data cleaned successfully! Scroll down to see the results."
-- Cleaned data, reports, and statistics now render inline without page reload
+**Fixed Tab Navigation Issues (Major UI Update)**
+- **Replaced Streamlit tabs with sidebar radio navigation** to fix persistent tab switching bugs
+- Implemented robust session state management for navigation (`st.session_state.active_tab`)
+- Users can now interact with technical indicators, widgets, and controls WITHOUT being redirected to "How to Use" tab
+- Navigation persists correctly across all widget interactions and page reruns
+- Fixed CSV cleaning redirect by removing unnecessary `st.rerun()` call
+- Updated success message: "✓ Data cleaned successfully! Scroll down to see the results."
+
+**Technical Details:**
+- Root cause: Streamlit tabs (st.tabs) have known bugs (#6257, #7435) where widgets trigger unwanted tab switches
+- Solution: Sidebar radio button navigation with conditional content rendering
+- All 9 sections now controlled via `if/elif` statements based on session state
+- Session state initialized at app startup to prevent AttributeErrors
 
 **Company Name Extraction Fix**
 - Created comprehensive ticker symbol database (`utils/ticker_database.json`) with 300+ ticker-to-company mappings

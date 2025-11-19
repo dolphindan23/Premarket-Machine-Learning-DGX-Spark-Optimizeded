@@ -23,6 +23,9 @@ st.set_page_config(
 if 'theme' not in st.session_state:
     st.session_state.theme = 'dark'
 
+if 'active_tab' not in st.session_state:
+    st.session_state.active_tab = "📚 How to Use"
+
 def apply_custom_css():
     if st.session_state.theme == 'dark':
         bg_color = '#0e1117'
@@ -141,6 +144,27 @@ with st.sidebar:
     """)
     
     st.markdown("---")
+    
+    st.markdown("### 📑 Navigation")
+    tab_options = [
+        "📚 How to Use",
+        "📤 Data Upload & Cleaning",
+        "📊 Data Explorer", 
+        "🧠 ML Training",
+        "🎯 Predictions",
+        "💾 Models",
+        "👁️ Vision Prediction Tools",
+        "💝 Support the Project",
+        "👥 Community"
+    ]
+    st.session_state.active_tab = st.radio(
+        "Select Section",
+        tab_options,
+        index=tab_options.index(st.session_state.active_tab) if st.session_state.active_tab in tab_options else 0,
+        label_visibility="collapsed"
+    )
+    
+    st.markdown("---")
     st.warning("⚠️ **DISCLAIMER**")
     st.markdown("""
     **For Testing & Educational Purposes Only**
@@ -192,19 +216,7 @@ if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
     </div>
     """, unsafe_allow_html=True)
 
-tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9 = st.tabs([
-    "📚 How to Use",
-    "📤 Data Upload & Cleaning",
-    "📊 Data Explorer", 
-    "🧠 ML Training",
-    "🎯 Predictions",
-    "💾 Models",
-    "👁️ Vision Prediction Tools",
-    "💝 Support the Project",
-    "👥 Community"
-])
-
-with tab1:
+if st.session_state.active_tab == "📚 How to Use":
     st.header("📚 How to Use This Application")
     st.markdown("""
     Welcome to the **AI Stock Market Prediction Dashboard**! This guide will walk you through 
@@ -328,7 +340,7 @@ with tab1:
     Need help? Check the sidebar for feature descriptions and important disclaimers.
     """)
 
-with tab2:
+elif st.session_state.active_tab == "📤 Data Upload & Cleaning":
     st.header("📤 Smart CSV Upload & Cleaning")
     st.markdown("Upload any CSV file with stock data. The AI agent will automatically identify and extract the required columns.")
     
@@ -435,7 +447,7 @@ with tab2:
         ✓ Validate ranges  
         """)
 
-with tab3:
+elif st.session_state.active_tab == "📊 Data Explorer":
     st.header("📊 Data Explorer & Technical Analysis")
     
     if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
@@ -465,7 +477,19 @@ with tab3:
         
         viz = StockVisualizer()
         
-        chart_type = st.selectbox("Select Chart Type", ["Candlestick", "Line Chart", "OHLC"])
+        if 'chart_type' not in st.session_state:
+            st.session_state.chart_type = "Candlestick"
+        
+        if 'selected_indicators' not in st.session_state:
+            st.session_state.selected_indicators = ["Moving Average (20)"]
+        
+        chart_type = st.selectbox(
+            "Select Chart Type", 
+            ["Candlestick", "Line Chart", "OHLC"],
+            key="chart_type_selector",
+            index=["Candlestick", "Line Chart", "OHLC"].index(st.session_state.chart_type)
+        )
+        st.session_state.chart_type = chart_type
         
         indicators = st.multiselect(
             "Add Technical Indicators",
@@ -480,8 +504,10 @@ with tab3:
                 "MACD",
                 "Bollinger Bands"
             ],
-            default=["Moving Average (20)"]
+            default=st.session_state.selected_indicators,
+            key="indicator_selector"
         )
+        st.session_state.selected_indicators = indicators
         
         if chart_type == "Candlestick":
             fig = viz.create_candlestick(df, indicators)
@@ -501,7 +527,7 @@ with tab3:
     else:
         st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
 
-with tab4:
+elif st.session_state.active_tab == "🧠 ML Training":
     st.header("🧠 ML Model Training")
     
     if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
@@ -709,7 +735,7 @@ with tab4:
     else:
         st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
 
-with tab5:
+elif st.session_state.active_tab == "🎯 Predictions":
     st.header("🎯 Stock Predictions & Trading Signals")
     
     st.error("⚠️ **IMPORTANT DISCLAIMER**")
@@ -1033,7 +1059,7 @@ with tab5:
     else:
         st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
 
-with tab6:
+elif st.session_state.active_tab == "💾 Models":
     st.header("💾 Saved Models")
     
     if os.path.exists('models') and os.listdir('models'):
@@ -1080,7 +1106,7 @@ with tab6:
     - Use the best performing model for predictions
     """)
 
-with tab7:
+elif st.session_state.active_tab == "👁️ Vision Prediction Tools":
     st.header("👁️ Vision Prediction Tools - Pattern Detection")
     st.markdown("*GPU-Powered by Jetson Thor via YOLOv8 (Cloudflare Tunnel)*")
     
@@ -1415,7 +1441,7 @@ with tab7:
     - Connection: Cloudflare Tunnel (secure, reliable)
     """)
 
-with tab8:
+elif st.session_state.active_tab == "💝 Support the Project":
     st.header("💝 Support the Project")
     
     col_bio, col_spacer = st.columns([2, 1])
@@ -1700,7 +1726,7 @@ with tab8:
     st.markdown("---")
     st.success("Thank you for considering supporting this project! Every contribution helps keep this tool free and open-source. 🙏")
 
-with tab9:
+elif st.session_state.active_tab == "👥 Community":
     st.header("👥 Join Our Community")
     
     st.markdown("""
