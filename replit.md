@@ -87,6 +87,17 @@ csv_bytes = csv_buffer.getvalue().encode('utf-8')
 ### AI Integration Strategy
 The `CSVCleaner` includes optional OpenAI integration via Replit's AI Integrations service for intelligent column mapping in CSV files. This provides automatic identification of stock data columns. If AI credentials are unavailable, the system gracefully falls back to rule-based column mapping, ensuring functionality without external AI services.
 
+### Ticker Symbol Database
+The application maintains a comprehensive ticker-to-company name mapping database (`utils/ticker_database.json`) containing 300+ stock ticker symbols and their corresponding company names. This database is used by the `CSVCleaner` to automatically identify company names from ticker symbols found in CSV files:
+
+**Extraction Priority:**
+1. First checks if CSV has a `ticker` or `symbol` column
+2. Looks up the company name in the ticker database
+3. Falls back to checking the filename for ticker symbols
+4. Defaults to "Unknown Company" for unrecognized tickers
+
+This ensures accurate company identification when uploading stock data files, eliminating the previous issue where all companies displayed as "Visa Inc." regardless of the actual ticker symbol.
+
 ### Data Storage
 The application primarily operates using in-memory processing with Pandas DataFrames and NumPy arrays. There is no persistent database, simplifying the architecture for single-user analytical use. TensorFlow/Keras models can be saved and loaded for persistence.
 
