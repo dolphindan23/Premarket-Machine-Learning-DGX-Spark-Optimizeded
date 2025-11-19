@@ -33,15 +33,17 @@ conda create -n premarketml-api python=3.10
 conda activate premarketml-api
 ```
 
-### 3. Install JetPack ML tools (if not already installed)
+### 3. Install PyTorch for Jetson (GPU-optimized)
 
 ```bash
-# Install TensorFlow for Jetson
-sudo apt-get update
-sudo apt-get install python3-pip libhdf5-serial-dev hdf5-tools libhdf5-dev zlib1g-dev zip libjpeg8-dev liblapack-dev libblas-dev gfortran
+# Install PyTorch for Jetson (NVIDIA-optimized build)
+# For CUDA 11.8 compatible Jetson devices:
+pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
 
-# Install TensorFlow (Jetson-specific)
-pip install --extra-index-url https://developer.download.nvidia.com/compute/redist/jp/v50 tensorflow==2.12.0+nv23.06
+# Or use NVIDIA's pre-built PyTorch wheel for Jetson:
+# See: https://forums.developer.nvidia.com/t/pytorch-for-jetson/72048
+# Download the appropriate .whl file and install:
+# pip install torch-*.whl
 ```
 
 ### 4. Install Python dependencies
@@ -253,9 +255,9 @@ Detect chart patterns
 
 ## 🔍 Troubleshooting
 
-### TensorFlow not using GPU
+### PyTorch not using GPU
 ```bash
-python -c "import tensorflow as tf; print(tf.config.list_physical_devices('GPU'))"
+python -c "import torch; print(f'CUDA available: {torch.cuda.is_available()}'); print(f'GPU: {torch.cuda.get_device_name(0) if torch.cuda.is_available() else \"None\"}')"
 ```
 
 ### CUDA errors

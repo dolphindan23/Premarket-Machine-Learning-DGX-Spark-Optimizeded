@@ -162,8 +162,8 @@ nslookup api.croptech.ai 8.8.8.8
 # Check GPU
 nvidia-smi
 
-# Test TensorFlow GPU
-python -c "import tensorflow as tf; print(tf.config.list_physical_devices('GPU'))"
+# Test PyTorch GPU
+python -c "import torch; print(f'CUDA: {torch.cuda.is_available()}'); print(f'GPU: {torch.cuda.get_device_name(0) if torch.cuda.is_available() else \"None\"}')"
 ```
 
 ---

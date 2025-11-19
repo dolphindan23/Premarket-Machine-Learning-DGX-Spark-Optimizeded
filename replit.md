@@ -55,18 +55,18 @@ The "How to Use" tab serves as an onboarding guide featuring real application sc
 ### Backend Architecture
 The backend employs a modular pipeline: `CSVCleaner` for data ingestion, `StockVisualizer` for charting, `ModelTrainer` for model building, and `StockPredictor` for generating predictions.
 
-**Deep Learning Architecture**: The system supports hybrid CNN-RNN models including:
+**Deep Learning Architecture (PyTorch)**: The system supports hybrid CNN-RNN models including:
 - **LSTM**: Features Conv1D, MaxPooling, two stacked LSTM layers, Dropout, and a Dense output layer.
 - **GRU**: Similar to LSTM but uses GRU layers for improved computational efficiency.
 - **Bidirectional LSTM**: Processes sequences in both directions for enhanced pattern recognition.
-These architectures combine CNNs for local pattern detection with recurrent layers for long-term temporal dependencies.
+These architectures combine CNNs for local pattern detection with recurrent layers for long-term temporal dependencies. The backend uses **PyTorch** instead of TensorFlow for optimal performance on Jetson Thor hardware.
 
 **Data Preprocessing**: `MinMaxScaler` normalizes price data. A sliding window approach creates sequences for LSTM input.
 
 **Uncertainty Quantification**: Monte Carlo dropout sampling generates probabilistic predictions with confidence intervals.
 
-### Jetson Thor Backend Integration
-The application features comprehensive integration with a remote Jetson Thor GPU backend accessible via Cloudflare Tunnel at `api.croptech.ai`. This provides hardware-accelerated capabilities for three core functions:
+### Jetson Thor Backend Integration (PyTorch)
+The application features comprehensive integration with a remote Jetson Thor GPU backend accessible via Cloudflare Tunnel at `api.croptech.ai`. The backend uses **PyTorch** for optimal Jetson hardware compatibility and performance. This provides hardware-accelerated capabilities for three core functions:
 
 **1. Vision Tools - YOLOv8 Pattern Detection**
 - Endpoint: `/vision/detect`
@@ -132,7 +132,8 @@ The application primarily operates using in-memory processing with Pandas DataFr
 ## External Dependencies
 
 ### Machine Learning Framework
-- **TensorFlow/Keras**: Core deep learning framework for building and training LSTM models.
+- **PyTorch**: Core deep learning framework for building and training LSTM models on Jetson backend. Optimized for NVIDIA Jetson hardware.
+- **TensorFlow/Keras**: Used in the local Streamlit app for CPU-based training and predictions.
 
 ### Data Processing Libraries
 - **Pandas**: For data manipulation and handling time-series data.

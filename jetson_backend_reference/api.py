@@ -28,11 +28,13 @@ ml_import_error = None
 vision_import_error = None
 
 try:
-    import tensorflow as tf
+    import torch
     from utils.ml_trainer import JetsonModelTrainer
     from utils.predictor import JetsonPredictor
     ml_available = True
-    print("✓ ML backend loaded successfully")
+    print("✓ ML backend loaded successfully (PyTorch)")
+    if torch.cuda.is_available():
+        print(f"  GPU: {torch.cuda.get_device_name(0)}")
 except Exception as e:
     ml_import_error = str(e)
     print(f"✗ ML backend unavailable: {e}")
