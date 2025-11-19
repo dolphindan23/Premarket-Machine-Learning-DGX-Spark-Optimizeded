@@ -23,9 +23,6 @@ st.set_page_config(
 if 'theme' not in st.session_state:
     st.session_state.theme = 'dark'
 
-if 'active_tab' not in st.session_state:
-    st.session_state.active_tab = "📚 How to Use"
-
 def apply_custom_css():
     if st.session_state.theme == 'dark':
         bg_color = '#0e1117'
@@ -144,27 +141,6 @@ with st.sidebar:
     """)
     
     st.markdown("---")
-    
-    st.markdown("### 📑 Navigation")
-    tab_options = [
-        "📚 How to Use",
-        "📤 Data Upload & Cleaning",
-        "📊 Data Explorer", 
-        "🧠 ML Training",
-        "🎯 Predictions",
-        "💾 Models",
-        "👁️ Vision Prediction Tools",
-        "💝 Support the Project",
-        "👥 Community"
-    ]
-    st.session_state.active_tab = st.radio(
-        "Select Section",
-        tab_options,
-        index=tab_options.index(st.session_state.active_tab) if st.session_state.active_tab in tab_options else 0,
-        label_visibility="collapsed"
-    )
-    
-    st.markdown("---")
     st.warning("⚠️ **DISCLAIMER**")
     st.markdown("""
     **For Testing & Educational Purposes Only**
@@ -216,7 +192,19 @@ if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
     </div>
     """, unsafe_allow_html=True)
 
-if st.session_state.active_tab == "📚 How to Use":
+tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9 = st.tabs([
+    "📚 How to Use",
+    "📤 Data Upload & Cleaning",
+    "📊 Data Explorer", 
+    "🧠 ML Training",
+    "🎯 Predictions",
+    "💾 Models",
+    "👁️ Vision Prediction Tools",
+    "💝 Support the Project",
+    "👥 Community"
+])
+
+with tab1:
     st.header("📚 How to Use This Application")
     st.markdown("""
     Welcome to the **AI Stock Market Prediction Dashboard**! This guide will walk you through 
@@ -340,7 +328,7 @@ if st.session_state.active_tab == "📚 How to Use":
     Need help? Check the sidebar for feature descriptions and important disclaimers.
     """)
 
-elif st.session_state.active_tab == "📤 Data Upload & Cleaning":
+with tab2:
     st.header("📤 Smart CSV Upload & Cleaning")
     st.markdown("Upload any CSV file with stock data. The AI agent will automatically identify and extract the required columns.")
     
@@ -447,7 +435,7 @@ elif st.session_state.active_tab == "📤 Data Upload & Cleaning":
         ✓ Validate ranges  
         """)
 
-elif st.session_state.active_tab == "📊 Data Explorer":
+with tab3:
     st.header("📊 Data Explorer & Technical Analysis")
     
     if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
@@ -527,7 +515,7 @@ elif st.session_state.active_tab == "📊 Data Explorer":
     else:
         st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
 
-elif st.session_state.active_tab == "🧠 ML Training":
+with tab4:
     st.header("🧠 ML Model Training")
     
     if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
@@ -735,7 +723,7 @@ elif st.session_state.active_tab == "🧠 ML Training":
     else:
         st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
 
-elif st.session_state.active_tab == "🎯 Predictions":
+with tab5:
     st.header("🎯 Stock Predictions & Trading Signals")
     
     st.error("⚠️ **IMPORTANT DISCLAIMER**")
@@ -1059,7 +1047,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
     else:
         st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
 
-elif st.session_state.active_tab == "💾 Models":
+with tab6:
     st.header("💾 Saved Models")
     
     if os.path.exists('models') and os.listdir('models'):
@@ -1106,7 +1094,7 @@ elif st.session_state.active_tab == "💾 Models":
     - Use the best performing model for predictions
     """)
 
-elif st.session_state.active_tab == "👁️ Vision Prediction Tools":
+with tab7:
     st.header("👁️ Vision Prediction Tools - Pattern Detection")
     st.markdown("*GPU-Powered by Jetson Thor via YOLOv8 (Cloudflare Tunnel)*")
     
@@ -1441,7 +1429,7 @@ elif st.session_state.active_tab == "👁️ Vision Prediction Tools":
     - Connection: Cloudflare Tunnel (secure, reliable)
     """)
 
-elif st.session_state.active_tab == "💝 Support the Project":
+with tab8:
     st.header("💝 Support the Project")
     
     col_bio, col_spacer = st.columns([2, 1])
@@ -1726,7 +1714,7 @@ elif st.session_state.active_tab == "💝 Support the Project":
     st.markdown("---")
     st.success("Thank you for considering supporting this project! Every contribution helps keep this tool free and open-source. 🙏")
 
-elif st.session_state.active_tab == "👥 Community":
+with tab9:
     st.header("👥 Join Our Community")
     
     st.markdown("""
