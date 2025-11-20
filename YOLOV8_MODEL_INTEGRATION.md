@@ -15,10 +15,12 @@ This project now includes full integration with the **foduucom/stockmarket-patte
 models/
 ├── README.md                           # Model documentation
 └── yolov8_stock_patterns/
-    ├── best.pt                        # Main YOLOv8 weights (downloaded)
+    ├── best.pt OR model.pt            # Main YOLOv8 weights (downloaded)
     ├── README.md                      # Model info from Hugging Face
     └── [other model files]
 ```
+
+**Note**: The Hugging Face repository contains `model.pt`. The code automatically detects both `model.pt` and `best.pt`.
 
 ### 2. Automatic Model Loading Priority
 
@@ -51,14 +53,18 @@ self.model = YOLO('foduucom/stockmarket-pattern-detection-yolov8')
 
 **After**:
 ```python
-# Checks local path first, then downloads if needed
-local_model_path = 'models/yolov8_stock_patterns/best.pt'
-if os.path.exists(local_model_path):
-    self.model = YOLO(local_model_path)
-    print("✓ Loaded local YOLOv8 stock pattern model")
-else:
-    # Auto-download from Hugging Face
-    self.model = YOLO('foduucom/stockmarket-pattern-detection-yolov8')
+# Checks multiple local paths (both filenames), then downloads if needed
+possible_paths = [
+    'models/yolov8_stock_patterns/best.pt',
+    'models/yolov8_stock_patterns/model.pt',  # HF repo uses this name
+    'stockmarket-pattern-detection-yolov8/model.pt',  # If cloned to root
+]
+
+for path in possible_paths:
+    if os.path.exists(path):
+        self.model = YOLO(path)
+        print(f"✓ Loaded local model: {path}")
+        break
 ```
 
 ## Installation on DGX Spark
