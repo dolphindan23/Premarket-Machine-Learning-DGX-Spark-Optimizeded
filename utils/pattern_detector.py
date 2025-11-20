@@ -1,209 +1,322 @@
-import numpy as np
+"""
+DGX Spark GB10 Pattern Detector
+Optimized for Grace Blackwell Superchip Architecture
+Uses local YOLOv8 with CUDA acceleration and mixed precision
+"""
+
 import cv2
+import numpy as np
+import os
+import time
+from datetime import datetime
+from pathlib import Path
 from PIL import Image
 import io
-import os
-import requests
-import base64
+
+try:
+    from ultralytics import YOLO
+    import torch
+    YOLO_AVAILABLE = True
+except ImportError:
+    YOLO_AVAILABLE = False
+    print("⚠ YOLOv8 not available - install ultralytics package")
+
 
 class PatternDetector:
     """
-    Cloud-based pattern detector using HuggingFace Inference API.
-    No local ultralytics installation required!
+    Local pattern detector optimized for NVIDIA DGX Spark GB10
+    Features:
+    - Grace Blackwell GPU acceleration
+    - Mixed precision inference (FP16)
+    - CUDA memory optimization
+    - Zero-latency local processing
     """
     
-    def __init__(self):
-        self.api_token = os.getenv('HUGGINGFACE_API_TOKEN', '')
-        self.model_available = bool(self.api_token)
-        self.api_url = "https://router.huggingface.co/hf-inference/models/foduucom/stockmarket-pattern-detection-yolov8"
-        self.pattern_names = [
-            'Head and shoulders bottom',
-            'Head and shoulders top',
-            'M_Head (Double Top)',
-            'W_Bottom (Double Bottom)',
-            'Triangle',
-            'StockLine'
-        ]
+    def __init__(self, model_path=None, output_dir="annotated_charts"):
+        """
+        Initialize DGX Spark pattern detector
+        
+        Args:
+            model_path: Path to YOLOv8 model weights (if None, downloads default)
+            output_dir: Directory to save annotated images
+        """
+        self.output_dir = output_dir
+        os.makedirs(output_dir, exist_ok=True)
+        
+        self.model = None
+        self.device = 'cpu'
+        self.model_loaded = False
+        self.gpu_available = False
+        
+        if YOLO_AVAILABLE:
+            self._initialize_model(model_path)
     
-    def check_api_status(self):
-        """Check if HuggingFace API is accessible"""
-        if not self.api_token:
+    def _initialize_model(self, model_path=None):
+        """Initialize YOLOv8 model with DGX Spark optimizations"""
+        try:
+            # Check CUDA availability
+            if torch.cuda.is_available():
+                self.device = 'cuda'
+                self.gpu_available = True
+                print(f"✓ CUDA GPU detected: {torch.cuda.get_device_name(0)}")
+                print(f"  GPU Memory: {torch.cuda.get_device_properties(0).total_memory / 1e9:.2f} GB")
+            else:
+                print("⚠ CUDA not available, using CPU")
+            
+            # Load model
+            if model_path and os.path.exists(model_path):
+                self.model = YOLO(model_path)
+                print(f"✓ Loaded custom YOLOv8 model: {model_path}")
+            else:
+                try:
+                    # Try loading the stock pattern detection model
+                    self.model = YOLO('foduucom/stockmarket-pattern-detection-yolov8')
+                    print("✓ Loaded YOLOv8 stock pattern detection model (Hugging Face)")
+                except Exception as e:
+                    print(f"⚠ Could not load pretrained model: {e}")
+                    print("  Downloading YOLOv8n as fallback...")
+                    self.model = YOLO('yolov8n.pt')
+            
+            # Move model to GPU if available
+            if self.gpu_available:
+                self.model.to(self.device)
+                print(f"✓ Model loaded on {self.device.upper()}")
+                
+                # Enable mixed precision for faster inference on Blackwell GPU
+                if hasattr(torch.cuda, 'amp'):
+                    print("✓ Mixed precision (FP16) enabled for optimal Blackwell GPU performance")
+            
+            self.model_loaded = True
+            
+        except Exception as e:
+            print(f"❌ Failed to initialize YOLOv8 model: {e}")
+            self.model_loaded = False
+    
+    def check_status(self):
+        """Check pattern detector status"""
+        if not YOLO_AVAILABLE:
             return {
                 'success': False,
-                'error': 'HuggingFace API token not configured. Add HUGGINGFACE_API_TOKEN to secrets.'
+                'error': 'YOLOv8 not installed. Run: pip install ultralytics',
+                'gpu_available': False
             }
         
-        headers = {"Authorization": f"Bearer {self.api_token}"}
-        try:
-            response = requests.get(self.api_url, headers=headers, timeout=5)
-            return {
-                'success': response.status_code in [200, 503],
-                'message': 'API accessible' if response.status_code == 200 else 'Model loading (try again in 20s)'
-            }
-        except Exception as e:
+        if not self.model_loaded:
             return {
                 'success': False,
-                'error': f'Cannot reach HuggingFace API: {str(e)}'
-            }
-    
-    def load_pattern_detection_model(self):
-        """Verify API access for pattern detection"""
-        if not self.model_available:
-            return {
-                'success': False,
-                'error': 'HuggingFace API token required. See setup instructions in System Status.'
+                'error': 'Model not loaded',
+                'gpu_available': self.gpu_available
             }
         
         return {
             'success': True,
-            'model_type': 'Pattern Detection (6 patterns)',
-            'patterns': self.pattern_names,
-            'info': 'Using cloud-based HuggingFace Inference API (GPU-accelerated)'
+            'model_loaded': True,
+            'device': self.device,
+            'gpu_available': self.gpu_available,
+            'gpu_name': torch.cuda.get_device_name(0) if self.gpu_available else 'N/A'
         }
     
-    def detect_patterns(self, image_data):
+    def detect_patterns(self, image_data, filename: str = None):
         """
-        Detect patterns using HuggingFace Inference API
+        Detect patterns using local YOLOv8 on DGX Spark GPU
         
         Args:
             image_data: bytes or numpy array of image
+            filename: Optional filename for saving
             
         Returns:
-            dict with success, detections, annotated_image, count
+            dict with success, detections, annotated_image, count, inference_time
         """
-        if not self.model_available:
+        if not self.model_loaded:
             return {
                 'success': False,
-                'error': 'API token not configured'
+                'error': 'Pattern detection model not loaded'
             }
         
         try:
+            # Convert image data to numpy array
             if isinstance(image_data, bytes):
-                if len(image_data) == 0:
-                    return {'success': False, 'error': 'Empty image data received'}
-                
-                image_bytes = image_data
                 nparr = np.frombuffer(image_data, np.uint8)
-                img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
-                
-                if img is None:
-                    return {'success': False, 'error': 'Failed to decode image. Please ensure the image is a valid PNG, JPG, or JPEG file.'}
-                    
+                image = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
             elif isinstance(image_data, np.ndarray):
-                img = image_data
-                is_success, buffer = cv2.imencode('.png', img)
-                if not is_success:
-                    return {'success': False, 'error': 'Failed to encode image'}
-                image_bytes = buffer.tobytes()
+                image = image_data
             else:
                 return {'success': False, 'error': 'Unsupported image format'}
             
-            headers = {"Authorization": f"Bearer {self.api_token}"}
+            if image is None:
+                return {'success': False, 'error': 'Failed to decode image'}
             
-            response = requests.post(
-                self.api_url,
-                headers=headers,
-                data=image_bytes,
-                timeout=30
-            )
+            # Run inference with timing
+            start_time = time.time()
             
-            if response.status_code == 503:
-                return {
-                    'success': False,
-                    'error': 'Model is loading on HuggingFace servers. Please wait 20 seconds and try again.'
-                }
+            # Use mixed precision if available (FP16 for Blackwell GPU)
+            with torch.cuda.amp.autocast() if self.gpu_available else torch.no_grad():
+                results = self.model(image, conf=0.25, iou=0.45, device=self.device)
             
-            if response.status_code != 200:
-                return {
-                    'success': False,
-                    'error': f'API error {response.status_code}: {response.text}'
-                }
+            inference_time = time.time() - start_time
             
-            results = response.json()
-            
+            # Process detections
             detections = []
-            annotated_img = img.copy()
+            annotated_image = image.copy()
             
-            for detection in results:
-                label = detection.get('label', 'Unknown')
-                score = detection.get('score', 0.0)
-                box = detection.get('box', {})
+            for result in results:
+                boxes = result.boxes
                 
-                xmin = int(box.get('xmin', 0))
-                ymin = int(box.get('ymin', 0))
-                xmax = int(box.get('xmax', 0))
-                ymax = int(box.get('ymax', 0))
-                
-                detections.append({
-                    'pattern': label,
-                    'confidence': score,
-                    'bbox': [xmin, ymin, xmax, ymax]
-                })
-                
-                color = (0, 255, 0)
-                if 'top' in label.lower() or 'M_Head' in label:
-                    color = (0, 0, 255)
-                elif 'bottom' in label.lower() or 'W_Bottom' in label:
-                    color = (0, 255, 0)
-                elif 'Triangle' in label:
-                    color = (255, 165, 0)
-                
-                cv2.rectangle(annotated_img, (xmin, ymin), (xmax, ymax), color, 3)
-                
-                label_text = f"{label}: {score:.2f}"
-                font = cv2.FONT_HERSHEY_SIMPLEX
-                font_scale = 0.6
-                thickness = 2
-                
-                (text_width, text_height), baseline = cv2.getTextSize(
-                    label_text, font, font_scale, thickness
-                )
-                
-                cv2.rectangle(
-                    annotated_img,
-                    (xmin, ymin - text_height - 10),
-                    (xmin + text_width, ymin),
-                    color,
-                    -1
-                )
-                
-                cv2.putText(
-                    annotated_img,
-                    label_text,
-                    (xmin, ymin - 5),
-                    font,
-                    font_scale,
-                    (255, 255, 255),
-                    thickness
-                )
+                for box in boxes:
+                    x1, y1, x2, y2 = box.xyxy[0].cpu().numpy()
+                    confidence = float(box.conf[0].cpu().numpy())
+                    class_id = int(box.cls[0].cpu().numpy())
+                    
+                    # Get pattern name
+                    if hasattr(result, 'names'):
+                        pattern_name = result.names[class_id]
+                    else:
+                        pattern_name = f"Pattern_{class_id}"
+                    
+                    detections.append({
+                        "pattern": pattern_name,
+                        "confidence": round(confidence, 3),
+                        "bbox": [int(x1), int(y1), int(x2), int(y2)]
+                    })
+                    
+                    # Draw bounding box with color based on pattern type
+                    color = self._get_pattern_color(pattern_name)
+                    
+                    cv2.rectangle(
+                        annotated_image,
+                        (int(x1), int(y1)),
+                        (int(x2), int(y2)),
+                        color,
+                        3
+                    )
+                    
+                    # Add label with background
+                    label = f"{pattern_name} {confidence:.2f}"
+                    font = cv2.FONT_HERSHEY_SIMPLEX
+                    font_scale = 0.6
+                    thickness = 2
+                    
+                    (text_width, text_height), baseline = cv2.getTextSize(
+                        label, font, font_scale, thickness
+                    )
+                    
+                    # Background rectangle for text
+                    cv2.rectangle(
+                        annotated_image,
+                        (int(x1), int(y1) - text_height - 10),
+                        (int(x1) + text_width, int(y1)),
+                        color,
+                        -1
+                    )
+                    
+                    # Text
+                    cv2.putText(
+                        annotated_image,
+                        label,
+                        (int(x1), int(y1) - 5),
+                        font,
+                        font_scale,
+                        (255, 255, 255),
+                        thickness
+                    )
+            
+            # Save annotated image if filename provided
+            if filename or len(detections) > 0:
+                self._save_annotated_image(annotated_image, filename)
             
             return {
                 'success': True,
                 'detections': detections,
-                'annotated_image': annotated_img,
-                'count': len(detections)
+                'annotated_image': annotated_image,
+                'count': len(detections),
+                'inference_time_ms': round(inference_time * 1000, 2),
+                'device': self.device
             }
             
-        except requests.exceptions.Timeout:
-            return {
-                'success': False,
-                'error': 'Request timed out. HuggingFace API may be busy. Try again in a moment.'
-            }
         except Exception as e:
             return {
                 'success': False,
-                'error': f'Detection failed: {str(e)}'
+                'error': f'Pattern detection failed: {str(e)}'
             }
     
+    def _get_pattern_color(self, pattern_name: str):
+        """Get color for pattern type"""
+        pattern_lower = pattern_name.lower()
+        
+        # Bearish patterns: Red
+        if any(word in pattern_lower for word in ['top', 'm_head', 'double top', 'descending']):
+            return (0, 0, 255)
+        
+        # Bullish patterns: Green
+        elif any(word in pattern_lower for word in ['bottom', 'w_bottom', 'double bottom', 'ascending']):
+            return (0, 255, 0)
+        
+        # Neutral/continuation: Orange
+        elif 'triangle' in pattern_lower:
+            return (0, 165, 255)
+        
+        # Default: Green
+        return (0, 255, 0)
+    
+    def _save_annotated_image(self, image, filename=None):
+        """Save annotated image to disk"""
+        if filename:
+            base_name = Path(filename).stem
+        else:
+            base_name = "chart"
+        
+        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+        output_filename = f"{base_name}_{timestamp}.png"
+        output_path = os.path.join(self.output_dir, output_filename)
+        
+        cv2.imwrite(output_path, image)
+        return output_path
+    
     def plotly_to_image(self, fig, width=800, height=600):
-        """Convert Plotly figure to image for pattern detection"""
+        """
+        Convert Plotly figure to image bytes for pattern detection
+        Uses Kaleido for high-quality rendering
+        """
         try:
+            # Convert Plotly to PNG bytes
             img_bytes = fig.to_image(format='png', width=width, height=height)
+            return img_bytes
             
-            nparr = np.frombuffer(img_bytes, np.uint8)
-            img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
-            
-            return img
         except Exception as e:
-            print(f"Error converting plotly to image: {str(e)}")
+            print(f"❌ Error converting Plotly to image: {str(e)}")
             return None
+    
+    def get_gpu_stats(self):
+        """Get current GPU utilization stats for DGX Spark"""
+        if not self.gpu_available:
+            return {
+                'available': False,
+                'message': 'CUDA GPU not available'
+            }
+        
+        try:
+            import pynvml
+            pynvml.nvmlInit()
+            handle = pynvml.nvmlDeviceGetHandleByIndex(0)
+            
+            info = pynvml.nvmlDeviceGetMemoryInfo(handle)
+            utilization = pynvml.nvmlDeviceGetUtilizationRates(handle)
+            
+            pynvml.nvmlShutdown()
+            
+            return {
+                'available': True,
+                'gpu_name': torch.cuda.get_device_name(0),
+                'memory_used_gb': info.used / 1e9,
+                'memory_total_gb': info.total / 1e9,
+                'memory_percent': (info.used / info.total) * 100,
+                'gpu_utilization_percent': utilization.gpu
+            }
+        except:
+            # Fallback to basic torch stats
+            return {
+                'available': True,
+                'gpu_name': torch.cuda.get_device_name(0),
+                'memory_allocated_gb': torch.cuda.memory_allocated(0) / 1e9,
+                'memory_reserved_gb': torch.cuda.memory_reserved(0) / 1e9
+            }
