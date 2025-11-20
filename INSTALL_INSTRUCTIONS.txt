@@ -10,53 +10,62 @@ SYSTEM REQUIREMENTS:
   - 240W power adapter (for optimal performance)
   - Python 3.10+
   - CUDA 13.0+ and compatible NVIDIA drivers
+  - Google Chrome or Chromium browser (for chart pattern detection)
 
 ===============================================================================
   METHOD 1: AUTOMATED SETUP (Recommended)
 ===============================================================================
 
-1. Extract this ZIP file:
+1. Install Google Chrome (required for pattern detection):
+   $ wget https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+   $ sudo apt install ./google-chrome-stable_current_amd64.deb
+
+2. Extract this ZIP file:
    $ unzip stock-predictor-dgx-spark.zip
    $ cd stock-predictor-dgx-spark
 
-2. Make the setup script executable:
+3. Make the setup script executable:
    $ chmod +x setup_dgx_spark.sh
 
-3. Run the automated setup:
+4. Run the automated setup:
    $ ./setup_dgx_spark.sh
 
    This will:
    - Create a Python virtual environment
    - Install PyTorch with CUDA 13.0 support
    - Install TensorFlow with GPU support
-   - Install all application dependencies
+   - Install all application dependencies (including Selenium)
    - Verify GPU configuration
 
-4. Activate the virtual environment and run:
+5. Activate the virtual environment and run:
    $ source venv/bin/activate
    $ streamlit run app.py --server.port 5000
 
-5. Open your browser to:
+6. Open your browser to:
    http://localhost:5000
 
 ===============================================================================
   METHOD 2: MANUAL INSTALLATION
 ===============================================================================
 
-1. Create and activate virtual environment:
+1. Install Google Chrome (required for pattern detection):
+   $ wget https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+   $ sudo apt install ./google-chrome-stable_current_amd64.deb
+
+2. Create and activate virtual environment:
    $ python3 -m venv venv
    $ source venv/bin/activate
 
-2. Install PyTorch (CUDA 13.0) - MUST DO FIRST:
+3. Install PyTorch (CUDA 13.0) - MUST DO FIRST:
    $ pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
 
-3. Install TensorFlow (GPU) - MUST DO BEFORE requirements-dgx.txt:
+4. Install TensorFlow (GPU) - MUST DO BEFORE requirements-dgx.txt:
    $ pip install "tensorflow[and-cuda]>=2.15.0"
 
-4. Install remaining dependencies:
+5. Install remaining dependencies:
    $ pip install -r requirements-dgx.txt
 
-5. Run the application:
+6. Run the application:
    $ streamlit run app.py --server.port 5000
 
 ===============================================================================
