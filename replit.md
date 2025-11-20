@@ -8,6 +8,27 @@ Preferred communication style: Simple, everyday language.
 
 ## Recent Changes
 
+### November 20, 2025
+
+**Backend Architecture Split - Simplified ML/Vision Separation**
+- **Split backend architecture**: Vision backend (Thor) handles ONLY YOLOv8 pattern detection, ML runs locally on DGX Spark
+- Created dedicated `VisionClient` class in `utils/vision_client.py` for vision-only endpoints
+- Removed ML backend selection from UI - all training and predictions now run locally
+- Removed API URL display from sidebar for security (Thor API URL now hidden)
+- Removed "Check PyTorch Status" button (no longer checking remote PyTorch status)
+- Updated sidebar to show only "Vision Backend" status (ML status removed)
+- ML Training and Predictions tabs now show "Running on DGX Spark (Local GPU/CPU)" info message
+- Updated Vision Prediction Tools to reference "vision backend" instead of "Jetson Thor"
+- Added `VISION_API_URL` environment variable support for vision backend configuration
+
+**Technical Changes:**
+- `utils/vision_client.py`: New lightweight client for vision detection only
+- `app.py`: Replaced `PreMarketMLClient` import with `VisionClient` for vision operations
+- Removed all backend selection radio buttons from ML Training and Predictions tabs
+- Removed conditional logic for Jetson ML training/prediction (kept only local code paths)
+- Simplified sidebar status display: Vision backend + Local ML info only
+- All references to "Jetson Thor" in Vision tab changed to "vision backend" for clarity
+
 ### November 19, 2025
 
 **PyTorch Backend Conversion Complete**
@@ -18,7 +39,6 @@ Preferred communication style: Simple, everyday language.
 - Updated API to use `import torch` and detect CUDA GPU availability
 - Updated requirements.txt with PyTorch installation instructions for Jetson
 - Added new `/pytorch/status` API endpoint for detailed PyTorch and GPU diagnostics
-- Added "Check PyTorch Status" button in sidebar to verify backend readiness and dependencies
 - Documentation updated (README.md, QUICK_START.md, replit.md) with PyTorch installation steps
 
 **Navigation Redesign - Back to Horizontal Tabs**
@@ -33,7 +53,6 @@ Preferred communication style: Simple, everyday language.
 - Navigation structure: 9 horizontal tabs using `st.tabs()` API
 - Tabs: "📚 How to Use", "📤 Data Upload & Cleaning", "📊 Data Explorer", "🧠 ML Training", "🎯 Predictions", "💾 Models", "👁️ Vision Prediction Tools", "💝 Support the Project", "👥 Community"
 - Each tab maintains its own context with proper scoping of widgets and state
-- Shared resources (jetson status, session data, training/prediction helpers) remain accessible across all tabs
 
 **Company Name Extraction Fix**
 - Created comprehensive ticker symbol database (`utils/ticker_database.json`) with 300+ ticker-to-company mappings
@@ -65,64 +84,50 @@ Plotly is utilized for interactive visualizations, including candlestick charts 
 The "How to Use" tab serves as an onboarding guide featuring real application screenshots that demonstrate data cleaning, visualization, and prediction workflows, helping new users understand the application's capabilities.
 
 ### Backend Architecture
-The backend employs a modular pipeline: `CSVCleaner` for data ingestion, `StockVisualizer` for charting, `ModelTrainer` for model building, and `StockPredictor` for generating predictions.
 
-**Deep Learning Architecture (PyTorch)**: The system supports hybrid CNN-RNN models including:
+**Local ML Training (DGX Spark)**
+The application runs all ML training and predictions locally on DGX Spark using TensorFlow/Keras. The modular pipeline includes: `CSVCleaner` for data ingestion, `StockVisualizer` for charting, `ModelTrainer` for model building, and `StockPredictor` for generating predictions.
+
+**Deep Learning Architecture (TensorFlow/Keras)**: The system supports hybrid CNN-RNN models including:
 - **LSTM**: Features Conv1D, MaxPooling, two stacked LSTM layers, Dropout, and a Dense output layer.
 - **GRU**: Similar to LSTM but uses GRU layers for improved computational efficiency.
 - **Bidirectional LSTM**: Processes sequences in both directions for enhanced pattern recognition.
-These architectures combine CNNs for local pattern detection with recurrent layers for long-term temporal dependencies. The backend uses **PyTorch** instead of TensorFlow for optimal performance on Jetson Thor hardware.
+
+These architectures combine CNNs for local pattern detection with recurrent layers for long-term temporal dependencies. All training and prediction runs locally on DGX Spark (ARM Grace Blackwell architecture).
 
 **Data Preprocessing**: `MinMaxScaler` normalizes price data. A sliding window approach creates sequences for LSTM input.
 
 **Uncertainty Quantification**: Monte Carlo dropout sampling generates probabilistic predictions with confidence intervals.
 
-### Jetson Thor Backend Integration (PyTorch)
-The application features comprehensive integration with a remote Jetson Thor GPU backend accessible via Cloudflare Tunnel at `api.croptech.ai`. The backend uses **PyTorch** for optimal Jetson hardware compatibility and performance. This provides hardware-accelerated capabilities for three core functions:
+### Vision Backend Integration (Jetson Thor)
+The application integrates with a remote Jetson Thor GPU backend accessible via Cloudflare Tunnel for **vision-only** capabilities. The backend uses **PyTorch + YOLOv8** for optimal pattern detection performance.
 
-**1. Vision Tools - YOLOv8 Pattern Detection**
+**Vision Tools - YOLOv8 Pattern Detection**
 - Endpoint: `/vision/detect`
-- Converts Plotly charts to PNG images and sends to Jetson for GPU-accelerated pattern recognition
+- Converts Plotly charts to PNG images and sends to Thor for GPU-accelerated pattern recognition
 - Detects classic chart patterns: Head & Shoulders, Double Tops/Bottoms, Triangles, Trendlines
 - Returns annotated images with bounding boxes and pattern classifications
 - Model: YOLOv8 (93.2% mAP@0.5) from Hugging Face's foduucom/stockmarket-pattern-detection
-- Replaces previous non-functional HuggingFace API integration
 
-**2. ML Training - Remote GPU Training**
-- Endpoint: `/ml/train`
-- Serializes DataFrames to CSV bytes for HTTP transmission
-- Supports LSTM, GRU, and Bidirectional LSTM architectures
-- Returns model_id for later use in predictions, plus training history and metrics
-- Significantly faster than local CPU training on Replit
-- User can choose between local and Jetson training via UI radio button
-
-**3. Predictions - GPU-Accelerated Forecasting**
-- Endpoint: `/ml/predict`
-- Accepts historical data (as CSV bytes) and optional model_id from prior training
-- Performs multi-day predictions with Monte Carlo uncertainty quantification
-- Returns predictions array that integrates seamlessly with existing visualization pipeline
-- User can choose between local and Jetson prediction backends
-
-**PreMarketMLClient Architecture:**
-- Shared client instance created in sidebar and aliased for all tabs
-- Status endpoint (`GET /`) checks `ml_available` and `vision_available` flags
-- Health widget displays real-time backend status with green/red indicators
-- Timeout handling: 15s (status), 30s (vision), 60s (predict), 300s (train)
-- Automatic fallback to local operations when Jetson backend is offline
+**VisionClient Architecture:**
+- Lightweight client class (`utils/vision_client.py`) handles vision-only endpoints
+- Status endpoint (`GET /`) checks `vision_available` flag
+- Sidebar displays real-time vision backend status with ✅/⚠️ indicators
+- Timeout handling: 15s (status), 30s (vision/detect)
 - All API responses use defensive `.get()` access to prevent KeyErrors
 
 **Data Serialization:**
-DataFrames are serialized to CSV bytes using `io.StringIO()` before transmission:
+Chart images are converted to PNG bytes using Kaleido and sent via multipart/form-data:
 ```python
-csv_buffer = io.StringIO()
-df.to_csv(csv_buffer, index=False)
-csv_bytes = csv_buffer.getvalue().encode('utf-8')
+chart_img = pattern_detector.plotly_to_image(fig, width, height)
+files = {'file': ('chart.png', io.BytesIO(chart_img), 'image/png')}
 ```
 
 **Configuration:**
-- Backend URL: Environment variable `PREMARKETML_API_URL` (defaults to https://api.croptech.ai)
+- Backend URL: Environment variable `VISION_API_URL` (defaults to https://api.croptech.ai)
 - Managed via Replit Secrets
-- Cloudflare Tunnel provides secure, reliable connection to on-premise Jetson hardware
+- Cloudflare Tunnel provides secure, reliable connection to on-premise Thor hardware
+- API URL hidden from public UI for security
 
 ### AI Integration Strategy
 The `CSVCleaner` includes optional OpenAI integration via Replit's AI Integrations service for intelligent column mapping in CSV files. This provides automatic identification of stock data columns. If AI credentials are unavailable, the system gracefully falls back to rule-based column mapping, ensuring functionality without external AI services.
@@ -144,8 +149,8 @@ The application primarily operates using in-memory processing with Pandas DataFr
 ## External Dependencies
 
 ### Machine Learning Framework
-- **PyTorch**: Core deep learning framework for building and training LSTM models on Jetson backend. Optimized for NVIDIA Jetson hardware.
-- **TensorFlow/Keras**: Used in the local Streamlit app for CPU-based training and predictions.
+- **TensorFlow/Keras**: Core deep learning framework for building and training LSTM models locally on DGX Spark.
+- **PyTorch**: Used on remote Jetson Thor backend for vision/pattern detection only (not for ML training).
 
 ### Data Processing Libraries
 - **Pandas**: For data manipulation and handling time-series data.
