@@ -80,10 +80,14 @@ class PatternDetector:
                 self.model = YOLO(model_path)
                 print(f"✓ Loaded custom YOLOv8 model: {model_path}")
             else:
-                # Check for local stock pattern model in multiple locations/names
+                # Check for local stock pattern model (main directory first, then subdirectories)
                 possible_paths = [
-                    'models/yolov8_stock_patterns/best.pt',
+                    # Main directory (simplest)
+                    'model.pt',
+                    'best.pt',
+                    # Subdirectories
                     'models/yolov8_stock_patterns/model.pt',
+                    'models/yolov8_stock_patterns/best.pt',
                     'stockmarket-pattern-detection-yolov8/model.pt',
                     'stockmarket-pattern-detection-yolov8/best.pt',
                 ]
@@ -102,18 +106,16 @@ class PatternDetector:
                             continue
                 
                 if not local_model_path:
-                    print("⚠ Local model not found in any expected location")
+                    print("⚠ Stock pattern model not found in main directory or subdirectories")
                 
-                # If no local model, try downloading from Hugging Face
+                # If no local model, use YOLOv8n fallback from main directory
                 if not local_model_path or not hasattr(self, 'model'):
-                    try:
-                        print("⚠ Local model not found at models/yolov8_stock_patterns/best.pt")
-                        print("  Downloading from Hugging Face (this may take a few minutes)...")
-                        self.model = YOLO('foduucom/stockmarket-pattern-detection-yolov8')
-                        print("✓ Downloaded YOLOv8 stock pattern detection model")
-                    except Exception as e:
-                        print(f"⚠ Could not download from Hugging Face: {e}")
-                        print("  Using YOLOv8n as fallback (generic object detection)...")
+                    fallback_path = 'yolov8n.pt'
+                    if os.path.exists(fallback_path):
+                        print(f"  Using YOLOv8n from main directory: {fallback_path}")
+                        self.model = YOLO(fallback_path)
+                    else:
+                        print("  Downloading YOLOv8n (generic object detection)...")
                         self.model = YOLO('yolov8n.pt')
             
             # Move model to GPU if available

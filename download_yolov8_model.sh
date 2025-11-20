@@ -68,10 +68,20 @@ echo ""
 if [ -f "best.pt" ]; then
     MODEL_SIZE=$(du -h best.pt | cut -f1)
     echo "✓ Model file verified: best.pt ($MODEL_SIZE)"
+    
+    # Copy to main directory for easier access
+    echo "  Copying to main directory for simpler path..."
+    cp best.pt ../../model.pt
+    echo "✓ Model available at: model.pt (main directory)"
+    
 elif [ -f "model.pt" ]; then
     MODEL_SIZE=$(du -h model.pt | cut -f1)
     echo "✓ Model file verified: model.pt ($MODEL_SIZE)"
-    echo "  (The code automatically detects both best.pt and model.pt)"
+    
+    # Copy to main directory for easier access
+    echo "  Copying to main directory for simpler path..."
+    cp model.pt ../../model.pt
+    echo "✓ Model available at: model.pt (main directory)"
 else
     echo "⚠ Warning: Neither best.pt nor model.pt found after download"
     echo "  The application will download the model automatically on first use"
@@ -86,3 +96,5 @@ echo "  - Triangle (continuation/breakout)"
 echo "  - StockLine (trend lines)"
 echo ""
 echo "Ready for use on DGX Spark GB10!"
+echo ""
+echo "NOTE: Model is now in main directory (model.pt) for simplest access"
