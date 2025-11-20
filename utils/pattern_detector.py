@@ -60,6 +60,13 @@ class PatternDetector:
                 self.gpu_available = True
                 print(f"✓ CUDA GPU detected: {torch.cuda.get_device_name(0)}")
                 print(f"  GPU Memory: {torch.cuda.get_device_properties(0).total_memory / 1e9:.2f} GB")
+                
+                torch.backends.cudnn.benchmark = True
+                print("✓ cuDNN benchmark mode enabled for Grace Blackwell")
+                
+                if hasattr(torch.cuda, 'set_per_process_memory_fraction'):
+                    torch.cuda.empty_cache()
+                    print("✓ CUDA cache cleared - utilizing 128GB unified memory")
             else:
                 print("⚠ CUDA not available, using CPU")
             

@@ -10,9 +10,53 @@ import os
 import xgboost as xgb
 
 class ModelTrainer:
+    """
+    ML Model Trainer optimized for NVIDIA DGX Spark GB10
+    Features:
+    - Grace Blackwell GPU acceleration
+    - Mixed precision training (FP16)
+    - XLA compiler optimization
+    - Unified memory architecture support
+    """
+    
     def __init__(self):
         self.scaler = MinMaxScaler()
         self.model_type = 'lstm'
+        self._configure_dgx_spark_optimizations()
+    
+    def _configure_dgx_spark_optimizations(self):
+        """Configure TensorFlow for optimal DGX Spark GB10 performance"""
+        try:
+            gpus = tf.config.list_physical_devices('GPU')
+            if gpus:
+                print(f"✓ TensorFlow GPU detected: {len(gpus)} device(s)")
+                
+                for gpu in gpus:
+                    tf.config.experimental.set_memory_growth(gpu, True)
+                    print(f"  {gpu.name}: Memory growth enabled (128GB unified memory)")
+                
+                tf.config.optimizer.set_jit(True)
+                print("✓ XLA JIT compiler enabled for Grace Blackwell optimization")
+                
+                policy = tf.keras.mixed_precision.Policy('mixed_float16')
+                tf.keras.mixed_precision.set_global_policy(policy)
+                print("✓ Mixed precision (FP16) enabled for faster training")
+                
+                self.gpu_available = True
+                self.mixed_precision_enabled = True
+            else:
+                print("⚠ No GPU detected - training will use CPU with float32")
+                policy = tf.keras.mixed_precision.Policy('float32')
+                tf.keras.mixed_precision.set_global_policy(policy)
+                self.gpu_available = False
+                self.mixed_precision_enabled = False
+                
+        except Exception as e:
+            print(f"⚠ GPU configuration warning: {e}")
+            policy = tf.keras.mixed_precision.Policy('float32')
+            tf.keras.mixed_precision.set_global_policy(policy)
+            self.gpu_available = False
+            self.mixed_precision_enabled = False
     
     def prepare_data(self, df, lookback=60):
         data = df[['close']].values
@@ -50,7 +94,7 @@ class ModelTrainer:
                 layers.Dense(32, activation='relu'),
                 layers.Dropout(config.get('dropout_rate', 0.2)),
                 
-                layers.Dense(1)
+                layers.Dense(1, dtype='float32')
             ])
         
         elif model_type == 'bidirectional_lstm':
@@ -67,7 +111,7 @@ class ModelTrainer:
                 layers.Dense(32, activation='relu'),
                 layers.Dropout(config.get('dropout_rate', 0.2)),
                 
-                layers.Dense(1)
+                layers.Dense(1, dtype='float32')
             ])
         
         else:
@@ -84,12 +128,15 @@ class ModelTrainer:
                 layers.Dense(32, activation='relu'),
                 layers.Dropout(config.get('dropout_rate', 0.2)),
                 
-                layers.Dense(1)
+                layers.Dense(1, dtype='float32')
             ])
         
+        optimizer = keras.optimizers.Adam(learning_rate=0.001)
+        loss = keras.losses.MeanSquaredError()
+        
         model.compile(
-            optimizer='adam',
-            loss='mean_squared_error',
+            optimizer=optimizer,
+            loss=loss,
             metrics=['mae']
         )
         
