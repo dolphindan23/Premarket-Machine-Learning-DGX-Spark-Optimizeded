@@ -16,19 +16,24 @@ All optimizations implemented and verified. Package is production-ready for your
 - **Speedup**: ~8-10x faster vs CPU-only training
 
 ### 🎯 PyTorch/YOLOv8 Pattern Detection
+- **Model**: foduucom/stockmarket-pattern-detection-yolov8 (93.2% mAP@0.5)
+- **Local Storage**: Pre-downloaded in `models/yolov8_stock_patterns/best.pt`
 - **CUDA Acceleration**: GPU-optimized inference
 - **Mixed Precision (FP16)**: Faster pattern detection
 - **cuDNN Benchmark**: Optimal convolution algorithms
 - **Inference Speed**: 50-150ms per image on Blackwell GPU
 - **Speedup**: ~15-20x faster vs CPU
+- **Patterns Detected**: Head & Shoulders, M_Head, W_Bottom, Triangle, StockLine
 
 ### 📦 Deployment Package Includes
-1. **setup_dgx_spark.sh** - Automated installation with GPU verification
-2. **requirements-dgx.txt** - Application dependencies (frameworks excluded)
-3. **check_dgx_spark_gpu.py** - Comprehensive GPU diagnostic tool
-4. **README_DGX_SPARK.md** - Complete documentation
-5. **INSTALL_INSTRUCTIONS.txt** - Quick-start guide
-6. **DGX_SPARK_CHECKLIST.md** - Step-by-step verification
+1. **setup_dgx_spark.sh** - Automated installation with GPU verification + model download
+2. **download_yolov8_model.sh** - YOLOv8 model downloader (Hugging Face)
+3. **requirements-dgx.txt** - Application dependencies (frameworks excluded)
+4. **check_dgx_spark_gpu.py** - Comprehensive GPU diagnostic tool
+5. **README_DGX_SPARK.md** - Complete documentation
+6. **INSTALL_INSTRUCTIONS.txt** - Quick-start guide
+7. **DGX_SPARK_CHECKLIST.md** - Step-by-step verification
+8. **models/README.md** - YOLOv8 model documentation
 
 ---
 
