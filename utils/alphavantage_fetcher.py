@@ -42,9 +42,14 @@ class AlphaVantageFetcher:
     """
     Fetches stock data from Alpha Vantage API
     
-    Free tier limits:
+    Free tier limits (2025):
     - 5 requests per minute
-    - 500 requests per day
+    - 25 requests per day (strictly enforced)
+    
+    WARNING: With only 25 requests/day, use this API sparingly:
+    - Each search, quote, fetch, or overview = 1 request
+    - Cache/save fetched data to avoid re-fetching
+    - Consider upgrading to premium if you need more requests
     """
     
     def __init__(self, api_key=None):

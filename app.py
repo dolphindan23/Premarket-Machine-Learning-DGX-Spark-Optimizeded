@@ -344,6 +344,8 @@ elif st.session_state.active_tab == "📡 Live Data Fetch":
     st.header("📡 Live Stock Data Fetch")
     st.markdown("*Fetch real-time and historical stock data using Alpha Vantage API*")
     
+    st.warning("⚠️ **IMPORTANT**: Free tier limited to **25 requests per day**. Use wisely! See tips at bottom of page.")
+    
     from utils.alphavantage_fetcher import AlphaVantageFetcher, AlphaVantageError
     
     try:
@@ -361,7 +363,8 @@ elif st.session_state.active_tab == "📡 Live Data Fetch":
         st.markdown(f"### API Status: {api_status}")
         if fetcher:
             st.success("Alpha Vantage API ready")
-            st.caption("Free tier: 5 requests/min, 500 requests/day")
+            st.warning("⚠️ **Free tier: 25 requests per day** (5 per minute)")
+            st.caption("Each search, quote, fetch, or company info = 1 request")
     
     with col_info:
         with st.expander("ℹ️ About Alpha Vantage"):
@@ -611,12 +614,47 @@ elif st.session_state.active_tab == "📡 Live Data Fetch":
                             st.error(f"❌ Unexpected error: {str(e)}")
     
     st.markdown("---")
-    st.markdown("### 💡 Tips")
+    st.markdown("### ⚠️ Important: Daily Limit")
+    st.error("""
+    **FREE TIER LIMIT: 25 REQUESTS PER DAY**
+    
+    You have a very limited number of API calls. Each action uses 1 request:
+    - Search = 1 request
+    - Fetch Data = 1 request  
+    - Real-Time Quote = 1 request
+    - Company Info = 1 request
+    
+    **Example daily usage:**
+    - 5 searches + 5 data fetches + 5 quotes = 15 requests (10 remaining)
+    - Or: 25 data fetches for different stocks
+    
+    **How to conserve requests:**
+    ✓ Fetch data once and save/download it
+    ✓ Use the downloaded CSV for future analysis (upload via "Data Upload & Cleaning")
+    ✓ Skip unnecessary searches - if you know the ticker, use it directly
+    ✓ Avoid fetching the same stock multiple times
+    """)
+    
+    st.markdown("### 💡 Best Practices")
     st.markdown("""
-    - **Rate Limits**: Free tier allows 5 requests per minute (12 second intervals automatically enforced)
-    - **Best Practice**: Fetch data once and use 'Data Explorer' and 'ML Training' tabs for analysis
-    - **Data Quality**: Daily adjusted data includes dividend and split adjustments for accurate backtesting
-    - **Symbol Search**: Search by ticker (AAPL) or company name (Apple) to find the right symbol
+    **Efficient Workflow:**
+    1. Know your ticker symbol beforehand (search online if needed)
+    2. Fetch "Full (20+ years)" data once per stock
+    3. Download the CSV immediately
+    4. Use "Data Upload & Cleaning" tab for subsequent sessions
+    
+    **Rate Limiting:**
+    - Minimum 12 seconds between requests (automatically enforced)
+    - This prevents exceeding the 5 requests/minute limit
+    
+    **Data Quality:**
+    - Daily data includes dividend and split adjustments
+    - "Full" range provides 20+ years of historical data
+    - Perfect for training ML models with sufficient data
+    
+    **Need More Requests?**
+    - Premium plans start at $49.99/month with unlimited daily requests
+    - Visit: https://www.alphavantage.co/premium/
     """)
 
 elif st.session_state.active_tab == "📤 Data Upload & Cleaning":
