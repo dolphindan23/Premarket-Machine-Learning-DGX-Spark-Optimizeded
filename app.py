@@ -970,14 +970,14 @@ with tab6:
 
 with tab7:
     st.header("👁️ Vision Prediction Tools - Pattern Detection")
-    st.markdown("*GPU-Powered by Jetson Thor via YOLOv8 (Cloudflare Tunnel)*")
+    st.markdown("*GPU-Powered by vision backend via YOLOv8 (Cloudflare Tunnel)*")
     
-    if jetson_status.get('vision_available', False):
-        st.success("✅ **Vision Tools Active** - Jetson Thor backend is online and ready!")
+    if vision_status.get('vision_available', False):
+        st.success("✅ **Vision Tools Active** - Vision backend is online and ready!")
     else:
-        st.warning("⚠️ **Vision Backend Offline** - Pattern detection requires Jetson Thor to be running")
-        if not jetson_status.get('success', False):
-            st.error(f"Connection Error: {jetson_status.get('error', 'Unknown error')}")
+        st.warning("⚠️ **Vision Backend Offline** - Pattern detection requires vision backend to be running")
+        if not vision_status.get('success', False):
+            st.error(f"Connection Error: {vision_status.get('error', 'Unknown error')}")
     
     st.markdown("---")
     
@@ -988,36 +988,36 @@ with tab7:
     col_status, col_setup = st.columns([2, 1])
     
     with col_status:
-        if jetson_status.get('success', False):
-            st.success("✅ Jetson Thor: Connected")
-            if jetson_status.get('vision_available', False):
+        if vision_status.get('success', False):
+            st.success("✅ Vision Backend: Connected")
+            if vision_status.get('vision_available', False):
                 st.success("✅ YOLOv8 Pattern Detection: Ready")
             else:
                 st.warning("⚠️ YOLOv8 Pattern Detection: Loading")
             st.success("✅ Kaleido Image Engine: Ready")
-            st.info("🖥️ Running on Jetson Thor GPU (high performance!)")
+            st.info("🖥️ Running on vision backend GPU (high performance!)")
         else:
-            st.error("❌ Jetson Thor: Offline")
+            st.error("❌ Vision Backend: Offline")
             st.warning("⚠️ Pattern Detection: Unavailable")
             st.info("ℹ️ Kaleido Image Engine: Ready")
     
     with col_setup:
-        if not jetson_status.get('success', False):
+        if not vision_status.get('success', False):
             st.markdown("**🔧 Troubleshooting:**")
-            st.markdown("1️⃣ Ensure Jetson Thor is running")
+            st.markdown("1️⃣ Ensure vision backend is running")
             st.markdown("2️⃣ Verify Cloudflare tunnel is active")
-            st.markdown("3️⃣ Check PREMARKETML_API_URL in Secrets")
+            st.markdown("3️⃣ Check VISION_API_URL in Secrets")
             st.markdown("4️⃣ Restart Streamlit workflow")
         else:
             st.success("✅ Backend connected!")
             with st.expander("ℹ️ How it works"):
                 st.markdown("""
-                **Jetson Thor GPU Detection:**
+                **Vision Backend GPU Detection:**
                 - Charts sent via Cloudflare Tunnel
-                - YOLOv8 GPU inference on Jetson Thor
+                - YOLOv8 GPU inference on remote GPU
                 - Detects Head & Shoulders, Triangles, Double Tops/Bottoms
                 - Sub-second detection time
-                - Private, dedicated backend (your Jetson!)
+                - Private, dedicated backend
                 """)
     
     st.markdown("---")
@@ -1029,8 +1029,8 @@ with tab7:
         
         if 'cleaned_df' not in st.session_state or st.session_state.cleaned_df is None:
             st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
-        elif not jetson_status.get('vision_available', False):
-            st.warning("⚠️ Jetson Thor vision backend is offline. Please check the System Status above.")
+        elif not vision_status.get('vision_available', False):
+            st.warning("⚠️ Vision backend is offline. Please check the System Status above.")
         else:
             df = st.session_state.cleaned_df
             from utils.data_viz import StockVisualizer
@@ -1202,7 +1202,7 @@ with tab7:
                     else:
                         error_msg = pattern_detections.get('error', 'Unknown error occurred')
                         st.error(f"❌ Pattern detection failed: {error_msg}")
-                        st.info("Please check the System Status above and ensure Jetson Thor backend is online.")
+                        st.info("Please check the System Status above and ensure vision backend is online.")
     
     with vision_tab2:
         st.markdown("### 📤 Analyze External Chart Screenshots")
@@ -1283,7 +1283,7 @@ with tab7:
     st.markdown("---")
     st.markdown("### ℹ️ About This System")
     st.markdown("""
-    **Backend:** Jetson Thor GPU via Cloudflare Tunnel  
+    **Backend:** Vision backend GPU via Cloudflare Tunnel  
     **Technology:** YOLOv8 Object Detection (Private GPU-Accelerated)  
     **Model Accuracy:** 93.2% mAP@0.5
     
@@ -1298,11 +1298,11 @@ with tab7:
     - Complements your LSTM predictions with chart pattern insights
     - Pattern detection accuracy depends on chart quality and clarity
     - Not financial advice - combine with other analysis methods
-    - Powered by your private Jetson Thor backend
+    - Powered by your private vision backend
     
     **Technical Details:**
     - Model: YOLOv8 from Hugging Face (foduucom/stockmarket-pattern-detection-yolov8)
-    - Inference: Jetson Thor GPU (high performance, low latency)
+    - Inference: Vision backend GPU (high performance, low latency)
     - Connection: Cloudflare Tunnel (secure, reliable)
     """)
 
