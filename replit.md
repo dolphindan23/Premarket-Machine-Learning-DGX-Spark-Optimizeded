@@ -12,7 +12,7 @@ Preferred communication style: Simple, everyday language.
 The application is specifically optimized for NVIDIA DGX Spark GB10, utilizing the ARM Grace CPU, NVIDIA Blackwell GPU, and unified Grace Blackwell memory architecture. It takes full advantage of unified memory access, mixed-precision inference (FP16), and CUDA streams.
 
 ### Frontend
-The application uses Streamlit for a reactive, single-page web interface with dark and light theme support. Navigation is organized into 8 horizontal tabs: "How to Use", "Data Upload & Cleaning", "Data Explorer", "ML Training", "Predictions", "Models", "Vision Prediction Tools", and "Support the Project". Interactive visualizations, including candlestick charts with technical indicators (SMA, EMA, MACD, RSI, Bollinger Bands), are powered by Plotly. `st.session_state` manages application state and user preferences.
+The application uses Streamlit for a reactive, single-page web interface with dark and light theme support. Navigation is organized into 10 horizontal tabs: "How to Use", "Live Data Fetch", "Data Upload & Cleaning", "Data Explorer", "ML Training", "Predictions", "Models", "Vision Prediction Tools", "Support the Project", and "Community". Interactive visualizations, including candlestick charts with technical indicators (SMA, EMA, MACD, RSI, Bollinger Bands), are powered by Plotly. `st.session_state` manages application state and user preferences.
 
 ### Backend - 100% Local Processing
 
@@ -24,6 +24,9 @@ The `PatternDetector` class utilizes YOLOv8 for local chart pattern detection, o
 
 **AI Integration Strategy**
 `CSVCleaner` includes optional OpenAI integration (via Replit's AI Integrations) for intelligent column mapping in CSV files. If OpenAI credentials are not available, it gracefully falls back to rule-based column mapping.
+
+**Live Data Fetching (Alpha Vantage API)**
+The `AlphaVantageFetcher` class provides real-time and historical stock market data via the Alpha Vantage API. Features include symbol search, daily/intraday data retrieval, real-time quotes, and company fundamentals. Rate limiting is enforced via a singleton `_RateLimiter` class that persists across Streamlit reruns, ensuring compliance with the free tier limits (5 requests/min, 12-second intervals). The API key is stored securely in the ALPHAVANTAGE_API_KEY environment variable. Fetched data seamlessly integrates with the existing workflow, loading directly into `st.session_state.cleaned_df` for immediate analysis and modeling.
 
 **Ticker Symbol Database**
 A comprehensive local `ticker_database.json` maps 300+ ticker symbols to company names, used by `CSVCleaner` for automatic company identification.
@@ -58,6 +61,10 @@ The application primarily uses in-memory processing with Pandas DataFrames and N
 ### AI Services (Optional)
 - **OpenAI API**: For intelligent CSV column mapping (accessed via Replit's AI Integrations).
 
+### API Services
+- **Alpha Vantage API**: Real-time and historical stock market data, company fundamentals, symbol search. Free tier provides 5 requests/min and 500 requests/day.
+
 ### Data Sources
-- **CSV file uploads**: Primary data input.
+- **Alpha Vantage API**: Live stock data fetching with 20+ years of historical data.
+- **CSV file uploads**: Manual data import for offline analysis.
 - **Manual chart uploads**: PNG/JPG screenshots for pattern detection.
