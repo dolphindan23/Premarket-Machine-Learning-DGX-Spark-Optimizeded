@@ -10,24 +10,22 @@ SYSTEM REQUIREMENTS:
   - 240W power adapter (for optimal performance)
   - Python 3.10+
   - CUDA 13.0+ and compatible NVIDIA drivers
-  - Google Chrome or Chromium browser (for chart pattern detection)
+  
+NOTE: Chrome/Chromium is NO LONGER REQUIRED!
+  The app now uses matplotlib for browser-free chart conversion.
 
 ===============================================================================
-  METHOD 1: AUTOMATED SETUP (Recommended)
+  METHOD 1: AUTOMATED SETUP (Recommended - No Browser Needed!)
 ===============================================================================
 
-1. Install Google Chrome (required for pattern detection):
-   $ wget https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
-   $ sudo apt install ./google-chrome-stable_current_amd64.deb
-
-2. Extract this ZIP file:
+1. Extract this ZIP file:
    $ unzip stock-predictor-dgx-spark.zip
    $ cd stock-predictor-dgx-spark
 
-3. Make the setup script executable:
+2. Make the setup script executable:
    $ chmod +x setup_dgx_spark.sh
 
-4. Run the automated setup:
+3. Run the automated setup:
    $ ./setup_dgx_spark.sh
 
    This will:
@@ -38,42 +36,42 @@ SYSTEM REQUIREMENTS:
    - Download YOLOv8 stock pattern detection model (93.2% mAP@0.5)
    - Verify GPU configuration
 
-5. Activate the virtual environment and run:
+4. Activate the virtual environment and run:
    $ source venv/bin/activate
    $ streamlit run app.py --server.port 5000
 
-6. Open your browser to:
+5. Open your browser to:
    http://localhost:5000
+   
+   Pattern detection works WITHOUT Chrome using matplotlib!
 
 ===============================================================================
-  METHOD 2: MANUAL INSTALLATION
+  METHOD 2: MANUAL INSTALLATION (Browser-Free)
 ===============================================================================
 
-1. Install Google Chrome (required for pattern detection):
-   $ wget https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
-   $ sudo apt install ./google-chrome-stable_current_amd64.deb
-
-2. Create and activate virtual environment:
+1. Create and activate virtual environment:
    $ python3 -m venv venv
    $ source venv/bin/activate
 
-3. Install PyTorch (CUDA 13.0) - MUST DO FIRST:
+2. Install PyTorch (CUDA 13.0) - MUST DO FIRST:
    $ pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
 
-4. Install TensorFlow (GPU) - MUST DO BEFORE requirements-dgx.txt:
+3. Install TensorFlow (GPU) - MUST DO BEFORE requirements-dgx.txt:
    $ pip install "tensorflow[and-cuda]>=2.15.0"
 
-5. Install remaining dependencies:
+4. Install remaining dependencies (includes matplotlib for browser-free charts):
    $ pip install -r requirements-dgx.txt
 
-6. Download YOLOv8 stock pattern detection model:
+5. Download YOLOv8 stock pattern detection model:
    $ chmod +x download_yolov8_model.sh
    $ ./download_yolov8_model.sh
 
    (Or skip this step - the app will download automatically on first use)
 
-7. Run the application:
+6. Run the application:
    $ streamlit run app.py --server.port 5000
+   
+   No Chrome/Chromium needed!
 
 ===============================================================================
   VERIFICATION

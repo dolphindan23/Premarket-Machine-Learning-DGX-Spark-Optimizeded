@@ -304,91 +304,96 @@ class PatternDetector:
     def plotly_to_image(self, fig, width=800, height=600):
         """
         Convert Plotly figure to image bytes for pattern detection
-        Multi-tier fallback for headless DGX Spark environments:
-        1. Try Kaleido (fastest if available)
-        2. Try HTML + Selenium (most compatible)
-        3. Use base64 encoded static image
+        BROWSER-FREE SOLUTION using matplotlib when Plotly conversion fails
         """
-        # Method 1: Try Kaleido first (fastest)
+        # Method 1: Try Kaleido first (fastest, but requires working Chromium)
         try:
             img_bytes = fig.to_image(format='png', width=width, height=height, engine='kaleido')
             print("✓ Chart converted using Kaleido")
             return img_bytes
         except Exception as e_kaleido:
-            print(f"⚠ Kaleido failed (expected on headless systems): {str(e_kaleido)[:100]}")
+            print(f"⚠ Kaleido not available: {str(e_kaleido)[:80]}")
         
-        # Method 2: Try HTML + Selenium fallback for headless systems
+        # Method 2: BROWSER-FREE matplotlib fallback (recommended for DGX Spark)
         try:
-            import tempfile
-            from selenium import webdriver
-            from selenium.webdriver.chrome.options import Options as ChromeOptions
-            from selenium.webdriver.chrome.service import Service
-            import shutil
-            
-            print("  Attempting HTML + Selenium fallback...")
-            
-            # Save Plotly as HTML
-            with tempfile.NamedTemporaryFile(mode='w', suffix='.html', delete=False) as f:
-                html_path = f.name
-                fig.write_html(html_path)
-            
-            # Configure headless Chrome
-            chrome_options = ChromeOptions()
-            chrome_options.add_argument('--headless=new')
-            chrome_options.add_argument('--no-sandbox')
-            chrome_options.add_argument('--disable-dev-shm-usage')
-            chrome_options.add_argument('--disable-gpu')
-            chrome_options.add_argument(f'--window-size={width},{height}')
-            
-            # Try to find Chrome/Chromium
-            driver = None
-            chrome_paths = [
-                '/usr/bin/google-chrome',
-                '/usr/bin/chromium-browser',
-                '/usr/bin/chromium',
-                '/snap/bin/chromium',
-                shutil.which('google-chrome'),
-                shutil.which('chromium'),
-                shutil.which('chromium-browser')
-            ]
-            
-            for chrome_path in chrome_paths:
-                if chrome_path and os.path.exists(chrome_path):
-                    try:
-                        service = Service(executable_path=chrome_path)
-                        driver = webdriver.Chrome(service=service, options=chrome_options)
-                        break
-                    except:
-                        continue
-            
-            # Fallback: let Selenium find Chrome automatically
-            if not driver:
-                driver = webdriver.Chrome(options=chrome_options)
-            
-            # Screenshot
-            driver.get(f'file://{os.path.abspath(html_path)}')
-            time.sleep(2)  # Wait for chart to render
-            screenshot_bytes = driver.get_screenshot_as_png()
-            driver.quit()
-            
-            # Cleanup
-            os.unlink(html_path)
-            
-            print("✓ Chart converted using Selenium")
-            return screenshot_bytes
-            
-        except Exception as e_selenium:
-            print(f"⚠ Selenium fallback failed: {str(e_selenium)[:100]}")
+            print("  Using matplotlib fallback (browser-free)...")
+            return self._plotly_to_matplotlib_image(fig, width, height)
+        except Exception as e_mpl:
+            print(f"⚠ Matplotlib conversion failed: {str(e_mpl)[:100]}")
         
-        # Method 3: Last resort - use Plotly's static image with orca/other engines
-        try:
-            img_bytes = fig.to_image(format='png', width=width, height=height)
-            print("✓ Chart converted using default engine")
-            return img_bytes
-        except Exception as e_final:
-            print(f"❌ All conversion methods failed: {str(e_final)[:100]}")
-            print("   Please ensure Chrome/Chromium is installed or use manual upload")
-            return None
+        # Method 3: Last resort message
+        print("❌ Chart conversion failed - please use manual image upload")
+        print("   Go to 'Upload Chart Image' section to upload a screenshot")
+        return None
+    
+    def _plotly_to_matplotlib_image(self, fig, width=800, height=600):
+        """
+        Convert Plotly figure data to matplotlib image (BROWSER-FREE)
+        Extracts data from Plotly and renders with matplotlib
+        """
+        import matplotlib
+        matplotlib.use('Agg')  # Non-interactive backend (no display needed)
+        import matplotlib.pyplot as plt
+        from io import BytesIO
+        
+        # Create matplotlib figure
+        dpi = 100
+        figsize = (width/dpi, height/dpi)
+        mpl_fig, ax = plt.subplots(figsize=figsize, dpi=dpi)
+        
+        # Extract data from Plotly figure
+        plotly_data = fig.data
+        
+        # Plot each trace
+        for trace in plotly_data:
+            if hasattr(trace, 'x') and hasattr(trace, 'y'):
+                x = trace.x
+                y = trace.y
+                
+                # Determine plot type and color
+                plot_type = trace.type if hasattr(trace, 'type') else 'scatter'
+                
+                if plot_type == 'candlestick':
+                    # Simplified candlestick rendering
+                    ax.plot(x, trace.close, color='blue', linewidth=1, label='Close')
+                    if hasattr(trace, 'high') and hasattr(trace, 'low'):
+                        ax.fill_between(x, trace.low, trace.high, alpha=0.2, color='gray')
+                elif plot_type == 'scatter':
+                    color = trace.line.color if hasattr(trace, 'line') and hasattr(trace.line, 'color') else 'blue'
+                    ax.plot(x, y, color=color, linewidth=1.5, label=trace.name if hasattr(trace, 'name') else '')
+                else:
+                    # Default line plot
+                    ax.plot(x, y, linewidth=1.5, label=trace.name if hasattr(trace, 'name') else '')
+        
+        # Set labels and title from Plotly layout
+        if hasattr(fig, 'layout'):
+            if hasattr(fig.layout, 'title') and hasattr(fig.layout.title, 'text'):
+                ax.set_title(fig.layout.title.text, fontsize=12, fontweight='bold')
+            if hasattr(fig.layout, 'xaxis') and hasattr(fig.layout.xaxis, 'title'):
+                ax.set_xlabel(fig.layout.xaxis.title.text if hasattr(fig.layout.xaxis.title, 'text') else '')
+            if hasattr(fig.layout, 'yaxis') and hasattr(fig.layout.yaxis, 'title'):
+                ax.set_ylabel(fig.layout.yaxis.title.text if hasattr(fig.layout.yaxis.title, 'text') else 'Price')
+        
+        # Style
+        ax.grid(True, alpha=0.3)
+        ax.spines['top'].set_visible(False)
+        ax.spines['right'].set_visible(False)
+        
+        # Legend if multiple traces
+        if len(plotly_data) > 1:
+            ax.legend(loc='best', fontsize=8)
+        
+        plt.tight_layout()
+        
+        # Convert to PNG bytes
+        buf = BytesIO()
+        plt.savefig(buf, format='png', dpi=dpi, bbox_inches='tight')
+        buf.seek(0)
+        img_bytes = buf.read()
+        plt.close(mpl_fig)
+        
+        print(f"✓ Chart converted using matplotlib (browser-free, {len(img_bytes)//1024}KB)")
+        return img_bytes
     
     def get_gpu_stats(self):
         """Get current GPU utilization stats for DGX Spark"""
