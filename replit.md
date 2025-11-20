@@ -19,6 +19,7 @@ Preferred communication style: Simple, everyday language.
 - **DGX Spark GB10 branding** throughout the application emphasizing premium positioning
 - **Performance metrics** added to show inference speed on local Blackwell GPU
 - **Zero-latency architecture** - all ML training, predictions, and vision detection run on Grace Blackwell hardware
+- **Fixed critical dependency management issues** - added optional dependencies, lazy loading, graceful error handling
 
 **Technical Changes:**
 - `utils/pattern_detector.py`: Complete rewrite for local YOLOv8 with CUDA optimization
@@ -26,12 +27,22 @@ Preferred communication style: Simple, everyday language.
   - Grace Blackwell unified memory optimization
   - Real-time performance metrics (inference time in ms)
   - GPU stats reporting via pynvml
-- `app.py`: Removed all remote API calls
+- `app.py`: Removed all remote API calls and fixed initialization issues
   - Removed `VisionClient` import, replaced with local `PatternDetector`
+  - **Fixed sidebar blocking**: Replaced PatternDetector initialization with lightweight torch.cuda check
+  - **Added lazy loading**: PatternDetector only initialized in Vision tab when needed
   - Updated sidebar to show "DGX Spark GB10 System" status instead of remote backend
-  - Vision tab completely rewritten for local processing
+  - Vision tab completely rewritten for local processing with comprehensive error handling
   - Added "100% Local Processing" messaging throughout
   - Performance metrics displayed after inference
+  - **Added actionable installation instructions** when dependencies are missing
+- `pyproject.toml`: Added `[project.optional-dependencies]` with `dgx` group
+  - Users can install with: `pip install .[dgx]`
+  - Includes: ultralytics, torch, torchvision, pynvml
+- `requirements-dgx-spark.txt`: Updated with clear installation instructions
+  - References `pip install .[dgx]` as primary method
+  - Includes PyTorch CUDA installation from pytorch.org
+  - Provides verification commands
 - Backed up `utils/vision_client.py` (kept `VISION_API_URL` config for potential future use)
 
 **UI/UX Updates:**
@@ -217,15 +228,28 @@ Premium users who:
 3. Requires: Python 3.11+, ultralytics, PyTorch, TensorFlow
 4. Optional: OpenAI API key for CSV cleaning enhancement
 
-### Installation on DGX Spark
+### Installation on DGX Spark GB10
 ```bash
-# On DGX Spark GB10
+# Clone repository
 git clone [repository]
 cd stock-market-ai-predictor
-pip install -r requirements.txt
-pip install ultralytics torch torchvision  # For YOLOv8
+
+# Install PyTorch with CUDA 13.0+ support
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
+
+# Install application with DGX-specific dependencies
+pip install .[dgx]
+
+# Verify installation
+python -c "import torch; print(f'CUDA: {torch.cuda.is_available()}')"
+python -c "from ultralytics import YOLO; print('YOLOv8 ready')"
+
+# Run application
 streamlit run app.py --server.port 5000
 ```
+
+**Alternative Installation (if pip install .[dgx] fails):**
+See `requirements-dgx-spark.txt` for detailed manual installation steps.
 
 ### Marketing Positioning
 - **Premium Application**: Exclusively for DGX Spark GB10 owners
