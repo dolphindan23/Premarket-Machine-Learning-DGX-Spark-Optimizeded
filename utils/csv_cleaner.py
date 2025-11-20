@@ -51,10 +51,68 @@ class CSVCleaner:
         
         return mappings
     
+    def _lookup_ticker_with_agent(self, ticker_symbol):
+        """
+        Agentic RAG: Use AI agent to look up ticker symbol information
+        when it's not in the local database
+        """
+        if not self.ai_available:
+            return None
+        
+        try:
+            prompt = f"""You are a stock market information assistant. Look up the ticker symbol "{ticker_symbol}" and provide the official company name.
+
+Return ONLY a JSON object with this exact format (no markdown, no explanations):
+{{
+  "ticker": "{ticker_symbol}",
+  "company_name": "Full Official Company Name",
+  "found": true
+}}
+
+If the ticker is not found or invalid, return:
+{{
+  "ticker": "{ticker_symbol}",
+  "company_name": null,
+  "found": false
+}}
+
+Important: Use your knowledge of public companies and stock markets. Only return valid, well-known companies."""
+            
+            # The newest OpenAI model is "gpt-5" which was released August 7, 2025.
+            # Do not change this unless explicitly requested by the user
+            response = self.client.chat.completions.create(
+                model="gpt-5-mini",
+                messages=[{"role": "user", "content": prompt}],
+                response_format={"type": "json_object"},
+                max_completion_tokens=500
+            )
+            
+            result = json.loads(response.choices[0].message.content)
+            
+            if result.get('found') and result.get('company_name'):
+                # Update local database for future use
+                self.ticker_database[ticker_symbol] = result['company_name']
+                # Save to file
+                try:
+                    ticker_db_path = os.path.join(os.path.dirname(__file__), 'ticker_database.json')
+                    with open(ticker_db_path, 'w') as f:
+                        json.dump(self.ticker_database, f, indent=2)
+                except Exception:
+                    pass  # Don't fail if we can't save
+                
+                return result['company_name']
+            
+            return None
+            
+        except Exception as e:
+            print(f"Agent lookup failed: {str(e)}")
+            return None
+    
     def extract_ticker_info(self, df, filename=''):
         ticker = None
         company_name = None
         
+        # Step 1: Try to find ticker in CSV columns
         if 'ticker' in df.columns or 'symbol' in df.columns:
             ticker_col = 'ticker' if 'ticker' in df.columns else 'symbol'
             ticker_value = df[ticker_col].iloc[0] if len(df) > 0 else None
@@ -62,6 +120,7 @@ class CSVCleaner:
                 ticker = str(ticker_value).upper().strip()
                 company_name = self.ticker_database.get(ticker)
         
+        # Step 2: Try to extract ticker from filename
         if not ticker and filename:
             filename_upper = filename.upper()
             for tick in self.ticker_database.keys():
@@ -69,6 +128,14 @@ class CSVCleaner:
                     ticker = tick
                     company_name = self.ticker_database.get(tick)
                     break
+        
+        # Step 3: AGENTIC RAG - If ticker found but no company name, use AI agent to look it up
+        if ticker and ticker != 'Unknown' and not company_name:
+            print(f"🤖 AI Agent: Looking up ticker '{ticker}'...")
+            agent_result = self._lookup_ticker_with_agent(ticker)
+            if agent_result:
+                company_name = agent_result
+                print(f"✓ AI Agent found: {company_name}")
         
         return {
             'ticker': ticker if ticker else 'Unknown',
