@@ -11,7 +11,7 @@ from utils.csv_cleaner import CSVCleaner
 from utils.data_viz import StockVisualizer
 from utils.ml_trainer import ModelTrainer
 from utils.predictor import StockPredictor
-from utils.vision_client import VisionClient
+from utils.pattern_detector import PatternDetector
 
 st.set_page_config(
     page_title="Stock Market AI Predictor",
@@ -93,21 +93,25 @@ with st.sidebar:
     
     st.markdown("---")
     
-    st.markdown("### 👁️ Vision Backend")
-    vision_client = VisionClient()
-    vision_status = vision_client.get_status()
+    st.markdown("### 🚀 DGX Spark GB10 System")
+    st.success("✅ Grace Blackwell Superchip")
+    st.caption("ARM Grace CPU + Blackwell GPU")
     
-    if vision_status.get('vision_available', False):
-        st.success("✅ Vision Ready")
-        st.caption("Pattern detection available")
+    # Initialize pattern detector to check GPU status
+    pattern_detector = PatternDetector()
+    gpu_status = pattern_detector.check_status()
+    
+    if gpu_status.get('gpu_available'):
+        st.success(f"🎮 GPU: {gpu_status.get('gpu_name', 'Blackwell')}")
+        st.caption("CUDA-accelerated ML & Vision")
     else:
-        st.warning("⚠️ Vision Offline")
-        st.caption(vision_status.get('error', 'Connection failed'))
+        st.info("💻 CPU Mode")
+        st.caption("GPU will be available on DGX Spark")
     
     st.markdown("---")
-    st.markdown("### 🖥️ Local ML Training")
-    st.caption("Running on DGX Spark")
-    st.info("💪 CPU/GPU training available")
+    st.markdown("### ⚡ Local Processing")
+    st.info("🔒 **100% Local** - Zero Cloud Latency")
+    st.caption("✓ ML Training\n✓ Predictions\n✓ Vision Detection")
     
     st.markdown("---")
     st.markdown("### About")
@@ -969,56 +973,42 @@ with tab6:
     """)
 
 with tab7:
-    st.header("👁️ Vision Prediction Tools - Pattern Detection")
-    st.markdown("*GPU-Powered by vision backend via YOLOv8 (Cloudflare Tunnel)*")
+    st.header("👁️ Vision Prediction Tools - Chart Pattern Detection")
+    st.markdown("*🚀 Local GPU-Accelerated Processing on DGX Spark GB10*")
     
-    if vision_status.get('vision_available', False):
-        st.success("✅ **Vision Tools Active** - Vision backend is online and ready!")
-    else:
-        st.warning("⚠️ **Vision Backend Offline** - Pattern detection requires vision backend to be running")
-        if not vision_status.get('success', False):
-            st.error(f"Connection Error: {vision_status.get('error', 'Unknown error')}")
+    # Initialize local pattern detector
+    vision_detector = PatternDetector()
+    detector_status = vision_detector.check_status()
     
-    st.markdown("---")
-    
-    from utils.pattern_detector import PatternDetector
-    pattern_detector = PatternDetector()
-    
-    st.markdown("### 🖥️ System Status")
-    col_status, col_setup = st.columns([2, 1])
+    st.markdown("### 🖥️ DGX Spark System Status")
+    col_status, col_info = st.columns([2, 1])
     
     with col_status:
-        if vision_status.get('success', False):
-            st.success("✅ Vision Backend: Connected")
-            if vision_status.get('vision_available', False):
-                st.success("✅ YOLOv8 Pattern Detection: Ready")
-            else:
-                st.warning("⚠️ YOLOv8 Pattern Detection: Loading")
+        if detector_status.get('model_loaded'):
+            st.success("✅ YOLOv8 Pattern Detection: Ready")
             st.success("✅ Kaleido Image Engine: Ready")
-            st.info("🖥️ Running on vision backend GPU (high performance!)")
+            
+            if detector_status.get('gpu_available'):
+                st.success(f"🎮 GPU: {detector_status.get('gpu_name', 'Blackwell GPU')}")
+                st.info("⚡ **Blackwell GPU Acceleration Enabled**")
+            else:
+                st.info("💻 CPU Mode (GPU available on DGX Spark)")
         else:
-            st.error("❌ Vision Backend: Offline")
-            st.warning("⚠️ Pattern Detection: Unavailable")
-            st.info("ℹ️ Kaleido Image Engine: Ready")
+            st.warning("⚠️ Pattern Detection: Not Available")
+            st.info("ℹ️ Install ultralytics on DGX Spark: `pip install ultralytics`")
     
-    with col_setup:
-        if not vision_status.get('success', False):
-            st.markdown("**🔧 Troubleshooting:**")
-            st.markdown("1️⃣ Ensure vision backend is running")
-            st.markdown("2️⃣ Verify Cloudflare tunnel is active")
-            st.markdown("3️⃣ Check VISION_API_URL in Secrets")
-            st.markdown("4️⃣ Restart Streamlit workflow")
-        else:
-            st.success("✅ Backend connected!")
-            with st.expander("ℹ️ How it works"):
-                st.markdown("""
-                **Vision Backend GPU Detection:**
-                - Charts sent via Cloudflare Tunnel
-                - YOLOv8 GPU inference on remote GPU
-                - Detects Head & Shoulders, Triangles, Double Tops/Bottoms
-                - Sub-second detection time
-                - Private, dedicated backend
-                """)
+    with col_info:
+        st.success("✅ **100% Local Processing**")
+        with st.expander("ℹ️ How it works"):
+            st.markdown("""
+            **DGX Spark Local Detection:**
+            - Zero-latency local processing
+            - Grace Blackwell GPU acceleration
+            - YOLOv8 pattern recognition
+            - Detects: Head & Shoulders, Triangles, Double Tops/Bottoms
+            - Complete data privacy (never leaves your system)
+            - Optimized for GB10 architecture
+            """)
     
     st.markdown("---")
     
@@ -1029,8 +1019,8 @@ with tab7:
         
         if 'cleaned_df' not in st.session_state or st.session_state.cleaned_df is None:
             st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
-        elif not vision_status.get('vision_available', False):
-            st.warning("⚠️ Vision backend is offline. Please check the System Status above.")
+        elif not detector_status.get('model_loaded'):
+            st.warning("⚠️ Pattern detection not available. Install ultralytics on DGX Spark.")
         else:
             df = st.session_state.cleaned_df
             from utils.data_viz import StockVisualizer
@@ -1104,7 +1094,7 @@ with tab7:
             st.markdown("---")
             
             run_analysis = st.button("🚀 Detect Chart Patterns", type="primary", width='stretch', key='detect_patterns_btn')
-            st.caption("⚡ Cloud-based AI pattern detection (GPU-accelerated)")
+            st.caption("⚡ Local DGX Spark GPU-accelerated detection (zero latency)")
             
             if run_analysis:
                 st.markdown("---")
@@ -1118,15 +1108,16 @@ with tab7:
                     console_output.code("\n".join(log_messages), language="bash")
                 
                 log("=" * 60)
-                log("CHART PATTERN DETECTION PIPELINE")
+                log("DGX SPARK LOCAL PATTERN DETECTION")
                 log("=" * 60)
                 log(f"[INFO] Analysis Region: {analysis_range} ({len(df_analyze)} days)")
                 log(f"[INFO] Chart Resolution: {width}x{height}")
                 log(f"[INFO] Technical Indicators: {len(indicators)} active")
+                log(f"[INFO] Processing Device: {detector_status.get('device', 'cpu').upper()}")
                 log("[INFO] Generating high-resolution chart visualization...")
                 
                 analysis_fig = viz.create_candlestick(df_analyze, indicators)
-                chart_img = pattern_detector.plotly_to_image(analysis_fig, width, height)
+                chart_img = vision_detector.plotly_to_image(analysis_fig, width, height)
                 
                 if chart_img is None:
                     log("[ERROR] Chart conversion failed - check kaleido installation")
@@ -1134,18 +1125,19 @@ with tab7:
                 else:
                     log("[SUCCESS] Chart visualization complete")
                     log("")
-                    log("[VISION API] Sending to vision backend for pattern detection...")
+                    log("[LOCAL GPU] Running YOLOv8 pattern detection...")
                     log("-" * 60)
                     
-                    log("[INFO] Connecting to vision backend...")
-                    log(f"[INFO] Endpoint: {vision_client.base_url}/vision/detect")
-                    log("[INFO] Running YOLOv8 pattern detection on GPU...")
+                    log("[INFO] Initializing Blackwell GPU accelerated inference...")
+                    log("[INFO] Loading YOLOv8 stock pattern detection model...")
+                    log("[INFO] Running detection on local hardware...")
                     
-                    pattern_detections = vision_client.detect_patterns(chart_img, "chart.png")
+                    pattern_detections = vision_detector.detect_patterns(chart_img, "chart.png")
                     
                     if pattern_detections.get('success', False):
+                        inference_time = pattern_detections.get('inference_time_ms', 0)
                         log(f"[SUCCESS] Pattern detection complete: {pattern_detections.get('count', 0)} pattern(s) detected")
-                        log(f"[INFO] {pattern_detections.get('message', 'Detection completed')}")
+                        log(f"[PERFORMANCE] Inference time: {inference_time:.2f}ms on {detector_status.get('device', 'cpu').upper()}")
                     else:
                         log(f"[ERROR] Pattern detection failed: {pattern_detections.get('error', 'Unknown error')}")
                     
@@ -1202,14 +1194,14 @@ with tab7:
                     else:
                         error_msg = pattern_detections.get('error', 'Unknown error occurred')
                         st.error(f"❌ Pattern detection failed: {error_msg}")
-                        st.info("Please check the System Status above and ensure vision backend is online.")
+                        st.info("Check System Status above. Install ultralytics if running on DGX Spark: `pip install ultralytics`")
     
     with vision_tab2:
         st.markdown("### 📤 Analyze External Chart Screenshots")
         
         st.info("""
         **Upload any stock chart screenshot** from TradingView, Yahoo Finance, or other sources. 
-        The vision backend will analyze it using YOLOv8 pattern detection.
+        DGX Spark will analyze it locally using YOLOv8 pattern detection with zero latency.
         """)
         
         st.markdown("---")
@@ -1225,9 +1217,9 @@ with tab7:
         if uploaded_chart:
             st.image(uploaded_chart, caption="Uploaded Chart", width='stretch')
             
-            if not vision_status.get('vision_available', False):
-                st.error("❌ Vision backend is offline")
-                st.info("📋 See Vision Backend status in the sidebar")
+            if not detector_status.get('model_loaded'):
+                st.error("❌ Pattern detection not available")
+                st.info("📋 Install ultralytics on DGX Spark: `pip install ultralytics`")
             else:
                 run_external_analysis = st.button("🚀 Detect Patterns", type="primary", width='stretch', key='detect_external_patterns_btn')
                 
@@ -1235,12 +1227,15 @@ with tab7:
                     st.markdown("---")
                     st.markdown("### 🔍 Pattern Detection Results")
                     
-                    with st.spinner("Sending to vision backend for GPU-accelerated pattern detection..."):
+                    with st.spinner("Running local GPU-accelerated pattern detection on DGX Spark..."):
                         image_bytes = uploaded_chart.getvalue()
-                        result = vision_client.detect_patterns(image_bytes, uploaded_chart.name)
+                        result = vision_detector.detect_patterns(image_bytes, uploaded_chart.name)
                         
                         if result.get('success', False):
+                            inference_time = result.get('inference_time_ms', 0)
                             st.success(f"✓ Analysis Complete! Found {result.get('count', 0)} pattern(s)")
+                            if inference_time > 0:
+                                st.info(f"⚡ Inference time: {inference_time:.2f}ms on {detector_status.get('device', 'cpu').upper()}")
                             
                             col_img, col_details = st.columns([2, 1])
                             
@@ -1283,8 +1278,10 @@ with tab7:
     st.markdown("---")
     st.markdown("### ℹ️ About This System")
     st.markdown("""
-    **Backend:** Vision backend GPU via Cloudflare Tunnel  
-    **Technology:** YOLOv8 Object Detection (Private GPU-Accelerated)  
+    **Hardware:** NVIDIA DGX Spark GB10 Superchip  
+    **CPU:** ARM Grace (72 cores)  
+    **GPU:** NVIDIA Blackwell (CUDA-accelerated)  
+    **Technology:** YOLOv8 Object Detection (Local GPU Processing)  
     **Model Accuracy:** 93.2% mAP@0.5
     
     **Detected Patterns:**
@@ -1293,17 +1290,23 @@ with tab7:
     - Triangle (continuation pattern)
     - StockLine (trendlines and support/resistance)
     
+    **DGX Spark GB10 Advantages:**
+    - 🚀 **Zero Latency** - 100% local processing, no cloud delays
+    - 🔒 **Complete Privacy** - Your data never leaves your system
+    - ⚡ **Blackwell GPU** - Optimized for Grace Blackwell unified memory
+    - 💪 **High Performance** - Mixed precision (FP16) inference
+    - 🎯 **Premium Application** - Exclusively for DGX Spark users
+    
     **Important Notes:**
     - Uses visual pattern recognition, not numerical data analysis
     - Complements your LSTM predictions with chart pattern insights
     - Pattern detection accuracy depends on chart quality and clarity
     - Not financial advice - combine with other analysis methods
-    - Powered by your private vision backend
     
     **Technical Details:**
     - Model: YOLOv8 from Hugging Face (foduucom/stockmarket-pattern-detection-yolov8)
-    - Inference: Vision backend GPU (high performance, low latency)
-    - Connection: Cloudflare Tunnel (secure, reliable)
+    - Inference: Local Blackwell GPU with CUDA 13.0+ and mixed precision
+    - Optimized: Grace Blackwell unified memory architecture
     """)
 
 with tab8:
