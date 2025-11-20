@@ -23,6 +23,9 @@ st.set_page_config(
 if 'theme' not in st.session_state:
     st.session_state.theme = 'dark'
 
+if 'active_tab' not in st.session_state:
+    st.session_state.active_tab = "📚 How to Use"
+
 def apply_custom_css():
     if st.session_state.theme == 'dark':
         bg_color = '#0e1117'
@@ -189,7 +192,7 @@ if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
     </div>
     """, unsafe_allow_html=True)
 
-tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9 = st.tabs([
+tab_options = [
     "📚 How to Use",
     "📤 Data Upload & Cleaning",
     "📊 Data Explorer", 
@@ -199,9 +202,20 @@ tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9 = st.tabs([
     "👁️ Vision Prediction Tools",
     "💝 Support the Project",
     "👥 Community"
-])
+]
 
-with tab1:
+st.session_state.active_tab = st.radio(
+    "Navigation",
+    tab_options,
+    index=tab_options.index(st.session_state.active_tab) if st.session_state.active_tab in tab_options else 0,
+    key='main_navigation',
+    horizontal=True,
+    label_visibility='collapsed'
+)
+
+st.markdown("---")
+
+if st.session_state.active_tab == "📚 How to Use":
     st.header("📚 How to Use This Application")
     st.markdown("""
     Welcome to the **AI Stock Market Prediction Dashboard**! This guide will walk you through 
@@ -325,7 +339,7 @@ with tab1:
     Need help? Check the sidebar for feature descriptions and important disclaimers.
     """)
 
-with tab2:
+elif st.session_state.active_tab == "📤 Data Upload & Cleaning":
     st.header("📤 Smart CSV Upload & Cleaning")
     st.markdown("Upload any CSV file with stock data. The AI agent will automatically identify and extract the required columns.")
     
@@ -443,7 +457,7 @@ with tab2:
         ✓ Validate ranges  
         """)
 
-with tab3:
+elif st.session_state.active_tab == "📊 Data Explorer":
     st.header("📊 Data Explorer & Technical Analysis")
     
     if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
@@ -523,7 +537,7 @@ with tab3:
     else:
         st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
 
-with tab4:
+elif st.session_state.active_tab == "🧠 ML Training":
     st.header("🧠 ML Model Training")
     
     if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
@@ -654,7 +668,7 @@ with tab4:
     else:
         st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
 
-with tab5:
+elif st.session_state.active_tab == "🎯 Predictions":
     st.header("🎯 Stock Predictions & Trading Signals")
     
     st.error("⚠️ **IMPORTANT DISCLAIMER**")
@@ -927,7 +941,7 @@ with tab5:
     else:
         st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
 
-with tab6:
+elif st.session_state.active_tab == "💾 Models":
     st.header("💾 Saved Models")
     
     if os.path.exists('models') and os.listdir('models'):
@@ -974,9 +988,23 @@ with tab6:
     - Use the best performing model for predictions
     """)
 
-with tab7:
+elif st.session_state.active_tab == "👁️ Vision Prediction Tools":
     st.header("👁️ Vision Prediction Tools - Chart Pattern Detection")
     st.markdown("*🚀 Local GPU-Accelerated Processing on DGX Spark GB10*")
+    
+    # Developer/testing option to force enable pattern detection
+    if 'force_enable_vision' not in st.session_state:
+        st.session_state.force_enable_vision = False
+    
+    with st.expander("⚙️ Advanced Options (for testing)"):
+        st.session_state.force_enable_vision = st.checkbox(
+            "Force enable pattern detection (bypass dependency check)",
+            value=st.session_state.force_enable_vision,
+            help="Enable this if you have ultralytics installed on your system and want to test pattern detection",
+            key='force_vision_checkbox'
+        )
+        if st.session_state.force_enable_vision:
+            st.info("🔓 Pattern detection forced enabled. Make sure ultralytics is installed on your system.")
     
     # Lazy initialization of pattern detector (only when needed)
     # This prevents blocking the UI if dependencies aren't installed
@@ -988,17 +1016,33 @@ with tab7:
         'error': 'Dependencies not checked yet'
     }
     
-    try:
-        vision_detector = PatternDetector()
-        detector_status = vision_detector.check_status()
-    except Exception as e:
+    vision_detector = None
+    
+    # If force enabled, assume dependencies are available and provide optimistic status
+    if st.session_state.force_enable_vision:
+        st.info("🔓 **Bypass Mode Active** - Pattern detection will be attempted when you analyze data. Make sure ultralytics is installed.")
         detector_status = {
-            'success': False,
-            'model_loaded': False,
-            'gpu_available': False,
+            'success': True,
+            'model_loaded': True,  # Assume it will work when actually needed
+            'gpu_available': False,  # Will be checked during actual detection
             'device': 'cpu',
-            'error': str(e)
+            'error': None,
+            'bypass_mode': True
         }
+    else:
+        # Normal mode: try to initialize and check dependencies
+        try:
+            vision_detector = PatternDetector()
+            detector_status = vision_detector.check_status()
+        except Exception as e:
+            detector_status = {
+                'success': False,
+                'model_loaded': False,
+                'gpu_available': False,
+                'device': 'cpu',
+                'error': str(e),
+                'bypass_mode': False
+            }
     
     st.markdown("### 🖥️ DGX Spark System Status")
     col_status, col_info = st.columns([2, 1])
@@ -1161,7 +1205,20 @@ with tab7:
                 log("[INFO] Generating high-resolution chart visualization...")
                 
                 analysis_fig = viz.create_candlestick(df_analyze, indicators)
-                chart_img = vision_detector.plotly_to_image(analysis_fig, width, height)
+                
+                # Handle bypass mode - create detector on-the-fly
+                if detector_status.get('bypass_mode'):
+                    try:
+                        if vision_detector is None:
+                            vision_detector = PatternDetector()
+                        chart_img = vision_detector.plotly_to_image(analysis_fig, width, height)
+                    except Exception as e:
+                        log(f"[ERROR] Failed to initialize PatternDetector: {str(e)}")
+                        st.error(f"❌ Pattern detection failed: {str(e)}")
+                        st.info("Make sure ultralytics and torch are installed: `pip install .[dgx]`")
+                        chart_img = None
+                else:
+                    chart_img = vision_detector.plotly_to_image(analysis_fig, width, height)
                 
                 if chart_img is None:
                     log("[ERROR] Chart conversion failed - check kaleido installation")
@@ -1273,7 +1330,20 @@ with tab7:
                     
                     with st.spinner("Running local GPU-accelerated pattern detection on DGX Spark..."):
                         image_bytes = uploaded_chart.getvalue()
-                        result = vision_detector.detect_patterns(image_bytes, uploaded_chart.name)
+                        
+                        # Handle bypass mode - create detector on-the-fly
+                        if detector_status.get('bypass_mode'):
+                            try:
+                                if vision_detector is None:
+                                    vision_detector = PatternDetector()
+                                result = vision_detector.detect_patterns(image_bytes, uploaded_chart.name)
+                            except Exception as e:
+                                result = {
+                                    'success': False,
+                                    'error': f"Failed to initialize PatternDetector: {str(e)}. Make sure ultralytics and torch are installed: pip install .[dgx]"
+                                }
+                        else:
+                            result = vision_detector.detect_patterns(image_bytes, uploaded_chart.name)
                         
                         if result.get('success', False):
                             inference_time = result.get('inference_time_ms', 0)
@@ -1323,7 +1393,7 @@ with tab7:
     st.markdown("### ℹ️ About This System")
     st.markdown("""
     **Hardware:** NVIDIA DGX Spark GB10 Superchip  
-    **CPU:** ARM Grace (72 cores)  
+    **CPU:** ARM Grace (20 cores)  
     **GPU:** NVIDIA Blackwell (CUDA-accelerated)  
     **Technology:** YOLOv8 Object Detection (Local GPU Processing)  
     **Model Accuracy:** 93.2% mAP@0.5
@@ -1353,7 +1423,7 @@ with tab7:
     - Optimized: Grace Blackwell unified memory architecture
     """)
 
-with tab8:
+elif st.session_state.active_tab == "💝 Support the Project":
     st.header("💝 Support the Project")
     
     col_bio, col_spacer = st.columns([2, 1])
@@ -1638,7 +1708,7 @@ with tab8:
     st.markdown("---")
     st.success("Thank you for considering supporting this project! Every contribution helps keep this tool free and open-source. 🙏")
 
-with tab9:
+elif st.session_state.active_tab == "👥 Community":
     st.header("👥 Join Our Community")
     
     st.markdown("""
