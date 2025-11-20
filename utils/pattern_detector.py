@@ -70,19 +70,41 @@ class PatternDetector:
             else:
                 print("⚠ CUDA not available, using CPU")
             
-            # Load model
+            # Load model with priority:
+            # 1. User-provided custom path
+            # 2. Local model in models/yolov8_stock_patterns/best.pt
+            # 3. Download from Hugging Face
+            # 4. Fallback to yolov8n.pt
+            
             if model_path and os.path.exists(model_path):
                 self.model = YOLO(model_path)
                 print(f"✓ Loaded custom YOLOv8 model: {model_path}")
             else:
-                try:
-                    # Try loading the stock pattern detection model
-                    self.model = YOLO('foduucom/stockmarket-pattern-detection-yolov8')
-                    print("✓ Loaded YOLOv8 stock pattern detection model (Hugging Face)")
-                except Exception as e:
-                    print(f"⚠ Could not load pretrained model: {e}")
-                    print("  Downloading YOLOv8n as fallback...")
-                    self.model = YOLO('yolov8n.pt')
+                # Check for local stock pattern model first
+                local_model_path = 'models/yolov8_stock_patterns/best.pt'
+                if os.path.exists(local_model_path):
+                    try:
+                        self.model = YOLO(local_model_path)
+                        print(f"✓ Loaded local YOLOv8 stock pattern model: {local_model_path}")
+                        print("  Model: foduucom/stockmarket-pattern-detection-yolov8 (93.2% mAP@0.5)")
+                    except Exception as e:
+                        print(f"⚠ Failed to load local model: {e}")
+                        print("  Falling back to Hugging Face download...")
+                        local_model_path = None
+                else:
+                    local_model_path = None
+                
+                # If no local model, try downloading from Hugging Face
+                if not local_model_path or not hasattr(self, 'model'):
+                    try:
+                        print("⚠ Local model not found at models/yolov8_stock_patterns/best.pt")
+                        print("  Downloading from Hugging Face (this may take a few minutes)...")
+                        self.model = YOLO('foduucom/stockmarket-pattern-detection-yolov8')
+                        print("✓ Downloaded YOLOv8 stock pattern detection model")
+                    except Exception as e:
+                        print(f"⚠ Could not download from Hugging Face: {e}")
+                        print("  Using YOLOv8n as fallback (generic object detection)...")
+                        self.model = YOLO('yolov8n.pt')
             
             # Move model to GPU if available
             if self.gpu_available:

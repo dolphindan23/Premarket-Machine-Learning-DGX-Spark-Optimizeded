@@ -1,0 +1,16 @@
+# Ignore large model weight files
+*.pt
+*.pth
+*.onnx
+*.tflite
+*.h5
+*.pb
+
+# Keep directory structure but ignore downloaded model files
+yolov8_stock_patterns/best.pt
+yolov8_stock_patterns/*.pt
+yolov8_stock_patterns/*.pth
+
+# Keep README files for documentation
+!README.md
+!**/README.md

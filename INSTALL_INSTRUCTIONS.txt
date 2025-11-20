@@ -35,6 +35,7 @@ SYSTEM REQUIREMENTS:
    - Install PyTorch with CUDA 13.0 support
    - Install TensorFlow with GPU support
    - Install all application dependencies (including Selenium)
+   - Download YOLOv8 stock pattern detection model (93.2% mAP@0.5)
    - Verify GPU configuration
 
 5. Activate the virtual environment and run:
@@ -65,7 +66,13 @@ SYSTEM REQUIREMENTS:
 5. Install remaining dependencies:
    $ pip install -r requirements-dgx.txt
 
-6. Run the application:
+6. Download YOLOv8 stock pattern detection model:
+   $ chmod +x download_yolov8_model.sh
+   $ ./download_yolov8_model.sh
+
+   (Or skip this step - the app will download automatically on first use)
+
+7. Run the application:
    $ streamlit run app.py --server.port 5000
 
 ===============================================================================

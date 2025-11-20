@@ -81,6 +81,25 @@ fi
 echo "✓ Dependencies installation complete"
 echo ""
 
+# Download YOLOv8 stock pattern detection model
+echo "=================================================="
+echo "  Downloading YOLOv8 Pattern Detection Model"
+echo "=================================================="
+echo ""
+
+if [ -f "download_yolov8_model.sh" ]; then
+    chmod +x download_yolov8_model.sh
+    ./download_yolov8_model.sh
+    if [ $? -ne 0 ]; then
+        echo "⚠ Warning: Model download failed"
+        echo "  The app will download it automatically on first use"
+    fi
+else
+    echo "⚠ Model download script not found"
+    echo "  The app will download the model automatically on first use"
+fi
+echo ""
+
 # Verify GPU setup
 echo "=================================================="
 echo "  Verifying GPU Configuration"
