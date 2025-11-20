@@ -111,6 +111,7 @@ Important: Use your knowledge of public companies and stock markets. Only return
     def extract_ticker_info(self, df, filename=''):
         ticker = None
         company_name = None
+        agent_used = False
         
         # Step 1: Try to find ticker in CSV columns
         if 'ticker' in df.columns or 'symbol' in df.columns:
@@ -135,11 +136,13 @@ Important: Use your knowledge of public companies and stock markets. Only return
             agent_result = self._lookup_ticker_with_agent(ticker)
             if agent_result:
                 company_name = agent_result
+                agent_used = True
                 print(f"✓ AI Agent found: {company_name}")
         
         return {
             'ticker': ticker if ticker else 'Unknown',
-            'company_name': company_name if company_name else 'Unknown Company'
+            'company_name': company_name if company_name else 'Unknown Company',
+            'agent_used': agent_used
         }
     
     def clean_csv(self, df, filename=''):
@@ -224,16 +227,23 @@ Please respond with ONLY a JSON object (no markdown, no explanations) in this ex
             
             df_cleaned = df_cleaned.dropna()
             
+            # Extract ticker info with agentic lookup
             ticker_info = self.extract_ticker_info(df, filename)
             
             last_close = df_cleaned['close'].iloc[-1] if 'close' in df_cleaned.columns and len(df_cleaned) > 0 else None
             last_date = df_cleaned['date'].iloc[-1] if 'date' in df_cleaned.columns and len(df_cleaned) > 0 else None
+            
+            # Build report with agent usage info
+            agent_note = ""
+            if ticker_info.get('agent_used'):
+                agent_note = f"\n🤖 AI Agent: Auto-discovered company name for {ticker_info['ticker']}"
             
             report = f"""
 ✓ Successfully mapped {len(rename_dict)} columns
 ✓ Confidence: {result.get('confidence', 'unknown')}
 ✓ Final dataset: {len(df_cleaned)} rows × {len(df_cleaned.columns)} columns
 ✓ Date range: {df_cleaned['date'].min()} to {df_cleaned['date'].max() if 'date' in df_cleaned.columns else 'N/A'}
+✓ Ticker: {ticker_info['ticker']} - {ticker_info['company_name']}{agent_note}
 
 Column Mappings:
 {chr(10).join([f'  • {k} → {v}' for k, v in rename_dict.items()])}
