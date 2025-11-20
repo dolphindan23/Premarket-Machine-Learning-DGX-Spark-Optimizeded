@@ -1,0 +1,133 @@
+(base) djeetx@djeetx:~/Desktop/PreMarketMLai(3)/PreMarketMLai$ python app.py
+Traceback (most recent call last):
+  File "/home/djeetx/Desktop/PreMarketMLai(3)/PreMarketMLai/app.py", line 1, in <module>
+    import streamlit as st
+ModuleNotFoundError: No module named 'streamlit'
+(base) djeetx@djeetx:~/Desktop/PreMarketMLai(3)/PreMarketMLai$ streamlit run app.py --server.port 5000
+streamlit: command not found
+(base) djeetx@djeetx:~/Desktop/PreMarketMLai(3)/PreMarketMLai$ ls
+annotated_charts          PATTERN_DETECTION_FIX_SUMMARY.md
+app.py                    pyproject.toml
+attached_assets           README_DGX_SPARK.md
+check_dgx_spark_gpu.py    replit.md
+DEPLOYMENT_SUMMARY.md     requirements-dgx-spark.txt
+DGX_SPARK_CHECKLIST.md    requirements-dgx.txt
+download_yolov8_model.sh  sample_stock_data.csv
+INSTALL_INSTRUCTIONS.txt  setup_dgx_spark.sh
+jetson_backend_reference  test_backend.py
+KALEIDO_FIX.md            utils
+LSTM_AI_Stock_Predictor   uv.lock
+main.py                   venv
+models                    YOLOV8_MODEL_INTEGRATION.md
+(base) djeetx@djeetx:~/Desktop/PreMarketMLai(3)/PreMarketMLai$ source venv/bin/activate
+streamlit run app.py --server.port 5000
+
+Collecting usage statistics. To deactivate, set browser.gatherUsageStats to false.
+
+
+  You can now view your Streamlit app in your browser.
+
+  URL: http://0.0.0.0:5000
+
+/home/djeetx/Desktop/PreMarketMLai(3)/PreMarketMLai/venv/lib/python3.12/site-packages/torch/cuda/__init__.py:283: UserWarning: 
+    Found GPU0 NVIDIA GB10 which is of cuda capability 12.1.
+    Minimum and Maximum cuda capability supported by this version of PyTorch is
+    (8.0) - (12.0)
+    
+  warnings.warn(
+2025-11-19 21:01:46.391 Serialization of dataframe to Arrow table was unsuccessful. Applying automatic fixes for column types to make the dataframe Arrow-compatible.
+Traceback (most recent call last):
+  File "/home/djeetx/Desktop/PreMarketMLai(3)/PreMarketMLai/venv/lib/python3.12/site-packages/streamlit/dataframe_util.py", line 829, in convert_pandas_df_to_arrow_bytes
+    table = pa.Table.from_pandas(df)
+            ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "pyarrow/table.pxi", line 4795, in pyarrow.lib.Table.from_pandas
+  File "/home/djeetx/Desktop/PreMarketMLai(3)/PreMarketMLai/venv/lib/python3.12/site-packages/pyarrow/pandas_compat.py", line 637, in dataframe_to_arrays
+    arrays = [convert_column(c, f)
+              ^^^^^^^^^^^^^^^^^^^^
+  File "/home/djeetx/Desktop/PreMarketMLai(3)/PreMarketMLai/venv/lib/python3.12/site-packages/pyarrow/pandas_compat.py", line 625, in convert_column
+    raise e
+  File "/home/djeetx/Desktop/PreMarketMLai(3)/PreMarketMLai/venv/lib/python3.12/site-packages/pyarrow/pandas_compat.py", line 619, in convert_column
+    result = pa.array(col, type=type_, from_pandas=True, safe=safe)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "pyarrow/array.pxi", line 365, in pyarrow.lib.array
+  File "pyarrow/array.pxi", line 91, in pyarrow.lib._ndarray_to_array
+  File "pyarrow/error.pxi", line 92, in pyarrow.lib.check_status
+pyarrow.lib.ArrowInvalid: ("Could not convert dtype('O') with type numpy.dtypes.ObjectDType: did not recognize Python value type when inferring an Arrow data type", 'Conversion failed for column Type with type object')
+2025-11-19 21:01:50.026 Serialization of dataframe to Arrow table was unsuccessful. Applying automatic fixes for column types to make the dataframe Arrow-compatible.
+Traceback (most recent call last):
+  File "/home/djeetx/Desktop/PreMarketMLai(3)/PreMarketMLai/venv/lib/python3.12/site-packages/streamlit/dataframe_util.py", line 829, in convert_pandas_df_to_arrow_bytes
+    table = pa.Table.from_pandas(df)
+            ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "pyarrow/table.pxi", line 4795, in pyarrow.lib.Table.from_pandas
+  File "/home/djeetx/Desktop/PreMarketMLai(3)/PreMarketMLai/venv/lib/python3.12/site-packages/pyarrow/pandas_compat.py", line 637, in dataframe_to_arrays
+    arrays = [convert_column(c, f)
+              ^^^^^^^^^^^^^^^^^^^^
+  File "/home/djeetx/Desktop/PreMarketMLai(3)/PreMarketMLai/venv/lib/python3.12/site-packages/pyarrow/pandas_compat.py", line 625, in convert_column
+    raise e
+  File "/home/djeetx/Desktop/PreMarketMLai(3)/PreMarketMLai/venv/lib/python3.12/site-packages/pyarrow/pandas_compat.py", line 619, in convert_column
+    result = pa.array(col, type=type_, from_pandas=True, safe=safe)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "pyarrow/array.pxi", line 365, in pyarrow.lib.array
+  File "pyarrow/array.pxi", line 91, in pyarrow.lib._ndarray_to_array
+  File "pyarrow/error.pxi", line 92, in pyarrow.lib.check_status
+pyarrow.lib.ArrowInvalid: ("Could not convert dtype('O') with type numpy.dtypes.ObjectDType: did not recognize Python value type when inferring an Arrow data type", 'Conversion failed for column Type with type object')
+2025-11-19 21:01:50.043 Serialization of dataframe to Arrow table was unsuccessful. Applying automatic fixes for column types to make the dataframe Arrow-compatible.
+Traceback (most recent call last):
+  File "/home/djeetx/Desktop/PreMarketMLai(3)/PreMarketMLai/venv/lib/python3.12/site-packages/streamlit/dataframe_util.py", line 829, in convert_pandas_df_to_arrow_bytes
+    table = pa.Table.from_pandas(df)
+            ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "pyarrow/table.pxi", line 4795, in pyarrow.lib.Table.from_pandas
+  File "/home/djeetx/Desktop/PreMarketMLai(3)/PreMarketMLai/venv/lib/python3.12/site-packages/pyarrow/pandas_compat.py", line 637, in dataframe_to_arrays
+    arrays = [convert_column(c, f)
+              ^^^^^^^^^^^^^^^^^^^^
+  File "/home/djeetx/Desktop/PreMarketMLai(3)/PreMarketMLai/venv/lib/python3.12/site-packages/pyarrow/pandas_compat.py", line 625, in convert_column
+    raise e
+  File "/home/djeetx/Desktop/PreMarketMLai(3)/PreMarketMLai/venv/lib/python3.12/site-packages/pyarrow/pandas_compat.py", line 619, in convert_column
+    result = pa.array(col, type=type_, from_pandas=True, safe=safe)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "pyarrow/array.pxi", line 365, in pyarrow.lib.array
+  File "pyarrow/array.pxi", line 91, in pyarrow.lib._ndarray_to_array
+  File "pyarrow/error.pxi", line 92, in pyarrow.lib.check_status
+pyarrow.lib.ArrowInvalid: ("Could not convert Timestamp('2015-08-21 03:41:23.172982784') with type Timestamp: tried to convert to int64", 'Conversion failed for column date with type object')
+⚠ No GPU detected - training will use CPU with float32
+/home/djeetx/Desktop/PreMarketMLai(3)/PreMarketMLai/venv/lib/python3.12/site-packages/keras/src/layers/convolutional/base_conv.py:113: UserWarning: Do not pass an `input_shape`/`input_dim` argument to a layer. When using Sequential models, prefer using an `Input(shape)` object as the first layer in the model instead.
+  super().__init__(activity_regularizer=activity_regularizer, **kwargs)
+WARNING:absl:You are saving your model as an HDF5 file via `model.save()` or `keras.saving.save_model(model)`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')` or `keras.saving.save_model(model, 'my_model.keras')`. 
+✓ CUDA GPU detected: NVIDIA GB10
+  GPU Memory: 128.52 GB
+✓ cuDNN benchmark mode enabled for Grace Blackwell
+✓ CUDA cache cleared - utilizing 128GB unified memory
+⚠ Local model not found at models/yolov8_stock_patterns/best.pt
+  Downloading from Hugging Face (this may take a few minutes)...
+⚠ Could not download from Hugging Face: 'foduucom/stockmarket-pattern-detection-yolov8' does not exist
+  Using YOLOv8n as fallback (generic object detection)...
+Downloading https://github.com/ultralytics/assets/releases/download/v8.3.0/yolov8n.pt to 'yolov8n.pt'Downloading https://github.com/ultralytics/assets/releases/download/v8.3.0/yolov8n.pt to 'yolov8n.pt'Downloading https://github.com/ultralytics/assets/releases/download/v8.3.0/yolov8n.pt to 'yolov8n.pt'Downloading https://github.com/ultralytics/assets/releases/download/v8.3.0/yolov8n.pt to 'yolov8n.pt'Downloading https://github.com/ultralytics/assets/releases/download/v8.3.0/yolov8n.pt to 'yolov8n.pt': 100% ━━━━━━━━━━━━ 6.2MB 15.9MB/s 0.4s
+✓ Model loaded on CUDA
+✓ Mixed precision (FP16) enabled for optimal Blackwell GPU performance
+✓ CUDA GPU detected: NVIDIA GB10
+  GPU Memory: 128.52 GB
+✓ cuDNN benchmark mode enabled for Grace Blackwell
+✓ CUDA cache cleared - utilizing 128GB unified memory
+⚠ Local model not found at models/yolov8_stock_patterns/best.pt
+  Downloading from Hugging Face (this may take a few minutes)...
+⚠ Could not download from Hugging Face: 'foduucom/stockmarket-pattern-detection-yolov8' does not exist
+  Using YOLOv8n as fallback (generic object detection)...
+✓ Model loaded on CUDA
+✓ Mixed precision (FP16) enabled for optimal Blackwell GPU performance
+✓ CUDA GPU detected: NVIDIA GB10
+  GPU Memory: 128.52 GB
+✓ cuDNN benchmark mode enabled for Grace Blackwell
+✓ CUDA cache cleared - utilizing 128GB unified memory
+⚠ Local model not found at models/yolov8_stock_patterns/best.pt
+  Downloading from Hugging Face (this may take a few minutes)...
+⚠ Could not download from Hugging Face: 'foduucom/stockmarket-pattern-detection-yolov8' does not exist
+  Using YOLOv8n as fallback (generic object detection)...
+✓ Model loaded on CUDA
+✓ Mixed precision (FP16) enabled for optimal Blackwell GPU performance
+⚠ Kaleido failed (expected on headless systems): ('The browser seemed to close immediately after starting.', 'You can set the `logging.Logger` level 
+  Attempting HTML + Selenium fallback...
+^C  Stopping...
+⚠ Selenium fallback failed: Message: Unable to obtain driver for chrome; For documentation on this error, please visit: https://
+❌ All conversion methods failed: ('The browser seemed to close immediately after starting.', 'You can set the `logging.Logger` level 
+   Please ensure Chrome/Chromium is installed or use manual upload
+(venv) (base) djeetx@djeetx:~/Desktop/PreMarketMLai(3)/PreMarketMLai$ 
