@@ -28,6 +28,8 @@ The `PatternDetector` class utilizes YOLOv8 for local chart pattern detection, o
 **Live Data Fetching (Alpha Vantage API)**
 The `AlphaVantageFetcher` class provides real-time and historical stock market data via the Alpha Vantage API. Features include symbol search, daily/intraday data retrieval, real-time quotes, and company fundamentals. Rate limiting is enforced via a singleton `_RateLimiter` class that persists across Streamlit reruns, ensuring compliance with the free tier limits (5 requests/min, 12-second intervals). The API key is stored securely in the ALPHAVANTAGE_API_KEY environment variable. Fetched data seamlessly integrates with the existing workflow, loading directly into `st.session_state.cleaned_df` for immediate analysis and modeling.
 
+**IMPORTANT**: The free tier has a strict limit of 25 requests per day. Users are advised to fetch data once, download it as CSV, and reuse it via the "Data Upload & Cleaning" tab to conserve API quota.
+
 **Ticker Symbol Database**
 A comprehensive local `ticker_database.json` maps 300+ ticker symbols to company names, used by `CSVCleaner` for automatic company identification.
 
@@ -62,7 +64,7 @@ The application primarily uses in-memory processing with Pandas DataFrames and N
 - **OpenAI API**: For intelligent CSV column mapping (accessed via Replit's AI Integrations).
 
 ### API Services
-- **Alpha Vantage API**: Real-time and historical stock market data, company fundamentals, symbol search. Free tier provides 5 requests/min and 500 requests/day.
+- **Alpha Vantage API**: Real-time and historical stock market data, company fundamentals, symbol search. Free tier provides 5 requests/min and **25 requests/day** (2025 limits).
 
 ### Data Sources
 - **Alpha Vantage API**: Live stock data fetching with 20+ years of historical data.
