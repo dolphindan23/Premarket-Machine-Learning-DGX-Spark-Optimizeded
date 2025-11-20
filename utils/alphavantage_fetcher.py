@@ -15,6 +15,29 @@ class AlphaVantageError(Exception):
     pass
 
 
+class _RateLimiter:
+    """Singleton rate limiter that persists across Streamlit reruns"""
+    _instance = None
+    _last_request_time = 0
+    _min_request_interval = 12  # seconds (5 requests/min = 12 sec interval)
+    
+    def __new__(cls):
+        if cls._instance is None:
+            cls._instance = super(_RateLimiter, cls).__new__(cls)
+        return cls._instance
+    
+    def wait_if_needed(self):
+        """Wait if necessary to respect rate limits"""
+        current_time = time.time()
+        time_since_last = current_time - self._last_request_time
+        
+        if time_since_last < self._min_request_interval:
+            wait_time = self._min_request_interval - time_since_last
+            time.sleep(wait_time)
+        
+        self._last_request_time = time.time()
+
+
 class AlphaVantageFetcher:
     """
     Fetches stock data from Alpha Vantage API
@@ -36,19 +59,11 @@ class AlphaVantageFetcher:
             raise AlphaVantageError("ALPHAVANTAGE_API_KEY not found in environment variables")
         
         self.base_url = "https://www.alphavantage.co/query"
-        self.last_request_time = 0
-        self.min_request_interval = 12  # seconds (5 requests/min = 12 sec interval)
+        self._rate_limiter = _RateLimiter()
     
     def _rate_limit_wait(self):
         """Wait if necessary to respect rate limits"""
-        current_time = time.time()
-        time_since_last = current_time - self.last_request_time
-        
-        if time_since_last < self.min_request_interval:
-            wait_time = self.min_request_interval - time_since_last
-            time.sleep(wait_time)
-        
-        self.last_request_time = time.time()
+        self._rate_limiter.wait_if_needed()
     
     def _make_request(self, params):
         """Make API request with error handling"""

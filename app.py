@@ -393,32 +393,41 @@ elif st.session_state.active_tab == "📡 Live Data Fetch":
                     key='stock_search'
                 )
                 
-                if search_query and len(search_query) >= 1:
+                search_button = st.button("🔍 Search", type="secondary", use_container_width=True, key='search_btn')
+                
+                if search_button and search_query and len(search_query) >= 1:
                     with st.spinner(f"Searching for '{search_query}'..."):
                         try:
                             matches = fetcher.search_symbol(search_query)
                             
                             if matches:
+                                st.session_state.search_results = matches
                                 st.success(f"Found {len(matches)} matching symbols")
-                                
-                                for match in matches[:10]:
-                                    with st.container():
-                                        col1, col2, col3 = st.columns([2, 2, 1])
-                                        with col1:
-                                            st.markdown(f"**{match['symbol']}**")
-                                        with col2:
-                                            st.markdown(f"{match['name']}")
-                                        with col3:
-                                            if st.button("Select", key=f"select_{match['symbol']}", use_container_width=True):
-                                                st.session_state.selected_symbol = match['symbol']
-                                                st.session_state.selected_company = match['name']
-                                        st.caption(f"{match['type']} • {match['region']}")
-                                        st.markdown("---")
                             else:
+                                st.session_state.search_results = []
                                 st.warning("No matches found. Try a different search term.")
                                 
                         except AlphaVantageError as e:
                             st.error(f"Search error: {str(e)}")
+                            st.session_state.search_results = []
+                
+                if 'search_results' in st.session_state and st.session_state.search_results:
+                    st.markdown("---")
+                    st.markdown("**Search Results:**")
+                    for match in st.session_state.search_results[:10]:
+                        with st.container():
+                            col1, col2, col3 = st.columns([2, 2, 1])
+                            with col1:
+                                st.markdown(f"**{match['symbol']}**")
+                            with col2:
+                                st.markdown(f"{match['name']}")
+                            with col3:
+                                if st.button("Select", key=f"select_{match['symbol']}", use_container_width=True):
+                                    st.session_state.selected_symbol = match['symbol']
+                                    st.session_state.selected_company = match['name']
+                                    st.rerun()
+                            st.caption(f"{match['type']} • {match['region']}")
+                            st.markdown("---")
             
             with col_fetch:
                 st.markdown("### 📊 Fetch Historical Data")
