@@ -2,7 +2,7 @@ modules = ["python-3.11"]
 
 [nix]
 channel = "stable-25_05"
-packages = ["chromium", "freetype", "glibcLocales", "lcms2", "libGL", "libGLU", "libimagequant", "libjpeg", "libtiff", "libwebp", "libxcrypt", "openjpeg", "tcl", "tk", "zlib"]
+packages = ["chromium", "freetype", "glibcLocales", "lcms2", "libGL", "libGLU", "libimagequant", "libjpeg", "libtiff", "libwebp", "libxcrypt", "openjpeg", "tcl", "tk", "zlib", "tcpdump"]
 
 [deployment]
 deploymentTarget = "autoscale"
@@ -62,3 +62,7 @@ externalPort = 3002
 [[ports]]
 localPort = 46257
 externalPort = 5000
+
+[[ports]]
+localPort = 46359
+externalPort = 4200
