@@ -80,19 +80,29 @@ class PatternDetector:
                 self.model = YOLO(model_path)
                 print(f"✓ Loaded custom YOLOv8 model: {model_path}")
             else:
-                # Check for local stock pattern model first
-                local_model_path = 'models/yolov8_stock_patterns/best.pt'
-                if os.path.exists(local_model_path):
-                    try:
-                        self.model = YOLO(local_model_path)
-                        print(f"✓ Loaded local YOLOv8 stock pattern model: {local_model_path}")
-                        print("  Model: foduucom/stockmarket-pattern-detection-yolov8 (93.2% mAP@0.5)")
-                    except Exception as e:
-                        print(f"⚠ Failed to load local model: {e}")
-                        print("  Falling back to Hugging Face download...")
-                        local_model_path = None
-                else:
-                    local_model_path = None
+                # Check for local stock pattern model in multiple locations/names
+                possible_paths = [
+                    'models/yolov8_stock_patterns/best.pt',
+                    'models/yolov8_stock_patterns/model.pt',
+                    'stockmarket-pattern-detection-yolov8/model.pt',
+                    'stockmarket-pattern-detection-yolov8/best.pt',
+                ]
+                
+                local_model_path = None
+                for path in possible_paths:
+                    if os.path.exists(path):
+                        try:
+                            self.model = YOLO(path)
+                            print(f"✓ Loaded local YOLOv8 stock pattern model: {path}")
+                            print("  Model: foduucom/stockmarket-pattern-detection-yolov8 (93.2% mAP@0.5)")
+                            local_model_path = path
+                            break
+                        except Exception as e:
+                            print(f"⚠ Failed to load model at {path}: {e}")
+                            continue
+                
+                if not local_model_path:
+                    print("⚠ Local model not found in any expected location")
                 
                 # If no local model, try downloading from Hugging Face
                 if not local_model_path or not hasattr(self, 'model'):

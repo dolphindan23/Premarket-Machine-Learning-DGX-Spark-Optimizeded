@@ -64,12 +64,16 @@ echo ""
 echo "Model location: models/yolov8_stock_patterns/best.pt"
 echo ""
 
-# Verify the model file exists
+# Verify the model file exists (check both possible names)
 if [ -f "best.pt" ]; then
     MODEL_SIZE=$(du -h best.pt | cut -f1)
     echo "✓ Model file verified: best.pt ($MODEL_SIZE)"
+elif [ -f "model.pt" ]; then
+    MODEL_SIZE=$(du -h model.pt | cut -f1)
+    echo "✓ Model file verified: model.pt ($MODEL_SIZE)"
+    echo "  (The code automatically detects both best.pt and model.pt)"
 else
-    echo "⚠ Warning: best.pt not found after download"
+    echo "⚠ Warning: Neither best.pt nor model.pt found after download"
     echo "  The application will download the model automatically on first use"
 fi
 
