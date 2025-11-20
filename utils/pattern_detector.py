@@ -282,15 +282,90 @@ class PatternDetector:
     def plotly_to_image(self, fig, width=800, height=600):
         """
         Convert Plotly figure to image bytes for pattern detection
-        Uses Kaleido for high-quality rendering
+        Multi-tier fallback for headless DGX Spark environments:
+        1. Try Kaleido (fastest if available)
+        2. Try HTML + Selenium (most compatible)
+        3. Use base64 encoded static image
         """
+        # Method 1: Try Kaleido first (fastest)
         try:
-            # Convert Plotly to PNG bytes
-            img_bytes = fig.to_image(format='png', width=width, height=height)
+            img_bytes = fig.to_image(format='png', width=width, height=height, engine='kaleido')
+            print("✓ Chart converted using Kaleido")
             return img_bytes
+        except Exception as e_kaleido:
+            print(f"⚠ Kaleido failed (expected on headless systems): {str(e_kaleido)[:100]}")
+        
+        # Method 2: Try HTML + Selenium fallback for headless systems
+        try:
+            import tempfile
+            from selenium import webdriver
+            from selenium.webdriver.chrome.options import Options as ChromeOptions
+            from selenium.webdriver.chrome.service import Service
+            import shutil
             
-        except Exception as e:
-            print(f"❌ Error converting Plotly to image: {str(e)}")
+            print("  Attempting HTML + Selenium fallback...")
+            
+            # Save Plotly as HTML
+            with tempfile.NamedTemporaryFile(mode='w', suffix='.html', delete=False) as f:
+                html_path = f.name
+                fig.write_html(html_path)
+            
+            # Configure headless Chrome
+            chrome_options = ChromeOptions()
+            chrome_options.add_argument('--headless=new')
+            chrome_options.add_argument('--no-sandbox')
+            chrome_options.add_argument('--disable-dev-shm-usage')
+            chrome_options.add_argument('--disable-gpu')
+            chrome_options.add_argument(f'--window-size={width},{height}')
+            
+            # Try to find Chrome/Chromium
+            driver = None
+            chrome_paths = [
+                '/usr/bin/google-chrome',
+                '/usr/bin/chromium-browser',
+                '/usr/bin/chromium',
+                '/snap/bin/chromium',
+                shutil.which('google-chrome'),
+                shutil.which('chromium'),
+                shutil.which('chromium-browser')
+            ]
+            
+            for chrome_path in chrome_paths:
+                if chrome_path and os.path.exists(chrome_path):
+                    try:
+                        service = Service(executable_path=chrome_path)
+                        driver = webdriver.Chrome(service=service, options=chrome_options)
+                        break
+                    except:
+                        continue
+            
+            # Fallback: let Selenium find Chrome automatically
+            if not driver:
+                driver = webdriver.Chrome(options=chrome_options)
+            
+            # Screenshot
+            driver.get(f'file://{os.path.abspath(html_path)}')
+            time.sleep(2)  # Wait for chart to render
+            screenshot_bytes = driver.get_screenshot_as_png()
+            driver.quit()
+            
+            # Cleanup
+            os.unlink(html_path)
+            
+            print("✓ Chart converted using Selenium")
+            return screenshot_bytes
+            
+        except Exception as e_selenium:
+            print(f"⚠ Selenium fallback failed: {str(e_selenium)[:100]}")
+        
+        # Method 3: Last resort - use Plotly's static image with orca/other engines
+        try:
+            img_bytes = fig.to_image(format='png', width=width, height=height)
+            print("✓ Chart converted using default engine")
+            return img_bytes
+        except Exception as e_final:
+            print(f"❌ All conversion methods failed: {str(e_final)[:100]}")
+            print("   Please ensure Chrome/Chromium is installed or use manual upload")
             return None
     
     def get_gpu_stats(self):
