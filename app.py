@@ -97,16 +97,18 @@ with st.sidebar:
     st.success("✅ Grace Blackwell Superchip")
     st.caption("ARM Grace CPU + Blackwell GPU")
     
-    # Initialize pattern detector to check GPU status
-    pattern_detector = PatternDetector()
-    gpu_status = pattern_detector.check_status()
-    
-    if gpu_status.get('gpu_available'):
-        st.success(f"🎮 GPU: {gpu_status.get('gpu_name', 'Blackwell')}")
-        st.caption("CUDA-accelerated ML & Vision")
-    else:
+    # Check GPU availability without initializing full PatternDetector
+    try:
+        import torch
+        if torch.cuda.is_available():
+            st.success(f"🎮 GPU: {torch.cuda.get_device_name(0)}")
+            st.caption("CUDA-accelerated ML & Vision")
+        else:
+            st.info("💻 CPU Mode")
+            st.caption("GPU will be available on DGX Spark")
+    except ImportError:
         st.info("💻 CPU Mode")
-        st.caption("GPU will be available on DGX Spark")
+        st.caption("PyTorch will be available on DGX Spark")
     
     st.markdown("---")
     st.markdown("### ⚡ Local Processing")
@@ -976,9 +978,27 @@ with tab7:
     st.header("👁️ Vision Prediction Tools - Chart Pattern Detection")
     st.markdown("*🚀 Local GPU-Accelerated Processing on DGX Spark GB10*")
     
-    # Initialize local pattern detector
-    vision_detector = PatternDetector()
-    detector_status = vision_detector.check_status()
+    # Lazy initialization of pattern detector (only when needed)
+    # This prevents blocking the UI if dependencies aren't installed
+    detector_status = {
+        'success': False,
+        'model_loaded': False,
+        'gpu_available': False,
+        'device': 'cpu',
+        'error': 'Dependencies not checked yet'
+    }
+    
+    try:
+        vision_detector = PatternDetector()
+        detector_status = vision_detector.check_status()
+    except Exception as e:
+        detector_status = {
+            'success': False,
+            'model_loaded': False,
+            'gpu_available': False,
+            'device': 'cpu',
+            'error': str(e)
+        }
     
     st.markdown("### 🖥️ DGX Spark System Status")
     col_status, col_info = st.columns([2, 1])
@@ -995,7 +1015,31 @@ with tab7:
                 st.info("💻 CPU Mode (GPU available on DGX Spark)")
         else:
             st.warning("⚠️ Pattern Detection: Not Available")
-            st.info("ℹ️ Install ultralytics on DGX Spark: `pip install ultralytics`")
+            st.error(f"Dependencies missing: {detector_status.get('error', 'Unknown error')}")
+            
+            with st.expander("📋 DGX Spark Installation Instructions"):
+                st.markdown("""
+                **Install dependencies on your DGX Spark GB10:**
+                
+                ```bash
+                # Step 1: Install PyTorch with CUDA 13.0+ support
+                pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
+                
+                # Step 2: Install DGX-specific dependencies
+                pip install .[dgx]
+                
+                # Step 3: Verify installation
+                python -c "import torch; print(f'CUDA: {torch.cuda.is_available()}')"
+                python -c "from ultralytics import YOLO; print('YOLOv8 ready')"
+                ```
+                
+                **What gets installed:**
+                - ultralytics (YOLOv8 for pattern detection)
+                - torch + torchvision (PyTorch with CUDA support)
+                - pynvml (GPU monitoring)
+                
+                See `requirements-dgx-spark.txt` for full instructions.
+                """)
     
     with col_info:
         st.success("✅ **100% Local Processing**")
