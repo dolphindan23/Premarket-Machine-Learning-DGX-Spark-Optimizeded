@@ -51,15 +51,47 @@ class CSVCleaner:
         
         return mappings
     
-    def _lookup_ticker_with_agent(self, ticker_symbol):
+    def _validate_company_name(self, company_name):
+        """
+        Validate that a company name looks reasonable before persisting
+        Returns: (is_valid, reason)
+        """
+        if not company_name or not isinstance(company_name, str):
+            return False, "Empty or invalid company name"
+        
+        # Basic validation: should be at least 2 characters, not just numbers
+        if len(company_name.strip()) < 2:
+            return False, "Company name too short"
+        
+        # Should contain at least one letter
+        if not any(c.isalpha() for c in company_name):
+            return False, "Company name must contain letters"
+        
+        # Shouldn't be a common error pattern
+        error_patterns = ['error', 'unknown', 'not found', 'n/a', 'null', 'none']
+        if company_name.lower().strip() in error_patterns:
+            return False, "Company name appears to be an error message"
+        
+        return True, "Valid"
+    
+    def _lookup_ticker_with_agent(self, ticker_symbol, status_callback=None):
         """
         Agentic RAG: Use AI agent to look up ticker symbol information
         when it's not in the local database
+        
+        Args:
+            ticker_symbol: The stock ticker to look up
+            status_callback: Optional function to call with status updates
         """
         if not self.ai_available:
-            return None
+            if status_callback:
+                status_callback("⚠️ AI agent not available")
+            return None, "AI agent not available"
         
         try:
+            if status_callback:
+                status_callback(f"🤖 Looking up {ticker_symbol}...")
+            
             prompt = f"""You are a stock market information assistant. Look up the ticker symbol "{ticker_symbol}" and provide the official company name.
 
 Return ONLY a JSON object with this exact format (no markdown, no explanations):
@@ -90,28 +122,50 @@ Important: Use your knowledge of public companies and stock markets. Only return
             result = json.loads(response.choices[0].message.content)
             
             if result.get('found') and result.get('company_name'):
+                company_name = result['company_name']
+                
+                # Validate the company name before persisting
+                is_valid, validation_reason = self._validate_company_name(company_name)
+                
+                if not is_valid:
+                    if status_callback:
+                        status_callback(f"⚠️ Invalid result: {validation_reason}")
+                    return None, f"Agent returned invalid name: {validation_reason}"
+                
                 # Update local database for future use
-                self.ticker_database[ticker_symbol] = result['company_name']
+                self.ticker_database[ticker_symbol] = company_name
+                
                 # Save to file
                 try:
                     ticker_db_path = os.path.join(os.path.dirname(__file__), 'ticker_database.json')
                     with open(ticker_db_path, 'w') as f:
                         json.dump(self.ticker_database, f, indent=2)
-                except Exception:
-                    pass  # Don't fail if we can't save
+                    if status_callback:
+                        status_callback(f"✓ Found: {company_name}")
+                except Exception as save_error:
+                    # Still return the result even if we couldn't save it
+                    print(f"Warning: Could not save to database: {save_error}")
+                    if status_callback:
+                        status_callback(f"✓ Found: {company_name} (not cached)")
                 
-                return result['company_name']
+                return company_name, "Success"
             
-            return None
+            if status_callback:
+                status_callback(f"⚠️ Ticker {ticker_symbol} not found")
+            return None, f"Ticker {ticker_symbol} not found in database"
             
         except Exception as e:
-            print(f"Agent lookup failed: {str(e)}")
-            return None
+            error_msg = f"Agent lookup failed: {str(e)}"
+            print(error_msg)
+            if status_callback:
+                status_callback(f"❌ {error_msg}")
+            return None, error_msg
     
-    def extract_ticker_info(self, df, filename=''):
+    def extract_ticker_info(self, df, filename='', status_callback=None):
         ticker = None
         company_name = None
         agent_used = False
+        agent_status = None
         
         # Step 1: Try to find ticker in CSV columns
         if 'ticker' in df.columns or 'symbol' in df.columns:
@@ -133,7 +187,7 @@ Important: Use your knowledge of public companies and stock markets. Only return
         # Step 3: AGENTIC RAG - If ticker found but no company name, use AI agent to look it up
         if ticker and ticker != 'Unknown' and not company_name:
             print(f"🤖 AI Agent: Looking up ticker '{ticker}'...")
-            agent_result = self._lookup_ticker_with_agent(ticker)
+            agent_result, agent_status = self._lookup_ticker_with_agent(ticker, status_callback)
             if agent_result:
                 company_name = agent_result
                 agent_used = True
@@ -142,10 +196,11 @@ Important: Use your knowledge of public companies and stock markets. Only return
         return {
             'ticker': ticker if ticker else 'Unknown',
             'company_name': company_name if company_name else 'Unknown Company',
-            'agent_used': agent_used
+            'agent_used': agent_used,
+            'agent_status': agent_status
         }
     
-    def clean_csv(self, df, filename=''):
+    def clean_csv(self, df, filename='', status_callback=None):
         try:
             column_names = df.columns.tolist()
             sample_data = df.head(5).to_dict('records')
@@ -227,8 +282,8 @@ Please respond with ONLY a JSON object (no markdown, no explanations) in this ex
             
             df_cleaned = df_cleaned.dropna()
             
-            # Extract ticker info with agentic lookup
-            ticker_info = self.extract_ticker_info(df, filename)
+            # Extract ticker info with agentic lookup (pass status_callback)
+            ticker_info = self.extract_ticker_info(df, filename, status_callback=status_callback)
             
             last_close = df_cleaned['close'].iloc[-1] if 'close' in df_cleaned.columns and len(df_cleaned) > 0 else None
             last_date = df_cleaned['date'].iloc[-1] if 'date' in df_cleaned.columns and len(df_cleaned) > 0 else None
@@ -237,6 +292,9 @@ Please respond with ONLY a JSON object (no markdown, no explanations) in this ex
             agent_note = ""
             if ticker_info.get('agent_used'):
                 agent_note = f"\n🤖 AI Agent: Auto-discovered company name for {ticker_info['ticker']}"
+            elif ticker_info.get('agent_status'):
+                # Show agent status even if lookup failed
+                agent_note = f"\n⚠️ Agent lookup attempted: {ticker_info.get('agent_status')}"
             
             report = f"""
 ✓ Successfully mapped {len(rename_dict)} columns

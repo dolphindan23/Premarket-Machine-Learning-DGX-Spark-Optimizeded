@@ -396,9 +396,16 @@ elif st.session_state.active_tab == "📤 Data Upload & Cleaning":
                 st.dataframe(col_info, width='stretch')
                 
                 if st.button("🤖 Clean with AI Agent", type="primary", width='stretch', key='clean_data_btn'):
+                    status_container = st.empty()
+                    agent_status_container = st.empty()
+                    
+                    def status_callback(msg):
+                        """Update UI with agent status in real-time"""
+                        agent_status_container.info(msg)
+                    
                     with st.spinner("AI is analyzing your data and identifying required columns..."):
                         cleaner = CSVCleaner()
-                        result = cleaner.clean_csv(df_raw, filename=filename)
+                        result = cleaner.clean_csv(df_raw, filename=filename, status_callback=status_callback)
                         
                         if result['success']:
                             st.session_state.cleaned_df = result['cleaned_df']
@@ -407,8 +414,10 @@ elif st.session_state.active_tab == "📤 Data Upload & Cleaning":
                             st.session_state.company_name = result.get('company_name', 'Unknown Company')
                             st.session_state.last_close = result.get('last_close')
                             st.session_state.last_date = result.get('last_date')
+                            agent_status_container.empty()
                             st.success("✓ Data cleaned successfully! Scroll down to see the results.")
                         else:
+                            agent_status_container.empty()
                             st.error(f"Error: {result['error']}")
                 
                 if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
