@@ -194,6 +194,7 @@ if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
 
 tab_options = [
     "📚 How to Use",
+    "📡 Live Data Fetch",
     "📤 Data Upload & Cleaning",
     "📊 Data Explorer", 
     "🧠 ML Training",
@@ -337,6 +338,276 @@ if st.session_state.active_tab == "📚 How to Use":
     **🚀 Quick Start:** Upload CSV → Clean Data → Train Model → View Predictions
     
     Need help? Check the sidebar for feature descriptions and important disclaimers.
+    """)
+
+elif st.session_state.active_tab == "📡 Live Data Fetch":
+    st.header("📡 Live Stock Data Fetch")
+    st.markdown("*Fetch real-time and historical stock data using Alpha Vantage API*")
+    
+    from utils.alphavantage_fetcher import AlphaVantageFetcher, AlphaVantageError
+    
+    try:
+        fetcher = AlphaVantageFetcher()
+        api_status = "✅ Connected"
+    except AlphaVantageError as e:
+        st.error(f"❌ API Error: {str(e)}")
+        st.info("Please add your ALPHAVANTAGE_API_KEY to Replit Secrets")
+        api_status = "❌ Not Connected"
+        fetcher = None
+    
+    col_status, col_info = st.columns([2, 1])
+    
+    with col_status:
+        st.markdown(f"### API Status: {api_status}")
+        if fetcher:
+            st.success("Alpha Vantage API ready")
+            st.caption("Free tier: 5 requests/min, 500 requests/day")
+    
+    with col_info:
+        with st.expander("ℹ️ About Alpha Vantage"):
+            st.markdown("""
+            **Features:**
+            - Real-time stock quotes
+            - 20+ years historical data
+            - Company fundamentals
+            - Symbol search
+            
+            **Free API Key:**
+            Get yours at [alphavantage.co](https://www.alphavantage.co/support/#api-key)
+            """)
+    
+    st.markdown("---")
+    
+    if fetcher:
+        fetch_tab1, fetch_tab2, fetch_tab3 = st.tabs(["🔍 Search & Fetch", "📈 Real-Time Quote", "🏢 Company Info"])
+        
+        with fetch_tab1:
+            st.markdown("### 🔍 Search for Stocks")
+            
+            col_search, col_fetch = st.columns([1, 1])
+            
+            with col_search:
+                search_query = st.text_input(
+                    "Search by ticker or company name",
+                    placeholder="e.g., AAPL, Apple, Microsoft, TSLA",
+                    key='stock_search'
+                )
+                
+                if search_query and len(search_query) >= 1:
+                    with st.spinner(f"Searching for '{search_query}'..."):
+                        try:
+                            matches = fetcher.search_symbol(search_query)
+                            
+                            if matches:
+                                st.success(f"Found {len(matches)} matching symbols")
+                                
+                                for match in matches[:10]:
+                                    with st.container():
+                                        col1, col2, col3 = st.columns([2, 2, 1])
+                                        with col1:
+                                            st.markdown(f"**{match['symbol']}**")
+                                        with col2:
+                                            st.markdown(f"{match['name']}")
+                                        with col3:
+                                            if st.button("Select", key=f"select_{match['symbol']}", use_container_width=True):
+                                                st.session_state.selected_symbol = match['symbol']
+                                                st.session_state.selected_company = match['name']
+                                        st.caption(f"{match['type']} • {match['region']}")
+                                        st.markdown("---")
+                            else:
+                                st.warning("No matches found. Try a different search term.")
+                                
+                        except AlphaVantageError as e:
+                            st.error(f"Search error: {str(e)}")
+            
+            with col_fetch:
+                st.markdown("### 📊 Fetch Historical Data")
+                
+                selected_symbol = st.session_state.get('selected_symbol', '')
+                symbol_input = st.text_input(
+                    "Ticker Symbol",
+                    value=selected_symbol,
+                    placeholder="e.g., AAPL",
+                    key='fetch_symbol_input'
+                )
+                
+                data_range = st.selectbox(
+                    "Data Range",
+                    ["Full (20+ years)", "Compact (100 days)"],
+                    key='data_range_select'
+                )
+                
+                outputsize = 'full' if 'Full' in data_range else 'compact'
+                
+                if st.button("📥 Fetch Data", type="primary", use_container_width=True, key='fetch_data_btn'):
+                    if not symbol_input:
+                        st.error("Please enter a ticker symbol")
+                    else:
+                        with st.spinner(f"Fetching data for {symbol_input.upper()}..."):
+                            try:
+                                df = fetcher.get_daily_data(symbol_input, outputsize=outputsize)
+                                
+                                st.session_state.cleaned_df = df
+                                st.session_state.ticker = symbol_input.upper()
+                                st.session_state.company_name = st.session_state.get('selected_company', symbol_input.upper())
+                                st.session_state.last_close = df['close'].iloc[-1]
+                                st.session_state.last_date = df['date'].iloc[-1]
+                                st.session_state.cleaning_report = f"Fetched {len(df)} days of data from Alpha Vantage API"
+                                
+                                st.success(f"✅ Successfully fetched {len(df)} days of data for {symbol_input.upper()}")
+                                
+                                st.markdown("### 📊 Data Preview")
+                                st.dataframe(df.tail(20), use_container_width=True)
+                                
+                                st.markdown("### 📈 Quick Stats")
+                                col1, col2, col3, col4 = st.columns(4)
+                                with col1:
+                                    st.metric("Total Days", len(df))
+                                with col2:
+                                    st.metric("Latest Close", f"${df['close'].iloc[-1]:.2f}")
+                                with col3:
+                                    total_change = ((df['close'].iloc[-1] / df['close'].iloc[0]) - 1) * 100
+                                    st.metric("Total Change", f"{total_change:.2f}%")
+                                with col4:
+                                    st.metric("Avg Volume", f"{df['volume'].mean()/1e6:.2f}M")
+                                
+                                csv = df.to_csv(index=False)
+                                st.download_button(
+                                    label="💾 Download CSV",
+                                    data=csv,
+                                    file_name=f"{symbol_input.upper()}_data_{datetime.now().strftime('%Y%m%d')}.csv",
+                                    mime="text/csv",
+                                    use_container_width=True
+                                )
+                                
+                                st.info("✓ Data loaded and ready! Go to 'Data Explorer' or 'ML Training' to continue.")
+                                
+                            except AlphaVantageError as e:
+                                st.error(f"❌ Fetch error: {str(e)}")
+                            except Exception as e:
+                                st.error(f"❌ Unexpected error: {str(e)}")
+        
+        with fetch_tab2:
+            st.markdown("### 📈 Real-Time Quote")
+            
+            quote_symbol = st.text_input(
+                "Enter ticker symbol for real-time quote",
+                placeholder="e.g., AAPL, MSFT, TSLA",
+                key='quote_symbol_input'
+            )
+            
+            if st.button("📊 Get Quote", type="primary", use_container_width=True, key='get_quote_btn'):
+                if not quote_symbol:
+                    st.error("Please enter a ticker symbol")
+                else:
+                    with st.spinner(f"Fetching quote for {quote_symbol.upper()}..."):
+                        try:
+                            quote = fetcher.get_quote(quote_symbol)
+                            
+                            st.markdown(f"### {quote['symbol']} - Latest Quote")
+                            st.caption(f"Latest Trading Day: {quote['latest_trading_day']}")
+                            
+                            col1, col2, col3 = st.columns(3)
+                            with col1:
+                                change_color = "green" if float(quote['change']) >= 0 else "red"
+                                st.markdown(f"<h2 style='color: {change_color};'>${quote['price']:.2f}</h2>", unsafe_allow_html=True)
+                                st.caption("Current Price")
+                            
+                            with col2:
+                                st.metric("Change", f"${quote['change']:.2f}", f"{quote['change_percent']}%")
+                            
+                            with col3:
+                                st.metric("Volume", f"{quote['volume']:,}")
+                            
+                            st.markdown("---")
+                            
+                            col4, col5, col6, col7 = st.columns(4)
+                            with col4:
+                                st.metric("Open", f"${quote['open']:.2f}")
+                            with col5:
+                                st.metric("High", f"${quote['high']:.2f}")
+                            with col6:
+                                st.metric("Low", f"${quote['low']:.2f}")
+                            with col7:
+                                st.metric("Prev Close", f"${quote['previous_close']:.2f}")
+                            
+                        except AlphaVantageError as e:
+                            st.error(f"❌ Quote error: {str(e)}")
+                        except Exception as e:
+                            st.error(f"❌ Unexpected error: {str(e)}")
+        
+        with fetch_tab3:
+            st.markdown("### 🏢 Company Overview")
+            
+            overview_symbol = st.text_input(
+                "Enter ticker symbol for company information",
+                placeholder="e.g., AAPL, MSFT, GOOGL",
+                key='overview_symbol_input'
+            )
+            
+            if st.button("🔍 Get Company Info", type="primary", use_container_width=True, key='get_overview_btn'):
+                if not overview_symbol:
+                    st.error("Please enter a ticker symbol")
+                else:
+                    with st.spinner(f"Fetching company info for {overview_symbol.upper()}..."):
+                        try:
+                            overview = fetcher.get_company_overview(overview_symbol)
+                            
+                            st.markdown(f"### {overview['name']} ({overview['symbol']})")
+                            st.caption(f"{overview['exchange']} • {overview['sector']} • {overview['industry']}")
+                            
+                            st.markdown("#### Description")
+                            st.write(overview['description'])
+                            
+                            st.markdown("---")
+                            st.markdown("#### Key Metrics")
+                            
+                            col1, col2, col3, col4 = st.columns(4)
+                            with col1:
+                                market_cap = overview.get('market_cap', 'N/A')
+                                if market_cap != 'N/A' and market_cap:
+                                    market_cap_b = float(market_cap) / 1e9
+                                    st.metric("Market Cap", f"${market_cap_b:.2f}B")
+                                else:
+                                    st.metric("Market Cap", "N/A")
+                            
+                            with col2:
+                                pe = overview.get('pe_ratio', 'N/A')
+                                st.metric("P/E Ratio", pe if pe else 'N/A')
+                            
+                            with col3:
+                                div_yield = overview.get('dividend_yield', 'N/A')
+                                if div_yield and div_yield != 'N/A':
+                                    st.metric("Dividend Yield", f"{float(div_yield)*100:.2f}%")
+                                else:
+                                    st.metric("Dividend Yield", "N/A")
+                            
+                            with col4:
+                                st.metric("Currency", overview.get('currency', 'N/A'))
+                            
+                            st.markdown("---")
+                            
+                            col5, col6 = st.columns(2)
+                            with col5:
+                                week_high = overview.get('52_week_high', 'N/A')
+                                st.metric("52 Week High", f"${week_high}" if week_high != 'N/A' else 'N/A')
+                            
+                            with col6:
+                                week_low = overview.get('52_week_low', 'N/A')
+                                st.metric("52 Week Low", f"${week_low}" if week_low != 'N/A' else 'N/A')
+                            
+                        except AlphaVantageError as e:
+                            st.error(f"❌ Overview error: {str(e)}")
+                        except Exception as e:
+                            st.error(f"❌ Unexpected error: {str(e)}")
+    
+    st.markdown("---")
+    st.markdown("### 💡 Tips")
+    st.markdown("""
+    - **Rate Limits**: Free tier allows 5 requests per minute (12 second intervals automatically enforced)
+    - **Best Practice**: Fetch data once and use 'Data Explorer' and 'ML Training' tabs for analysis
+    - **Data Quality**: Daily adjusted data includes dividend and split adjustments for accurate backtesting
+    - **Symbol Search**: Search by ticker (AAPL) or company name (Apple) to find the right symbol
     """)
 
 elif st.session_state.active_tab == "📤 Data Upload & Cleaning":
