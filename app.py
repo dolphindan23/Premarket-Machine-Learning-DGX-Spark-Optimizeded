@@ -925,6 +925,22 @@ elif st.session_state.active_tab == "🧠 ML Training":
         
         st.markdown("---")
         
+        st.subheader("🧠 Neural Network Architecture Preview")
+        from utils.nn_visualizer import NeuralNetworkVisualizer
+        nn_viz = NeuralNetworkVisualizer()
+        
+        preview_config = {
+            'model_type': selected_model_type,
+            'lookback': lookback,
+            'lstm_units_1': lstm_units_1,
+            'lstm_units_2': lstm_units_2
+        }
+        architecture = nn_viz.get_architecture_from_config(preview_config)
+        preview_fig = nn_viz.create_network_diagram(architecture, title="🔮 Your Neural Network Architecture")
+        st.plotly_chart(preview_fig, width='stretch')
+        
+        st.markdown("---")
+        
         if st.button("🚀 Start Training", type="primary", width='stretch', key='start_training_btn'):
             config = {
                 'model_type': selected_model_type,
@@ -938,10 +954,15 @@ elif st.session_state.active_tab == "🧠 ML Training":
             
             progress_bar = st.progress(0)
             status_text = st.empty()
+            nn_animation_placeholder = st.empty()
             
             with st.spinner("Training model locally... This may take a few minutes."):
                 status_text.text("🔧 Training model on local CPU/GPU...")
                 trainer = ModelTrainer()
+                
+                architecture = nn_viz.get_architecture_from_config(config)
+                training_fig = nn_viz.create_training_animation(architecture, epoch=0, total_epochs=epochs, loss=0.1)
+                nn_animation_placeholder.plotly_chart(training_fig, width='stretch', key='nn_train_anim')
                 
                 result = trainer.train_model(df, config, progress_bar, status_text)
                 
@@ -1120,8 +1141,16 @@ elif st.session_state.active_tab == "🎯 Predictions":
                 else:
                     progress_bar = st.progress(0)
                     status_text = st.empty()
+                    nn_prediction_placeholder = st.empty()
                     
                     status_text.text(f"🔄 Generating predictions with {mc_samples} Monte Carlo samples...")
+                    
+                    from utils.nn_visualizer import NeuralNetworkVisualizer
+                    nn_viz = NeuralNetworkVisualizer()
+                    model_config = st.session_state.get('model_config', {})
+                    architecture = nn_viz.get_architecture_from_config(model_config)
+                    pred_fig = nn_viz.create_prediction_animation(architecture)
+                    nn_prediction_placeholder.plotly_chart(pred_fig, width='stretch', key='nn_pred_anim')
                     
                     predictor = StockPredictor()
                     
