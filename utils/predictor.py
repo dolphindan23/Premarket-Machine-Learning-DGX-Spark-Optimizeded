@@ -28,18 +28,37 @@ class StockPredictor:
             
             total_steps = len(scaled_data) - lookback
             
+            use_training_mode = True
+            test_X = scaled_data[0:lookback, 0]
+            test_X = np.reshape(test_X, (1, lookback, 1))
+            try:
+                test_pred = model(test_X, training=True)
+                test_pred.numpy()
+            except Exception as e:
+                print(f"⚠️ Model does not support training=True mode, falling back to predict(): {e}")
+                use_training_mode = False
+            
             for i in range(lookback, len(scaled_data)):
                 X = scaled_data[i-lookback:i, 0]
                 X = np.reshape(X, (1, lookback, 1))
                 
                 mc_predictions = []
-                for _ in range(mc_samples):
-                    pred = model(X, training=True)
-                    mc_predictions.append(pred.numpy()[0][0])
+                if use_training_mode:
+                    for _ in range(mc_samples):
+                        pred = model(X, training=True)
+                        mc_predictions.append(pred.numpy()[0][0])
+                else:
+                    for _ in range(mc_samples):
+                        pred = model.predict(X, verbose=0)
+                        mc_predictions.append(pred[0][0])
                 
-                if progress_callback and days_ahead == 1:
-                    progress = int(((i - lookback + 1) / total_steps) * 100)
-                    progress_callback(progress)
+                if progress_callback:
+                    if days_ahead == 1:
+                        progress = int(((i - lookback + 1) / total_steps) * 100)
+                        progress_callback(progress)
+                    else:
+                        progress = int(((i - lookback + 1) / total_steps) * 50)
+                        progress_callback(progress)
                 
                 pred_mean = np.mean(mc_predictions)
                 pred_std = np.std(mc_predictions)
@@ -123,16 +142,30 @@ class StockPredictor:
         
         current_sequence = scaled_data[-lookback:, 0].copy()
         
+        use_training_mode = True
+        test_X = np.reshape(current_sequence.copy(), (1, lookback, 1))
+        try:
+            test_pred = model(test_X, training=True)
+            test_pred.numpy()
+        except Exception as e:
+            print(f"⚠️ Forecast mode: Model does not support training=True, using predict(): {e}")
+            use_training_mode = False
+        
         for day in range(days_ahead):
             X = np.reshape(current_sequence, (1, lookback, 1))
             
             mc_predictions = []
-            for _ in range(mc_samples):
-                pred = model(X, training=True)
-                mc_predictions.append(pred.numpy()[0][0])
+            if use_training_mode:
+                for _ in range(mc_samples):
+                    pred = model(X, training=True)
+                    mc_predictions.append(pred.numpy()[0][0])
+            else:
+                for _ in range(mc_samples):
+                    pred = model.predict(X, verbose=0)
+                    mc_predictions.append(pred[0][0])
             
             if progress_callback:
-                progress = int(((day + 1) / days_ahead) * 100)
+                progress = 50 + int(((day + 1) / days_ahead) * 50)
                 progress_callback(progress)
             
             pred_mean = np.mean(mc_predictions)
@@ -242,14 +275,21 @@ class StockPredictor:
     def plot_future_forecast(self, predictions_df, last_date=None):
         """Plot future forecast with historical data"""
         if 'future_forecast' not in predictions_df.columns:
+            print("Debug: No future_forecast column found")
             return None
         
-        future_data = predictions_df['future_forecast'].iloc[0]
+        try:
+            future_data = predictions_df['future_forecast'].iloc[0]
+        except (IndexError, KeyError) as e:
+            print(f"Debug: Error accessing future_forecast data: {e}")
+            return None
         
         if future_data is None or not isinstance(future_data, dict):
+            print(f"Debug: future_data is None or not dict: {type(future_data)}")
             return None
         
         if 'predictions' not in future_data or 'uncertainties' not in future_data:
+            print(f"Debug: Missing required keys in future_data: {future_data.keys() if isinstance(future_data, dict) else 'N/A'}")
             return None
         
         fig = go.Figure()
