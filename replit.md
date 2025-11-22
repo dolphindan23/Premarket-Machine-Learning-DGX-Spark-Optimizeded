@@ -19,6 +19,16 @@ The application uses Streamlit for a reactive, single-page web interface with da
 **ML Training & Predictions (TensorFlow/Keras on DGX Spark)**
 All machine learning training and predictions run locally on DGX Spark using TensorFlow/Keras. The modular pipeline includes `CSVCleaner` for data ingestion, `StockVisualizer` for charting, `ModelTrainer` for building LSTM/GRU models, and `StockPredictor` for price forecasting with Monte Carlo uncertainty quantification. Supported deep learning architectures include LSTM, GRU, and Bidirectional LSTM models, combining CNNs for pattern detection with recurrent layers for temporal dependencies. Data preprocessing involves `MinMaxScaler` for normalization and a sliding window for sequence creation.
 
+**Interactive Neural Network Visualizations**
+Both the ML Training and Predictions tabs feature stunning bio-mech style neural network visualizations implemented with HTML/CSS/JavaScript. The `NeuralNetworkVisualizer` class creates animated displays showing:
+- **Training visualization**: Green-themed (#00ff88) with pulsing neurons and flashing connections showing model training in real-time
+- **Prediction visualization**: Cyan/green-themed (#00ccff, #00ff88) with data flowing through connections during inference
+- **Dynamic features**: Pulsing neurons with glow effects, animated connection lines, responsive progress indicators
+- **Adaptive displays**: Title and status update based on prediction horizon (e.g., "Predicting Next 7 Days" or "Next-Day Prediction")
+- **Auto-cleanup**: Animations clear after completion to prevent DOM artifacts
+
+The prediction system includes robust error handling with automatic fallback from Monte Carlo dropout (`training=True`) to standard inference if TensorFlow errors occur. Progress bars update smoothly for both single-day (0-100%) and multi-day predictions (0-50% for historical validation, 50-100% for future forecasting).
+
 **Local Vision Processing (YOLOv8 on Blackwell GPU)**
 The `PatternDetector` class utilizes YOLOv8 for local chart pattern detection, optimized for DGX Spark GB10. It uses the `foduucom/stockmarket-pattern-detection-yolov8` model (93.2% mAP@0.5) with CUDA acceleration and mixed precision (FP16) for Blackwell GPUs. Optimizations include unified Grace Blackwell memory access, real-time performance metrics, and GPU utilization monitoring via `pynvml`. Detected patterns include Head and Shoulders, M_Head/W_Bottom, Triangle, and StockLine. Processing involves converting Plotly charts to PNG via Kaleido, running local YOLOv8 inference, and saving annotated images.
 
