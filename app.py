@@ -27,6 +27,23 @@ if 'theme' not in st.session_state:
 if 'active_tab' not in st.session_state:
     st.session_state.active_tab = "📚 How to Use"
 
+def init_alpha_data():
+    """Initialize unified Alpha Vantage data bundle for persistent cross-tab access"""
+    if 'alpha_data' not in st.session_state:
+        st.session_state.alpha_data = {
+            'symbol': '',
+            'company_name': '',
+            'cleaned_df': None,
+            'last_close': None,
+            'last_date': None,
+            'cleaning_report': '',
+            'timestamp': None,
+            'quote_data': None,
+            'overview_data': None
+        }
+
+init_alpha_data()
+
 def apply_custom_css():
     if st.session_state.theme == 'dark':
         bg_color = '#0e1117'
