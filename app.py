@@ -44,6 +44,32 @@ def init_alpha_data():
 
 init_alpha_data()
 
+def show_data_indicator():
+    """Display banner showing currently loaded symbol and data status"""
+    alpha = st.session_state.alpha_data
+    
+    if alpha['cleaned_df'] is not None and alpha['symbol']:
+        col1, col2 = st.columns([3, 1])
+        with col1:
+            st.success(f"📊 **Data Loaded:** {alpha['symbol']} - {alpha['company_name']} | {len(alpha['cleaned_df'])} days | Last: ${alpha['last_close']:.2f} ({alpha['last_date']})")
+        with col2:
+            if st.button("🔄 Clear Data", type="secondary", use_container_width=True, key='clear_data_banner'):
+                st.session_state.alpha_data.update({
+                    'symbol': '',
+                    'company_name': '',
+                    'cleaned_df': None,
+                    'last_close': None,
+                    'last_date': None,
+                    'cleaning_report': '',
+                    'timestamp': None
+                })
+                st.session_state.cleaned_df = None
+                st.rerun()
+    elif st.session_state.get('cleaned_df') is not None:
+        st.info("📊 **Data Loaded:** Uploaded CSV | Ready for analysis")
+    else:
+        st.warning("⚠️ **No Data Loaded** - Please fetch data from 'Live Data Fetch' or upload CSV in 'Data Upload & Cleaning'")
+
 def apply_custom_css():
     if st.session_state.theme == 'dark':
         bg_color = '#0e1117'
@@ -824,6 +850,9 @@ elif st.session_state.active_tab == "📤 Data Upload & Cleaning":
 elif st.session_state.active_tab == "📊 Data Explorer":
     st.header("📊 Data Explorer & Technical Analysis")
     
+    show_data_indicator()
+    st.markdown("---")
+    
     if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
         df = st.session_state.cleaned_df
         
@@ -903,6 +932,9 @@ elif st.session_state.active_tab == "📊 Data Explorer":
 
 elif st.session_state.active_tab == "🧠 ML Training":
     st.header("🧠 ML Model Training")
+    
+    show_data_indicator()
+    st.markdown("---")
     
     if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
         df = st.session_state.cleaned_df
@@ -1060,6 +1092,9 @@ elif st.session_state.active_tab == "🧠 ML Training":
 
 elif st.session_state.active_tab == "🎯 Predictions":
     st.header("🎯 Stock Predictions & Trading Signals")
+    
+    show_data_indicator()
+    st.markdown("---")
     
     st.error("⚠️ **IMPORTANT DISCLAIMER**")
     st.markdown("""
