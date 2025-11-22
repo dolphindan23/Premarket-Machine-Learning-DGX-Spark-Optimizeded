@@ -444,6 +444,8 @@ elif st.session_state.active_tab == "📡 Live Data Fetch":
                                 st.markdown(f"{match['name']}")
                             with col3:
                                 if st.button("Select", key=f"select_{match['symbol']}", use_container_width=True):
+                                    st.session_state.alpha_data['symbol'] = match['symbol']
+                                    st.session_state.alpha_data['company_name'] = match['name']
                                     st.session_state.selected_symbol = match['symbol']
                                     st.session_state.selected_company = match['name']
                                     st.rerun()
@@ -453,10 +455,10 @@ elif st.session_state.active_tab == "📡 Live Data Fetch":
             with col_fetch:
                 st.markdown("### 📊 Fetch Historical Data")
                 
-                selected_symbol = st.session_state.get('selected_symbol', '')
+                default_symbol = st.session_state.alpha_data['symbol'] or st.session_state.get('selected_symbol', '')
                 symbol_input = st.text_input(
                     "Ticker Symbol",
-                    value=selected_symbol,
+                    value=default_symbol,
                     placeholder="e.g., AAPL",
                     key='fetch_symbol_input'
                 )
@@ -477,9 +479,21 @@ elif st.session_state.active_tab == "📡 Live Data Fetch":
                             try:
                                 df = fetcher.get_daily_data(symbol_input, outputsize=outputsize)
                                 
+                                company = st.session_state.alpha_data['company_name'] if st.session_state.alpha_data['symbol'] == symbol_input.upper() else symbol_input.upper()
+                                
+                                st.session_state.alpha_data.update({
+                                    'symbol': symbol_input.upper(),
+                                    'company_name': company,
+                                    'cleaned_df': df,
+                                    'last_close': df['close'].iloc[-1],
+                                    'last_date': df['date'].iloc[-1],
+                                    'cleaning_report': f"Fetched {len(df)} days of data from Alpha Vantage API",
+                                    'timestamp': datetime.now()
+                                })
+                                
                                 st.session_state.cleaned_df = df
                                 st.session_state.ticker = symbol_input.upper()
-                                st.session_state.company_name = st.session_state.get('selected_company', symbol_input.upper())
+                                st.session_state.company_name = company
                                 st.session_state.last_close = df['close'].iloc[-1]
                                 st.session_state.last_date = df['date'].iloc[-1]
                                 st.session_state.cleaning_report = f"Fetched {len(df)} days of data from Alpha Vantage API"
