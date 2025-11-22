@@ -227,3 +227,224 @@ class NeuralNetworkVisualizer:
         architecture['Output'] = 1
         
         return architecture
+    
+    def create_animated_training_html(self, architecture):
+        """
+        Create animated HTML/CSS neural network with flashing connections
+        Returns HTML string that can be displayed with st.components.v1.html
+        """
+        layers = list(architecture.items())
+        num_layers = len(layers)
+        
+        html = """
+        <!DOCTYPE html>
+        <html>
+        <head>
+        <style>
+            body {
+                margin: 0;
+                padding: 20px;
+                background: #0a0a0a;
+                font-family: Arial, sans-serif;
+                overflow: hidden;
+            }
+            
+            #network-container {
+                width: 100%;
+                height: 500px;
+                position: relative;
+                display: flex;
+                align-items: center;
+                justify-content: space-around;
+            }
+            
+            .layer {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 15px;
+                z-index: 10;
+            }
+            
+            .neuron {
+                width: 20px;
+                height: 20px;
+                border-radius: 50%;
+                border: 2px solid #ffffff;
+                position: relative;
+                animation: pulse 2s ease-in-out infinite;
+            }
+            
+            @keyframes pulse {
+                0%, 100% {
+                    transform: scale(1);
+                    opacity: 0.8;
+                    box-shadow: 0 0 10px currentColor;
+                }
+                50% {
+                    transform: scale(1.2);
+                    opacity: 1;
+                    box-shadow: 0 0 25px currentColor;
+                }
+            }
+            
+            .layer-label {
+                color: #00ff88;
+                font-size: 12px;
+                font-weight: bold;
+                margin-top: 10px;
+                text-align: center;
+                background: rgba(0, 0, 0, 0.8);
+                padding: 5px 10px;
+                border: 2px solid #00ff88;
+                border-radius: 5px;
+            }
+            
+            svg {
+                position: absolute;
+                top: 0;
+                left: 0;
+                width: 100%;
+                height: 100%;
+                z-index: 1;
+            }
+            
+            .connection {
+                stroke-width: 1;
+                opacity: 0.3;
+                animation: flash 3s ease-in-out infinite;
+            }
+            
+            @keyframes flash {
+                0%, 100% {
+                    opacity: 0.2;
+                    stroke-width: 1;
+                }
+                50% {
+                    opacity: 0.8;
+                    stroke-width: 2;
+                }
+            }
+            
+            .title {
+                color: #00ff88;
+                font-size: 24px;
+                font-weight: bold;
+                text-align: center;
+                margin-bottom: 20px;
+                text-shadow: 0 0 10px #00ff88;
+            }
+            
+            .status {
+                color: #00ccff;
+                font-size: 16px;
+                text-align: center;
+                margin-top: 20px;
+                padding: 10px;
+                background: rgba(0, 0, 0, 0.8);
+                border: 2px solid #00ccff;
+                border-radius: 5px;
+                animation: statusPulse 2s ease-in-out infinite;
+            }
+            
+            @keyframes statusPulse {
+                0%, 100% {
+                    box-shadow: 0 0 10px #00ccff;
+                }
+                50% {
+                    box-shadow: 0 0 25px #00ccff;
+                }
+            }
+        </style>
+        </head>
+        <body>
+        <div class="title">🧠 Neural Network Training in Progress</div>
+        <div id="network-container">
+            <svg id="connections"></svg>
+        """
+        
+        colors = self.colors
+        layer_data = []
+        
+        for layer_idx, (layer_name, num_nodes) in enumerate(layers):
+            max_display_nodes = min(num_nodes, 10)
+            layer_data.append({
+                'name': layer_name,
+                'num_nodes': num_nodes,
+                'display_nodes': max_display_nodes,
+                'x_percent': (layer_idx / (num_layers - 1)) * 100 if num_layers > 1 else 50
+            })
+            
+            color = colors[layer_idx % len(colors)]
+            delay = layer_idx * 0.2
+            
+            html += f"""
+            <div class="layer" style="flex: 1;">
+            """
+            
+            for node_idx in range(max_display_nodes):
+                node_delay = delay + (node_idx * 0.1)
+                html += f"""
+                <div class="neuron" style="background: {color}; color: {color}; animation-delay: {node_delay}s;"></div>
+                """
+            
+            html += f"""
+                <div class="layer-label">{layer_name.upper()}<br>{num_nodes} units</div>
+            </div>
+            """
+        
+        html += """
+        </div>
+        <div class="status">⚡ Neurons activating • Connections forming • Learning patterns</div>
+        
+        <script>
+        """
+        
+        html += f"""
+        const layerData = {str(layer_data).replace("'", '"')};
+        const svg = document.getElementById('connections');
+        const container = document.getElementById('network-container');
+        const colors = {str(self.colors)};
+        
+        function createConnections() {{
+            const layers = document.querySelectorAll('.layer');
+            const containerRect = container.getBoundingClientRect();
+            
+            for (let i = 0; i < layers.length - 1; i++) {{
+                const currentLayer = layers[i];
+                const nextLayer = layers[i + 1];
+                
+                const currentNeurons = currentLayer.querySelectorAll('.neuron');
+                const nextNeurons = nextLayer.querySelectorAll('.neuron');
+                
+                currentNeurons.forEach((currentNeuron, idx) => {{
+                    nextNeurons.forEach((nextNeuron, jdx) => {{
+                        const start = currentNeuron.getBoundingClientRect();
+                        const end = nextNeuron.getBoundingClientRect();
+                        
+                        const x1 = start.left + start.width / 2 - containerRect.left;
+                        const y1 = start.top + start.height / 2 - containerRect.top;
+                        const x2 = end.left + end.width / 2 - containerRect.left;
+                        const y2 = end.top + end.height / 2 - containerRect.top;
+                        
+                        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                        line.setAttribute('x1', x1);
+                        line.setAttribute('y1', y1);
+                        line.setAttribute('x2', x2);
+                        line.setAttribute('y2', y2);
+                        line.setAttribute('class', 'connection');
+                        line.setAttribute('stroke', colors[(i + idx + jdx) % colors.length]);
+                        line.style.animationDelay = `${{(idx + jdx) * 0.05}}s`;
+                        svg.appendChild(line);
+                    }});
+                }});
+            }}
+        }}
+        
+        setTimeout(createConnections, 100);
+        </script>
+        </body>
+        </html>
+        """
+        
+        return html
