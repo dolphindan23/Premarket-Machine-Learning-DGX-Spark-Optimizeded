@@ -26,9 +26,17 @@ The `PatternDetector` class utilizes YOLOv8 for local chart pattern detection, o
 `CSVCleaner` includes optional OpenAI integration (via Replit's AI Integrations) for intelligent column mapping in CSV files. If OpenAI credentials are not available, it gracefully falls back to rule-based column mapping.
 
 **Live Data Fetching (Alpha Vantage API)**
-The `AlphaVantageFetcher` class provides real-time and historical stock market data via the Alpha Vantage API. Features include symbol search, daily/intraday data retrieval, real-time quotes, and company fundamentals. Rate limiting is enforced via a singleton `_RateLimiter` class that persists across Streamlit reruns, ensuring compliance with the free tier limits (5 requests/min, 12-second intervals). The API key is stored securely in the ALPHAVANTAGE_API_KEY environment variable. Fetched data seamlessly integrates with the existing workflow, loading directly into `st.session_state.cleaned_df` for immediate analysis and modeling.
+The `AlphaVantageFetcher` class provides real-time and historical stock market data via the Alpha Vantage API. Features include symbol search, daily/intraday data retrieval, real-time quotes, and company fundamentals. Rate limiting is enforced via a singleton `_RateLimiter` class that persists across Streamlit reruns, ensuring compliance with the free tier limits (5 requests/min, 12-second intervals). The API key is stored securely in the ALPHAVANTAGE_API_KEY environment variable.
 
-**IMPORTANT**: The free tier has a strict limit of 25 requests per day. Users are advised to fetch data once, download it as CSV, and reuse it via the "Data Upload & Cleaning" tab to conserve API quota.
+**Unified Data Persistence System**: Fetched data is stored in a unified `st.session_state.alpha_data` bundle containing symbol, company name, historical DataFrame, quote data, overview data, and metadata. This ensures seamless data persistence across all tabs and sub-tabs. Key features:
+- **Auto-population**: When users search and select a company, ticker symbols auto-fill in all input fields (one-time initialization)
+- **User freedom**: Users can freely modify ticker inputs; the system doesn't force values on subsequent reruns
+- **Cross-tab persistence**: Data remains accessible in Data Explorer, ML Training, and Predictions tabs
+- **Data indicator**: Visual banner displays currently loaded symbol, data size, and last price across relevant tabs
+- **Clear Data**: Reset button clears all data and widget states for a fresh start
+- **Free tier default**: Data range defaults to "Compact (100 days)" for free tier compatibility; "Full (20+ years)" requires premium subscription
+
+**IMPORTANT**: The free tier has a strict limit of 25 requests per day and only supports compact data (100 days). Users are advised to fetch data once, download it as CSV, and reuse it via the "Data Upload & Cleaning" tab to conserve API quota.
 
 **Ticker Symbol Database**
 A comprehensive local `ticker_database.json` maps 300+ ticker symbols to company names, used by `CSVCleaner` for automatic company identification.
