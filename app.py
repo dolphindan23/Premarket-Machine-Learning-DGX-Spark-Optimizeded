@@ -1,4 +1,5 @@
 import streamlit as st
+import streamlit.components.v1 as components
 import pandas as pd
 import numpy as np
 import plotly.graph_objects as go
@@ -961,10 +962,15 @@ elif st.session_state.active_tab == "🧠 ML Training":
                 trainer = ModelTrainer()
                 
                 architecture = nn_viz.get_architecture_from_config(config)
-                training_fig = nn_viz.create_training_animation(architecture, epoch=0, total_epochs=epochs, loss=0.1)
-                nn_animation_placeholder.plotly_chart(training_fig, width='stretch', key='nn_train_anim')
+                training_html = nn_viz.create_animated_training_html(architecture)
                 
-                result = trainer.train_model(df, config, progress_bar, status_text)
+                try:
+                    with nn_animation_placeholder.container():
+                        components.html(training_html, height=600, scrolling=False)
+                    
+                    result = trainer.train_model(df, config, progress_bar, status_text)
+                finally:
+                    nn_animation_placeholder.empty()
                 
                 if result.get('success', False):
                     st.session_state.trained_model = result['model']
