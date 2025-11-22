@@ -1249,30 +1249,37 @@ elif st.session_state.active_tab == "🎯 Predictions":
                     status_text.text(f"🔄 Generating predictions with {mc_samples} Monte Carlo samples...")
                     
                     from utils.nn_visualizer import NeuralNetworkVisualizer
+                    import streamlit.components.v1 as components
+                    
                     nn_viz = NeuralNetworkVisualizer()
                     model_config = st.session_state.get('model_config', {})
                     architecture = nn_viz.get_architecture_from_config(model_config)
-                    pred_fig = nn_viz.create_prediction_animation(architecture)
-                    nn_prediction_placeholder.plotly_chart(pred_fig, width='stretch', key='nn_pred_anim')
+                    prediction_html = nn_viz.create_animated_prediction_html(architecture, days_ahead=prediction_horizon)
+                    
+                    with nn_prediction_placeholder:
+                        components.html(prediction_html, height=600, scrolling=False)
                     
                     predictor = StockPredictor()
                     
-                    scaler = st.session_state.get('scaler', None)
-                    predictions = predictor.predict(
-                        st.session_state.trained_model,
-                        df_filtered,
-                        st.session_state.get('model_config', {}),
-                        scaler=scaler,
-                        days_ahead=prediction_horizon,
-                        mc_samples=mc_samples,
-                        progress_callback=lambda p: progress_bar.progress(p)
-                    )
+                    try:
+                        scaler = st.session_state.get('scaler', None)
+                        predictions = predictor.predict(
+                            st.session_state.trained_model,
+                            df_filtered,
+                            st.session_state.get('model_config', {}),
+                            scaler=scaler,
+                            days_ahead=prediction_horizon,
+                            mc_samples=mc_samples,
+                            progress_callback=lambda p: progress_bar.progress(p / 100)
+                        )
+                    finally:
+                        nn_prediction_placeholder.empty()
                     
-                    progress_bar.progress(100)
+                    progress_bar.progress(1.0)
                     status_text.text("✅ Predictions complete!")
                     
-                    if len(predictions) == 0:
-                        st.error("⚠️ Prediction generation failed. No predictions were generated. Please try increasing the data range.")
+                    if len(predictions) == 0 or 'predicted_price' not in predictions.columns:
+                        st.error("⚠️ Prediction generation failed. The model encountered an error. Please try with fewer Monte Carlo samples or a shorter prediction horizon.")
                     else:
                         st.session_state.predictions = predictions
                         
