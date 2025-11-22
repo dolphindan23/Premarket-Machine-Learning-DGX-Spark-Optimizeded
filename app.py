@@ -61,9 +61,17 @@ def show_data_indicator():
                     'last_close': None,
                     'last_date': None,
                     'cleaning_report': '',
-                    'timestamp': None
+                    'timestamp': None,
+                    'quote_data': None,
+                    'overview_data': None
                 })
                 st.session_state.cleaned_df = None
+                if 'fetch_symbol_input' in st.session_state:
+                    del st.session_state.fetch_symbol_input
+                if 'quote_symbol_input' in st.session_state:
+                    del st.session_state.quote_symbol_input
+                if 'overview_symbol_input' in st.session_state:
+                    del st.session_state.overview_symbol_input
                 st.rerun()
     elif st.session_state.get('cleaned_df') is not None:
         st.info("📊 **Data Loaded:** Uploaded CSV | Ready for analysis")
@@ -482,18 +490,23 @@ elif st.session_state.active_tab == "📡 Live Data Fetch":
                 st.markdown("### 📊 Fetch Historical Data")
                 
                 default_symbol = st.session_state.alpha_data['symbol'] or st.session_state.get('selected_symbol', '')
+                if default_symbol and 'fetch_symbol_input' not in st.session_state:
+                    st.session_state.fetch_symbol_input = default_symbol
+                
                 symbol_input = st.text_input(
                     "Ticker Symbol",
-                    value=default_symbol,
                     placeholder="e.g., AAPL",
                     key='fetch_symbol_input'
                 )
                 
                 data_range = st.selectbox(
                     "Data Range",
-                    ["Full (20+ years)", "Compact (100 days)"],
+                    ["Compact (100 days)", "Full (20+ years - Premium only)"],
                     key='data_range_select'
                 )
+                
+                if 'Full' in data_range:
+                    st.caption("⚠️ Full data range requires Alpha Vantage premium subscription")
                 
                 outputsize = 'full' if 'Full' in data_range else 'compact'
                 
@@ -561,9 +574,11 @@ elif st.session_state.active_tab == "📡 Live Data Fetch":
             st.markdown("### 📈 Real-Time Quote")
             
             default_quote_symbol = st.session_state.alpha_data['symbol']
+            if default_quote_symbol and 'quote_symbol_input' not in st.session_state:
+                st.session_state.quote_symbol_input = default_quote_symbol
+            
             quote_symbol = st.text_input(
                 "Enter ticker symbol for real-time quote",
-                value=default_quote_symbol,
                 placeholder="e.g., AAPL, MSFT, TSLA",
                 key='quote_symbol_input'
             )
@@ -616,9 +631,11 @@ elif st.session_state.active_tab == "📡 Live Data Fetch":
             st.markdown("### 🏢 Company Overview")
             
             default_overview_symbol = st.session_state.alpha_data['symbol']
+            if default_overview_symbol and 'overview_symbol_input' not in st.session_state:
+                st.session_state.overview_symbol_input = default_overview_symbol
+            
             overview_symbol = st.text_input(
                 "Enter ticker symbol for company information",
-                value=default_overview_symbol,
                 placeholder="e.g., AAPL, MSFT, GOOGL",
                 key='overview_symbol_input'
             )
