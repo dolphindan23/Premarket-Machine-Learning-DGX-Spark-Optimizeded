@@ -534,8 +534,10 @@ elif st.session_state.active_tab == "📡 Live Data Fetch":
         with fetch_tab2:
             st.markdown("### 📈 Real-Time Quote")
             
+            default_quote_symbol = st.session_state.alpha_data['symbol']
             quote_symbol = st.text_input(
                 "Enter ticker symbol for real-time quote",
+                value=default_quote_symbol,
                 placeholder="e.g., AAPL, MSFT, TSLA",
                 key='quote_symbol_input'
             )
@@ -547,6 +549,10 @@ elif st.session_state.active_tab == "📡 Live Data Fetch":
                     with st.spinner(f"Fetching quote for {quote_symbol.upper()}..."):
                         try:
                             quote = fetcher.get_quote(quote_symbol)
+                            
+                            st.session_state.alpha_data['quote_data'] = quote
+                            if not st.session_state.alpha_data['symbol']:
+                                st.session_state.alpha_data['symbol'] = quote_symbol.upper()
                             
                             st.markdown(f"### {quote['symbol']} - Latest Quote")
                             st.caption(f"Latest Trading Day: {quote['latest_trading_day']}")
@@ -583,8 +589,10 @@ elif st.session_state.active_tab == "📡 Live Data Fetch":
         with fetch_tab3:
             st.markdown("### 🏢 Company Overview")
             
+            default_overview_symbol = st.session_state.alpha_data['symbol']
             overview_symbol = st.text_input(
                 "Enter ticker symbol for company information",
+                value=default_overview_symbol,
                 placeholder="e.g., AAPL, MSFT, GOOGL",
                 key='overview_symbol_input'
             )
@@ -596,6 +604,12 @@ elif st.session_state.active_tab == "📡 Live Data Fetch":
                     with st.spinner(f"Fetching company info for {overview_symbol.upper()}..."):
                         try:
                             overview = fetcher.get_company_overview(overview_symbol)
+                            
+                            st.session_state.alpha_data['overview_data'] = overview
+                            if not st.session_state.alpha_data['symbol']:
+                                st.session_state.alpha_data['symbol'] = overview_symbol.upper()
+                            if not st.session_state.alpha_data['company_name']:
+                                st.session_state.alpha_data['company_name'] = overview['name']
                             
                             st.markdown(f"### {overview['name']} ({overview['symbol']})")
                             st.caption(f"{overview['exchange']} • {overview['sector']} • {overview['industry']}")
