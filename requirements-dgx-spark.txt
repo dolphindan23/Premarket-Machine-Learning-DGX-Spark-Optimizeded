@@ -1,39 +1,150 @@
-# DGX Spark GB10 Installation Instructions
-# For NVIDIA DGX Spark GB10 Superchip (ARM Grace + Blackwell GPU)
+# ============================================================================
+# Stock Market AI Predictor - DGX Spark GB10 Edition
+# ARM-Optimized Requirements for NVIDIA DGX Spark (ARMv9.2-A + Blackwell GPU)
+# ============================================================================
+#
+# Target Hardware:
+#   - ARM Grace CPU (Cortex-X925 P-cores + Cortex-A725 E-cores)
+#   - NVIDIA Blackwell GPU (Grace Blackwell Superchip)
+#   - 128GB Unified Grace Blackwell Memory (UMA)
+#
+# Installation Instructions:
+#   1. For pyproject.toml-based install:
+#      pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
+#      pip install .[dgx]
+#
+#   2. For direct requirements install:
+#      pip install -r requirements-dgx-spark.txt
+#
+# Verification:
+#   python check_dgx_spark_gpu.py
+#
+# ============================================================================
 
-# RECOMMENDED: Use pip install with optional dependencies
-# This ensures all dependencies are managed from pyproject.toml
+# Core Framework
+streamlit>=1.32.0
 
-## Option 1: Install with DGX-specific dependencies (RECOMMENDED)
-# Step 1: Install PyTorch with CUDA 13.0+ support
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
+# Deep Learning - ARM + CUDA 13.x Optimized
+# TensorFlow 2.16+ with ARM optimizations and oneDNN
+tensorflow==2.16.*
+tensorflow-io-gcs-filesystem
 
-# Step 2: Install the application with DGX extras
-pip install .[dgx]
+# PyTorch with CUDA 13.x for Blackwell GPU
+--index-url https://download.pytorch.org/whl/cu130
+torch==2.5.*
+torchvision
 
-## Option 2: Manual installation (if Option 1 doesn't work)
-# Step 1: Install core dependencies
-pip install -e .
+# GPU Acceleration - CuPy for Unified Memory Architecture
+# Enables NumPy-compatible GPU arrays with Grace Blackwell UMA
+cupy-cuda13x
 
-# Step 2: Install DGX-specific packages
-pip install ultralytics>=8.0.0 pynvml>=11.5.0
+# Computer Vision - YOLOv8 Pattern Detection
+ultralytics>=8.0.0
+opencv-python
 
-# Step 3: Install PyTorch with CUDA 13.0+
-pip install torch>=2.0.0 torchvision>=0.15.0 --index-url https://download.pytorch.org/whl/cu130
+# Data Science Stack
+pandas>=2.0.0
+numpy>=1.24.0
+scikit-learn
+openpyxl
 
-## Verify Installation
-# Check CUDA availability
-python -c "import torch; print(f'CUDA available: {torch.cuda.is_available()}')"
-python -c "import torch; print(f'GPU: {torch.cuda.get_device_name(0) if torch.cuda.is_available() else \"N/A\"}')"
+# Technical Analysis
+ta
 
-# Verify ultralytics
-python -c "from ultralytics import YOLO; print('YOLOv8 ready')"
+# Visualization
+plotly>=5.18.0
+kaleido
 
-## Run the Application
-streamlit run app.py --server.port 5000
+# API Layer (Optional)
+fastapi
+uvicorn[standard]
+python-multipart
 
-## Notes:
-# - This application is optimized for DGX Spark GB10 (ARM Grace + Blackwell GPU)
-# - All dependencies are specified in pyproject.toml
-# - The [dgx] optional dependency group includes: ultralytics, torch, torchvision, pynvml
-# - PyTorch CUDA wheels must be installed separately from pytorch.org for CUDA 13.0+ support
+# GPU Monitoring
+nvidia-ml-py3
+
+# ML Acceleration
+xgboost
+
+# AI Services
+openai
+pillow
+
+# ============================================================================
+# DGX SPARK ARMv9.2-A OPTIMIZATION GUIDE
+# ============================================================================
+#
+# 1. COMPILER FLAGS (for source builds):
+#    export CC=gcc-15 CXX=g++-15
+#    export CFLAGS="-mcpu=gb10 -O3 -march=native"
+#    export CXXFLAGS="-mcpu=gb10 -O3 -march=native"
+#
+#    Alternative for older compilers:
+#    export CFLAGS="-march=armv9.2-a -O3"
+#
+# 2. TENSORFLOW ENVIRONMENT VARIABLES:
+#    export TF_ENABLE_ONEDNN_OPTS=1           # Enable oneDNN optimizations
+#    export TF_XLA_FLAGS=--tf_xla_auto_jit=2  # Enable XLA JIT compilation
+#    export TF_CUDNN_DETERMINISTIC=0          # Allow non-deterministic for speed
+#    export TF_CPP_MIN_LOG_LEVEL=2            # Reduce TF logging
+#
+# 3. PYTORCH OPTIMIZATIONS:
+#    # Set in code (already implemented in pattern_detector.py):
+#    torch.set_float32_matmul_precision('high')  # TensorFloat-32 on Blackwell
+#    torch.backends.cudnn.benchmark = True       # cuDNN auto-tuning
+#
+# 4. UNIFIED MEMORY ARCHITECTURE (UMA):
+#    - Grace Blackwell shares 128GB DRAM between CPU and GPU
+#    - No explicit cudaMalloc/cudaMemcpy needed with CuPy
+#    - Reduced latency for CPU↔GPU data transfers
+#    - Monitor: nvidia-smi, nvtop
+#
+# 5. OPENMP PARALLELIZATION (for NumPy/SciPy):
+#    export OMP_NUM_THREADS=10                 # 10 P-cores
+#    export OMP_SCHEDULE=dynamic,16            # Dynamic scheduling for hybrid arch
+#
+# 6. PROFILING TOOLS:
+#    # CPU profiling with perf:
+#    sudo apt install linux-tools-$(uname -r)
+#    sudo perf record -e cycles,instructions python app.py
+#    perf report
+#
+#    # GPU profiling with Nsight Systems:
+#    nsys profile -o report --trace=cuda,nvtx python app.py
+#    nsys-ui report.nsys-rep
+#
+# 7. MEMORY MONITORING:
+#    # Check UMA memory usage:
+#    nvidia-smi --query-gpu=memory.used,memory.free --format=csv -l 1
+#
+#    # Flush page cache (debugging):
+#    sudo sh -c 'sync; echo 3 > /proc/sys/vm/drop_caches'
+#
+# 8. ARM NEON VECTORIZATION:
+#    # NumPy/SciPy automatically use ARM NEON SIMD
+#    # For custom code, use intrinsics or let compiler auto-vectorize
+#    # Verify: objdump -d binary | grep -i "neon\|asimd"
+#
+# 9. PERFORMANCE COUNTERS (requires sudo):
+#    echo -1 | sudo tee /proc/sys/kernel/perf_event_paranoid
+#    echo 0 | sudo tee /proc/sys/kernel/kptr_restrict
+#
+# 10. VERIFICATION CHECKLIST:
+#     □ CUDA available: python -c "import torch; print(torch.cuda.is_available())"
+#     □ GPU detected: python -c "import torch; print(torch.cuda.get_device_name(0))"
+#     □ TensorFlow GPU: python -c "import tensorflow as tf; print(tf.config.list_physical_devices('GPU'))"
+#     □ CuPy available: python -c "import cupy; print('CuPy OK')"
+#     □ YOLOv8 ready: python -c "from ultralytics import YOLO; print('YOLOv8 OK')"
+#
+# ============================================================================
+# KNOWN ARM ARCHITECTURE OPTIMIZATIONS ALREADY IMPLEMENTED
+# ============================================================================
+#
+# ✓ TensorFlow: XLA JIT, mixed precision (FP16), memory growth
+# ✓ PyTorch: cuDNN benchmark, TF32 matmul precision, CUDA streams
+# ✓ CuPy: Optional GPU backend for options pricing (unified memory)
+# ✓ NumPy: Leverages ARM NEON SIMD automatically
+#
+# See utils/ml_trainer.py, utils/pattern_detector.py, options/gpu.py
+#
+# ============================================================================
