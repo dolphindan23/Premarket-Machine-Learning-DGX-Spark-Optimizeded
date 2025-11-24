@@ -12,7 +12,7 @@ Preferred communication style: Simple, everyday language.
 The application is specifically optimized for NVIDIA DGX Spark GB10, utilizing the ARM Grace CPU, NVIDIA Blackwell GPU, and unified Grace Blackwell memory architecture. It takes full advantage of unified memory access, mixed-precision inference (FP16), and CUDA streams.
 
 ### Frontend
-The application uses Streamlit for a reactive, single-page web interface with dark and light theme support. Navigation is organized into 10 horizontal tabs: "How to Use", "Live Data Fetch", "Data Upload & Cleaning", "Data Explorer", "ML Training", "Predictions", "Models", "Vision Prediction Tools", "Support the Project", and "Community". Interactive visualizations, including candlestick charts with technical indicators (SMA, EMA, MACD, RSI, Bollinger Bands), are powered by Plotly. `st.session_state` manages application state and user preferences.
+The application uses Streamlit for a reactive, single-page web interface with dark and light theme support. Navigation is organized into 11 horizontal tabs: "How to Use", "Live Data Fetch", "Data Upload & Cleaning", "Data Explorer", "ML Training", "Predictions", "Models", "Vision Prediction Tools", "Options Trading", "Support the Project", and "Community". Interactive visualizations, including candlestick charts with technical indicators (SMA, EMA, MACD, RSI, Bollinger Bands), are powered by Plotly. `st.session_state` manages application state and user preferences.
 
 ### Backend - 100% Local Processing
 
@@ -48,6 +48,21 @@ The `AlphaVantageFetcher` class provides real-time and historical stock market d
 
 **IMPORTANT**: The free tier has a strict limit of 25 requests per day and only supports compact data (100 days). Users are advised to fetch data once, download it as CSV, and reuse it via the "Data Upload & Cleaning" tab to conserve API quota.
 
+**Options Trading Engine (Black-Scholes with GPU Acceleration)**
+The `options/` module provides a comprehensive Black-Scholes-Merton options pricing engine with optional GPU acceleration via CuPy. The modular architecture includes:
+- **options/core.py**: CPU-based vectorized Black-Scholes implementation using NumPy with support for call/put pricing, full Greeks (Delta, Gamma, Vega, Theta, Rho, Vanna), and implied volatility solver
+- **options/gpu.py**: CuPy-accelerated GPU backend for batch operations with automatic fallback to CPU if CuPy is unavailable
+- **options/service.py**: Unified facade that abstracts CPU/GPU backends and provides high-level API for pricing, Greeks analysis, multi-leg strategies, scenario analysis, and time decay curves
+
+The Options Trading dashboard (11th tab) features 5 sub-tabs:
+1. **Pricing Calculator**: Single-option pricing with full Greeks display and interpretation
+2. **Greeks Analysis**: Sensitivity charts (Delta, Gamma, Vega, Theta) vs spot price and time
+3. **IV Solver**: Reverse-engineer implied volatility from market prices
+4. **Strategy Builder**: Design multi-leg strategies (spreads, straddles, butterflies) with P&L payoff diagrams and breakeven analysis
+5. **Scenario Analysis**: Generate 3D price surfaces (spot × volatility) and time decay curves
+
+The options engine auto-populates ticker symbols and spot prices from Alpha Vantage data while allowing manual overrides. GPU acceleration (when enabled) leverages Grace Blackwell unified memory for seamless CPU↔GPU data transfers without explicit memory management.
+
 **Ticker Symbol Database**
 A comprehensive local `ticker_database.json` maps 300+ ticker symbols to company names, used by `CSVCleaner` for automatic company identification.
 
@@ -57,13 +72,14 @@ The application primarily uses in-memory processing with Pandas DataFrames and N
 ## External Dependencies
 
 ### Machine Learning Frameworks
-- **TensorFlow/Keras**: For LSTM model training and prediction.
-- **PyTorch**: Used for YOLOv8 pattern detection.
-- **ultralytics**: YOLOv8 implementation.
+- **TensorFlow/Keras**: For LSTM model training and prediction with ARM optimizations (XLA JIT, mixed precision FP16).
+- **PyTorch**: Used for YOLOv8 pattern detection with TensorFloat-32 (TF32) matmul on Blackwell GPU.
+- **ultralytics**: YOLOv8 implementation with CUDA acceleration.
+- **CuPy**: Optional GPU-accelerated NumPy backend for options pricing (Grace Blackwell unified memory).
 
 ### Data Processing
 - **Pandas**: Data manipulation and time-series handling.
-- **NumPy**: Numerical operations.
+- **NumPy**: Numerical operations (leverages ARM NEON SIMD automatically).
 - **scikit-learn**: Data normalization (`MinMaxScaler`).
 
 ### Technical Analysis
