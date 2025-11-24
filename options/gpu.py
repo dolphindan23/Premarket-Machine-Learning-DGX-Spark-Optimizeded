@@ -4,6 +4,7 @@ DGX Spark GB10 optimized with unified memory support
 """
 
 import numpy as np
+from scipy.special import erf as scipy_erf
 from typing import Optional
 
 try:
@@ -20,6 +21,19 @@ def get_array_module(use_gpu: bool = False):
     if use_gpu and CUPY_AVAILABLE:
         return cp
     return np
+
+
+def vectorized_erf(x, use_gpu: bool = False):
+    """
+    Error function (erf) with CPU/GPU support
+    - CPU: uses scipy.special.erf (vectorized)
+    - GPU: uses CuPy's native erf
+    """
+    if use_gpu and CUPY_AVAILABLE:
+        return cp.erf(x)
+    else:
+        # SciPy's erf is already vectorized over NumPy arrays
+        return scipy_erf(np.asarray(x))
 
 
 def batch_price_surface(spots, vols, base_params, option_type='call', use_gpu=False):
@@ -47,9 +61,10 @@ def batch_price_surface(spots, vols, base_params, option_type='call', use_gpu=Fa
     d1 = (xp.log(S_grid / K) + (r - q + 0.5 * V_grid**2) * T) / (V_grid * sqrt_T)
     d2 = d1 - V_grid * sqrt_T
     
-    # CDF approximation
-    Nd1 = 0.5 * (1.0 + xp.erf(d1 / xp.sqrt(2.0)))
-    Nd2 = 0.5 * (1.0 + xp.erf(d2 / xp.sqrt(2.0)))
+    # CDF approximation using vectorized erf
+    sqrt_2 = xp.sqrt(2.0)
+    Nd1 = 0.5 * (1.0 + vectorized_erf(d1 / sqrt_2, use_gpu))
+    Nd2 = 0.5 * (1.0 + vectorized_erf(d2 / sqrt_2, use_gpu))
     
     disc_r = xp.exp(-r * T)
     disc_q = xp.exp(-q * T)
@@ -57,8 +72,8 @@ def batch_price_surface(spots, vols, base_params, option_type='call', use_gpu=Fa
     if option_type == 'call':
         price = S_grid * disc_q * Nd1 - K * disc_r * Nd2
     else:
-        Nmd1 = 0.5 * (1.0 + xp.erf(-d1 / xp.sqrt(2.0)))
-        Nmd2 = 0.5 * (1.0 + xp.erf(-d2 / xp.sqrt(2.0)))
+        Nmd1 = 0.5 * (1.0 + vectorized_erf(-d1 / sqrt_2, use_gpu))
+        Nmd2 = 0.5 * (1.0 + vectorized_erf(-d2 / sqrt_2, use_gpu))
         price = K * disc_r * Nmd2 - S_grid * disc_q * Nmd1
     
     # Convert back to NumPy for Streamlit compatibility
@@ -93,8 +108,9 @@ def batch_time_decay(days, base_params, option_type='call', use_gpu=False):
         d1 = (xp.log(S / K) + (r - q + 0.5 * sigma**2) * T) / (sigma * sqrt_T)
         d2 = d1 - sigma * sqrt_T
         
-        Nd1 = 0.5 * (1.0 + xp.erf(d1 / xp.sqrt(2.0)))
-        Nd2 = 0.5 * (1.0 + xp.erf(d2 / xp.sqrt(2.0)))
+        sqrt_2 = xp.sqrt(2.0)
+        Nd1 = 0.5 * (1.0 + vectorized_erf(d1 / sqrt_2, use_gpu))
+        Nd2 = 0.5 * (1.0 + vectorized_erf(d2 / sqrt_2, use_gpu))
         pdf_d1 = (1.0 / xp.sqrt(2.0 * xp.pi)) * xp.exp(-0.5 * d1**2)
         
         disc_r = xp.exp(-r * T)
@@ -104,8 +120,8 @@ def batch_time_decay(days, base_params, option_type='call', use_gpu=False):
             price = S * disc_q * Nd1 - K * disc_r * Nd2
             theta = -(S * disc_q * pdf_d1 * sigma) / (2 * sqrt_T) + q * S * disc_q * Nd1 - r * K * disc_r * Nd2
         else:
-            Nmd1 = 0.5 * (1.0 + xp.erf(-d1 / xp.sqrt(2.0)))
-            Nmd2 = 0.5 * (1.0 + xp.erf(-d2 / xp.sqrt(2.0)))
+            Nmd1 = 0.5 * (1.0 + vectorized_erf(-d1 / sqrt_2, use_gpu))
+            Nmd2 = 0.5 * (1.0 + vectorized_erf(-d2 / sqrt_2, use_gpu))
             price = K * disc_r * Nmd2 - S * disc_q * Nmd1
             theta = -(S * disc_q * pdf_d1 * sigma) / (2 * sqrt_T) - q * S * disc_q * Nmd1 + r * K * disc_r * Nmd2
         
