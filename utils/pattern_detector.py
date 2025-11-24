@@ -61,8 +61,13 @@ class PatternDetector:
                 print(f"✓ CUDA GPU detected: {torch.cuda.get_device_name(0)}")
                 print(f"  GPU Memory: {torch.cuda.get_device_properties(0).total_memory / 1e9:.2f} GB")
                 
+                # ARM/Blackwell optimizations
                 torch.backends.cudnn.benchmark = True
                 print("✓ cuDNN benchmark mode enabled for Grace Blackwell")
+                
+                # Enable TensorFloat-32 (TF32) for faster matmul on Blackwell
+                torch.set_float32_matmul_precision('high')
+                print("✓ TensorFloat-32 matmul enabled (2-3x speedup on Blackwell)")
                 
                 if hasattr(torch.cuda, 'set_per_process_memory_fraction'):
                     torch.cuda.empty_cache()
