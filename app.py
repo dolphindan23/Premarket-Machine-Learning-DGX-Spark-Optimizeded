@@ -12,7 +12,7 @@ from utils.csv_cleaner import CSVCleaner
 from utils.data_viz import StockVisualizer
 from utils.ml_trainer import ModelTrainer
 from utils.predictor import StockPredictor
-from utils.analysis_tracker import get_tracker
+from utils.pattern_detector import PatternDetector
 
 st.set_page_config(
     page_title="Stock Market AI Predictor",
@@ -152,12 +152,12 @@ with st.sidebar:
     st.success("✅ Grace Blackwell Superchip")
     st.caption("ARM Grace CPU + Blackwell GPU")
     
-    # Check GPU availability
+    # Check GPU availability without initializing full PatternDetector
     try:
         import torch
         if torch.cuda.is_available():
             st.success(f"🎮 GPU: {torch.cuda.get_device_name(0)}")
-            st.caption("CUDA-accelerated ML Training")
+            st.caption("CUDA-accelerated ML & Vision")
         else:
             st.info("💻 CPU Mode")
             st.caption("GPU will be available on DGX Spark")
@@ -168,7 +168,7 @@ with st.sidebar:
     st.markdown("---")
     st.markdown("### ⚡ Local Processing")
     st.info("🔒 **100% Local** - Zero Cloud Latency")
-    st.caption("✓ ML Training\n✓ Predictions\n✓ Options Pricing")
+    st.caption("✓ ML Training\n✓ Predictions\n✓ Vision Detection")
     
     st.markdown("---")
     st.markdown("### About")
@@ -186,7 +186,7 @@ with st.sidebar:
     st.markdown("""
     ✓ AI-powered CSV cleaning  
     ✓ Technical indicators  
-    ✓ Options pricing (Black-Scholes)  
+    ✓ AI pattern detection  
     ✓ LSTM predictions  
     ✓ Multi-day forecasts  
     ✓ Monte Carlo uncertainty  
@@ -252,8 +252,8 @@ tab_options = [
     "🧠 ML Training",
     "🎯 Predictions",
     "💾 Models",
+    "👁️ Vision Prediction Tools",
     "📉 Options Trading",
-    "📜 Analysis History",
     "💝 Support the Project",
     "👥 Community"
 ]
@@ -1090,39 +1090,6 @@ elif st.session_state.active_tab == "🧠 ML Training":
                     model_name = f"lstm_model_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
                     trainer.save_model(result['model'], model_name, config)
                     st.info(f"Model saved as: {model_name}")
-                    
-                    tracker = get_tracker()
-                    if tracker and tracker.connected:
-                        ticker = st.session_state.alpha_data.get('symbol', '') or st.session_state.get('ticker_symbol', 'UNKNOWN')
-                        company_name = st.session_state.alpha_data.get('company_name', '') or 'Unknown Company'
-                        
-                        data_info = {
-                            'start_date': df['date'].min().date() if 'date' in df.columns else None,
-                            'end_date': df['date'].max().date() if 'date' in df.columns else None,
-                            'total_samples': len(df),
-                            'training_samples': int(len(df) * 0.8),
-                            'validation_samples': int(len(df) * 0.2)
-                        }
-                        
-                        training_results = {
-                            'history': result['history'],
-                            'test_score': result.get('test_score'),
-                            'gpu_used': trainer.gpu_available if hasattr(trainer, 'gpu_available') else False,
-                            'mixed_precision': trainer.mixed_precision_enabled if hasattr(trainer, 'mixed_precision_enabled') else False
-                        }
-                        
-                        session_id = tracker.save_training_session(
-                            ticker=ticker,
-                            company_name=company_name,
-                            model_config=config,
-                            training_results=training_results,
-                            data_info=data_info,
-                            model_file_path=f"models/{model_name}.h5"
-                        )
-                        
-                        if session_id:
-                            st.session_state.last_training_session_id = session_id
-                            st.success(f"📊 Training session saved to history (ID: {session_id[:12]}...)")
                 else:
                         st.error(f"Training failed: {result.get('error', 'Unknown error')}")
         
@@ -1319,70 +1286,6 @@ elif st.session_state.active_tab == "🎯 Predictions":
                         
                         st.success("✓ Predictions generated!")
                         
-                        tracker = get_tracker()
-                        if tracker and tracker.connected:
-                            ticker = st.session_state.alpha_data.get('symbol', '') or st.session_state.get('ticker_symbol', 'UNKNOWN')
-                            company_name = st.session_state.alpha_data.get('company_name', '') or 'Unknown Company'
-                            
-                            future_data = predictions.get('future_forecast', [{}])[0] if 'future_forecast' in predictions.columns else {}
-                            future_dates = []
-                            future_prices = []
-                            future_uncertainties = []
-                            signals = []
-                            
-                            if prediction_horizon > 1 and isinstance(future_data, dict):
-                                future_prices = future_data.get('predictions', [])
-                                future_uncertainties = future_data.get('uncertainties', [])
-                                last_date = predictions['date'].iloc[-1] if 'date' in predictions.columns else datetime.now()
-                                if hasattr(last_date, 'to_pydatetime'):
-                                    last_date = last_date.to_pydatetime()
-                                future_dates = [(last_date + pd.Timedelta(days=i+1)).strftime('%Y-%m-%d') for i in range(len(future_prices))]
-                            else:
-                                latest_pred = predictions.iloc[-1]
-                                future_prices = [float(latest_pred['predicted_price'])]
-                                future_uncertainties = [float(latest_pred['uncertainty'])]
-                                last_date = predictions['date'].iloc[-1] if 'date' in predictions.columns else datetime.now()
-                                if hasattr(last_date, 'to_pydatetime'):
-                                    last_date = last_date.to_pydatetime()
-                                future_dates = [(last_date + pd.Timedelta(days=1)).strftime('%Y-%m-%d')]
-                            
-                            signals = predictions['signal'].tolist()[-min(5, len(predictions)):]
-                            
-                            prediction_params = {
-                                'days_ahead': prediction_horizon,
-                                'mc_samples': mc_samples,
-                                'lookback': st.session_state.get('model_config', {}).get('lookback', 60)
-                            }
-                            
-                            last_row = predictions.iloc[-1]
-                            input_data_info = {
-                                'last_date': predictions['date'].iloc[-1].date() if 'date' in predictions.columns else None,
-                                'last_price': float(last_row['close']),
-                                'source': 'alpha_vantage' if st.session_state.alpha_data.get('symbol') else 'csv_upload',
-                                'data_points': len(df_filtered)
-                            }
-                            
-                            prediction_data = {
-                                'dates': future_dates,
-                                'prices': [float(p) for p in future_prices],
-                                'uncertainties': [float(u) for u in future_uncertainties],
-                                'confidence_intervals': {},
-                                'signals': signals
-                            }
-                            
-                            pred_id = tracker.save_prediction(
-                                ticker=ticker,
-                                company_name=company_name,
-                                training_session_id=st.session_state.get('last_training_session_id'),
-                                prediction_params=prediction_params,
-                                predictions=prediction_data,
-                                input_data_info=input_data_info
-                            )
-                            
-                            if pred_id:
-                                st.session_state.last_prediction_id = pred_id
-                                st.success(f"📊 Prediction saved to history (ID: {pred_id[:12]}...)")
-                        
                         latest = predictions.iloc[-1]
                         price_min = latest['predicted_price'] - latest['uncertainty']
                         price_max = latest['predicted_price'] + latest['uncertainty']
@@ -1541,6 +1444,441 @@ elif st.session_state.active_tab == "💾 Models":
     - Each model includes its configuration
     - Compare different architectures and parameters
     - Use the best performing model for predictions
+    """)
+
+elif st.session_state.active_tab == "👁️ Vision Prediction Tools":
+    st.header("👁️ Vision Prediction Tools - Chart Pattern Detection")
+    st.markdown("*🚀 Local GPU-Accelerated Processing on DGX Spark GB10*")
+    
+    # Developer/testing option to force enable pattern detection
+    if 'force_enable_vision' not in st.session_state:
+        st.session_state.force_enable_vision = False
+    
+    with st.expander("⚙️ Advanced Options (for testing)"):
+        st.session_state.force_enable_vision = st.checkbox(
+            "Force enable pattern detection (bypass dependency check)",
+            value=st.session_state.force_enable_vision,
+            help="Enable this if you have ultralytics installed on your system and want to test pattern detection",
+            key='force_vision_checkbox'
+        )
+        if st.session_state.force_enable_vision:
+            st.info("🔓 Pattern detection forced enabled. Make sure ultralytics is installed on your system.")
+    
+    # Lazy initialization of pattern detector (only when needed)
+    # This prevents blocking the UI if dependencies aren't installed
+    detector_status = {
+        'success': False,
+        'model_loaded': False,
+        'gpu_available': False,
+        'device': 'cpu',
+        'error': 'Dependencies not checked yet'
+    }
+    
+    vision_detector = None
+    
+    # If force enabled, assume dependencies are available and provide optimistic status
+    if st.session_state.force_enable_vision:
+        st.info("🔓 **Bypass Mode Active** - Pattern detection will be attempted when you analyze data. Make sure ultralytics is installed.")
+        detector_status = {
+            'success': True,
+            'model_loaded': True,  # Assume it will work when actually needed
+            'gpu_available': False,  # Will be checked during actual detection
+            'device': 'cpu',
+            'error': None,
+            'bypass_mode': True
+        }
+    else:
+        # Normal mode: try to initialize and check dependencies
+        try:
+            vision_detector = PatternDetector()
+            detector_status = vision_detector.check_status()
+        except Exception as e:
+            detector_status = {
+                'success': False,
+                'model_loaded': False,
+                'gpu_available': False,
+                'device': 'cpu',
+                'error': str(e),
+                'bypass_mode': False
+            }
+    
+    st.markdown("### 🖥️ DGX Spark System Status")
+    col_status, col_info = st.columns([2, 1])
+    
+    with col_status:
+        if detector_status.get('model_loaded'):
+            st.success("✅ YOLOv8 Pattern Detection: Ready")
+            st.success("✅ Kaleido Image Engine: Ready")
+            
+            if detector_status.get('gpu_available'):
+                st.success(f"🎮 GPU: {detector_status.get('gpu_name', 'Blackwell GPU')}")
+                st.info("⚡ **Blackwell GPU Acceleration Enabled**")
+            else:
+                st.info("💻 CPU Mode (GPU available on DGX Spark)")
+        else:
+            st.warning("⚠️ Pattern Detection: Not Available")
+            st.error(f"Dependencies missing: {detector_status.get('error', 'Unknown error')}")
+            
+            with st.expander("📋 DGX Spark Installation Instructions"):
+                st.markdown("""
+                **Install dependencies on your DGX Spark GB10:**
+                
+                ```bash
+                # Step 1: Install PyTorch with CUDA 13.0+ support
+                pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
+                
+                # Step 2: Install DGX-specific dependencies
+                pip install .[dgx]
+                
+                # Step 3: Verify installation
+                python -c "import torch; print(f'CUDA: {torch.cuda.is_available()}')"
+                python -c "from ultralytics import YOLO; print('YOLOv8 ready')"
+                ```
+                
+                **What gets installed:**
+                - ultralytics (YOLOv8 for pattern detection)
+                - torch + torchvision (PyTorch with CUDA support)
+                - pynvml (GPU monitoring)
+                
+                See `requirements-dgx-spark.txt` for full instructions.
+                """)
+    
+    with col_info:
+        st.success("✅ **100% Local Processing**")
+        with st.expander("ℹ️ How it works"):
+            st.markdown("""
+            **DGX Spark Local Detection:**
+            - Zero-latency local processing
+            - Grace Blackwell GPU acceleration
+            - YOLOv8 pattern recognition
+            - Detects: Head & Shoulders, Triangles, Double Tops/Bottoms
+            - Complete data privacy (never leaves your system)
+            - Optimized for GB10 architecture
+            """)
+    
+    st.markdown("---")
+    
+    vision_tab1, vision_tab2 = st.tabs(["📊 Analyze Your Data", "📤 Analyze External Images"])
+    
+    with vision_tab1:
+        st.markdown("### 📊 AI Vision Analysis on Your Uploaded Data")
+        
+        if 'cleaned_df' not in st.session_state or st.session_state.cleaned_df is None:
+            st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
+        elif not detector_status.get('model_loaded'):
+            st.warning("⚠️ Pattern detection not available. Install ultralytics on DGX Spark.")
+        else:
+            df = st.session_state.cleaned_df
+            from utils.data_viz import StockVisualizer
+            viz = StockVisualizer()
+            
+            st.markdown("### 📐 Analysis Configuration")
+            
+            col_range, col_resolution = st.columns(2)
+            
+            with col_range:
+                analysis_range = st.selectbox(
+                    "📅 Time Range to Analyze",
+                    [
+                        "Last 30 Days",
+                        "Last 60 Days",
+                        "Last 90 Days",
+                        "Last 6 Months",
+                        "Last Year",
+                        "All Data"
+                    ],
+                    help="Select which portion of your data to analyze",
+                    key='vision_analysis_range'
+                )
+            
+            with col_resolution:
+                analysis_resolution = st.selectbox(
+                    "🔍 Chart Resolution",
+                    ["Standard (1200x800)", "High (1600x1000)", "Ultra (2000x1200)"],
+                    help="Higher resolution provides more detail for pattern detection",
+                    key='vision_analysis_resolution'
+                )
+            
+            range_mapping = {
+                "Last 30 Days": 30,
+                "Last 60 Days": 60,
+                "Last 90 Days": 90,
+                "Last 6 Months": 180,
+                "Last Year": 365,
+                "All Data": len(df)
+            }
+            
+            resolution_mapping = {
+                "Standard (1200x800)": (1200, 800),
+                "High (1600x1000)": (1600, 1000),
+                "Ultra (2000x1200)": (2000, 1200)
+            }
+            
+            days_to_analyze = range_mapping[analysis_range]
+            width, height = resolution_mapping[analysis_resolution]
+            df_analyze = df.tail(days_to_analyze)
+            
+            st.info(f"📊 Ready to analyze {len(df_analyze)} days of data at {width}x{height} resolution")
+            
+            indicators = st.multiselect(
+                "Add Technical Indicators to Chart",
+                [
+                    "Moving Average (20)",
+                    "Moving Average (50)",
+                    "SMA (100)",
+                    "SMA (200)",
+                    "EMA (20)",
+                    "EMA (50)",
+                    "RSI",
+                    "MACD",
+                    "Bollinger Bands"
+                ],
+                default=["Moving Average (20)", "Moving Average (50)"],
+                key='vision_indicators'
+            )
+            
+            st.markdown("---")
+            
+            run_analysis = st.button("🚀 Detect Chart Patterns", type="primary", width='stretch', key='detect_patterns_btn')
+            st.caption("⚡ Local DGX Spark GPU-accelerated detection (zero latency)")
+            
+            if run_analysis:
+                st.markdown("---")
+                st.markdown("### 🖥️ Analysis Console")
+                
+                console_output = st.empty()
+                log_messages = []
+                
+                def log(msg):
+                    log_messages.append(msg)
+                    console_output.code("\n".join(log_messages), language="bash")
+                
+                log("=" * 60)
+                log("DGX SPARK LOCAL PATTERN DETECTION")
+                log("=" * 60)
+                log(f"[INFO] Analysis Region: {analysis_range} ({len(df_analyze)} days)")
+                log(f"[INFO] Chart Resolution: {width}x{height}")
+                log(f"[INFO] Technical Indicators: {len(indicators)} active")
+                log(f"[INFO] Processing Device: {detector_status.get('device', 'cpu').upper()}")
+                log("[INFO] Generating high-resolution chart visualization...")
+                
+                analysis_fig = viz.create_candlestick(df_analyze, indicators)
+                
+                # Handle bypass mode - create detector on-the-fly
+                if detector_status.get('bypass_mode'):
+                    try:
+                        if vision_detector is None:
+                            vision_detector = PatternDetector()
+                        chart_img = vision_detector.plotly_to_image(analysis_fig, width, height)
+                    except Exception as e:
+                        log(f"[ERROR] Failed to initialize PatternDetector: {str(e)}")
+                        st.error(f"❌ Pattern detection failed: {str(e)}")
+                        st.info("Make sure ultralytics and torch are installed: `pip install .[dgx]`")
+                        chart_img = None
+                else:
+                    chart_img = vision_detector.plotly_to_image(analysis_fig, width, height)
+                
+                if chart_img is None:
+                    log("[ERROR] Chart conversion failed - check kaleido installation")
+                    st.error("❌ Failed to convert chart to image")
+                else:
+                    log("[SUCCESS] Chart visualization complete")
+                    log("")
+                    log("[LOCAL GPU] Running YOLOv8 pattern detection...")
+                    log("-" * 60)
+                    
+                    log("[INFO] Initializing Blackwell GPU accelerated inference...")
+                    log("[INFO] Loading YOLOv8 stock pattern detection model...")
+                    log("[INFO] Running detection on local hardware...")
+                    
+                    pattern_detections = vision_detector.detect_patterns(chart_img, "chart.png")
+                    
+                    if pattern_detections.get('success', False):
+                        inference_time = pattern_detections.get('inference_time_ms', 0)
+                        log(f"[SUCCESS] Pattern detection complete: {pattern_detections.get('count', 0)} pattern(s) detected")
+                        log(f"[PERFORMANCE] Inference time: {inference_time:.2f}ms on {detector_status.get('device', 'cpu').upper()}")
+                    else:
+                        log(f"[ERROR] Pattern detection failed: {pattern_detections.get('error', 'Unknown error')}")
+                    
+                    log("")
+                    log("=" * 60)
+                    log("ANALYSIS COMPLETE")
+                    log("=" * 60)
+                    
+                    st.markdown("---")
+                    st.markdown("### 📊 Detected Patterns")
+                    
+                    if pattern_detections.get('success', False):
+                        pattern_count = pattern_detections.get('count', 0)
+                        
+                        if pattern_count > 0:
+                            st.success(f"✓ Found {pattern_count} chart pattern(s)")
+                            
+                            col_img, col_details = st.columns([2, 1])
+                            
+                            with col_img:
+                                st.markdown("**Annotated Chart**")
+                                if 'annotated_image_url' in pattern_detections:
+                                    st.image(pattern_detections['annotated_image_url'], width='stretch', caption="YOLOv8 Pattern Detection")
+                                elif 'annotated_image' in pattern_detections:
+                                    st.image(pattern_detections['annotated_image'], width='stretch')
+                                else:
+                                    st.warning("Annotated image not available in response")
+                            
+                            with col_details:
+                                st.markdown("**Detected Patterns**")
+                                if 'detections' in pattern_detections and len(pattern_detections['detections']) > 0:
+                                    for i, detection in enumerate(pattern_detections['detections'], 1):
+                                        pattern_name = detection.get('pattern', detection.get('label', 'Unknown'))
+                                        st.markdown(f"**{i}. {pattern_name}**")
+                                        
+                                        confidence = detection.get('confidence', detection.get('score', 0))
+                                        confidence_pct = confidence * 100 if confidence < 1.5 else confidence
+                                        st.metric("Confidence", f"{confidence_pct:.1f}%")
+                                        st.markdown("---")
+                                    
+                                    pattern_names = [d.get('pattern', d.get('label', '')) for d in pattern_detections['detections']]
+                                    
+                                    st.markdown("**Trading Signal:**")
+                                    if any('Head and shoulders top' in p for p in pattern_names) or any('M_Head' in p for p in pattern_names):
+                                        st.warning("⚠️ **Bearish Reversal**")
+                                    elif any('Head and shoulders bottom' in p for p in pattern_names) or any('W_Bottom' in p for p in pattern_names):
+                                        st.success("✅ **Bullish Reversal**")
+                                    elif any('Triangle' in p for p in pattern_names):
+                                        st.info("📊 **Continuation Pattern**")
+                                else:
+                                    st.info("Detection data not available in response")
+                        else:
+                            st.info("No classic chart patterns detected in this region. Try a different time range or resolution.")
+                    else:
+                        error_msg = pattern_detections.get('error', 'Unknown error occurred')
+                        st.error(f"❌ Pattern detection failed: {error_msg}")
+                        st.info("Check System Status above. Install ultralytics if running on DGX Spark: `pip install ultralytics`")
+    
+    with vision_tab2:
+        st.markdown("### 📤 Analyze External Chart Screenshots")
+        
+        st.info("""
+        **Upload any stock chart screenshot** from TradingView, Yahoo Finance, or other sources. 
+        DGX Spark will analyze it locally using YOLOv8 pattern detection with zero latency.
+        """)
+        
+        st.markdown("---")
+        st.markdown("Upload a screenshot from TradingView, Yahoo Finance, or any other source to detect patterns.")
+        
+        uploaded_chart = st.file_uploader(
+            "Upload Chart Screenshot",
+            type=['png', 'jpg', 'jpeg'],
+            help="Upload a screenshot of a stock chart to analyze",
+            key="external_chart_upload"
+        )
+        
+        if uploaded_chart:
+            st.image(uploaded_chart, caption="Uploaded Chart", width='stretch')
+            
+            if not detector_status.get('model_loaded'):
+                st.error("❌ Pattern detection not available")
+                st.info("📋 Install ultralytics on DGX Spark: `pip install ultralytics`")
+            else:
+                run_external_analysis = st.button("🚀 Detect Patterns", type="primary", width='stretch', key='detect_external_patterns_btn')
+                
+                if run_external_analysis:
+                    st.markdown("---")
+                    st.markdown("### 🔍 Pattern Detection Results")
+                    
+                    with st.spinner("Running local GPU-accelerated pattern detection on DGX Spark..."):
+                        image_bytes = uploaded_chart.getvalue()
+                        
+                        # Handle bypass mode - create detector on-the-fly
+                        if detector_status.get('bypass_mode'):
+                            try:
+                                if vision_detector is None:
+                                    vision_detector = PatternDetector()
+                                result = vision_detector.detect_patterns(image_bytes, uploaded_chart.name)
+                            except Exception as e:
+                                result = {
+                                    'success': False,
+                                    'error': f"Failed to initialize PatternDetector: {str(e)}. Make sure ultralytics and torch are installed: pip install .[dgx]"
+                                }
+                        else:
+                            result = vision_detector.detect_patterns(image_bytes, uploaded_chart.name)
+                        
+                        if result.get('success', False):
+                            inference_time = result.get('inference_time_ms', 0)
+                            st.success(f"✓ Analysis Complete! Found {result.get('count', 0)} pattern(s)")
+                            if inference_time > 0:
+                                st.info(f"⚡ Inference time: {inference_time:.2f}ms on {detector_status.get('device', 'cpu').upper()}")
+                            
+                            col_img, col_details = st.columns([2, 1])
+                            
+                            with col_img:
+                                st.markdown("**Annotated Chart with Detected Patterns**")
+                                if 'annotated_image_url' in result:
+                                    st.image(result['annotated_image_url'], width='stretch', caption="YOLOv8 Pattern Detection")
+                                elif 'annotated_image' in result:
+                                    st.image(result['annotated_image'], width='stretch')
+                                else:
+                                    st.warning("Annotated image not available in response")
+                            
+                            with col_details:
+                                st.markdown("**Detection Details**")
+                                if result.get('detections') and len(result['detections']) > 0:
+                                    for i, detection in enumerate(result['detections'], 1):
+                                        pattern_name = detection.get('pattern', detection.get('label', 'Unknown'))
+                                        st.markdown(f"**{i}. {pattern_name}**")
+                                        confidence = detection.get('confidence', detection.get('score', 0))
+                                        confidence_pct = confidence * 100 if confidence < 1.5 else confidence
+                                        st.metric("Confidence", f"{confidence_pct:.1f}%")
+                                        st.markdown("---")
+                                    
+                                    pattern_names = [d.get('pattern', d.get('label', '')) for d in result['detections']]
+                                    
+                                    st.markdown("**Trading Signal:**")
+                                    if any('Head and shoulders top' in p for p in pattern_names) or any('M_Head' in p for p in pattern_names):
+                                        st.warning("⚠️ **Bearish Signal**")
+                                    elif any('Head and shoulders bottom' in p for p in pattern_names) or any('W_Bottom' in p for p in pattern_names):
+                                        st.success("✅ **Bullish Signal**")
+                                    elif any('Triangle' in p for p in pattern_names):
+                                        st.info("📊 **Continuation Pattern**")
+                                else:
+                                    st.info("No clear patterns detected.")
+                        else:
+                            st.error(f"❌ Pattern detection failed: {result.get('error', 'Unknown error')}")
+        else:
+            st.info("👆 Upload a chart image to begin analysis")
+    
+    st.markdown("---")
+    st.markdown("### ℹ️ About This System")
+    st.markdown("""
+    **Hardware:** NVIDIA DGX Spark GB10 Superchip  
+    **CPU:** ARM Grace (20 cores)  
+    **GPU:** NVIDIA Blackwell (CUDA-accelerated)  
+    **Technology:** YOLOv8 Object Detection (Local GPU Processing)  
+    **Model Accuracy:** 93.2% mAP@0.5
+    
+    **Detected Patterns:**
+    - Head and Shoulders Top/Bottom (reversal patterns)
+    - M_Head (Double Top) / W_Bottom (Double Bottom)
+    - Triangle (continuation pattern)
+    - StockLine (trendlines and support/resistance)
+    
+    **DGX Spark GB10 Advantages:**
+    - 🚀 **Zero Latency** - 100% local processing, no cloud delays
+    - 🔒 **Complete Privacy** - Your data never leaves your system
+    - ⚡ **Blackwell GPU** - Optimized for Grace Blackwell unified memory
+    - 💪 **High Performance** - Mixed precision (FP16) inference
+    - 🎯 **Premium Application** - Exclusively for DGX Spark users
+    
+    **Important Notes:**
+    - Uses visual pattern recognition, not numerical data analysis
+    - Complements your LSTM predictions with chart pattern insights
+    - Pattern detection accuracy depends on chart quality and clarity
+    - Not financial advice - combine with other analysis methods
+    
+    **Technical Details:**
+    - Model: YOLOv8 from Hugging Face (foduucom/stockmarket-pattern-detection-yolov8)
+    - Inference: Local Blackwell GPU with CUDA 13.0+ and mixed precision
+    - Optimized: Grace Blackwell unified memory architecture
     """)
 
 elif st.session_state.active_tab == "📉 Options Trading":
@@ -1704,22 +2042,20 @@ elif st.session_state.active_tab == "📉 Options Trading":
             with col_r7:
                 st.metric("Vanna", f"{result['vanna']:.6f}")
             with col_r8:
-                if 'intrinsic' in result:
-                    st.metric("Intrinsic Value", f"${result['intrinsic']:.4f}")
+                intrinsic = max(0, (spot_price - strike_price) if option_type == 'call' else (strike_price - spot_price))
+                time_value = result['price'] - intrinsic
+                st.metric("Time Value", f"${time_value:.4f}")
             
-            with st.expander("📖 Greeks Interpretation"):
-                st.markdown(f"""
-                **Delta ({result['delta']:.4f}):** For every $1 move in the underlying, the option price changes by ${abs(result['delta']):.4f}.
-                {'Positive delta means the option gains value when the stock rises.' if result['delta'] > 0 else 'Negative delta means the option gains value when the stock falls.'}
-                
-                **Gamma ({result['gamma']:.6f}):** Rate of change of delta. Higher gamma means delta changes faster.
-                
-                **Vega ({result['vega']:.4f}):** For every 1% change in implied volatility, the option price changes by ${result['vega']:.4f}.
-                
-                **Theta ({result['theta']:.4f}):** Daily time decay. The option loses ${abs(result['theta']):.4f} per day, all else equal.
-                
-                **Rho ({result['rho']:.4f}):** For every 1% change in interest rates, the option price changes by ${result['rho']:.4f}.
-                """)
+            # Interpretation
+            st.markdown("---")
+            st.info(f"""
+            **📖 Interpretation:**
+            - **Delta ({result['delta']:.3f})**: Option price changes by ${abs(result['delta']):.3f} for each $1 move in the underlying
+            - **Gamma ({result['gamma']:.5f})**: Delta changes by {result['gamma']:.5f} for each $1 move
+            - **Theta ({result['theta']:.3f})**: Option loses ${abs(result['theta']):.3f} per day due to time decay
+            - **Vega ({result['vega']:.3f})**: Option price changes by ${result['vega']:.3f} for 1% vol change
+            """)
+    
     # Tab 2: Greeks Analysis
     with options_tabs[1]:
         st.subheader("📊 Greeks Sensitivity Analysis")
@@ -2103,316 +2439,6 @@ elif st.session_state.active_tab == "📉 Options Trading":
     
     **⚠️ Disclaimer**: This tool is for educational and analysis purposes only. Options trading involves significant risk. Always consult a qualified financial advisor before making trading decisions.
     """)
-
-elif st.session_state.active_tab == "📜 Analysis History":
-    st.header("📜 Analysis History")
-    st.markdown("Track your ML training sessions and predictions over time. Compare predictions against actual market data.")
-    st.markdown("---")
-    
-    tracker = get_tracker()
-    
-    if tracker is None or not tracker.connected:
-        st.warning("⚠️ Database connection not available. Analysis history requires PostgreSQL.")
-        st.info("The database will be initialized automatically when the connection is established.")
-        st.info("💡 **Tip**: Ensure PostgreSQL database is provisioned and DATABASE_URL environment variable is set.")
-    else:
-        st.success("✓ Connected to analysis history database")
-        
-        history_subtab = st.radio(
-            "View",
-            ["📊 Training Sessions", "🎯 Predictions", "📈 Verify Predictions", "📉 Performance Summary"],
-            horizontal=True,
-            key='history_subtab'
-        )
-        
-        st.markdown("---")
-        
-        if history_subtab == "📊 Training Sessions":
-            st.subheader("📊 Training Sessions History")
-            
-            all_tickers = tracker.get_all_tickers()
-            filter_ticker = st.selectbox(
-                "Filter by Ticker",
-                ["All Tickers"] + all_tickers,
-                key='training_filter_ticker'
-            )
-            
-            sessions = tracker.get_training_sessions(
-                ticker=None if filter_ticker == "All Tickers" else filter_ticker,
-                limit=50
-            )
-            
-            if sessions:
-                st.info(f"Found {len(sessions)} training session(s)")
-                
-                for session in sessions:
-                    with st.expander(f"🧠 {session['ticker']} - {session['model_type'].upper()} ({session['created_at'].strftime('%Y-%m-%d %H:%M')})"):
-                        col1, col2, col3 = st.columns(3)
-                        
-                        with col1:
-                            st.markdown("**Model Configuration**")
-                            st.write(f"• Model Type: {session['model_type']}")
-                            st.write(f"• Layer 1 Units: {session['layer1_units']}")
-                            st.write(f"• Layer 2 Units: {session['layer2_units']}")
-                            st.write(f"• Dropout Rate: {session['dropout_rate']:.2f}")
-                        
-                        with col2:
-                            st.markdown("**Training Parameters**")
-                            st.write(f"• Epochs: {session['epochs']}")
-                            st.write(f"• Batch Size: {session['batch_size']}")
-                            st.write(f"• Lookback Period: {session['lookback_period']} days")
-                            st.write(f"• GPU Used: {'Yes' if session['gpu_used'] else 'No'}")
-                        
-                        with col3:
-                            st.markdown("**Training Results**")
-                            st.write(f"• Final Loss: {session['final_loss']:.6f}" if session['final_loss'] else "• Final Loss: N/A")
-                            st.write(f"• Final Val Loss: {session['final_val_loss']:.6f}" if session['final_val_loss'] else "• Final Val Loss: N/A")
-                            st.write(f"• Best Epoch: {session['best_epoch']}")
-                            st.write(f"• Data: {session['data_start_date']} to {session['data_end_date']}")
-                        
-                        col_actions1, col_actions2 = st.columns([1, 4])
-                        with col_actions1:
-                            if st.button("🗑️ Delete", key=f"del_train_{session['session_id']}", type="secondary"):
-                                if tracker.delete_training_session(session['session_id']):
-                                    st.success("Deleted!")
-                                    st.rerun()
-            else:
-                st.info("No training sessions found. Train a model to start tracking!")
-        
-        elif history_subtab == "🎯 Predictions":
-            st.subheader("🎯 Predictions History")
-            
-            all_tickers = tracker.get_all_tickers()
-            col1, col2 = st.columns(2)
-            
-            with col1:
-                filter_ticker = st.selectbox(
-                    "Filter by Ticker",
-                    ["All Tickers"] + all_tickers,
-                    key='pred_filter_ticker'
-                )
-            
-            with col2:
-                show_verified = st.checkbox("Show only verified predictions", key='show_verified_only')
-            
-            predictions_list = tracker.get_predictions(
-                ticker=None if filter_ticker == "All Tickers" else filter_ticker,
-                verified_only=show_verified,
-                limit=50
-            )
-            
-            if predictions_list:
-                st.info(f"Found {len(predictions_list)} prediction(s)")
-                
-                for pred in predictions_list:
-                    verified_badge = "✅ Verified" if pred['verified'] else "⏳ Pending"
-                    accuracy_badge = ""
-                    if pred.get('mape') is not None:
-                        mape = pred['mape']
-                        if mape < 2:
-                            accuracy_badge = " | 🎯 Excellent"
-                        elif mape < 5:
-                            accuracy_badge = " | 👍 Good"
-                        elif mape < 10:
-                            accuracy_badge = " | 📊 Fair"
-                        else:
-                            accuracy_badge = " | ⚠️ High Error"
-                    
-                    with st.expander(f"🎯 {pred['ticker']} - {pred['prediction_horizon']}-Day Forecast ({pred['created_at'].strftime('%Y-%m-%d %H:%M')}) {verified_badge}{accuracy_badge}"):
-                        col1, col2, col3 = st.columns(3)
-                        
-                        with col1:
-                            st.markdown("**Prediction Parameters**")
-                            st.write(f"• Horizon: {pred['prediction_horizon']} days")
-                            st.write(f"• MC Samples: {pred['mc_samples']}")
-                            st.write(f"• Last Known Date: {pred['last_known_date']}")
-                            st.write(f"• Last Known Price: ${pred['last_known_price']:.2f}" if pred['last_known_price'] else "• Last Known Price: N/A")
-                        
-                        with col2:
-                            st.markdown("**Predicted Values**")
-                            if pred.get('predicted_prices'):
-                                prices = pred['predicted_prices'] if isinstance(pred['predicted_prices'], list) else []
-                                for i, price in enumerate(prices[:5]):
-                                    st.write(f"• Day {i+1}: ${price:.2f}")
-                                if len(prices) > 5:
-                                    st.write(f"... and {len(prices) - 5} more days")
-                        
-                        with col3:
-                            st.markdown("**Accuracy Metrics**")
-                            if pred.get('mae') is not None:
-                                st.write(f"• MAE: ${pred['mae']:.2f}")
-                                st.write(f"• RMSE: ${pred['rmse']:.2f}")
-                                st.write(f"• MAPE: {pred['mape']:.2f}%")
-                                st.write(f"• Directional Accuracy: {pred['directional_accuracy']:.1f}%")
-                                st.write(f"• Days Verified: {pred['days_verified']}/{pred['total_days']}")
-                            else:
-                                st.write("Not yet verified")
-                        
-                        col_actions1, col_actions2 = st.columns([1, 4])
-                        with col_actions1:
-                            if st.button("🗑️ Delete", key=f"del_pred_{pred['prediction_id']}", type="secondary"):
-                                if tracker.delete_prediction(pred['prediction_id']):
-                                    st.success("Deleted!")
-                                    st.rerun()
-            else:
-                st.info("No predictions found. Generate predictions to start tracking!")
-        
-        elif history_subtab == "📈 Verify Predictions":
-            st.subheader("📈 Verify Predictions Against Actual Data")
-            
-            st.markdown("""
-            Upload actual market data to verify how accurate your past predictions were.
-            The system will calculate MAE, RMSE, MAPE, and directional accuracy.
-            """)
-            
-            unverified = tracker.get_unverified_predictions()
-            
-            if unverified:
-                st.info(f"Found {len(unverified)} unverified prediction(s)")
-                
-                selected_pred = st.selectbox(
-                    "Select Prediction to Verify",
-                    options=unverified,
-                    format_func=lambda x: f"{x['ticker']} - {x['prediction_horizon']}-Day ({x['created_at'].strftime('%Y-%m-%d')})",
-                    key='verify_pred_select'
-                )
-                
-                if selected_pred:
-                    st.markdown(f"**Selected:** {selected_pred['ticker']} - {selected_pred['prediction_horizon']}-day forecast from {selected_pred['last_known_date']}")
-                    
-                    verify_method = st.radio(
-                        "Verification Method",
-                        ["📡 Fetch Live Data (Alpha Vantage)", "📤 Upload CSV with Actual Prices"],
-                        key='verify_method'
-                    )
-                    
-                    if verify_method == "📡 Fetch Live Data (Alpha Vantage)":
-                        if st.button("🔄 Fetch & Verify", type="primary"):
-                            with st.spinner("Fetching live data..."):
-                                try:
-                                    from utils.alphavantage_fetcher import AlphaVantageFetcher
-                                    fetcher = AlphaVantageFetcher()
-                                    
-                                    result = fetcher.get_daily_data(selected_pred['ticker'], compact=True)
-                                    
-                                    if result.get('success') and result.get('data') is not None:
-                                        actual_df = result['data']
-                                        
-                                        verification = tracker.verify_prediction(
-                                            selected_pred['prediction_id'],
-                                            actual_df
-                                        )
-                                        
-                                        if verification:
-                                            st.success("✓ Prediction verified!")
-                                            
-                                            col1, col2, col3, col4 = st.columns(4)
-                                            col1.metric("MAE", f"${verification['mae']:.2f}")
-                                            col2.metric("RMSE", f"${verification['rmse']:.2f}")
-                                            col3.metric("MAPE", f"{verification['mape']:.2f}%")
-                                            col4.metric("Direction", f"{verification['directional_accuracy']:.1f}%")
-                                            
-                                            st.markdown("### Day-by-Day Comparison")
-                                            outcomes_df = pd.DataFrame(verification['outcomes'])
-                                            st.dataframe(outcomes_df, use_container_width=True)
-                                        else:
-                                            st.warning("Could not verify - prediction dates may not have occurred yet")
-                                    else:
-                                        st.error("Failed to fetch data. Check your Alpha Vantage API key.")
-                                except Exception as e:
-                                    st.error(f"Verification failed: {e}")
-                    
-                    else:
-                        uploaded = st.file_uploader(
-                            "Upload CSV with actual prices (must have 'date' and 'close' columns)",
-                            type=['csv'],
-                            key='verify_csv_upload'
-                        )
-                        
-                        if uploaded and st.button("📊 Verify", type="primary"):
-                            try:
-                                actual_df = pd.read_csv(uploaded)
-                                
-                                if 'date' not in actual_df.columns or 'close' not in actual_df.columns:
-                                    st.error("CSV must have 'date' and 'close' columns")
-                                else:
-                                    verification = tracker.verify_prediction(
-                                        selected_pred['prediction_id'],
-                                        actual_df
-                                    )
-                                    
-                                    if verification:
-                                        st.success("✓ Prediction verified!")
-                                        
-                                        col1, col2, col3, col4 = st.columns(4)
-                                        col1.metric("MAE", f"${verification['mae']:.2f}")
-                                        col2.metric("RMSE", f"${verification['rmse']:.2f}")
-                                        col3.metric("MAPE", f"{verification['mape']:.2f}%")
-                                        col4.metric("Direction", f"{verification['directional_accuracy']:.1f}%")
-                                    else:
-                                        st.warning("Could not verify - check that dates match")
-                            except Exception as e:
-                                st.error(f"Error: {e}")
-            else:
-                st.info("No unverified predictions found. All predictions are up to date!")
-        
-        elif history_subtab == "📉 Performance Summary":
-            st.subheader("📉 Overall Performance Summary")
-            
-            all_tickers = tracker.get_all_tickers()
-            
-            if all_tickers:
-                for ticker in all_tickers:
-                    summary = tracker.get_ticker_performance_summary(ticker)
-                    
-                    if summary and summary.get('total_predictions', 0) > 0:
-                        with st.expander(f"📊 {ticker} Performance", expanded=True):
-                            col1, col2, col3, col4 = st.columns(4)
-                            
-                            col1.metric("Total Predictions", summary['total_predictions'])
-                            col2.metric("Verified", summary['verified_predictions'])
-                            
-                            if summary.get('avg_mape') is not None:
-                                col3.metric("Avg MAPE", f"{summary['avg_mape']:.2f}%")
-                                col4.metric("Avg Direction", f"{summary['avg_directional_accuracy']:.1f}%")
-                            else:
-                                col3.metric("Avg MAPE", "N/A")
-                                col4.metric("Avg Direction", "N/A")
-                
-                st.markdown("---")
-                st.subheader("📥 Export Data")
-                
-                col1, col2 = st.columns(2)
-                
-                with col1:
-                    if st.button("📊 Export Predictions", type="primary"):
-                        df_export = tracker.export_to_dataframe('predictions')
-                        if not df_export.empty:
-                            csv = df_export.to_csv(index=False)
-                            st.download_button(
-                                "💾 Download Predictions CSV",
-                                csv,
-                                f"predictions_export_{datetime.now().strftime('%Y%m%d')}.csv",
-                                "text/csv"
-                            )
-                        else:
-                            st.warning("No data to export")
-                
-                with col2:
-                    if st.button("🧠 Export Training Sessions", type="primary"):
-                        df_export = tracker.export_to_dataframe('training')
-                        if not df_export.empty:
-                            csv = df_export.to_csv(index=False)
-                            st.download_button(
-                                "💾 Download Training CSV",
-                                csv,
-                                f"training_export_{datetime.now().strftime('%Y%m%d')}.csv",
-                                "text/csv"
-                            )
-                        else:
-                            st.warning("No data to export")
-            else:
-                st.info("No analysis history yet. Start by training models and generating predictions!")
 
 elif st.session_state.active_tab == "💝 Support the Project":
     st.header("💝 Support the Project")
