@@ -13,6 +13,7 @@ from utils.data_viz import StockVisualizer
 from utils.ml_trainer import ModelTrainer
 from utils.predictor import StockPredictor
 from utils.pattern_detector import PatternDetector
+from utils.analysis_tracker import get_tracker
 
 st.set_page_config(
     page_title="Stock Market AI Predictor",
@@ -254,6 +255,7 @@ tab_options = [
     "💾 Models",
     "👁️ Vision Prediction Tools",
     "📉 Options Trading",
+    "📜 Analysis History",
     "💝 Support the Project",
     "👥 Community"
 ]
@@ -1090,6 +1092,39 @@ elif st.session_state.active_tab == "🧠 ML Training":
                     model_name = f"lstm_model_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
                     trainer.save_model(result['model'], model_name, config)
                     st.info(f"Model saved as: {model_name}")
+                    
+                    tracker = get_tracker()
+                    if tracker.connected:
+                        ticker = st.session_state.alpha_data.get('symbol', '') or st.session_state.get('ticker_symbol', 'UNKNOWN')
+                        company_name = st.session_state.alpha_data.get('company_name', '') or 'Unknown Company'
+                        
+                        data_info = {
+                            'start_date': df['date'].min().date() if 'date' in df.columns else None,
+                            'end_date': df['date'].max().date() if 'date' in df.columns else None,
+                            'total_samples': len(df),
+                            'training_samples': int(len(df) * 0.8),
+                            'validation_samples': int(len(df) * 0.2)
+                        }
+                        
+                        training_results = {
+                            'history': result['history'],
+                            'test_score': result.get('test_score'),
+                            'gpu_used': trainer.gpu_available if hasattr(trainer, 'gpu_available') else False,
+                            'mixed_precision': trainer.mixed_precision_enabled if hasattr(trainer, 'mixed_precision_enabled') else False
+                        }
+                        
+                        session_id = tracker.save_training_session(
+                            ticker=ticker,
+                            company_name=company_name,
+                            model_config=config,
+                            training_results=training_results,
+                            data_info=data_info,
+                            model_file_path=f"models/{model_name}.h5"
+                        )
+                        
+                        if session_id:
+                            st.session_state.last_training_session_id = session_id
+                            st.success(f"📊 Training session saved to history (ID: {session_id[:12]}...)")
                 else:
                         st.error(f"Training failed: {result.get('error', 'Unknown error')}")
         
@@ -1285,6 +1320,70 @@ elif st.session_state.active_tab == "🎯 Predictions":
                         st.session_state.predictions = predictions
                         
                         st.success("✓ Predictions generated!")
+                        
+                        tracker = get_tracker()
+                        if tracker.connected:
+                            ticker = st.session_state.alpha_data.get('symbol', '') or st.session_state.get('ticker_symbol', 'UNKNOWN')
+                            company_name = st.session_state.alpha_data.get('company_name', '') or 'Unknown Company'
+                            
+                            future_data = predictions.get('future_forecast', [{}])[0] if 'future_forecast' in predictions.columns else {}
+                            future_dates = []
+                            future_prices = []
+                            future_uncertainties = []
+                            signals = []
+                            
+                            if prediction_horizon > 1 and isinstance(future_data, dict):
+                                future_prices = future_data.get('predictions', [])
+                                future_uncertainties = future_data.get('uncertainties', [])
+                                last_date = predictions['date'].iloc[-1] if 'date' in predictions.columns else datetime.now()
+                                if hasattr(last_date, 'to_pydatetime'):
+                                    last_date = last_date.to_pydatetime()
+                                future_dates = [(last_date + pd.Timedelta(days=i+1)).strftime('%Y-%m-%d') for i in range(len(future_prices))]
+                            else:
+                                latest_pred = predictions.iloc[-1]
+                                future_prices = [float(latest_pred['predicted_price'])]
+                                future_uncertainties = [float(latest_pred['uncertainty'])]
+                                last_date = predictions['date'].iloc[-1] if 'date' in predictions.columns else datetime.now()
+                                if hasattr(last_date, 'to_pydatetime'):
+                                    last_date = last_date.to_pydatetime()
+                                future_dates = [(last_date + pd.Timedelta(days=1)).strftime('%Y-%m-%d')]
+                            
+                            signals = predictions['signal'].tolist()[-min(5, len(predictions)):]
+                            
+                            prediction_params = {
+                                'days_ahead': prediction_horizon,
+                                'mc_samples': mc_samples,
+                                'lookback': st.session_state.get('model_config', {}).get('lookback', 60)
+                            }
+                            
+                            last_row = predictions.iloc[-1]
+                            input_data_info = {
+                                'last_date': predictions['date'].iloc[-1].date() if 'date' in predictions.columns else None,
+                                'last_price': float(last_row['close']),
+                                'source': 'alpha_vantage' if st.session_state.alpha_data.get('symbol') else 'csv_upload',
+                                'data_points': len(df_filtered)
+                            }
+                            
+                            prediction_data = {
+                                'dates': future_dates,
+                                'prices': [float(p) for p in future_prices],
+                                'uncertainties': [float(u) for u in future_uncertainties],
+                                'confidence_intervals': {},
+                                'signals': signals
+                            }
+                            
+                            pred_id = tracker.save_prediction(
+                                ticker=ticker,
+                                company_name=company_name,
+                                training_session_id=st.session_state.get('last_training_session_id'),
+                                prediction_params=prediction_params,
+                                predictions=prediction_data,
+                                input_data_info=input_data_info
+                            )
+                            
+                            if pred_id:
+                                st.session_state.last_prediction_id = pred_id
+                                st.success(f"📊 Prediction saved to history (ID: {pred_id[:12]}...)")
                         
                         latest = predictions.iloc[-1]
                         price_min = latest['predicted_price'] - latest['uncertainty']
@@ -2439,6 +2538,314 @@ elif st.session_state.active_tab == "📉 Options Trading":
     
     **⚠️ Disclaimer**: This tool is for educational and analysis purposes only. Options trading involves significant risk. Always consult a qualified financial advisor before making trading decisions.
     """)
+
+elif st.session_state.active_tab == "📜 Analysis History":
+    st.header("📜 Analysis History")
+    st.markdown("Track your ML training sessions and predictions over time. Compare predictions against actual market data.")
+    
+    tracker = get_tracker()
+    
+    if not tracker.connected:
+        st.warning("⚠️ Database connection not available. Analysis history requires PostgreSQL.")
+        st.info("The database will be initialized automatically when the connection is established.")
+    else:
+        st.success("✓ Connected to analysis history database")
+        
+        history_subtab = st.radio(
+            "View",
+            ["📊 Training Sessions", "🎯 Predictions", "📈 Verify Predictions", "📉 Performance Summary"],
+            horizontal=True,
+            key='history_subtab'
+        )
+        
+        st.markdown("---")
+        
+        if history_subtab == "📊 Training Sessions":
+            st.subheader("📊 Training Sessions History")
+            
+            all_tickers = tracker.get_all_tickers()
+            filter_ticker = st.selectbox(
+                "Filter by Ticker",
+                ["All Tickers"] + all_tickers,
+                key='training_filter_ticker'
+            )
+            
+            sessions = tracker.get_training_sessions(
+                ticker=None if filter_ticker == "All Tickers" else filter_ticker,
+                limit=50
+            )
+            
+            if sessions:
+                st.info(f"Found {len(sessions)} training session(s)")
+                
+                for session in sessions:
+                    with st.expander(f"🧠 {session['ticker']} - {session['model_type'].upper()} ({session['created_at'].strftime('%Y-%m-%d %H:%M')})"):
+                        col1, col2, col3 = st.columns(3)
+                        
+                        with col1:
+                            st.markdown("**Model Configuration**")
+                            st.write(f"• Model Type: {session['model_type']}")
+                            st.write(f"• Layer 1 Units: {session['layer1_units']}")
+                            st.write(f"• Layer 2 Units: {session['layer2_units']}")
+                            st.write(f"• Dropout Rate: {session['dropout_rate']:.2f}")
+                        
+                        with col2:
+                            st.markdown("**Training Parameters**")
+                            st.write(f"• Epochs: {session['epochs']}")
+                            st.write(f"• Batch Size: {session['batch_size']}")
+                            st.write(f"• Lookback Period: {session['lookback_period']} days")
+                            st.write(f"• GPU Used: {'Yes' if session['gpu_used'] else 'No'}")
+                        
+                        with col3:
+                            st.markdown("**Training Results**")
+                            st.write(f"• Final Loss: {session['final_loss']:.6f}" if session['final_loss'] else "• Final Loss: N/A")
+                            st.write(f"• Final Val Loss: {session['final_val_loss']:.6f}" if session['final_val_loss'] else "• Final Val Loss: N/A")
+                            st.write(f"• Best Epoch: {session['best_epoch']}")
+                            st.write(f"• Data: {session['data_start_date']} to {session['data_end_date']}")
+                        
+                        col_actions1, col_actions2 = st.columns([1, 4])
+                        with col_actions1:
+                            if st.button("🗑️ Delete", key=f"del_train_{session['session_id']}", type="secondary"):
+                                if tracker.delete_training_session(session['session_id']):
+                                    st.success("Deleted!")
+                                    st.rerun()
+            else:
+                st.info("No training sessions found. Train a model to start tracking!")
+        
+        elif history_subtab == "🎯 Predictions":
+            st.subheader("🎯 Predictions History")
+            
+            all_tickers = tracker.get_all_tickers()
+            col1, col2 = st.columns(2)
+            
+            with col1:
+                filter_ticker = st.selectbox(
+                    "Filter by Ticker",
+                    ["All Tickers"] + all_tickers,
+                    key='pred_filter_ticker'
+                )
+            
+            with col2:
+                show_verified = st.checkbox("Show only verified predictions", key='show_verified_only')
+            
+            predictions_list = tracker.get_predictions(
+                ticker=None if filter_ticker == "All Tickers" else filter_ticker,
+                verified_only=show_verified,
+                limit=50
+            )
+            
+            if predictions_list:
+                st.info(f"Found {len(predictions_list)} prediction(s)")
+                
+                for pred in predictions_list:
+                    verified_badge = "✅ Verified" if pred['verified'] else "⏳ Pending"
+                    accuracy_badge = ""
+                    if pred.get('mape') is not None:
+                        mape = pred['mape']
+                        if mape < 2:
+                            accuracy_badge = " | 🎯 Excellent"
+                        elif mape < 5:
+                            accuracy_badge = " | 👍 Good"
+                        elif mape < 10:
+                            accuracy_badge = " | 📊 Fair"
+                        else:
+                            accuracy_badge = " | ⚠️ High Error"
+                    
+                    with st.expander(f"🎯 {pred['ticker']} - {pred['prediction_horizon']}-Day Forecast ({pred['created_at'].strftime('%Y-%m-%d %H:%M')}) {verified_badge}{accuracy_badge}"):
+                        col1, col2, col3 = st.columns(3)
+                        
+                        with col1:
+                            st.markdown("**Prediction Parameters**")
+                            st.write(f"• Horizon: {pred['prediction_horizon']} days")
+                            st.write(f"• MC Samples: {pred['mc_samples']}")
+                            st.write(f"• Last Known Date: {pred['last_known_date']}")
+                            st.write(f"• Last Known Price: ${pred['last_known_price']:.2f}" if pred['last_known_price'] else "• Last Known Price: N/A")
+                        
+                        with col2:
+                            st.markdown("**Predicted Values**")
+                            if pred.get('predicted_prices'):
+                                prices = pred['predicted_prices'] if isinstance(pred['predicted_prices'], list) else []
+                                for i, price in enumerate(prices[:5]):
+                                    st.write(f"• Day {i+1}: ${price:.2f}")
+                                if len(prices) > 5:
+                                    st.write(f"... and {len(prices) - 5} more days")
+                        
+                        with col3:
+                            st.markdown("**Accuracy Metrics**")
+                            if pred.get('mae') is not None:
+                                st.write(f"• MAE: ${pred['mae']:.2f}")
+                                st.write(f"• RMSE: ${pred['rmse']:.2f}")
+                                st.write(f"• MAPE: {pred['mape']:.2f}%")
+                                st.write(f"• Directional Accuracy: {pred['directional_accuracy']:.1f}%")
+                                st.write(f"• Days Verified: {pred['days_verified']}/{pred['total_days']}")
+                            else:
+                                st.write("Not yet verified")
+                        
+                        col_actions1, col_actions2 = st.columns([1, 4])
+                        with col_actions1:
+                            if st.button("🗑️ Delete", key=f"del_pred_{pred['prediction_id']}", type="secondary"):
+                                if tracker.delete_prediction(pred['prediction_id']):
+                                    st.success("Deleted!")
+                                    st.rerun()
+            else:
+                st.info("No predictions found. Generate predictions to start tracking!")
+        
+        elif history_subtab == "📈 Verify Predictions":
+            st.subheader("📈 Verify Predictions Against Actual Data")
+            
+            st.markdown("""
+            Upload actual market data to verify how accurate your past predictions were.
+            The system will calculate MAE, RMSE, MAPE, and directional accuracy.
+            """)
+            
+            unverified = tracker.get_unverified_predictions()
+            
+            if unverified:
+                st.info(f"Found {len(unverified)} unverified prediction(s)")
+                
+                selected_pred = st.selectbox(
+                    "Select Prediction to Verify",
+                    options=unverified,
+                    format_func=lambda x: f"{x['ticker']} - {x['prediction_horizon']}-Day ({x['created_at'].strftime('%Y-%m-%d')})",
+                    key='verify_pred_select'
+                )
+                
+                if selected_pred:
+                    st.markdown(f"**Selected:** {selected_pred['ticker']} - {selected_pred['prediction_horizon']}-day forecast from {selected_pred['last_known_date']}")
+                    
+                    verify_method = st.radio(
+                        "Verification Method",
+                        ["📡 Fetch Live Data (Alpha Vantage)", "📤 Upload CSV with Actual Prices"],
+                        key='verify_method'
+                    )
+                    
+                    if verify_method == "📡 Fetch Live Data (Alpha Vantage)":
+                        if st.button("🔄 Fetch & Verify", type="primary"):
+                            with st.spinner("Fetching live data..."):
+                                try:
+                                    from utils.alpha_vantage import AlphaVantageFetcher
+                                    fetcher = AlphaVantageFetcher()
+                                    
+                                    result = fetcher.get_daily_data(selected_pred['ticker'], compact=True)
+                                    
+                                    if result.get('success') and result.get('data') is not None:
+                                        actual_df = result['data']
+                                        
+                                        verification = tracker.verify_prediction(
+                                            selected_pred['prediction_id'],
+                                            actual_df
+                                        )
+                                        
+                                        if verification:
+                                            st.success("✓ Prediction verified!")
+                                            
+                                            col1, col2, col3, col4 = st.columns(4)
+                                            col1.metric("MAE", f"${verification['mae']:.2f}")
+                                            col2.metric("RMSE", f"${verification['rmse']:.2f}")
+                                            col3.metric("MAPE", f"{verification['mape']:.2f}%")
+                                            col4.metric("Direction", f"{verification['directional_accuracy']:.1f}%")
+                                            
+                                            st.markdown("### Day-by-Day Comparison")
+                                            outcomes_df = pd.DataFrame(verification['outcomes'])
+                                            st.dataframe(outcomes_df, use_container_width=True)
+                                        else:
+                                            st.warning("Could not verify - prediction dates may not have occurred yet")
+                                    else:
+                                        st.error("Failed to fetch data. Check your Alpha Vantage API key.")
+                                except Exception as e:
+                                    st.error(f"Verification failed: {e}")
+                    
+                    else:
+                        uploaded = st.file_uploader(
+                            "Upload CSV with actual prices (must have 'date' and 'close' columns)",
+                            type=['csv'],
+                            key='verify_csv_upload'
+                        )
+                        
+                        if uploaded and st.button("📊 Verify", type="primary"):
+                            try:
+                                actual_df = pd.read_csv(uploaded)
+                                
+                                if 'date' not in actual_df.columns or 'close' not in actual_df.columns:
+                                    st.error("CSV must have 'date' and 'close' columns")
+                                else:
+                                    verification = tracker.verify_prediction(
+                                        selected_pred['prediction_id'],
+                                        actual_df
+                                    )
+                                    
+                                    if verification:
+                                        st.success("✓ Prediction verified!")
+                                        
+                                        col1, col2, col3, col4 = st.columns(4)
+                                        col1.metric("MAE", f"${verification['mae']:.2f}")
+                                        col2.metric("RMSE", f"${verification['rmse']:.2f}")
+                                        col3.metric("MAPE", f"{verification['mape']:.2f}%")
+                                        col4.metric("Direction", f"{verification['directional_accuracy']:.1f}%")
+                                    else:
+                                        st.warning("Could not verify - check that dates match")
+                            except Exception as e:
+                                st.error(f"Error: {e}")
+            else:
+                st.info("No unverified predictions found. All predictions are up to date!")
+        
+        elif history_subtab == "📉 Performance Summary":
+            st.subheader("📉 Overall Performance Summary")
+            
+            all_tickers = tracker.get_all_tickers()
+            
+            if all_tickers:
+                for ticker in all_tickers:
+                    summary = tracker.get_ticker_performance_summary(ticker)
+                    
+                    if summary and summary.get('total_predictions', 0) > 0:
+                        with st.expander(f"📊 {ticker} Performance", expanded=True):
+                            col1, col2, col3, col4 = st.columns(4)
+                            
+                            col1.metric("Total Predictions", summary['total_predictions'])
+                            col2.metric("Verified", summary['verified_predictions'])
+                            
+                            if summary.get('avg_mape') is not None:
+                                col3.metric("Avg MAPE", f"{summary['avg_mape']:.2f}%")
+                                col4.metric("Avg Direction", f"{summary['avg_directional_accuracy']:.1f}%")
+                            else:
+                                col3.metric("Avg MAPE", "N/A")
+                                col4.metric("Avg Direction", "N/A")
+                
+                st.markdown("---")
+                st.subheader("📥 Export Data")
+                
+                col1, col2 = st.columns(2)
+                
+                with col1:
+                    if st.button("📊 Export Predictions", type="primary"):
+                        df_export = tracker.export_to_dataframe('predictions')
+                        if not df_export.empty:
+                            csv = df_export.to_csv(index=False)
+                            st.download_button(
+                                "💾 Download Predictions CSV",
+                                csv,
+                                f"predictions_export_{datetime.now().strftime('%Y%m%d')}.csv",
+                                "text/csv"
+                            )
+                        else:
+                            st.warning("No data to export")
+                
+                with col2:
+                    if st.button("🧠 Export Training Sessions", type="primary"):
+                        df_export = tracker.export_to_dataframe('training')
+                        if not df_export.empty:
+                            csv = df_export.to_csv(index=False)
+                            st.download_button(
+                                "💾 Download Training CSV",
+                                csv,
+                                f"training_export_{datetime.now().strftime('%Y%m%d')}.csv",
+                                "text/csv"
+                            )
+                        else:
+                            st.warning("No data to export")
+            else:
+                st.info("No analysis history yet. Start by training models and generating predictions!")
 
 elif st.session_state.active_tab == "💝 Support the Project":
     st.header("💝 Support the Project")
