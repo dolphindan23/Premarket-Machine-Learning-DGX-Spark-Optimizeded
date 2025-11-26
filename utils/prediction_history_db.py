@@ -1,39 +1,39 @@
 """
 Prediction History Database Module
 
-Provides persistent storage for stock prediction history using PostgreSQL.
-Falls back gracefully to in-memory storage if database is unavailable.
+Provides persistent storage for stock prediction history using SQLite.
+SQLite is built into Python - no external dependencies needed.
+Perfect for local DGX Spark deployment.
 """
 
 import os
 import json
+import sqlite3
 from datetime import datetime
 from contextlib import contextmanager
 
 
 class PredictionHistoryDB:
-    """Manages prediction history with PostgreSQL persistence"""
+    """Manages prediction history with SQLite persistence"""
     
     def __init__(self):
-        self.database_url = os.getenv('DATABASE_URL')
+        self.db_path = "prediction_history.db"
         self._initialized = False
-        self._use_db = False
+        self._use_db = True
         
-        if self.database_url:
-            try:
-                self._init_db()
-                self._use_db = True
-            except Exception as e:
-                print(f"⚠️ Database initialization failed, using in-memory storage: {e}")
-                self._use_db = False
+        try:
+            self._init_db()
+        except Exception as e:
+            print(f"⚠️ Database initialization failed: {e}")
+            self._use_db = False
     
     @contextmanager
     def _get_connection(self):
         """Context manager for database connections"""
-        import psycopg2
         conn = None
         try:
-            conn = psycopg2.connect(self.database_url)
+            conn = sqlite3.connect(self.db_path)
+            conn.row_factory = sqlite3.Row
             yield conn
         finally:
             if conn:
@@ -46,15 +46,15 @@ class PredictionHistoryDB:
             
         create_table_sql = """
         CREATE TABLE IF NOT EXISTS prediction_history (
-            id VARCHAR(8) PRIMARY KEY,
-            timestamp TIMESTAMP NOT NULL,
-            symbol VARCHAR(20) NOT NULL,
-            company_name VARCHAR(255),
-            settings JSONB NOT NULL,
-            results JSONB NOT NULL,
-            metrics JSONB,
-            future_forecast JSONB,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            id TEXT PRIMARY KEY,
+            timestamp TEXT NOT NULL,
+            symbol TEXT NOT NULL,
+            company_name TEXT,
+            settings TEXT NOT NULL,
+            results TEXT NOT NULL,
+            metrics TEXT,
+            future_forecast TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
         );
         
         CREATE INDEX IF NOT EXISTS idx_prediction_history_symbol 
@@ -64,8 +64,7 @@ class PredictionHistoryDB:
         """
         
         with self._get_connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute(create_table_sql)
+            conn.executescript(create_table_sql)
             conn.commit()
         
         self._initialized = True
@@ -77,24 +76,22 @@ class PredictionHistoryDB:
             
         try:
             insert_sql = """
-            INSERT INTO prediction_history 
+            INSERT OR IGNORE INTO prediction_history 
                 (id, timestamp, symbol, company_name, settings, results, metrics, future_forecast)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-            ON CONFLICT (id) DO NOTHING
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """
             
             with self._get_connection() as conn:
-                with conn.cursor() as cur:
-                    cur.execute(insert_sql, (
-                        entry['id'],
-                        datetime.fromisoformat(entry['timestamp']),
-                        entry['symbol'],
-                        entry['company_name'],
-                        json.dumps(entry['settings']),
-                        json.dumps(entry['results']),
-                        json.dumps(entry['metrics']) if entry.get('metrics') else None,
-                        json.dumps(entry['future_forecast']) if entry.get('future_forecast') else None
-                    ))
+                conn.execute(insert_sql, (
+                    entry['id'],
+                    entry['timestamp'],
+                    entry['symbol'],
+                    entry['company_name'],
+                    json.dumps(entry['settings']),
+                    json.dumps(entry['results']),
+                    json.dumps(entry['metrics']) if entry.get('metrics') else None,
+                    json.dumps(entry['future_forecast']) if entry.get('future_forecast') else None
+                ))
                 conn.commit()
             return True
         except Exception as e:
@@ -107,7 +104,6 @@ class PredictionHistoryDB:
             return []
             
         try:
-            from psycopg2.extras import RealDictCursor
             select_sql = """
             SELECT id, timestamp, symbol, company_name, settings, results, metrics, future_forecast
             FROM prediction_history
@@ -115,21 +111,20 @@ class PredictionHistoryDB:
             """
             
             with self._get_connection() as conn:
-                with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                    cur.execute(select_sql)
-                    rows = cur.fetchall()
+                cursor = conn.execute(select_sql)
+                rows = cursor.fetchall()
             
             results = []
             for row in rows:
                 entry = {
                     'id': row['id'],
-                    'timestamp': row['timestamp'].isoformat() if row['timestamp'] else None,
+                    'timestamp': row['timestamp'],
                     'symbol': row['symbol'],
                     'company_name': row['company_name'],
-                    'settings': row['settings'] if isinstance(row['settings'], dict) else json.loads(row['settings']),
-                    'results': row['results'] if isinstance(row['results'], dict) else json.loads(row['results']),
-                    'metrics': row['metrics'] if isinstance(row['metrics'], dict) else (json.loads(row['metrics']) if row['metrics'] else {}),
-                    'future_forecast': row['future_forecast'] if isinstance(row['future_forecast'], dict) else (json.loads(row['future_forecast']) if row['future_forecast'] else None)
+                    'settings': json.loads(row['settings']) if row['settings'] else {},
+                    'results': json.loads(row['results']) if row['results'] else {},
+                    'metrics': json.loads(row['metrics']) if row['metrics'] else {},
+                    'future_forecast': json.loads(row['future_forecast']) if row['future_forecast'] else None
                 }
                 results.append(entry)
             
@@ -144,30 +139,28 @@ class PredictionHistoryDB:
             return []
             
         try:
-            from psycopg2.extras import RealDictCursor
             select_sql = """
             SELECT id, timestamp, symbol, company_name, settings, results, metrics, future_forecast
             FROM prediction_history
-            WHERE symbol = %s
+            WHERE symbol = ?
             ORDER BY timestamp DESC
             """
             
             with self._get_connection() as conn:
-                with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                    cur.execute(select_sql, (symbol,))
-                    rows = cur.fetchall()
+                cursor = conn.execute(select_sql, (symbol,))
+                rows = cursor.fetchall()
             
             results = []
             for row in rows:
                 entry = {
                     'id': row['id'],
-                    'timestamp': row['timestamp'].isoformat() if row['timestamp'] else None,
+                    'timestamp': row['timestamp'],
                     'symbol': row['symbol'],
                     'company_name': row['company_name'],
-                    'settings': row['settings'] if isinstance(row['settings'], dict) else json.loads(row['settings']),
-                    'results': row['results'] if isinstance(row['results'], dict) else json.loads(row['results']),
-                    'metrics': row['metrics'] if isinstance(row['metrics'], dict) else (json.loads(row['metrics']) if row['metrics'] else {}),
-                    'future_forecast': row['future_forecast'] if isinstance(row['future_forecast'], dict) else (json.loads(row['future_forecast']) if row['future_forecast'] else None)
+                    'settings': json.loads(row['settings']) if row['settings'] else {},
+                    'results': json.loads(row['results']) if row['results'] else {},
+                    'metrics': json.loads(row['metrics']) if row['metrics'] else {},
+                    'future_forecast': json.loads(row['future_forecast']) if row['future_forecast'] else None
                 }
                 results.append(entry)
             
@@ -182,11 +175,8 @@ class PredictionHistoryDB:
             return False
             
         try:
-            delete_sql = "DELETE FROM prediction_history WHERE id = %s"
-            
             with self._get_connection() as conn:
-                with conn.cursor() as cur:
-                    cur.execute(delete_sql, (prediction_id,))
+                conn.execute("DELETE FROM prediction_history WHERE id = ?", (prediction_id,))
                 conn.commit()
             return True
         except Exception as e:
@@ -200,8 +190,7 @@ class PredictionHistoryDB:
             
         try:
             with self._get_connection() as conn:
-                with conn.cursor() as cur:
-                    cur.execute("DELETE FROM prediction_history")
+                conn.execute("DELETE FROM prediction_history")
                 conn.commit()
             return True
         except Exception as e:
@@ -214,7 +203,6 @@ class PredictionHistoryDB:
             return []
             
         try:
-            from psycopg2.extras import RealDictCursor
             select_sql = """
             SELECT DISTINCT symbol, company_name 
             FROM prediction_history 
@@ -222,9 +210,8 @@ class PredictionHistoryDB:
             """
             
             with self._get_connection() as conn:
-                with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                    cur.execute(select_sql)
-                    rows = cur.fetchall()
+                cursor = conn.execute(select_sql)
+                rows = cursor.fetchall()
             
             return [(row['symbol'], row['company_name']) for row in rows]
         except Exception as e:
@@ -238,10 +225,9 @@ class PredictionHistoryDB:
             
         try:
             with self._get_connection() as conn:
-                with conn.cursor() as cur:
-                    cur.execute("SELECT COUNT(*) FROM prediction_history")
-                    count = cur.fetchone()[0]
-            return count
+                cursor = conn.execute("SELECT COUNT(*) as count FROM prediction_history")
+                row = cursor.fetchone()
+            return row['count'] if row else 0
         except Exception as e:
             print(f"⚠️ Failed to count predictions: {e}")
             return 0

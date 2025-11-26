@@ -69,7 +69,7 @@ A comprehensive local `ticker_database.json` maps 300+ ticker symbols to company
 **Prediction History System**
 The Prediction History tab (7th tab) provides comprehensive tracking of all stock predictions made in the application. Features include:
 - **Automatic Logging**: Every prediction generated in the Predictions tab is automatically logged with full details
-- **PostgreSQL Persistence**: Predictions are stored in a PostgreSQL database (`prediction_history` table) for permanent storage across sessions
+- **SQLite Persistence**: Predictions are stored in a local SQLite database (`prediction_history.db`) for permanent storage across sessions - zero external dependencies, perfect for DGX Spark local deployment
 - **Session Fallback**: If database is unavailable, predictions are stored in `st.session_state.prediction_history` for the current session
 - **Rich Data Capture**: Each prediction entry stores symbol, company name, timestamp, prediction settings (data range, horizon, MC samples, model), results (current/target price, uncertainty, signal, probability), and metrics (MAE, RMSE, MAPE, R², direction accuracy, confidence)
 - **Future Forecasts**: Multi-day forecast data (predictions and uncertainties for each day) is stored when applicable
@@ -80,10 +80,10 @@ The Prediction History tab (7th tab) provides comprehensive tracking of all stoc
 - **Filtering & Sorting**: Filter by symbol, sort by timestamp/confidence/symbol
 - **Delete Controls**: Individual prediction deletion and bulk clear option
 
-The database module (`utils/prediction_history_db.py`) uses psycopg2 for PostgreSQL connectivity with graceful fallback to in-memory storage.
+The database module (`utils/prediction_history_db.py`) uses Python's built-in sqlite3 module for zero-dependency local storage.
 
 **Data Storage**
-The application primarily uses in-memory processing with Pandas DataFrames and NumPy arrays. TensorFlow/Keras models can be saved and loaded for persistence. Annotated images from pattern detection are saved to the `annotated_charts/` directory. Prediction history is persisted in a PostgreSQL database via the `utils/prediction_history_db.py` module.
+The application primarily uses in-memory processing with Pandas DataFrames and NumPy arrays. TensorFlow/Keras models can be saved and loaded for persistence. Annotated images from pattern detection are saved to the `annotated_charts/` directory. Prediction history is persisted in a local SQLite database (`prediction_history.db`) via the `utils/prediction_history_db.py` module - zero external dependencies required.
 
 ## External Dependencies
 
