@@ -808,10 +808,33 @@ class AnalysisTracker:
 
 
 _tracker_instance = None
+_tracker_init_attempted = False
 
-def get_tracker() -> AnalysisTracker:
-    """Get singleton instance of AnalysisTracker."""
-    global _tracker_instance
-    if _tracker_instance is None:
+def get_tracker() -> Optional[AnalysisTracker]:
+    """Get singleton instance of AnalysisTracker. Returns None if DB unavailable."""
+    global _tracker_instance, _tracker_init_attempted
+    
+    if _tracker_init_attempted:
+        return _tracker_instance
+    
+    _tracker_init_attempted = True
+    
+    if not PSYCOPG2_AVAILABLE:
+        print("⚠ AnalysisTracker: psycopg2 not available, tracking disabled")
+        return None
+    
+    db_url = os.environ.get('DATABASE_URL')
+    if not db_url:
+        print("⚠ AnalysisTracker: DATABASE_URL not set, tracking disabled")
+        return None
+    
+    try:
         _tracker_instance = AnalysisTracker()
+        if not _tracker_instance.connected:
+            print("⚠ AnalysisTracker: Database connection failed, tracking disabled")
+            _tracker_instance = None
+    except Exception as e:
+        print(f"⚠ AnalysisTracker: Initialization failed - {e}")
+        _tracker_instance = None
+    
     return _tracker_instance

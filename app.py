@@ -1094,7 +1094,7 @@ elif st.session_state.active_tab == "🧠 ML Training":
                     st.info(f"Model saved as: {model_name}")
                     
                     tracker = get_tracker()
-                    if tracker.connected:
+                    if tracker and tracker.connected:
                         ticker = st.session_state.alpha_data.get('symbol', '') or st.session_state.get('ticker_symbol', 'UNKNOWN')
                         company_name = st.session_state.alpha_data.get('company_name', '') or 'Unknown Company'
                         
@@ -1322,7 +1322,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                         st.success("✓ Predictions generated!")
                         
                         tracker = get_tracker()
-                        if tracker.connected:
+                        if tracker and tracker.connected:
                             ticker = st.session_state.alpha_data.get('symbol', '') or st.session_state.get('ticker_symbol', 'UNKNOWN')
                             company_name = st.session_state.alpha_data.get('company_name', '') or 'Unknown Company'
                             
@@ -2542,12 +2542,14 @@ elif st.session_state.active_tab == "📉 Options Trading":
 elif st.session_state.active_tab == "📜 Analysis History":
     st.header("📜 Analysis History")
     st.markdown("Track your ML training sessions and predictions over time. Compare predictions against actual market data.")
+    st.markdown("---")
     
     tracker = get_tracker()
     
-    if not tracker.connected:
+    if tracker is None or not tracker.connected:
         st.warning("⚠️ Database connection not available. Analysis history requires PostgreSQL.")
         st.info("The database will be initialized automatically when the connection is established.")
+        st.info("💡 **Tip**: Ensure PostgreSQL database is provisioned and DATABASE_URL environment variable is set.")
     else:
         st.success("✓ Connected to analysis history database")
         
