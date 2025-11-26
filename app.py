@@ -2290,7 +2290,7 @@ elif st.session_state.active_tab == "📜 Analysis History":
                         if st.button("🔄 Fetch & Verify", type="primary"):
                             with st.spinner("Fetching live data..."):
                                 try:
-                                    from utils.alpha_vantage import AlphaVantageFetcher
+                                    from utils.alphavantage_fetcher import AlphaVantageFetcher
                                     fetcher = AlphaVantageFetcher()
                                     
                                     result = fetcher.get_daily_data(selected_pred['ticker'], compact=True)
