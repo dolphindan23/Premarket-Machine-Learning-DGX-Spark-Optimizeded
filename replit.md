@@ -12,7 +12,7 @@ Preferred communication style: Simple, everyday language.
 The application is specifically optimized for NVIDIA DGX Spark GB10, utilizing the ARM Grace CPU, NVIDIA Blackwell GPU, and unified Grace Blackwell memory architecture. It takes full advantage of unified memory access, mixed-precision inference (FP16), and CUDA streams.
 
 ### Frontend
-The application uses Streamlit for a reactive, single-page web interface with dark and light theme support. Navigation is organized into 11 horizontal tabs: "How to Use", "Live Data Fetch", "Data Upload & Cleaning", "Data Explorer", "ML Training", "Predictions", "Models", "Vision Prediction Tools", "Options Trading", "Support the Project", and "Community". Interactive visualizations, including candlestick charts with technical indicators (SMA, EMA, MACD, RSI, Bollinger Bands), are powered by Plotly. `st.session_state` manages application state and user preferences.
+The application uses Streamlit for a reactive, single-page web interface with dark and light theme support. Navigation is organized into 12 horizontal tabs: "How to Use", "Live Data Fetch", "Data Upload & Cleaning", "Data Explorer", "ML Training", "Predictions", "Prediction History", "Models", "Vision Prediction Tools", "Options Trading", "Support the Project", and "Community". Interactive visualizations, including candlestick charts with technical indicators (SMA, EMA, MACD, RSI, Bollinger Bands), are powered by Plotly. `st.session_state` manages application state and user preferences.
 
 ### Backend - 100% Local Processing
 
@@ -66,8 +66,24 @@ The options engine auto-populates ticker symbols and spot prices from Alpha Vant
 **Ticker Symbol Database**
 A comprehensive local `ticker_database.json` maps 300+ ticker symbols to company names, used by `CSVCleaner` for automatic company identification.
 
+**Prediction History System**
+The Prediction History tab (7th tab) provides comprehensive tracking of all stock predictions made in the application. Features include:
+- **Automatic Logging**: Every prediction generated in the Predictions tab is automatically logged with full details
+- **PostgreSQL Persistence**: Predictions are stored in a PostgreSQL database (`prediction_history` table) for permanent storage across sessions
+- **Session Fallback**: If database is unavailable, predictions are stored in `st.session_state.prediction_history` for the current session
+- **Rich Data Capture**: Each prediction entry stores symbol, company name, timestamp, prediction settings (data range, horizon, MC samples, model), results (current/target price, uncertainty, signal, probability), and metrics (MAE, RMSE, MAPE, R², direction accuracy, confidence)
+- **Future Forecasts**: Multi-day forecast data (predictions and uncertainties for each day) is stored when applicable
+- **Three Sub-tabs**:
+  1. **Summary Table**: Sortable/filterable table view with key metrics
+  2. **Detailed Cards**: Expandable cards with full prediction details, charts for future forecasts
+  3. **Export**: Download history as CSV or JSON, with statistics summary
+- **Filtering & Sorting**: Filter by symbol, sort by timestamp/confidence/symbol
+- **Delete Controls**: Individual prediction deletion and bulk clear option
+
+The database module (`utils/prediction_history_db.py`) uses psycopg2 for PostgreSQL connectivity with graceful fallback to in-memory storage.
+
 **Data Storage**
-The application primarily uses in-memory processing with Pandas DataFrames and NumPy arrays. TensorFlow/Keras models can be saved and loaded for persistence. Annotated images from pattern detection are saved to the `annotated_charts/` directory.
+The application primarily uses in-memory processing with Pandas DataFrames and NumPy arrays. TensorFlow/Keras models can be saved and loaded for persistence. Annotated images from pattern detection are saved to the `annotated_charts/` directory. Prediction history is persisted in a PostgreSQL database via the `utils/prediction_history_db.py` module.
 
 ## External Dependencies
 
