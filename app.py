@@ -13,6 +13,7 @@ from utils.data_viz import StockVisualizer
 from utils.ml_trainer import ModelTrainer
 from utils.predictor import StockPredictor
 from utils.pattern_detector import PatternDetector
+from utils.prediction_history_db import get_prediction_db
 
 st.set_page_config(
     page_title="Stock Market AI Predictor",
@@ -43,6 +44,96 @@ def init_alpha_data():
         }
 
 init_alpha_data()
+
+def init_prediction_history():
+    """Initialize prediction history storage for tracking all predictions"""
+    if 'prediction_history' not in st.session_state:
+        st.session_state.prediction_history = []
+
+init_prediction_history()
+
+def log_prediction(symbol, company_name, prediction_data, metrics, settings):
+    """Log a prediction to the history (in-memory and database)"""
+    import uuid
+    from datetime import datetime
+    
+    history_entry = {
+        'id': str(uuid.uuid4())[:8],
+        'timestamp': datetime.now().isoformat(),
+        'symbol': symbol or 'Unknown',
+        'company_name': company_name or 'Unknown',
+        'settings': {
+            'data_range': settings.get('data_range', 'N/A'),
+            'prediction_horizon': settings.get('prediction_horizon', 1),
+            'mc_samples': settings.get('mc_samples', 30),
+            'forecast_mode': settings.get('forecast_mode', 'Single'),
+            'model_name': settings.get('model_name', 'Session Model'),
+            'lookback': settings.get('lookback', 60),
+        },
+        'results': {
+            'current_price': float(prediction_data['close'].iloc[-1]) if 'close' in prediction_data.columns else None,
+            'target_price': float(prediction_data['predicted_price'].iloc[-1]) if 'predicted_price' in prediction_data.columns else None,
+            'uncertainty': float(prediction_data['uncertainty'].iloc[-1]) if 'uncertainty' in prediction_data.columns else None,
+            'signal': str(prediction_data['signal'].iloc[-1]) if 'signal' in prediction_data.columns else 'N/A',
+            'prob_up': float(prediction_data['prob_up'].iloc[-1]) if 'prob_up' in prediction_data.columns else None,
+            'price_change_pct': None,
+            'data_points_used': len(prediction_data),
+        },
+        'metrics': {
+            'mae': metrics.get('mae') if metrics else None,
+            'rmse': metrics.get('rmse') if metrics else None,
+            'mape': metrics.get('mape') if metrics else None,
+            'r2': metrics.get('r2') if metrics else None,
+            'direction_accuracy': metrics.get('direction_accuracy') if metrics else None,
+            'confidence': metrics.get('confidence') if metrics else None,
+        },
+        'future_forecast': None,
+    }
+    
+    if history_entry['results']['current_price'] and history_entry['results']['target_price']:
+        current = history_entry['results']['current_price']
+        target = history_entry['results']['target_price']
+        history_entry['results']['price_change_pct'] = ((target - current) / current) * 100
+    
+    if 'future_forecast' in prediction_data.columns:
+        try:
+            future_data = prediction_data['future_forecast'].iloc[0]
+            if future_data and isinstance(future_data, dict):
+                history_entry['future_forecast'] = {
+                    'days_ahead': future_data.get('days_ahead', 0),
+                    'predictions': future_data.get('predictions', []),
+                    'uncertainties': future_data.get('uncertainties', []),
+                    'final_price': future_data['predictions'][-1] if future_data.get('predictions') else None,
+                }
+        except Exception:
+            pass
+    
+    st.session_state.prediction_history.append(history_entry)
+    
+    try:
+        db = get_prediction_db()
+        db.save_prediction(history_entry)
+    except Exception as e:
+        print(f"⚠️ Could not save to database: {e}")
+    
+    return history_entry['id']
+
+def load_prediction_history():
+    """Load prediction history from database and merge with session state"""
+    try:
+        db = get_prediction_db()
+        if db.is_available:
+            db_history = db.load_all_predictions()
+            existing_ids = {entry['id'] for entry in st.session_state.prediction_history}
+            for entry in db_history:
+                if entry['id'] not in existing_ids:
+                    st.session_state.prediction_history.append(entry)
+            st.session_state.prediction_history.sort(
+                key=lambda x: x.get('timestamp', ''), 
+                reverse=True
+            )
+    except Exception as e:
+        print(f"⚠️ Could not load from database: {e}")
 
 def show_data_indicator():
     """Display banner showing currently loaded symbol and data status"""
@@ -251,6 +342,7 @@ tab_options = [
     "📊 Data Explorer", 
     "🧠 ML Training",
     "🎯 Predictions",
+    "📜 Prediction History",
     "💾 Models",
     "👁️ Vision Prediction Tools",
     "📉 Options Trading",
@@ -1309,6 +1401,19 @@ elif st.session_state.active_tab == "🎯 Predictions":
                         
                         metrics = predictor.calculate_metrics(predictions)
                         
+                        alpha = st.session_state.alpha_data
+                        symbol = alpha.get('symbol', '') or st.session_state.get('ticker_symbol', 'Unknown')
+                        company_name = alpha.get('company_name', '') or symbol
+                        prediction_settings = {
+                            'data_range': data_range,
+                            'prediction_horizon': prediction_horizon,
+                            'mc_samples': mc_samples,
+                            'forecast_mode': forecast_mode if prediction_horizon > 1 else 'Single',
+                            'model_name': model_choice,
+                            'lookback': st.session_state.get('model_config', {}).get('lookback', 60),
+                        }
+                        log_prediction(symbol, company_name, predictions, metrics, prediction_settings)
+                        
                         col1, col2, col3, col4, col5 = st.columns(5)
                         
                         with col1:
@@ -1398,6 +1503,357 @@ elif st.session_state.active_tab == "🎯 Predictions":
     
     else:
         st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
+
+elif st.session_state.active_tab == "📜 Prediction History":
+    st.header("📜 Prediction History")
+    
+    load_prediction_history()
+    
+    st.markdown("""
+    Track all your stock predictions in one place. Review past predictions, compare results, 
+    and export your history for analysis.
+    """)
+    st.markdown("---")
+    
+    db = get_prediction_db()
+    db_status = "🟢 Database Connected" if db.is_available else "🟡 Session Storage Only"
+    st.caption(f"Storage: {db_status}")
+    
+    history = st.session_state.prediction_history
+    
+    if not history:
+        st.info("📊 No predictions yet! Generate predictions in the 'Predictions' tab to start building your history.")
+        st.markdown("""
+        ### Getting Started
+        1. **Upload Data** - Go to 'Data Upload & Cleaning' or 'Live Data Fetch' to load stock data
+        2. **Train Model** - Use 'ML Training' to build your prediction model
+        3. **Generate Predictions** - Run predictions in the 'Predictions' tab
+        4. **Track History** - All predictions will automatically appear here!
+        """)
+    else:
+        col1, col2, col3 = st.columns([2, 2, 1])
+        
+        with col1:
+            unique_symbols = list(set(entry.get('symbol', 'Unknown') for entry in history))
+            unique_symbols.sort()
+            filter_symbol = st.selectbox(
+                "🔍 Filter by Symbol",
+                ["All Symbols"] + unique_symbols,
+                key="history_symbol_filter"
+            )
+        
+        with col2:
+            sort_options = {
+                "Newest First": ("timestamp", True),
+                "Oldest First": ("timestamp", False),
+                "Highest Confidence": ("confidence", True),
+                "Lowest Confidence": ("confidence", False),
+                "Symbol A-Z": ("symbol", False),
+            }
+            sort_choice = st.selectbox(
+                "📊 Sort By",
+                list(sort_options.keys()),
+                key="history_sort_choice"
+            )
+        
+        with col3:
+            if st.button("🗑️ Clear All", type="secondary", help="Delete all prediction history"):
+                st.session_state.prediction_history = []
+                if db.is_available:
+                    db.clear_all_predictions()
+                st.rerun()
+        
+        filtered_history = history.copy()
+        if filter_symbol != "All Symbols":
+            filtered_history = [e for e in filtered_history if e.get('symbol') == filter_symbol]
+        
+        sort_key, reverse = sort_options[sort_choice]
+        if sort_key == "confidence":
+            filtered_history.sort(
+                key=lambda x: x.get('metrics', {}).get('confidence') or 0,
+                reverse=reverse
+            )
+        elif sort_key == "timestamp":
+            filtered_history.sort(
+                key=lambda x: x.get('timestamp', ''),
+                reverse=reverse
+            )
+        else:
+            filtered_history.sort(
+                key=lambda x: x.get(sort_key, ''),
+                reverse=reverse
+            )
+        
+        st.markdown(f"### 📈 {len(filtered_history)} Prediction{'s' if len(filtered_history) != 1 else ''}")
+        st.markdown("---")
+        
+        history_tab1, history_tab2, history_tab3 = st.tabs(["📋 Summary Table", "📊 Detailed Cards", "📥 Export"])
+        
+        with history_tab1:
+            if filtered_history:
+                table_data = []
+                for entry in filtered_history:
+                    results = entry.get('results', {})
+                    metrics = entry.get('metrics', {})
+                    settings = entry.get('settings', {})
+                    
+                    try:
+                        ts = datetime.fromisoformat(entry.get('timestamp', ''))
+                        formatted_time = ts.strftime('%Y-%m-%d %H:%M')
+                    except:
+                        formatted_time = entry.get('timestamp', 'N/A')[:16]
+                    
+                    current = results.get('current_price')
+                    target = results.get('target_price')
+                    change_pct = results.get('price_change_pct')
+                    
+                    table_data.append({
+                        'ID': entry.get('id', 'N/A'),
+                        'Timestamp': formatted_time,
+                        'Symbol': entry.get('symbol', 'Unknown'),
+                        'Current $': f"${current:.2f}" if current else 'N/A',
+                        'Target $': f"${target:.2f}" if target else 'N/A',
+                        'Change %': f"{change_pct:+.2f}%" if change_pct else 'N/A',
+                        'Signal': results.get('signal', 'N/A'),
+                        'Confidence': f"{metrics.get('confidence', 0):.1f}%" if metrics.get('confidence') else 'N/A',
+                        'Horizon': f"{settings.get('prediction_horizon', 1)} day{'s' if settings.get('prediction_horizon', 1) > 1 else ''}",
+                        'Data Range': settings.get('data_range', 'N/A'),
+                    })
+                
+                df_history = pd.DataFrame(table_data)
+                
+                st.dataframe(
+                    df_history,
+                    use_container_width=True,
+                    hide_index=True,
+                    column_config={
+                        'ID': st.column_config.TextColumn('ID', width='small'),
+                        'Timestamp': st.column_config.TextColumn('Date/Time', width='medium'),
+                        'Symbol': st.column_config.TextColumn('Symbol', width='small'),
+                        'Current $': st.column_config.TextColumn('Current', width='small'),
+                        'Target $': st.column_config.TextColumn('Target', width='small'),
+                        'Change %': st.column_config.TextColumn('Change', width='small'),
+                        'Signal': st.column_config.TextColumn('Signal', width='small'),
+                        'Confidence': st.column_config.TextColumn('Confidence', width='small'),
+                        'Horizon': st.column_config.TextColumn('Horizon', width='small'),
+                        'Data Range': st.column_config.TextColumn('Data Range', width='medium'),
+                    }
+                )
+        
+        with history_tab2:
+            for i, entry in enumerate(filtered_history):
+                results = entry.get('results', {})
+                metrics = entry.get('metrics', {})
+                settings = entry.get('settings', {})
+                future_forecast = entry.get('future_forecast')
+                
+                try:
+                    ts = datetime.fromisoformat(entry.get('timestamp', ''))
+                    formatted_time = ts.strftime('%B %d, %Y at %I:%M %p')
+                except:
+                    formatted_time = entry.get('timestamp', 'Unknown time')
+                
+                signal = results.get('signal', 'N/A')
+                signal_color = '#00ff88' if signal == 'BUY' else '#ffa500' if signal == 'HOLD' else '#ff4444'
+                
+                with st.expander(f"**{entry.get('symbol', 'Unknown')}** - {entry.get('company_name', '')} | {formatted_time}", expanded=(i == 0)):
+                    col1, col2, col3, col4 = st.columns(4)
+                    
+                    with col1:
+                        current = results.get('current_price')
+                        st.metric("Current Price", f"${current:.2f}" if current else 'N/A')
+                    
+                    with col2:
+                        target = results.get('target_price')
+                        change_pct = results.get('price_change_pct')
+                        st.metric(
+                            "Target Price", 
+                            f"${target:.2f}" if target else 'N/A',
+                            f"{change_pct:+.2f}%" if change_pct else None
+                        )
+                    
+                    with col3:
+                        uncertainty = results.get('uncertainty')
+                        st.metric("Uncertainty", f"±${uncertainty:.2f}" if uncertainty else 'N/A')
+                    
+                    with col4:
+                        prob_up = results.get('prob_up')
+                        st.markdown(f"""
+                        <div style='text-align: center; padding: 10px; background: {signal_color}20; border-radius: 8px; border: 1px solid {signal_color};'>
+                            <span style='font-size: 1.5em; font-weight: bold; color: {signal_color};'>{signal}</span>
+                            <br><span style='color: #888;'>{prob_up*100:.1f}% probability</span>
+                        </div>
+                        """, unsafe_allow_html=True)
+                    
+                    st.markdown("---")
+                    
+                    detail_col1, detail_col2 = st.columns(2)
+                    
+                    with detail_col1:
+                        st.markdown("**📊 Prediction Metrics**")
+                        metrics_data = {
+                            'MAE': f"${metrics.get('mae', 0):.4f}" if metrics.get('mae') else 'N/A',
+                            'RMSE': f"${metrics.get('rmse', 0):.4f}" if metrics.get('rmse') else 'N/A',
+                            'MAPE': f"{metrics.get('mape', 0):.2f}%" if metrics.get('mape') else 'N/A',
+                            'R² Score': f"{metrics.get('r2', 0):.4f}" if metrics.get('r2') else 'N/A',
+                            'Direction Accuracy': f"{metrics.get('direction_accuracy', 0):.1f}%" if metrics.get('direction_accuracy') else 'N/A',
+                            'Confidence': f"{metrics.get('confidence', 0):.1f}%" if metrics.get('confidence') else 'N/A',
+                        }
+                        for key, value in metrics_data.items():
+                            st.markdown(f"- **{key}:** {value}")
+                    
+                    with detail_col2:
+                        st.markdown("**⚙️ Prediction Settings**")
+                        st.markdown(f"- **Data Range:** {settings.get('data_range', 'N/A')}")
+                        st.markdown(f"- **Prediction Horizon:** {settings.get('prediction_horizon', 1)} day{'s' if settings.get('prediction_horizon', 1) > 1 else ''}")
+                        st.markdown(f"- **Monte Carlo Samples:** {settings.get('mc_samples', 30)}")
+                        st.markdown(f"- **Forecast Mode:** {settings.get('forecast_mode', 'Single')}")
+                        st.markdown(f"- **Model:** {settings.get('model_name', 'Session Model')}")
+                        st.markdown(f"- **Lookback Period:** {settings.get('lookback', 60)} days")
+                        st.markdown(f"- **Data Points Used:** {results.get('data_points_used', 'N/A')}")
+                    
+                    if future_forecast and future_forecast.get('predictions'):
+                        st.markdown("---")
+                        st.markdown(f"**🔮 {future_forecast.get('days_ahead', 0)}-Day Future Forecast**")
+                        
+                        forecast_fig = go.Figure()
+                        days = list(range(1, len(future_forecast['predictions']) + 1))
+                        predictions_list = future_forecast['predictions']
+                        uncertainties_list = future_forecast.get('uncertainties', [])
+                        
+                        forecast_fig.add_trace(go.Scatter(
+                            x=days,
+                            y=predictions_list,
+                            mode='lines+markers',
+                            name='Predicted Price',
+                            line=dict(color='#00ff88', width=2),
+                            marker=dict(size=8)
+                        ))
+                        
+                        if uncertainties_list:
+                            upper = [p + u for p, u in zip(predictions_list, uncertainties_list)]
+                            lower = [p - u for p, u in zip(predictions_list, uncertainties_list)]
+                            
+                            forecast_fig.add_trace(go.Scatter(
+                                x=days + days[::-1],
+                                y=upper + lower[::-1],
+                                fill='toself',
+                                fillcolor='rgba(0, 255, 136, 0.1)',
+                                line=dict(color='rgba(0,0,0,0)'),
+                                name='Uncertainty Range'
+                            ))
+                        
+                        forecast_fig.update_layout(
+                            title=f"Price Forecast - Next {future_forecast.get('days_ahead', 0)} Days",
+                            xaxis_title="Days Ahead",
+                            yaxis_title="Predicted Price ($)",
+                            template='plotly_dark',
+                            height=300,
+                            showlegend=True
+                        )
+                        
+                        st.plotly_chart(forecast_fig, use_container_width=True)
+                    
+                    col_del1, col_del2 = st.columns([4, 1])
+                    with col_del2:
+                        if st.button("🗑️ Delete", key=f"del_{entry.get('id', i)}", type="secondary"):
+                            st.session_state.prediction_history = [
+                                e for e in st.session_state.prediction_history 
+                                if e.get('id') != entry.get('id')
+                            ]
+                            if db.is_available:
+                                db.delete_prediction(entry.get('id', ''))
+                            st.rerun()
+        
+        with history_tab3:
+            st.markdown("### 📥 Export Prediction History")
+            st.markdown("Download your prediction history in various formats for further analysis.")
+            
+            export_data = []
+            for entry in filtered_history:
+                results = entry.get('results', {})
+                metrics = entry.get('metrics', {})
+                settings = entry.get('settings', {})
+                future = entry.get('future_forecast', {}) or {}
+                
+                export_row = {
+                    'ID': entry.get('id', ''),
+                    'Timestamp': entry.get('timestamp', ''),
+                    'Symbol': entry.get('symbol', ''),
+                    'Company': entry.get('company_name', ''),
+                    'Current_Price': results.get('current_price'),
+                    'Target_Price': results.get('target_price'),
+                    'Uncertainty': results.get('uncertainty'),
+                    'Price_Change_Pct': results.get('price_change_pct'),
+                    'Signal': results.get('signal'),
+                    'Prob_Up': results.get('prob_up'),
+                    'Data_Points': results.get('data_points_used'),
+                    'MAE': metrics.get('mae'),
+                    'RMSE': metrics.get('rmse'),
+                    'MAPE': metrics.get('mape'),
+                    'R2': metrics.get('r2'),
+                    'Direction_Accuracy': metrics.get('direction_accuracy'),
+                    'Confidence': metrics.get('confidence'),
+                    'Data_Range': settings.get('data_range'),
+                    'Prediction_Horizon': settings.get('prediction_horizon'),
+                    'MC_Samples': settings.get('mc_samples'),
+                    'Forecast_Mode': settings.get('forecast_mode'),
+                    'Model_Name': settings.get('model_name'),
+                    'Lookback': settings.get('lookback'),
+                    'Future_Days': future.get('days_ahead'),
+                    'Future_Final_Price': future.get('final_price'),
+                }
+                export_data.append(export_row)
+            
+            df_export = pd.DataFrame(export_data)
+            
+            col1, col2 = st.columns(2)
+            
+            with col1:
+                csv_data = df_export.to_csv(index=False)
+                st.download_button(
+                    label="📄 Download as CSV",
+                    data=csv_data,
+                    file_name=f"prediction_history_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
+                    mime="text/csv",
+                    use_container_width=True
+                )
+            
+            with col2:
+                import json
+                json_data = json.dumps(filtered_history, indent=2, default=str)
+                st.download_button(
+                    label="📋 Download as JSON",
+                    data=json_data,
+                    file_name=f"prediction_history_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json",
+                    mime="application/json",
+                    use_container_width=True
+                )
+            
+            st.markdown("---")
+            st.markdown("### 📊 Statistics Summary")
+            
+            if filtered_history:
+                stat_col1, stat_col2, stat_col3, stat_col4 = st.columns(4)
+                
+                with stat_col1:
+                    st.metric("Total Predictions", len(filtered_history))
+                
+                with stat_col2:
+                    buy_signals = sum(1 for e in filtered_history if e.get('results', {}).get('signal') == 'BUY')
+                    st.metric("BUY Signals", buy_signals)
+                
+                with stat_col3:
+                    confidences = [e.get('metrics', {}).get('confidence') for e in filtered_history if e.get('metrics', {}).get('confidence')]
+                    avg_confidence = sum(confidences) / len(confidences) if confidences else 0
+                    st.metric("Avg Confidence", f"{avg_confidence:.1f}%")
+                
+                with stat_col4:
+                    unique_sym = len(set(e.get('symbol', '') for e in filtered_history))
+                    st.metric("Unique Symbols", unique_sym)
+    
+    st.markdown("---")
+    st.caption("⚠️ **Disclaimer:** Past predictions do not guarantee future performance. Always do your own research.")
 
 elif st.session_state.active_tab == "💾 Models":
     st.header("💾 Saved Models")
