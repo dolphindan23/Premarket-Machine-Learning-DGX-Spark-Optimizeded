@@ -12,7 +12,7 @@ Preferred communication style: Simple, everyday language.
 The application is specifically optimized for NVIDIA DGX Spark GB10, utilizing the ARM Grace CPU, NVIDIA Blackwell GPU, and unified Grace Blackwell memory architecture. It takes full advantage of unified memory access, mixed-precision inference (FP16), and CUDA streams.
 
 ### Frontend
-The application uses Streamlit for a reactive, single-page web interface with dark and light theme support. Navigation is organized into 11 horizontal tabs: "How to Use", "Live Data Fetch", "Data Upload & Cleaning", "Data Explorer", "ML Training", "Predictions", "Models", "Vision Prediction Tools", "Options Trading", "Support the Project", and "Community". Interactive visualizations, including candlestick charts with technical indicators (SMA, EMA, MACD, RSI, Bollinger Bands), are powered by Plotly. `st.session_state` manages application state and user preferences.
+The application uses Streamlit for a reactive, single-page web interface with dark and light theme support. Navigation is organized into 12 horizontal tabs: "How to Use", "Live Data Fetch", "Data Upload & Cleaning", "Data Explorer", "ML Training", "Predictions", "Models", "Vision Prediction Tools", "Options Trading", "Analysis History", "Support the Project", and "Community". Interactive visualizations, including candlestick charts with technical indicators (SMA, EMA, MACD, RSI, Bollinger Bands), are powered by Plotly. `st.session_state` manages application state and user preferences.
 
 ### Backend - 100% Local Processing
 
@@ -62,6 +62,24 @@ The Options Trading dashboard (11th tab) features 5 sub-tabs:
 5. **Scenario Analysis**: Generate 3D price surfaces (spot × volatility) and time decay curves
 
 The options engine auto-populates ticker symbols and spot prices from Alpha Vantage data while allowing manual overrides. GPU acceleration (when enabled) leverages Grace Blackwell unified memory for seamless CPU↔GPU data transfers without explicit memory management.
+
+**Analysis History & Tracking System (PostgreSQL)**
+The `utils/analysis_tracker.py` module provides comprehensive tracking of ML training sessions and predictions with PostgreSQL persistence. Key components:
+- **AnalysisTracker class**: Singleton pattern for database operations with graceful degradation when DB unavailable
+- **Database schema**: `training_sessions` and `predictions` tables with full parameter history
+- **Training session tracking**: Captures model config (type, units, dropout, epochs), data info (date range, samples), training results (loss history, GPU usage)
+- **Prediction tracking**: Records forecast dates, prices, uncertainties, confidence intervals, and trading signals
+- **Accuracy verification**: `actual_outcomes` and `accuracy_summary` tables for comparing predictions against real market data
+
+The Analysis History dashboard (10th tab) features 4 sub-tabs:
+1. **Training Sessions**: Browse past training runs with model config, parameters, and results; filter by ticker
+2. **Predictions**: View all forecasts with verification status; filter by ticker; show accuracy badges for verified predictions
+3. **Verify Predictions**: Compare predictions against actual data via Alpha Vantage fetch or CSV upload; calculates MAE, RMSE, MAPE, directional accuracy
+4. **Performance Summary**: Per-ticker accuracy metrics and export functionality (CSV format)
+
+Auto-tracking is integrated into:
+- ML Training tab: Automatically saves training session after successful model training
+- Predictions tab: Automatically records all generated forecasts with parameters
 
 **Ticker Symbol Database**
 A comprehensive local `ticker_database.json` maps 300+ ticker symbols to company names, used by `CSVCleaner` for automatic company identification.
