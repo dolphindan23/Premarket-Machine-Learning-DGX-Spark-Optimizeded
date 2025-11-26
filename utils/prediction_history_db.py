@@ -7,8 +7,6 @@ Falls back gracefully to in-memory storage if database is unavailable.
 
 import os
 import json
-import psycopg2
-from psycopg2.extras import RealDictCursor
 from datetime import datetime
 from contextlib import contextmanager
 
@@ -32,6 +30,7 @@ class PredictionHistoryDB:
     @contextmanager
     def _get_connection(self):
         """Context manager for database connections"""
+        import psycopg2
         conn = None
         try:
             conn = psycopg2.connect(self.database_url)
@@ -108,6 +107,7 @@ class PredictionHistoryDB:
             return []
             
         try:
+            from psycopg2.extras import RealDictCursor
             select_sql = """
             SELECT id, timestamp, symbol, company_name, settings, results, metrics, future_forecast
             FROM prediction_history
@@ -144,6 +144,7 @@ class PredictionHistoryDB:
             return []
             
         try:
+            from psycopg2.extras import RealDictCursor
             select_sql = """
             SELECT id, timestamp, symbol, company_name, settings, results, metrics, future_forecast
             FROM prediction_history
@@ -213,6 +214,7 @@ class PredictionHistoryDB:
             return []
             
         try:
+            from psycopg2.extras import RealDictCursor
             select_sql = """
             SELECT DISTINCT symbol, company_name 
             FROM prediction_history 
