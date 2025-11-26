@@ -1,7 +1,9 @@
 # Stock Market AI Predictor - DGX Spark GB10 Edition
 
 ## Overview
-This project is a premium Streamlit-based stock market prediction application exclusively optimized for NVIDIA DGX Spark GB10 superchip. It integrates LSTM neural networks for price prediction with YOLOv8 for chart pattern detection, all running 100% locally on DGX Spark hardware. The application leverages the Grace Blackwell architecture for maximum performance, complete data privacy, and zero-latency processing. It targets DGX Spark GB10 owners seeking a high-performance stock market analysis tool with local GPU acceleration and complete data privacy.
+This project is a premium Streamlit-based stock market prediction application exclusively optimized for NVIDIA DGX Spark GB10 superchip. It features LSTM neural networks for price prediction, Black-Scholes options pricing engine with GPU acceleration, and comprehensive analysis tracking, all running 100% locally on DGX Spark hardware. The application leverages the Grace Blackwell architecture for maximum performance, complete data privacy, and zero-latency processing. It targets DGX Spark GB10 owners seeking a high-performance stock market analysis tool with local GPU acceleration and complete data privacy.
+
+**Note**: Vision Prediction Tools (YOLOv8 chart pattern detection) have been removed from this application to create a separate dedicated vision app.
 
 ## User Preferences
 Preferred communication style: Simple, everyday language.
@@ -12,7 +14,7 @@ Preferred communication style: Simple, everyday language.
 The application is specifically optimized for NVIDIA DGX Spark GB10, utilizing the ARM Grace CPU, NVIDIA Blackwell GPU, and unified Grace Blackwell memory architecture. It takes full advantage of unified memory access, mixed-precision inference (FP16), and CUDA streams.
 
 ### Frontend
-The application uses Streamlit for a reactive, single-page web interface with dark and light theme support. Navigation is organized into 12 horizontal tabs: "How to Use", "Live Data Fetch", "Data Upload & Cleaning", "Data Explorer", "ML Training", "Predictions", "Models", "Vision Prediction Tools", "Options Trading", "Analysis History", "Support the Project", and "Community". Interactive visualizations, including candlestick charts with technical indicators (SMA, EMA, MACD, RSI, Bollinger Bands), are powered by Plotly. `st.session_state` manages application state and user preferences.
+The application uses Streamlit for a reactive, single-page web interface with dark and light theme support. Navigation is organized into 11 horizontal tabs: "How to Use", "Live Data Fetch", "Data Upload & Cleaning", "Data Explorer", "ML Training", "Predictions", "Models", "Options Trading", "Analysis History", "Support the Project", and "Community". Interactive visualizations, including candlestick charts with technical indicators (SMA, EMA, MACD, RSI, Bollinger Bands), are powered by Plotly. `st.session_state` manages application state and user preferences.
 
 ### Backend - 100% Local Processing
 
@@ -28,9 +30,6 @@ Both the ML Training and Predictions tabs feature stunning bio-mech style neural
 - **Auto-cleanup**: Animations clear after completion to prevent DOM artifacts
 
 The prediction system includes robust error handling with automatic fallback from Monte Carlo dropout (`training=True`) to standard inference if TensorFlow errors occur. Progress bars update smoothly for both single-day (0-100%) and multi-day predictions (0-50% for historical validation, 50-100% for future forecasting).
-
-**Local Vision Processing (YOLOv8 on Blackwell GPU)**
-The `PatternDetector` class utilizes YOLOv8 for local chart pattern detection, optimized for DGX Spark GB10. It uses the `foduucom/stockmarket-pattern-detection-yolov8` model (93.2% mAP@0.5) with CUDA acceleration and mixed precision (FP16) for Blackwell GPUs. Optimizations include unified Grace Blackwell memory access, real-time performance metrics, and GPU utilization monitoring via `pynvml`. Detected patterns include Head and Shoulders, M_Head/W_Bottom, Triangle, and StockLine. Processing involves converting Plotly charts to PNG via Kaleido, running local YOLOv8 inference, and saving annotated images.
 
 **AI Integration Strategy**
 `CSVCleaner` includes optional OpenAI integration (via Replit's AI Integrations) for intelligent column mapping in CSV files. If OpenAI credentials are not available, it gracefully falls back to rule-based column mapping.
@@ -85,14 +84,12 @@ Auto-tracking is integrated into:
 A comprehensive local `ticker_database.json` maps 300+ ticker symbols to company names, used by `CSVCleaner` for automatic company identification.
 
 **Data Storage**
-The application primarily uses in-memory processing with Pandas DataFrames and NumPy arrays. TensorFlow/Keras models can be saved and loaded for persistence. Annotated images from pattern detection are saved to the `annotated_charts/` directory.
+The application primarily uses in-memory processing with Pandas DataFrames and NumPy arrays. TensorFlow/Keras models can be saved and loaded for persistence.
 
 ## External Dependencies
 
 ### Machine Learning Frameworks
 - **TensorFlow/Keras**: For LSTM model training and prediction with ARM optimizations (XLA JIT, mixed precision FP16).
-- **PyTorch**: Used for YOLOv8 pattern detection with TensorFloat-32 (TF32) matmul on Blackwell GPU.
-- **ultralytics**: YOLOv8 implementation with CUDA acceleration.
 - **CuPy**: Optional GPU-accelerated NumPy backend for options pricing (Grace Blackwell unified memory).
 
 ### Data Processing
@@ -107,10 +104,6 @@ The application primarily uses in-memory processing with Pandas DataFrames and N
 - **Plotly**: Interactive charts and technical indicator overlays.
 - **Kaleido**: PNG conversion of Plotly charts.
 - **Streamlit**: Frontend and application server.
-- **OpenCV**: Image processing in pattern detection.
-
-### GPU Monitoring
-- **pynvml**: NVIDIA GPU monitoring.
 
 ### AI Services (Optional)
 - **OpenAI API**: For intelligent CSV column mapping (accessed via Replit's AI Integrations).
@@ -121,4 +114,3 @@ The application primarily uses in-memory processing with Pandas DataFrames and N
 ### Data Sources
 - **Alpha Vantage API**: Live stock data fetching with 20+ years of historical data.
 - **CSV file uploads**: Manual data import for offline analysis.
-- **Manual chart uploads**: PNG/JPG screenshots for pattern detection.
