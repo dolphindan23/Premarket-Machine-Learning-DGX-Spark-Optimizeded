@@ -9,7 +9,7 @@ deploymentTarget = "autoscale"
 run = ["streamlit", "run", "app.py", "--server.port", "5000"]
 
 [agent]
-integrations = ["python_openai_ai_integrations:1.0.0", "streamlit_database:1.0.0"]
+integrations = ["python_openai_ai_integrations:1.0.0"]
 
 [workflows]
 runButton = "Project"
@@ -46,14 +46,6 @@ externalPort = 6800
 [[ports]]
 localPort = 35417
 externalPort = 6000
-
-[[ports]]
-localPort = 36805
-externalPort = 8081
-
-[[ports]]
-localPort = 38215
-externalPort = 8080
 
 [[ports]]
 localPort = 39349

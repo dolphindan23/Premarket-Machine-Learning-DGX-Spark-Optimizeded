@@ -2,7 +2,7 @@
 name = "repl-nix-workspace"
 version = "0.1.0"
 description = "Stock Market AI Predictor - DGX Spark GB10 Edition"
-requires-python = ">=3.11,<3.13"
+requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.121.2",
     "kaleido>=1.2.0",
@@ -20,12 +20,19 @@ dependencies = [
     "tensorflow>=2.20.0",
     "uvicorn>=0.38.0",
     "xgboost>=3.1.1",
-    "psycopg2-binary>=2.9.9",
 ]
 
-# DGX Spark GB10 optional dependencies moved to requirements-dgx-spark.txt
-# Install separately on DGX Spark hardware with:
-#   pip install -r requirements-dgx-spark.txt
+[project.optional-dependencies]
+# DGX Spark GB10 dependencies for local GPU-accelerated pattern detection
+# Install with: pip install .[dgx]
+# Note: For CUDA support, install PyTorch from pytorch.org: 
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
+dgx = [
+    "ultralytics>=8.0.0",  # YOLOv8 for chart pattern detection
+    "torch>=2.0.0",  # PyTorch (install CUDA version separately from pytorch.org)
+    "torchvision>=0.15.0",  # Required by ultralytics
+    "pynvml>=11.5.0",  # NVIDIA GPU monitoring for DGX Spark
+]
 
 [[tool.uv.index]]
 explicit = true
