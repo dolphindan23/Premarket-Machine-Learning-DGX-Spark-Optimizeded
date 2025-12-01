@@ -3,22 +3,73 @@ Yahoo Finance Data Fetcher
 
 Free, no-API-key-required stock market data fetching using yfinance.
 Perfect for local DGX Spark deployment - users don't need any paid subscriptions.
+
+Includes fix for Chrome 136 impersonation error by using compatible browser targets.
 """
 
-import yfinance as yf
 import pandas as pd
 from datetime import datetime, timedelta
 from typing import Optional, Dict, Any, List, Tuple
+
+
+def _create_session():
+    """
+    Create a requests session with compatible browser impersonation.
+    Fixes the 'Impersonating chrome136 is not supported' error.
+    """
+    try:
+        from curl_cffi import requests as curl_requests
+        SUPPORTED_BROWSERS = ['chrome131', 'chrome124', 'chrome120', 'chrome119', 'chrome116', 'chrome110', 'chrome107', 'chrome']
+        
+        for browser in SUPPORTED_BROWSERS:
+            try:
+                session = curl_requests.Session(impersonate=browser)
+                return session
+            except Exception:
+                continue
+        
+        return curl_requests.Session()
+        
+    except ImportError:
+        return None
+
+
+def _get_ticker(symbol: str):
+    """Get a yfinance Ticker with a compatible session."""
+    import yfinance as yf
+    
+    session = _create_session()
+    if session:
+        return yf.Ticker(symbol, session=session)
+    else:
+        return yf.Ticker(symbol)
 
 
 class YahooFinanceFetcher:
     """
     Fetches stock market data from Yahoo Finance.
     No API key required - completely free for local use.
+    
+    Includes automatic browser impersonation fallback to fix Chrome 136 errors.
     """
     
     def __init__(self):
         self.last_error = None
+        self._session = None
+    
+    def _get_session(self):
+        """Get or create a compatible session."""
+        if self._session is None:
+            self._session = _create_session()
+        return self._session
+    
+    def _get_ticker(self, symbol: str):
+        """Get a yfinance Ticker with compatible session."""
+        import yfinance as yf
+        session = self._get_session()
+        if session:
+            return yf.Ticker(symbol, session=session)
+        return yf.Ticker(symbol)
     
     def search_symbol(self, query: str, limit: int = 10) -> List[Dict[str, str]]:
         """
@@ -32,9 +83,7 @@ class YahooFinanceFetcher:
             List of dicts with 'symbol' and 'name' keys
         """
         try:
-            import yfinance as yf
-            
-            ticker = yf.Ticker(query.upper())
+            ticker = self._get_ticker(query.upper())
             info = ticker.info
             
             results = []
@@ -59,6 +108,14 @@ class YahooFinanceFetcher:
             
         except Exception as e:
             self.last_error = str(e)
+            if 'Impersonating' in str(e) and 'not supported' in str(e):
+                return [{
+                    'symbol': query.upper(),
+                    'name': query.upper(),
+                    'type': 'EQUITY',
+                    'exchange': 'Unknown',
+                    'note': 'Browser impersonation issue - data may be limited'
+                }]
             return [{
                 'symbol': query.upper(),
                 'name': query.upper(),
@@ -77,7 +134,7 @@ class YahooFinanceFetcher:
             Dict with company info or None if failed
         """
         try:
-            ticker = yf.Ticker(symbol)
+            ticker = self._get_ticker(symbol)
             info = ticker.info
             
             if not info:
@@ -119,7 +176,7 @@ class YahooFinanceFetcher:
             Dict with current price data or None if failed
         """
         try:
-            ticker = yf.Ticker(symbol)
+            ticker = self._get_ticker(symbol)
             info = ticker.info
             
             if not info:
@@ -168,7 +225,7 @@ class YahooFinanceFetcher:
             Tuple of (DataFrame with OHLCV data, error message or None)
         """
         try:
-            ticker = yf.Ticker(symbol)
+            ticker = self._get_ticker(symbol)
             
             if start_date and end_date:
                 df = ticker.history(start=start_date, end=end_date, interval=interval)
@@ -211,7 +268,12 @@ class YahooFinanceFetcher:
             
         except Exception as e:
             self.last_error = str(e)
-            return None, str(e)
+            error_msg = str(e)
+            
+            if 'Impersonating' in error_msg and 'not supported' in error_msg:
+                return None, "Browser compatibility issue. Please try again or use Alpha Vantage as an alternative."
+            
+            return None, error_msg
     
     def get_intraday_data(
         self, 
