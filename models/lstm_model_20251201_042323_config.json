@@ -1,0 +1,9 @@
+{
+  "model_type": "lstm",
+  "lstm_units_1": 160,
+  "lstm_units_2": 64,
+  "dropout_rate": 0.2,
+  "epochs": 100,
+  "batch_size": 64,
+  "lookback": 60
+}
