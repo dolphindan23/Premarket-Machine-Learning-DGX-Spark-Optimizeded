@@ -2373,10 +2373,296 @@ elif st.session_state.active_tab == "👁️ Vision Prediction Tools":
     
     st.markdown("---")
     
-    vision_tab1, vision_tab2 = st.tabs(["📊 Analyze Your Data", "📤 Analyze External Images"])
+    vision_tab1, vision_tab2, vision_tab3 = st.tabs(["📊 Multi-Timeframe Analysis", "📁 Analyze Your Data", "📤 Analyze External Images"])
     
     with vision_tab1:
-        st.markdown("### 📊 AI Vision Analysis on Your Uploaded Data")
+        st.markdown("### 📊 Multi-Timeframe Pattern Detection")
+        st.markdown("*Detect actionable patterns at different trading horizons - from intraday to macro trends*")
+        
+        st.markdown("---")
+        
+        TIMEFRAME_CONFIG = {
+            "Intraday (5-15 min)": {
+                "description": "Day trading patterns - forms over hours, act within same day",
+                "interval": "5m",
+                "period": "5d",
+                "lookback_label": "Last 5 trading days",
+                "pattern_horizon": "Hours",
+                "trading_style": "Day Trading / Scalping",
+                "icon": "⚡",
+                "color": "#ff6b6b"
+            },
+            "Swing (1-4 hours)": {
+                "description": "Swing trading patterns - forms over days, hold 2-10 days",
+                "interval": "1h",
+                "period": "1mo",
+                "lookback_label": "Last 30 trading days",
+                "pattern_horizon": "Days",
+                "trading_style": "Swing Trading",
+                "icon": "📈",
+                "color": "#feca57"
+            },
+            "Weekly (Daily candles)": {
+                "description": "Position trading patterns - forms over weeks, hold 2-8 weeks",
+                "interval": "1d",
+                "period": "3mo",
+                "lookback_label": "Last 3 months",
+                "pattern_horizon": "Weeks",
+                "trading_style": "Position Trading",
+                "icon": "📊",
+                "color": "#48dbfb"
+            },
+            "Monthly (Weekly candles)": {
+                "description": "Investment patterns - forms over months, hold 2-6 months",
+                "interval": "1wk",
+                "period": "1y",
+                "lookback_label": "Last 12 months",
+                "pattern_horizon": "Months",
+                "trading_style": "Medium-term Investing",
+                "icon": "🎯",
+                "color": "#1dd1a1"
+            },
+            "Macro (Monthly candles)": {
+                "description": "Long-term trends - forms over quarters/years, multi-year holds",
+                "interval": "1mo",
+                "period": "5y",
+                "lookback_label": "Last 5 years",
+                "pattern_horizon": "Quarters/Years",
+                "trading_style": "Long-term Investing",
+                "icon": "🏛️",
+                "color": "#5f27cd"
+            }
+        }
+        
+        col_symbol, col_timeframe = st.columns(2)
+        
+        with col_symbol:
+            default_symbol = ""
+            if 'alpha_data' in st.session_state and st.session_state.alpha_data:
+                default_symbol = st.session_state.alpha_data.get('symbol', '')
+            
+            vision_symbol = st.text_input(
+                "📈 Stock Symbol",
+                value=default_symbol,
+                placeholder="AAPL, MSFT, TSLA, NVDA...",
+                help="Enter stock ticker symbol for pattern detection",
+                key='vision_multi_tf_symbol'
+            ).upper().strip()
+        
+        with col_timeframe:
+            selected_timeframe = st.selectbox(
+                "⏱️ Trading Timeframe",
+                list(TIMEFRAME_CONFIG.keys()),
+                index=2,
+                help="Choose the timeframe that matches your trading style",
+                key='vision_timeframe_select'
+            )
+        
+        tf_config = TIMEFRAME_CONFIG[selected_timeframe]
+        
+        st.info(f"""
+        {tf_config['icon']} **{selected_timeframe}** - {tf_config['description']}
+        
+        | Data Range | Pattern Horizon | Best For |
+        |------------|-----------------|----------|
+        | {tf_config['lookback_label']} | {tf_config['pattern_horizon']} | {tf_config['trading_style']} |
+        """)
+        
+        col_res, col_indicators = st.columns(2)
+        
+        with col_res:
+            mtf_resolution = st.selectbox(
+                "🔍 Chart Resolution",
+                ["Standard (1200x800)", "High (1600x1000)", "Ultra (2000x1200)"],
+                help="Higher resolution = more detail for pattern detection",
+                key='vision_mtf_resolution'
+            )
+        
+        with col_indicators:
+            mtf_indicators = st.multiselect(
+                "📉 Technical Indicators",
+                ["SMA 20", "SMA 50", "EMA 20", "Bollinger Bands"],
+                default=["SMA 20", "SMA 50"],
+                help="Add indicators to the chart",
+                key='vision_mtf_indicators'
+            )
+        
+        resolution_mapping = {
+            "Standard (1200x800)": (1200, 800),
+            "High (1600x1000)": (1600, 1000),
+            "Ultra (2000x1200)": (2000, 1200)
+        }
+        
+        st.markdown("---")
+        
+        run_mtf_analysis = st.button(
+            f"🔍 Detect {selected_timeframe} Patterns", 
+            type="primary", 
+            disabled=(not vision_symbol or not detector_status.get('model_loaded')),
+            key='run_mtf_analysis_btn'
+        )
+        
+        if not vision_symbol:
+            st.caption("👆 Enter a stock symbol to begin analysis")
+        elif not detector_status.get('model_loaded'):
+            st.warning("⚠️ Pattern detection not available. Install ultralytics on DGX Spark.")
+        
+        if run_mtf_analysis and vision_symbol:
+            st.markdown("---")
+            st.markdown(f"### 🔍 {selected_timeframe} Pattern Analysis: {vision_symbol}")
+            
+            console_output = st.empty()
+            log_messages = []
+            
+            def log_mtf(msg):
+                log_messages.append(msg)
+                console_output.code("\n".join(log_messages), language="bash")
+            
+            log_mtf("=" * 60)
+            log_mtf(f"MULTI-TIMEFRAME PATTERN DETECTION")
+            log_mtf("=" * 60)
+            log_mtf(f"[INFO] Symbol: {vision_symbol}")
+            log_mtf(f"[INFO] Timeframe: {selected_timeframe}")
+            log_mtf(f"[INFO] Data Interval: {tf_config['interval']} candles")
+            log_mtf(f"[INFO] Data Range: {tf_config['lookback_label']}")
+            log_mtf(f"[INFO] Pattern Horizon: {tf_config['pattern_horizon']}")
+            log_mtf("[INFO] Fetching data from Yahoo Finance...")
+            
+            from utils.yahoo_finance import get_yahoo_fetcher
+            from utils.data_viz import StockVisualizer
+            
+            fetcher = get_yahoo_fetcher()
+            viz = StockVisualizer()
+            
+            df_mtf, error = fetcher.get_historical_data(
+                symbol=vision_symbol,
+                period=tf_config['period'],
+                interval=tf_config['interval']
+            )
+            
+            if error or df_mtf is None or df_mtf.empty:
+                log_mtf(f"[ERROR] Failed to fetch data: {error or 'No data returned'}")
+                st.error(f"Failed to fetch data for {vision_symbol}: {error or 'No data available'}")
+            else:
+                log_mtf(f"[SUCCESS] Fetched {len(df_mtf)} candles")
+                log_mtf("[INFO] Generating pattern detection chart...")
+                
+                indicator_map = {
+                    "SMA 20": "Moving Average (20)",
+                    "SMA 50": "Moving Average (50)",
+                    "EMA 20": "EMA (20)",
+                    "Bollinger Bands": "Bollinger Bands"
+                }
+                mapped_indicators = [indicator_map.get(i, i) for i in mtf_indicators]
+                
+                mtf_fig = viz.create_candlestick(df_mtf, mapped_indicators)
+                mtf_fig.update_layout(
+                    title=f"{vision_symbol} - {selected_timeframe} ({tf_config['interval']} candles)",
+                    title_font_size=16
+                )
+                
+                width, height = resolution_mapping[mtf_resolution]
+                
+                if detector_status.get('bypass_mode'):
+                    try:
+                        if vision_detector is None:
+                            vision_detector = PatternDetector()
+                        chart_img = vision_detector.plotly_to_image(mtf_fig, width, height)
+                    except Exception as e:
+                        log_mtf(f"[ERROR] Failed to initialize PatternDetector: {str(e)}")
+                        chart_img = None
+                else:
+                    chart_img = vision_detector.plotly_to_image(mtf_fig, width, height)
+                
+                if chart_img is None:
+                    log_mtf("[ERROR] Chart conversion failed")
+                    st.error("Failed to convert chart to image")
+                else:
+                    log_mtf("[SUCCESS] Chart generated")
+                    log_mtf("[INFO] Running YOLOv8 pattern detection...")
+                    
+                    pattern_results = vision_detector.detect_patterns(chart_img, f"{vision_symbol}_{tf_config['interval']}.png")
+                    
+                    if pattern_results.get('success', False):
+                        inference_time = pattern_results.get('inference_time_ms', 0)
+                        pattern_count = pattern_results.get('count', 0)
+                        log_mtf(f"[SUCCESS] Detection complete: {pattern_count} pattern(s) found")
+                        log_mtf(f"[PERFORMANCE] Inference: {inference_time:.2f}ms")
+                        log_mtf("=" * 60)
+                        
+                        st.markdown("---")
+                        
+                        if pattern_count > 0:
+                            st.success(f"✓ Found {pattern_count} pattern(s) on {selected_timeframe} timeframe")
+                            
+                            col_chart, col_analysis = st.columns([2, 1])
+                            
+                            with col_chart:
+                                st.markdown("**📊 Annotated Chart**")
+                                if 'annotated_image' in pattern_results:
+                                    st.image(pattern_results['annotated_image'], use_container_width=True)
+                                elif 'annotated_image_url' in pattern_results:
+                                    st.image(pattern_results['annotated_image_url'], use_container_width=True)
+                            
+                            with col_analysis:
+                                st.markdown("**🎯 Pattern Analysis**")
+                                
+                                for i, detection in enumerate(pattern_results.get('detections', []), 1):
+                                    pattern_name = detection.get('pattern', detection.get('label', 'Unknown'))
+                                    confidence = detection.get('confidence', detection.get('score', 0))
+                                    confidence_pct = confidence * 100 if confidence < 1.5 else confidence
+                                    
+                                    is_bullish = any(word in pattern_name.lower() for word in ['bottom', 'w_bottom', 'ascending'])
+                                    is_bearish = any(word in pattern_name.lower() for word in ['top', 'm_head', 'head', 'descending'])
+                                    
+                                    if is_bullish:
+                                        signal_color = "🟢"
+                                        signal_text = "BULLISH"
+                                    elif is_bearish:
+                                        signal_color = "🔴"
+                                        signal_text = "BEARISH"
+                                    else:
+                                        signal_color = "🟡"
+                                        signal_text = "NEUTRAL"
+                                    
+                                    with st.container():
+                                        st.markdown(f"**{i}. {pattern_name}**")
+                                        st.markdown(f"{signal_color} **{signal_text}** | Confidence: {confidence_pct:.1f}%")
+                                        
+                                        st.markdown(f"""
+                                        <div style="background: linear-gradient(135deg, {tf_config['color']}22, {tf_config['color']}11); 
+                                                    padding: 10px; border-radius: 8px; border-left: 3px solid {tf_config['color']}; margin: 5px 0;">
+                                            <b>⏱️ Action Window:</b> {tf_config['pattern_horizon']}<br>
+                                            <b>📈 Trading Style:</b> {tf_config['trading_style']}
+                                        </div>
+                                        """, unsafe_allow_html=True)
+                                        st.markdown("---")
+                                
+                                pattern_names = [d.get('pattern', d.get('label', '')) for d in pattern_results.get('detections', [])]
+                                bullish_count = sum(1 for p in pattern_names if any(word in p.lower() for word in ['bottom', 'w_bottom', 'ascending']))
+                                bearish_count = sum(1 for p in pattern_names if any(word in p.lower() for word in ['top', 'm_head', 'head', 'descending']))
+                                
+                                st.markdown("**📋 Summary**")
+                                if bullish_count > bearish_count:
+                                    st.success(f"Overall: **BULLISH** ({bullish_count} bullish vs {bearish_count} bearish)")
+                                elif bearish_count > bullish_count:
+                                    st.error(f"Overall: **BEARISH** ({bearish_count} bearish vs {bullish_count} bullish)")
+                                else:
+                                    st.info(f"Overall: **MIXED** signals")
+                        else:
+                            st.info(f"No classic chart patterns detected on {selected_timeframe} timeframe.")
+                            st.markdown(f"""
+                            **💡 Tips:**
+                            - Try a different timeframe to find patterns at other scales
+                            - Patterns may be forming but not yet complete
+                            - Clear trends sometimes don't show classic reversal patterns
+                            """)
+                    else:
+                        log_mtf(f"[ERROR] Detection failed: {pattern_results.get('error', 'Unknown')}")
+                        st.error(f"Pattern detection failed: {pattern_results.get('error', 'Unknown')}")
+    
+    with vision_tab2:
+        st.markdown("### 📁 AI Vision Analysis on Your Uploaded Data")
         
         if 'cleaned_df' not in st.session_state or st.session_state.cleaned_df is None:
             st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
@@ -2570,7 +2856,7 @@ elif st.session_state.active_tab == "👁️ Vision Prediction Tools":
                         st.error(f"❌ Pattern detection failed: {error_msg}")
                         st.info("Check System Status above. Install ultralytics if running on DGX Spark: `pip install ultralytics`")
     
-    with vision_tab2:
+    with vision_tab3:
         st.markdown("### 📤 Analyze External Chart Screenshots")
         
         st.info("""
