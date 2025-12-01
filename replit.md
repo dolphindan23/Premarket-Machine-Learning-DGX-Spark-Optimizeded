@@ -35,8 +35,14 @@ The `PatternDetector` class utilizes YOLOv8 for local chart pattern detection, o
 **AI Integration Strategy**
 `CSVCleaner` includes optional OpenAI integration (via Replit's AI Integrations) for intelligent column mapping in CSV files. If OpenAI credentials are not available, it gracefully falls back to rule-based column mapping.
 
-**Live Data Fetching (Alpha Vantage API)**
-The `AlphaVantageFetcher` class provides real-time and historical stock market data via the Alpha Vantage API. Features include symbol search, daily/intraday data retrieval, real-time quotes, and company fundamentals. Rate limiting is enforced via a singleton `_RateLimiter` class that persists across Streamlit reruns, ensuring compliance with the free tier limits (5 requests/min, 12-second intervals). The API key is stored securely in the ALPHAVANTAGE_API_KEY environment variable.
+**Live Data Fetching (Dual Source: Yahoo Finance + Alpha Vantage)**
+The application offers two data sources for maximum flexibility:
+
+1. **Yahoo Finance (Default - Free, No API Key)**: The `YahooFinanceFetcher` class in `utils/yahoo_finance.py` provides free, unlimited stock data access. Perfect for local DGX Spark deployment and distributed applications where users shouldn't need paid API subscriptions. Features include historical data (1mo to max), real-time quotes, and company fundamentals.
+
+2. **Alpha Vantage (Optional - API Key Required)**: The `AlphaVantageFetcher` class provides real-time and historical stock market data via the Alpha Vantage API. Features include symbol search, daily/intraday data retrieval, real-time quotes, and company fundamentals. Rate limiting is enforced via a singleton `_RateLimiter` class that persists across Streamlit reruns, ensuring compliance with the free tier limits (5 requests/min, 12-second intervals). The API key is stored securely in the ALPHAVANTAGE_API_KEY environment variable.
+
+Users can switch between data sources using a radio button selector in the "Live Data Fetch" tab. Yahoo Finance is the default choice for cost-free local deployment.
 
 **Unified Data Persistence System**: Fetched data is stored in a unified `st.session_state.alpha_data` bundle containing symbol, company name, historical DataFrame, quote data, overview data, and metadata. This ensures seamless data persistence across all tabs and sub-tabs. Key features:
 - **Auto-population**: When users search and select a company, ticker symbols auto-fill in all input fields (one-time initialization)
