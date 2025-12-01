@@ -487,46 +487,405 @@ if st.session_state.active_tab == "📚 How to Use":
 
 elif st.session_state.active_tab == "📡 Live Data Fetch":
     st.header("📡 Live Stock Data Fetch")
-    st.markdown("*Fetch real-time and historical stock data using Alpha Vantage API*")
+    st.markdown("*Fetch real-time and historical stock data - choose your data source*")
     
-    st.warning("⚠️ **IMPORTANT**: Free tier limited to **25 requests per day**. Use wisely! See tips at bottom of page.")
+    data_source = st.radio(
+        "🔌 Select Data Source",
+        ["Yahoo Finance (Free - No API Key)", "Alpha Vantage (API Key Required)"],
+        horizontal=True,
+        key='data_source_selector',
+        help="Yahoo Finance is free with no API key required. Alpha Vantage offers more features but requires an API key."
+    )
     
-    from utils.alphavantage_fetcher import AlphaVantageFetcher, AlphaVantageError
+    use_yahoo = "Yahoo" in data_source
     
-    try:
-        fetcher = AlphaVantageFetcher()
-        api_status = "✅ Connected"
-    except AlphaVantageError as e:
-        st.error(f"❌ API Error: {str(e)}")
-        st.info("Please add your ALPHAVANTAGE_API_KEY to Replit Secrets")
-        api_status = "❌ Not Connected"
+    if use_yahoo:
+        st.success("✅ **Yahoo Finance Selected** - No API key required! Unlimited requests.")
+        
+        from utils.yahoo_finance import get_yahoo_fetcher
+        yahoo_fetcher = get_yahoo_fetcher()
         fetcher = None
-    
-    col_status, col_info = st.columns([2, 1])
-    
-    with col_status:
-        st.markdown(f"### API Status: {api_status}")
-        if fetcher:
-            st.success("Alpha Vantage API ready")
-            st.warning("⚠️ **Free tier: 25 requests per day** (5 per minute)")
-            st.caption("Each search, quote, fetch, or company info = 1 request")
-    
-    with col_info:
-        with st.expander("ℹ️ About Alpha Vantage"):
-            st.markdown("""
-            **Features:**
-            - Real-time stock quotes
-            - 20+ years historical data
-            - Company fundamentals
-            - Symbol search
-            
-            **Free API Key:**
-            Get yours at [alphavantage.co](https://www.alphavantage.co/support/#api-key)
-            """)
+        
+        col_status, col_info = st.columns([2, 1])
+        
+        with col_status:
+            st.markdown("### Data Source: Yahoo Finance ✅")
+            st.info("🚀 **Perfect for local deployment** - No API limits, no subscription required!")
+        
+        with col_info:
+            with st.expander("ℹ️ About Yahoo Finance"):
+                st.markdown("""
+                **Features:**
+                - Real-time stock quotes
+                - Historical data (various periods)
+                - Company fundamentals
+                - No API key needed
+                - Unlimited requests
+                
+                **Perfect for:**
+                - Local DGX Spark deployment
+                - Apps you distribute to users
+                - No recurring API costs
+                """)
+    else:
+        st.warning("⚠️ **IMPORTANT**: Free tier limited to **25 requests per day**. Use wisely!")
+        
+        from utils.alphavantage_fetcher import AlphaVantageFetcher, AlphaVantageError
+        yahoo_fetcher = None
+        
+        try:
+            fetcher = AlphaVantageFetcher()
+            api_status = "✅ Connected"
+        except AlphaVantageError as e:
+            st.error(f"❌ API Error: {str(e)}")
+            st.info("Please add your ALPHAVANTAGE_API_KEY to Replit Secrets")
+            api_status = "❌ Not Connected"
+            fetcher = None
+        
+        col_status, col_info = st.columns([2, 1])
+        
+        with col_status:
+            st.markdown(f"### API Status: {api_status}")
+            if fetcher:
+                st.success("Alpha Vantage API ready")
+                st.warning("⚠️ **Free tier: 25 requests per day** (5 per minute)")
+                st.caption("Each search, quote, fetch, or company info = 1 request")
+        
+        with col_info:
+            with st.expander("ℹ️ About Alpha Vantage"):
+                st.markdown("""
+                **Features:**
+                - Real-time stock quotes
+                - 20+ years historical data
+                - Company fundamentals
+                - Symbol search
+                
+                **Free API Key:**
+                Get yours at [alphavantage.co](https://www.alphavantage.co/support/#api-key)
+                """)
     
     st.markdown("---")
     
-    if fetcher:
+    if use_yahoo and yahoo_fetcher:
+        fetch_tab1, fetch_tab2, fetch_tab3 = st.tabs(["🔍 Search & Fetch", "📈 Real-Time Quote", "🏢 Company Info"])
+        
+        with fetch_tab1:
+            st.markdown("### 🔍 Search for Stocks")
+            
+            col_search, col_fetch = st.columns([1, 1])
+            
+            with col_search:
+                search_query_yf = st.text_input(
+                    "Enter ticker symbol",
+                    placeholder="e.g., AAPL, MSFT, TSLA, GOOGL",
+                    key='yf_stock_search',
+                    help="Enter a stock ticker symbol (e.g., AAPL for Apple)"
+                )
+                
+                search_button_yf = st.button("🔍 Lookup Symbol", type="secondary", use_container_width=True, key='yf_search_btn')
+                
+                if search_button_yf and search_query_yf and len(search_query_yf) >= 1:
+                    with st.spinner(f"Looking up '{search_query_yf.upper()}'..."):
+                        try:
+                            matches = yahoo_fetcher.search_symbol(search_query_yf)
+                            
+                            if matches:
+                                st.session_state.yf_search_results = matches
+                                st.success(f"Found symbol: {matches[0]['symbol']}")
+                            else:
+                                st.session_state.yf_search_results = []
+                                st.warning("Symbol not found. Please check the ticker.")
+                                
+                        except Exception as e:
+                            st.error(f"Lookup error: {str(e)}")
+                            st.session_state.yf_search_results = []
+                
+                if 'yf_search_results' in st.session_state and st.session_state.yf_search_results:
+                    st.markdown("---")
+                    st.markdown("**Symbol Info:**")
+                    for match in st.session_state.yf_search_results[:5]:
+                        with st.container():
+                            col1, col2, col3 = st.columns([2, 2, 1])
+                            with col1:
+                                st.markdown(f"**{match['symbol']}**")
+                            with col2:
+                                st.markdown(f"{match['name']}")
+                            with col3:
+                                if st.button("Select", key=f"yf_select_{match['symbol']}", use_container_width=True):
+                                    st.session_state.alpha_data['symbol'] = match['symbol']
+                                    st.session_state.alpha_data['company_name'] = match['name']
+                                    st.session_state.selected_symbol = match['symbol']
+                                    st.session_state.selected_company = match['name']
+                                    st.rerun()
+                            st.caption(f"{match['type']} • {match['exchange']}")
+                            st.markdown("---")
+            
+            with col_fetch:
+                st.markdown("### 📊 Fetch Historical Data")
+                
+                default_symbol_yf = st.session_state.alpha_data['symbol'] or st.session_state.get('selected_symbol', '')
+                if default_symbol_yf and 'yf_fetch_symbol_input' not in st.session_state:
+                    st.session_state.yf_fetch_symbol_input = default_symbol_yf
+                
+                symbol_input_yf = st.text_input(
+                    "Ticker Symbol",
+                    placeholder="e.g., AAPL",
+                    key='yf_fetch_symbol_input'
+                )
+                
+                period_options = {
+                    "1 Month": "1mo",
+                    "3 Months": "3mo",
+                    "6 Months": "6mo",
+                    "1 Year": "1y",
+                    "2 Years": "2y",
+                    "5 Years": "5y",
+                    "10 Years": "10y",
+                    "Max Available": "max"
+                }
+                
+                data_period = st.selectbox(
+                    "Data Range",
+                    list(period_options.keys()),
+                    index=3,
+                    key='yf_data_range_select'
+                )
+                
+                selected_period = period_options[data_period]
+                
+                st.caption("💡 Yahoo Finance provides free unlimited data - no API limits!")
+                
+                if st.button("📥 Fetch Data", type="primary", use_container_width=True, key='yf_fetch_data_btn'):
+                    if not symbol_input_yf:
+                        st.error("Please enter a ticker symbol")
+                    else:
+                        with st.spinner(f"Fetching data for {symbol_input_yf.upper()}..."):
+                            try:
+                                df, error = yahoo_fetcher.get_historical_data(
+                                    symbol_input_yf, 
+                                    period=selected_period
+                                )
+                                
+                                if error:
+                                    st.error(f"❌ Fetch error: {error}")
+                                elif df is not None and not df.empty:
+                                    company_info = yahoo_fetcher.get_company_info(symbol_input_yf)
+                                    company_name = company_info['name'] if company_info else symbol_input_yf.upper()
+                                    
+                                    st.session_state.alpha_data.update({
+                                        'symbol': symbol_input_yf.upper(),
+                                        'company_name': company_name,
+                                        'cleaned_df': df,
+                                        'last_close': df['close'].iloc[-1],
+                                        'last_date': df['date'].iloc[-1],
+                                        'cleaning_report': f"Fetched {len(df)} days of data from Yahoo Finance",
+                                        'timestamp': datetime.now()
+                                    })
+                                    
+                                    st.session_state.cleaned_df = df
+                                    st.session_state.ticker = symbol_input_yf.upper()
+                                    st.session_state.company_name = company_name
+                                    st.session_state.last_close = df['close'].iloc[-1]
+                                    st.session_state.last_date = df['date'].iloc[-1]
+                                    st.session_state.cleaning_report = f"Fetched {len(df)} days of data from Yahoo Finance"
+                                    
+                                    st.success(f"✅ Successfully fetched {len(df)} days of data for {symbol_input_yf.upper()}")
+                                    
+                                    st.markdown("### 📊 Data Preview")
+                                    st.dataframe(df.tail(20), use_container_width=True)
+                                    
+                                    st.markdown("### 📈 Quick Stats")
+                                    col1, col2, col3, col4 = st.columns(4)
+                                    with col1:
+                                        st.metric("Total Days", len(df))
+                                    with col2:
+                                        st.metric("Latest Close", f"${df['close'].iloc[-1]:.2f}")
+                                    with col3:
+                                        total_change = ((df['close'].iloc[-1] / df['close'].iloc[0]) - 1) * 100
+                                        st.metric("Total Change", f"{total_change:.2f}%")
+                                    with col4:
+                                        st.metric("Avg Volume", f"{df['volume'].mean()/1e6:.2f}M")
+                                    
+                                    csv = df.to_csv(index=False)
+                                    st.download_button(
+                                        label="💾 Download CSV",
+                                        data=csv,
+                                        file_name=f"{symbol_input_yf.upper()}_data_{datetime.now().strftime('%Y%m%d')}.csv",
+                                        mime="text/csv",
+                                        use_container_width=True
+                                    )
+                                    
+                                    st.info("✓ Data loaded and ready! Go to 'Data Explorer' or 'ML Training' to continue.")
+                                else:
+                                    st.error(f"❌ No data found for {symbol_input_yf.upper()}")
+                                    
+                            except Exception as e:
+                                st.error(f"❌ Unexpected error: {str(e)}")
+        
+        with fetch_tab2:
+            st.markdown("### 📈 Real-Time Quote")
+            
+            default_quote_symbol_yf = st.session_state.alpha_data['symbol']
+            if default_quote_symbol_yf and 'yf_quote_symbol_input' not in st.session_state:
+                st.session_state.yf_quote_symbol_input = default_quote_symbol_yf
+            
+            quote_symbol_yf = st.text_input(
+                "Enter ticker symbol for real-time quote",
+                placeholder="e.g., AAPL, MSFT, TSLA",
+                key='yf_quote_symbol_input'
+            )
+            
+            if st.button("📊 Get Quote", type="primary", use_container_width=True, key='yf_get_quote_btn'):
+                if not quote_symbol_yf:
+                    st.error("Please enter a ticker symbol")
+                else:
+                    with st.spinner(f"Fetching quote for {quote_symbol_yf.upper()}..."):
+                        try:
+                            quote = yahoo_fetcher.get_current_quote(quote_symbol_yf)
+                            
+                            if quote:
+                                st.session_state.alpha_data['quote_data'] = quote
+                                if not st.session_state.alpha_data['symbol']:
+                                    st.session_state.alpha_data['symbol'] = quote_symbol_yf.upper()
+                                
+                                st.markdown(f"### {quote['symbol']} - Latest Quote")
+                                st.caption(f"As of: {quote.get('timestamp', 'N/A')}")
+                                
+                                col1, col2, col3 = st.columns(3)
+                                with col1:
+                                    price = quote.get('price', 0)
+                                    change = quote.get('change', 0)
+                                    change_color = "green" if change >= 0 else "red"
+                                    st.markdown(f"<h2 style='color: {change_color};'>${price:.2f}</h2>", unsafe_allow_html=True)
+                                    st.caption("Current Price")
+                                
+                                with col2:
+                                    change_pct = quote.get('change_percent', 0)
+                                    st.metric("Change", f"${change:.2f}", f"{change_pct:.2f}%")
+                                
+                                with col3:
+                                    volume = quote.get('volume', 0)
+                                    st.metric("Volume", f"{volume:,}")
+                                
+                                st.markdown("---")
+                                
+                                col4, col5, col6, col7 = st.columns(4)
+                                with col4:
+                                    st.metric("Open", f"${quote.get('open', 0):.2f}")
+                                with col5:
+                                    st.metric("High", f"${quote.get('high', 0):.2f}")
+                                with col6:
+                                    st.metric("Low", f"${quote.get('low', 0):.2f}")
+                                with col7:
+                                    st.metric("Prev Close", f"${quote.get('previous_close', 0):.2f}")
+                            else:
+                                st.error(f"Could not fetch quote for {quote_symbol_yf.upper()}")
+                                
+                        except Exception as e:
+                            st.error(f"❌ Quote error: {str(e)}")
+        
+        with fetch_tab3:
+            st.markdown("### 🏢 Company Overview")
+            
+            default_overview_symbol_yf = st.session_state.alpha_data['symbol']
+            if default_overview_symbol_yf and 'yf_overview_symbol_input' not in st.session_state:
+                st.session_state.yf_overview_symbol_input = default_overview_symbol_yf
+            
+            overview_symbol_yf = st.text_input(
+                "Enter ticker symbol for company information",
+                placeholder="e.g., AAPL, MSFT, GOOGL",
+                key='yf_overview_symbol_input'
+            )
+            
+            if st.button("🔍 Get Company Info", type="primary", use_container_width=True, key='yf_get_overview_btn'):
+                if not overview_symbol_yf:
+                    st.error("Please enter a ticker symbol")
+                else:
+                    with st.spinner(f"Fetching company info for {overview_symbol_yf.upper()}..."):
+                        try:
+                            overview = yahoo_fetcher.get_company_info(overview_symbol_yf)
+                            
+                            if overview:
+                                st.session_state.alpha_data['overview_data'] = overview
+                                if not st.session_state.alpha_data['symbol']:
+                                    st.session_state.alpha_data['symbol'] = overview_symbol_yf.upper()
+                                if not st.session_state.alpha_data['company_name']:
+                                    st.session_state.alpha_data['company_name'] = overview['name']
+                                
+                                st.markdown(f"### {overview['name']} ({overview['symbol']})")
+                                st.caption(f"{overview.get('exchange', 'N/A')} • {overview.get('sector', 'N/A')} • {overview.get('industry', 'N/A')}")
+                                
+                                description = overview.get('description', 'N/A')
+                                if description and description != 'N/A':
+                                    st.markdown("#### Description")
+                                    st.write(description[:1000] + "..." if len(description) > 1000 else description)
+                                
+                                st.markdown("---")
+                                st.markdown("#### Key Metrics")
+                                
+                                col1, col2, col3, col4 = st.columns(4)
+                                with col1:
+                                    market_cap = overview.get('market_cap', 0)
+                                    if market_cap and market_cap > 0:
+                                        market_cap_b = market_cap / 1e9
+                                        st.metric("Market Cap", f"${market_cap_b:.2f}B")
+                                    else:
+                                        st.metric("Market Cap", "N/A")
+                                
+                                with col2:
+                                    pe = overview.get('pe_ratio', 'N/A')
+                                    st.metric("P/E Ratio", f"{pe:.2f}" if isinstance(pe, (int, float)) else pe)
+                                
+                                with col3:
+                                    div_yield = overview.get('dividend_yield', 0)
+                                    if div_yield and div_yield > 0:
+                                        st.metric("Dividend Yield", f"{div_yield*100:.2f}%")
+                                    else:
+                                        st.metric("Dividend Yield", "N/A")
+                                
+                                with col4:
+                                    st.metric("Currency", overview.get('currency', 'N/A'))
+                                
+                                st.markdown("---")
+                                
+                                col5, col6, col7 = st.columns(3)
+                                with col5:
+                                    week_high = overview.get('52_week_high', 'N/A')
+                                    st.metric("52 Week High", f"${week_high:.2f}" if isinstance(week_high, (int, float)) else 'N/A')
+                                
+                                with col6:
+                                    week_low = overview.get('52_week_low', 'N/A')
+                                    st.metric("52 Week Low", f"${week_low:.2f}" if isinstance(week_low, (int, float)) else 'N/A')
+                                
+                                with col7:
+                                    beta = overview.get('beta', 'N/A')
+                                    st.metric("Beta", f"{beta:.2f}" if isinstance(beta, (int, float)) else 'N/A')
+                            else:
+                                st.error(f"Could not fetch company info for {overview_symbol_yf.upper()}")
+                                
+                        except Exception as e:
+                            st.error(f"❌ Overview error: {str(e)}")
+        
+        st.markdown("---")
+        st.success("""
+        ### ✅ Yahoo Finance - No Limits!
+        
+        **Advantages:**
+        - ✓ No API key required
+        - ✓ Unlimited requests
+        - ✓ Perfect for local deployment
+        - ✓ No recurring costs for your users
+        
+        **Available Data:**
+        - Historical prices (up to max available)
+        - Real-time quotes
+        - Company fundamentals
+        - Dividends and splits data
+        
+        **Tip:** Download data as CSV to use offline!
+        """)
+    
+    elif fetcher:
         fetch_tab1, fetch_tab2, fetch_tab3 = st.tabs(["🔍 Search & Fetch", "📈 Real-Time Quote", "🏢 Company Info"])
         
         with fetch_tab1:
