@@ -2382,25 +2382,65 @@ elif st.session_state.active_tab == "👁️ Vision Prediction Tools":
         st.markdown("---")
         
         TIMEFRAME_CONFIG = {
-            "Intraday (5-15 min)": {
-                "description": "Day trading patterns - forms over hours, act within same day",
+            "Micro (1 min)": {
+                "description": "Scalping patterns - forms in minutes, action within seconds",
+                "interval": "1m",
+                "period": "1d",
+                "lookback_label": "Last trading day",
+                "pattern_horizon": "Minutes",
+                "trading_style": "Scalping / HFT",
+                "icon": "⚡",
+                "color": "#ff4757",
+                "yahoo_interval": "1m",
+                "yahoo_period": "1d",
+                "av_interval": "1min",
+                "av_outputsize": "full",
+                "requires_intraday": True
+            },
+            "Intraday (5 min)": {
+                "description": "Day trading patterns - forms over hours, action within 1-3 hours",
                 "interval": "5m",
                 "period": "5d",
                 "lookback_label": "Last 5 trading days",
                 "pattern_horizon": "Hours",
-                "trading_style": "Day Trading / Scalping",
-                "icon": "⚡",
-                "color": "#ff6b6b"
+                "trading_style": "Day Trading",
+                "icon": "🔥",
+                "color": "#ff6b6b",
+                "yahoo_interval": "5m",
+                "yahoo_period": "5d",
+                "av_interval": "5min",
+                "av_outputsize": "full",
+                "requires_intraday": True
             },
-            "Swing (1-4 hours)": {
+            "Intraday (15 min)": {
+                "description": "Intraday swing - forms over hours, hold for hours to a day",
+                "interval": "15m",
+                "period": "5d",
+                "lookback_label": "Last 5 trading days",
+                "pattern_horizon": "Hours",
+                "trading_style": "Intraday Swing",
+                "icon": "📊",
+                "color": "#ffa502",
+                "yahoo_interval": "15m",
+                "yahoo_period": "5d",
+                "av_interval": "15min",
+                "av_outputsize": "full",
+                "requires_intraday": True
+            },
+            "Swing (1 hour)": {
                 "description": "Swing trading patterns - forms over days, hold 2-10 days",
                 "interval": "1h",
                 "period": "1mo",
-                "lookback_label": "Last 30 trading days",
+                "lookback_label": "Last 30 days",
                 "pattern_horizon": "Days",
                 "trading_style": "Swing Trading",
                 "icon": "📈",
-                "color": "#feca57"
+                "color": "#feca57",
+                "yahoo_interval": "1h",
+                "yahoo_period": "1mo",
+                "av_interval": "60min",
+                "av_outputsize": "full",
+                "requires_intraday": True
             },
             "Weekly (Daily candles)": {
                 "description": "Position trading patterns - forms over weeks, hold 2-8 weeks",
@@ -2409,8 +2449,13 @@ elif st.session_state.active_tab == "👁️ Vision Prediction Tools":
                 "lookback_label": "Last 3 months",
                 "pattern_horizon": "Weeks",
                 "trading_style": "Position Trading",
-                "icon": "📊",
-                "color": "#48dbfb"
+                "icon": "📅",
+                "color": "#48dbfb",
+                "yahoo_interval": "1d",
+                "yahoo_period": "3mo",
+                "av_interval": "daily",
+                "av_outputsize": "compact",
+                "requires_intraday": False
             },
             "Monthly (Weekly candles)": {
                 "description": "Investment patterns - forms over months, hold 2-6 months",
@@ -2420,7 +2465,12 @@ elif st.session_state.active_tab == "👁️ Vision Prediction Tools":
                 "pattern_horizon": "Months",
                 "trading_style": "Medium-term Investing",
                 "icon": "🎯",
-                "color": "#1dd1a1"
+                "color": "#1dd1a1",
+                "yahoo_interval": "1wk",
+                "yahoo_period": "1y",
+                "av_interval": "weekly",
+                "av_outputsize": "full",
+                "requires_intraday": False
             },
             "Macro (Monthly candles)": {
                 "description": "Long-term trends - forms over quarters/years, multi-year holds",
@@ -2430,9 +2480,58 @@ elif st.session_state.active_tab == "👁️ Vision Prediction Tools":
                 "pattern_horizon": "Quarters/Years",
                 "trading_style": "Long-term Investing",
                 "icon": "🏛️",
-                "color": "#5f27cd"
+                "color": "#5f27cd",
+                "yahoo_interval": "1mo",
+                "yahoo_period": "5y",
+                "av_interval": "monthly",
+                "av_outputsize": "full",
+                "requires_intraday": False
             }
         }
+        
+        st.markdown("#### 📡 Data Source")
+        
+        has_session_data = False
+        session_data_info = ""
+        session_data_symbol = ""
+        if 'alpha_data' in st.session_state and st.session_state.alpha_data:
+            alpha_df = st.session_state.alpha_data.get('historical_df')
+            if alpha_df is not None and not alpha_df.empty:
+                has_session_data = True
+                session_data_symbol = st.session_state.alpha_data.get('symbol', '')
+                session_data_info = f"Live Data: {session_data_symbol} ({len(alpha_df)} rows)"
+        if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
+            cleaned_df = st.session_state.cleaned_df
+            if not cleaned_df.empty:
+                has_session_data = True
+                if session_data_info:
+                    session_data_info += f" | Uploaded: {len(cleaned_df)} rows"
+                else:
+                    session_data_info = f"Uploaded CSV: {len(cleaned_df)} rows"
+        
+        has_av_key = bool(os.getenv('ALPHAVANTAGE_API_KEY'))
+        
+        data_source_options = ["🌐 Yahoo Finance (Free)"]
+        if has_session_data:
+            data_source_options.append(f"💾 Use Session Data")
+        if has_av_key:
+            data_source_options.append("🔑 Alpha Vantage (Premium)")
+        
+        mtf_data_source = st.radio(
+            "Select Data Source",
+            data_source_options,
+            horizontal=True,
+            help="Yahoo Finance: Free, no limits. Session Data: Use already-loaded data. Alpha Vantage: Premium intraday (rate limited).",
+            key='mtf_data_source'
+        )
+        
+        if "Alpha Vantage" in mtf_data_source:
+            st.warning("⚠️ **Alpha Vantage Rate Limits:** 5 requests/min, 25 requests/day (free tier). Use sparingly!")
+        
+        if "Session Data" in mtf_data_source:
+            st.info(f"📋 **Available Data:** {session_data_info}")
+        
+        st.markdown("---")
         
         col_symbol, col_timeframe = st.columns(2)
         
@@ -2526,23 +2625,94 @@ elif st.session_state.active_tab == "👁️ Vision Prediction Tools":
             log_mtf(f"[INFO] Data Interval: {tf_config['interval']} candles")
             log_mtf(f"[INFO] Data Range: {tf_config['lookback_label']}")
             log_mtf(f"[INFO] Pattern Horizon: {tf_config['pattern_horizon']}")
-            log_mtf("[INFO] Fetching data from Yahoo Finance...")
             
-            from utils.yahoo_finance import get_yahoo_fetcher
+            if "Alpha Vantage" in mtf_data_source:
+                log_mtf(f"[CONFIG] Data Source: Alpha Vantage (Premium API)")
+            elif "Session Data" in mtf_data_source:
+                log_mtf(f"[CONFIG] Data Source: Session Data (No API Call)")
+            else:
+                log_mtf(f"[CONFIG] Data Source: Yahoo Finance (Free)")
+            
             from utils.data_viz import StockVisualizer
-            
-            fetcher = get_yahoo_fetcher()
             viz = StockVisualizer()
             
-            df_mtf, error = fetcher.get_historical_data(
-                symbol=vision_symbol,
-                period=tf_config['period'],
-                interval=tf_config['interval']
-            )
+            df_mtf = None
+            error = None
+            data_source_used = ""
+            
+            if "Session Data" in mtf_data_source:
+                log_mtf("[INFO] Using session data (no API call)...")
+                data_source_used = "Session Data"
+                
+                if 'alpha_data' in st.session_state and st.session_state.alpha_data:
+                    alpha_df = st.session_state.alpha_data.get('historical_df')
+                    if alpha_df is None or (hasattr(alpha_df, 'empty') and alpha_df.empty):
+                        alpha_df = st.session_state.alpha_data.get('cleaned_df')
+                    if alpha_df is not None and not alpha_df.empty:
+                        df_mtf = alpha_df.copy()
+                        session_symbol = st.session_state.alpha_data.get('symbol', vision_symbol)
+                        log_mtf(f"[INFO] Loaded {len(df_mtf)} rows from live data session ({session_symbol})")
+                
+                if df_mtf is None and 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
+                    df_mtf = st.session_state.cleaned_df.copy()
+                    log_mtf(f"[INFO] Loaded {len(df_mtf)} rows from uploaded CSV")
+                
+                if df_mtf is None or df_mtf.empty:
+                    error = "No session data available. Load data via 'Live Data Fetch' or 'Data Upload' tabs first."
+                    
+            elif "Alpha Vantage" in mtf_data_source:
+                log_mtf("[INFO] Fetching data from Alpha Vantage (API call)...")
+                data_source_used = "Alpha Vantage"
+                
+                try:
+                    from utils.alphavantage_fetcher import AlphaVantageFetcher, AlphaVantageError
+                    av_fetcher = AlphaVantageFetcher()
+                    
+                    if tf_config.get('requires_intraday', False):
+                        av_interval = tf_config.get('av_interval', '5min')
+                        av_outputsize = tf_config.get('av_outputsize', 'compact')
+                        log_mtf(f"[INFO] Fetching intraday data: {av_interval} interval, {av_outputsize}")
+                        df_mtf = av_fetcher.get_intraday_data(
+                            symbol=vision_symbol,
+                            interval=av_interval,
+                            outputsize=av_outputsize
+                        )
+                    else:
+                        av_outputsize = tf_config.get('av_outputsize', 'compact')
+                        log_mtf(f"[INFO] Fetching daily data: {av_outputsize}")
+                        df_mtf = av_fetcher.get_daily_data(
+                            symbol=vision_symbol,
+                            outputsize=av_outputsize
+                        )
+                    
+                    if 'date' in df_mtf.columns:
+                        df_mtf = df_mtf.set_index('date')
+                    
+                    log_mtf(f"[SUCCESS] Alpha Vantage returned {len(df_mtf)} data points")
+                    
+                except AlphaVantageError as e:
+                    error = str(e)
+                    log_mtf(f"[ERROR] Alpha Vantage API error: {error}")
+                except Exception as e:
+                    error = str(e)
+                    log_mtf(f"[ERROR] Failed to fetch Alpha Vantage data: {error}")
+                    
+            else:
+                log_mtf("[INFO] Fetching data from Yahoo Finance (free)...")
+                data_source_used = "Yahoo Finance"
+                
+                from utils.yahoo_finance import get_yahoo_fetcher
+                fetcher = get_yahoo_fetcher()
+                
+                df_mtf, error = fetcher.get_historical_data(
+                    symbol=vision_symbol,
+                    period=tf_config.get('yahoo_period', tf_config['period']),
+                    interval=tf_config.get('yahoo_interval', tf_config['interval'])
+                )
             
             if error or df_mtf is None or df_mtf.empty:
-                log_mtf(f"[ERROR] Failed to fetch data: {error or 'No data returned'}")
-                st.error(f"Failed to fetch data for {vision_symbol}: {error or 'No data available'}")
+                log_mtf(f"[ERROR] Failed to get data: {error or 'No data returned'}")
+                st.error(f"Failed to get data for {vision_symbol}: {error or 'No data available'}")
             else:
                 log_mtf(f"[SUCCESS] Fetched {len(df_mtf)} candles")
                 log_mtf("[INFO] Generating pattern detection chart...")
@@ -2557,7 +2727,7 @@ elif st.session_state.active_tab == "👁️ Vision Prediction Tools":
                 
                 mtf_fig = viz.create_candlestick(df_mtf, mapped_indicators)
                 mtf_fig.update_layout(
-                    title=f"{vision_symbol} - {selected_timeframe} ({tf_config['interval']} candles)",
+                    title=f"{vision_symbol} - {selected_timeframe} ({tf_config['interval']} candles) via {data_source_used}",
                     title_font_size=16
                 )
                 
@@ -2604,6 +2774,7 @@ elif st.session_state.active_tab == "👁️ Vision Prediction Tools":
                                     <tr><td><b>📈 Trading Style:</b></td><td>{tf_config['trading_style']}</td></tr>
                                     <tr><td><b>📊 Data Range:</b></td><td>{tf_config['lookback_label']}</td></tr>
                                     <tr><td><b>🕐 Candle Interval:</b></td><td>{tf_config['interval']}</td></tr>
+                                    <tr><td><b>📡 Data Source:</b></td><td>{data_source_used}</td></tr>
                                 </table>
                             </div>
                             """, unsafe_allow_html=True)
