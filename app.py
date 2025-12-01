@@ -2563,16 +2563,16 @@ elif st.session_state.active_tab == "👁️ Vision Prediction Tools":
                 
                 width, height = resolution_mapping[mtf_resolution]
                 
-                if detector_status.get('bypass_mode'):
-                    try:
-                        if vision_detector is None:
-                            vision_detector = PatternDetector()
-                        chart_img = vision_detector.plotly_to_image(mtf_fig, width, height)
-                    except Exception as e:
-                        log_mtf(f"[ERROR] Failed to initialize PatternDetector: {str(e)}")
-                        chart_img = None
-                else:
+                try:
+                    if vision_detector is None:
+                        log_mtf("[INFO] Initializing pattern detector...")
+                        vision_detector = PatternDetector()
                     chart_img = vision_detector.plotly_to_image(mtf_fig, width, height)
+                except Exception as e:
+                    log_mtf(f"[ERROR] Failed to initialize PatternDetector: {str(e)}")
+                    st.error(f"Pattern detector initialization failed: {str(e)}")
+                    st.info("Make sure ultralytics is installed: `pip install ultralytics`")
+                    chart_img = None
                 
                 if chart_img is None:
                     log_mtf("[ERROR] Chart conversion failed")
@@ -2594,6 +2594,19 @@ elif st.session_state.active_tab == "👁️ Vision Prediction Tools":
                         
                         if pattern_count > 0:
                             st.success(f"✓ Found {pattern_count} pattern(s) on {selected_timeframe} timeframe")
+                            
+                            st.markdown(f"""
+                            <div style="background: linear-gradient(135deg, {tf_config['color']}33, {tf_config['color']}11); 
+                                        padding: 15px; border-radius: 10px; border-left: 4px solid {tf_config['color']}; margin: 15px 0;">
+                                <h4 style="margin:0 0 10px 0;">{tf_config['icon']} {selected_timeframe} Trading Context</h4>
+                                <table style="width:100%;">
+                                    <tr><td><b>⏱️ Action Window:</b></td><td>{tf_config['pattern_horizon']}</td></tr>
+                                    <tr><td><b>📈 Trading Style:</b></td><td>{tf_config['trading_style']}</td></tr>
+                                    <tr><td><b>📊 Data Range:</b></td><td>{tf_config['lookback_label']}</td></tr>
+                                    <tr><td><b>🕐 Candle Interval:</b></td><td>{tf_config['interval']}</td></tr>
+                                </table>
+                            </div>
+                            """, unsafe_allow_html=True)
                             
                             col_chart, col_analysis = st.columns([2, 1])
                             
