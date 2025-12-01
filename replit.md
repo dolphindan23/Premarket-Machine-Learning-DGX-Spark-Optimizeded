@@ -29,8 +29,17 @@ Both the ML Training and Predictions tabs feature stunning bio-mech style neural
 
 The prediction system includes robust error handling with automatic fallback from Monte Carlo dropout (`training=True`) to standard inference if TensorFlow errors occur. Progress bars update smoothly for both single-day (0-100%) and multi-day predictions (0-50% for historical validation, 50-100% for future forecasting).
 
-**Local Vision Processing (YOLOv8 on Blackwell GPU)**
+**Local Vision Processing (YOLOv8 on Blackwell GPU) with Multi-Timeframe Analysis**
 The `PatternDetector` class utilizes YOLOv8 for local chart pattern detection, optimized for DGX Spark GB10. It uses the `foduucom/stockmarket-pattern-detection-yolov8` model (93.2% mAP@0.5) with CUDA acceleration and mixed precision (FP16) for Blackwell GPUs. Optimizations include unified Grace Blackwell memory access, real-time performance metrics, and GPU utilization monitoring via `pynvml`. Detected patterns include Head and Shoulders, M_Head/W_Bottom, Triangle, and StockLine. Processing involves converting Plotly charts to PNG via Kaleido, running local YOLOv8 inference, and saving annotated images.
+
+The Vision Prediction Tools tab now features **Multi-Timeframe Pattern Detection** with 5 trading horizons:
+- **Intraday (5-15 min)**: Day trading patterns using 5-minute candles over 5 trading days. Detects patterns that form over hours with same-day action windows.
+- **Swing (1-4 hours)**: Swing trading patterns using 1-hour candles over 30 days. Detects patterns forming over days with 2-10 day hold periods.
+- **Weekly (Daily candles)**: Position trading patterns using daily candles over 3 months. Detects patterns forming over weeks with 2-8 week hold periods.
+- **Monthly (Weekly candles)**: Investment patterns using weekly candles over 12 months. Detects patterns forming over months with 2-6 month hold periods.
+- **Macro (Monthly candles)**: Long-term trends using monthly candles over 5 years. Detects patterns forming over quarters/years.
+
+Each timeframe provides contextual analysis showing pattern horizon, trading style, and bullish/bearish signal interpretation. The system fetches live data from Yahoo Finance at the appropriate interval, generates zoomed charts focused on the selected timeframe, and runs YOLOv8 detection to find patterns at the relevant scale.
 
 **AI Integration Strategy**
 `CSVCleaner` includes optional OpenAI integration (via Replit's AI Integrations) for intelligent column mapping in CSV files. If OpenAI credentials are not available, it gracefully falls back to rule-based column mapping.
