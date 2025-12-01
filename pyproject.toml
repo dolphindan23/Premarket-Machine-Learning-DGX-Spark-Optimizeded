@@ -25,14 +25,13 @@ dependencies = [
 
 [project.optional-dependencies]
 # DGX Spark GB10 dependencies for local GPU-accelerated pattern detection
-# Install with: pip install .[dgx]
-# Note: For CUDA support, install PyTorch from pytorch.org: 
+# Install with: pip install .[dgx] on DGX Spark hardware only
+# Note: These dependencies are designed for ARM-based DGX Spark GB10 with CUDA
+# For CUDA support, install PyTorch from pytorch.org: 
 #   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
 dgx = [
-    "ultralytics>=8.0.0",  # YOLOv8 for chart pattern detection
-    "torch>=2.0.0",  # PyTorch (install CUDA version separately from pytorch.org)
-    "torchvision>=0.15.0",  # Required by ultralytics
-    "pynvml>=11.5.0",  # NVIDIA GPU monitoring for DGX Spark
+    # Note: ultralytics, torch, torchvision, pynvml should be installed manually on DGX Spark
+    # See README for DGX Spark installation instructions
 ]
 
 [[tool.uv.index]]
