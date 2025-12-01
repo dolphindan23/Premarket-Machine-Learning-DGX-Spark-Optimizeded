@@ -1697,6 +1697,7 @@ name = "repl-nix-workspace"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "curl-cffi" },
     { name = "fastapi" },
     { name = "kaleido" },
     { name = "numpy" },
@@ -1718,6 +1719,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "curl-cffi", specifier = ">=0.13.0" },
     { name = "fastapi", specifier = ">=0.121.2" },
     { name = "kaleido", specifier = ">=1.2.0" },
     { name = "numpy", specifier = ">=2.3.4" },
