@@ -424,7 +424,7 @@ if st.session_state.active_tab == "📚 Quick Start":
     
     st.subheader("📊 Step 2: Explore & Visualize")
     st.markdown("""
-    Once your data is cleaned, navigate to the **Data Explorer** tab to:
+    Once your data is cleaned, navigate to the **Technical Charts** tab to:
     - View interactive candlestick charts
     - Add technical indicators (SMA, EMA, MACD, RSI, Bollinger Bands)
     - Analyze price movements and volume patterns
@@ -737,7 +737,7 @@ elif st.session_state.active_tab == "📥 Get Data":
                                             use_container_width=True
                                         )
                                     
-                                        st.info("✓ Data loaded and ready! Go to 'Data Explorer' or 'ML Training' to continue.")
+                                        st.info("✓ Data loaded and ready! Go to 'Technical Charts' or 'Predictions' to continue.")
                                     else:
                                         st.error(f"❌ No data found for {symbol_input_yf.upper()}")
                                     
@@ -1037,7 +1037,7 @@ elif st.session_state.active_tab == "📥 Get Data":
                                         use_container_width=True
                                     )
                                 
-                                    st.info("✓ Data loaded and ready! Go to 'Data Explorer' or 'ML Training' to continue.")
+                                    st.info("✓ Data loaded and ready! Go to 'Technical Charts' or 'Predictions' to continue.")
                                 
                                 except AlphaVantageError as e:
                                     st.error(f"❌ Fetch error: {str(e)}")
@@ -1175,170 +1175,174 @@ elif st.session_state.active_tab == "📥 Get Data":
                                 st.error(f"❌ Overview error: {str(e)}")
                             except Exception as e:
                                 st.error(f"❌ Unexpected error: {str(e)}")
-    
-    st.markdown("---")
-    st.markdown("### ⚠️ Important: Daily Limit")
-    st.error("""
-    **FREE TIER LIMIT: 25 REQUESTS PER DAY**
-    
-    You have a very limited number of API calls. Each action uses 1 request:
-    - Search = 1 request
-    - Fetch Data = 1 request  
-    - Real-Time Quote = 1 request
-    - Company Info = 1 request
-    
-    **Example daily usage:**
-    - 5 searches + 5 data fetches + 5 quotes = 15 requests (10 remaining)
-    - Or: 25 data fetches for different stocks
-    
-    **How to conserve requests:**
-    ✓ Fetch data once and save/download it
-    ✓ Use the downloaded CSV for future analysis (upload via "Data Upload & Cleaning")
-    ✓ Skip unnecessary searches - if you know the ticker, use it directly
-    ✓ Avoid fetching the same stock multiple times
-    """)
-    
-    st.markdown("### 💡 Best Practices")
-    st.markdown("""
-    **Efficient Workflow:**
-    1. Know your ticker symbol beforehand (search online if needed)
-    2. Fetch "Full (20+ years)" data once per stock
-    3. Download the CSV immediately
-    4. Use "Data Upload & Cleaning" tab for subsequent sessions
-    
-    **Rate Limiting:**
-    - Minimum 12 seconds between requests (automatically enforced)
-    - This prevents exceeding the 5 requests/minute limit
-    
-    **Data Quality:**
-    - Daily data includes dividend and split adjustments
-    - "Full" range provides 20+ years of historical data
-    - Perfect for training ML models with sufficient data
-    
-    **Need More Requests?**
-    - Premium plans start at $49.99/month with unlimited daily requests
-    - Visit: https://www.alphavantage.co/premium/
-    """)
-
-elif st.session_state.active_tab == "📤 Data Upload & Cleaning":
-    st.header("📤 Smart CSV Upload & Cleaning")
-    st.markdown("Upload any CSV file with stock data. The AI agent will automatically identify and extract the required columns.")
-    
-    col1, col2 = st.columns([2, 1])
-    
-    with col1:
-        uploaded_file = st.file_uploader(
-            "Upload your stock data CSV",
-            type=['csv'],
-            help="Upload a CSV file with stock data. It should contain date, open, high, low, close, and volume data.",
-            key='csv_uploader'
-        )
-        
-        st.markdown("**OR**")
-        
-        if st.button("📊 Load Sample Data", help="Load a sample stock dataset to try the application", key='load_sample_data'):
-            st.session_state.sample_data_loaded = True
-        
-        df_raw = None
-        filename = None
-        
-        if uploaded_file is not None:
-            df_raw = pd.read_csv(uploaded_file)
-            filename = uploaded_file.name
-            st.success(f"✓ Loaded {len(df_raw)} rows and {len(df_raw.columns)} columns")
-        elif st.session_state.get('sample_data_loaded', False):
-            df_raw = pd.read_csv("sample_stock_data.csv")
-            filename = "sample_stock_data.csv"
-            st.info(f"✓ Loaded {len(df_raw)} rows of sample stock data")
             
-            cleaner = CSVCleaner()
-            result = cleaner.clean_csv(df_raw, filename=filename)
+            st.markdown("---")
+            st.markdown("### ⚠️ Important: Daily Limit")
+            st.error("""
+            **FREE TIER LIMIT: 25 REQUESTS PER DAY**
             
-            if result['success']:
-                st.session_state.cleaned_df = result['cleaned_df']
-                st.session_state.cleaning_report = result['report']
-                st.session_state.ticker = result.get('ticker', 'AAPL')
-                st.session_state.company_name = result.get('company_name', 'Apple Inc.')
-                st.session_state.last_close = result.get('last_close')
-                st.session_state.last_date = result.get('last_date')
+            You have a very limited number of API calls. Each action uses 1 request:
+            - Search = 1 request
+            - Fetch Data = 1 request  
+            - Real-Time Quote = 1 request
+            - Company Info = 1 request
+            
+            **Example daily usage:**
+            - 5 searches + 5 data fetches + 5 quotes = 15 requests (10 remaining)
+            - Or: 25 data fetches for different stocks
+            
+            **How to conserve requests:**
+            ✓ Fetch data once and save/download it
+            ✓ Use the downloaded CSV for future analysis (upload via "Upload CSV File" tab)
+            ✓ Skip unnecessary searches - if you know the ticker, use it directly
+            ✓ Avoid fetching the same stock multiple times
+            """)
+            
+            st.markdown("### 💡 Best Practices")
+            st.markdown("""
+            **Efficient Workflow:**
+            1. Know your ticker symbol beforehand (search online if needed)
+            2. Fetch "Full (20+ years)" data once per stock
+            3. Download the CSV immediately
+            4. Use "Upload CSV File" tab for subsequent sessions
+            
+            **Rate Limiting:**
+            - Minimum 12 seconds between requests (automatically enforced)
+            - This prevents exceeding the 5 requests/minute limit
+            
+            **Data Quality:**
+            - Daily data includes dividend and split adjustments
+            - "Full" range provides 20+ years of historical data
+            - Perfect for training ML models with sufficient data
+            
+            **Need More Requests?**
+            - Premium plans start at $49.99/month with unlimited daily requests
+            - Visit: https://www.alphavantage.co/premium/
+            """)
+    
+    with get_data_tab2:
+        st.subheader("📤 Smart CSV Upload & Cleaning")
+        st.markdown("Upload any CSV file with stock data. The AI agent will automatically identify and extract the required columns.")
         
-        if df_raw is not None:
-            try:
-                st.subheader("Raw Data Preview")
-                st.dataframe(df_raw.head(10), width='stretch')
+        col1, col2 = st.columns([2, 1])
+        
+        with col1:
+            uploaded_file = st.file_uploader(
+                "Upload your stock data CSV",
+                type=['csv'],
+                help="Upload a CSV file with stock data. It should contain date, open, high, low, close, and volume data.",
+                key='csv_uploader'
+            )
+            
+            st.markdown("**OR**")
+            
+            if st.button("📊 Load Sample Data", help="Load a sample stock dataset to try the application", key='load_sample_data'):
+                st.session_state.sample_data_loaded = True
+            
+            df_raw = None
+            filename = None
+            
+            if uploaded_file is not None:
+                df_raw = pd.read_csv(uploaded_file)
+                filename = uploaded_file.name
+                st.success(f"✓ Loaded {len(df_raw)} rows and {len(df_raw.columns)} columns")
+            elif st.session_state.get('sample_data_loaded', False):
+                df_raw = pd.read_csv("sample_stock_data.csv")
+                filename = "sample_stock_data.csv"
+                st.info(f"✓ Loaded {len(df_raw)} rows of sample stock data")
                 
-                st.subheader("Column Information")
-                col_info = pd.DataFrame({
-                    'Column': df_raw.columns,
-                    'Type': df_raw.dtypes.values,
-                    'Non-Null': df_raw.count().values,
-                    'Sample': [str(df_raw[col].iloc[0])[:50] if len(df_raw) > 0 else '' for col in df_raw.columns]
-                })
-                st.dataframe(col_info, width='stretch')
+                cleaner = CSVCleaner()
+                result = cleaner.clean_csv(df_raw, filename=filename)
                 
-                if st.button("🤖 Clean with AI Agent", type="primary", width='stretch', key='clean_data_btn'):
-                    with st.spinner("AI is analyzing your data and identifying required columns..."):
-                        cleaner = CSVCleaner()
-                        result = cleaner.clean_csv(df_raw, filename=filename)
+                if result['success']:
+                    st.session_state.cleaned_df = result['cleaned_df']
+                    st.session_state.cleaning_report = result['report']
+                    st.session_state.ticker = result.get('ticker', 'AAPL')
+                    st.session_state.company_name = result.get('company_name', 'Apple Inc.')
+                    st.session_state.last_close = result.get('last_close')
+                    st.session_state.last_date = result.get('last_date')
+            
+            if df_raw is not None:
+                try:
+                    st.subheader("Raw Data Preview")
+                    st.dataframe(df_raw.head(10), use_container_width=True)
+                    
+                    st.subheader("Column Information")
+                    col_info = pd.DataFrame({
+                        'Column': df_raw.columns,
+                        'Type': df_raw.dtypes.values,
+                        'Non-Null': df_raw.count().values,
+                        'Sample': [str(df_raw[col].iloc[0])[:50] if len(df_raw) > 0 else '' for col in df_raw.columns]
+                    })
+                    st.dataframe(col_info, use_container_width=True)
+                    
+                    if st.button("🤖 Clean with AI Agent", type="primary", use_container_width=True, key='clean_data_btn'):
+                        with st.spinner("AI is analyzing your data and identifying required columns..."):
+                            cleaner = CSVCleaner()
+                            result = cleaner.clean_csv(df_raw, filename=filename)
+                            
+                            if result['success']:
+                                st.session_state.cleaned_df = result['cleaned_df']
+                                st.session_state.cleaning_report = result['report']
+                                st.session_state.ticker = result.get('ticker', 'Unknown')
+                                st.session_state.company_name = result.get('company_name', 'Unknown Company')
+                                st.session_state.last_close = result.get('last_close')
+                                st.session_state.last_date = result.get('last_date')
+                                st.success("✓ Data cleaned successfully! Scroll down to see the results.")
+                            else:
+                                st.error(f"Error: {result['error']}")
+                    
+                    if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
+                        st.markdown("---")
+                        st.subheader("✨ Cleaned Data")
+                        st.dataframe(st.session_state.cleaned_df.head(20), use_container_width=True)
                         
-                        if result['success']:
-                            st.session_state.cleaned_df = result['cleaned_df']
-                            st.session_state.cleaning_report = result['report']
-                            st.session_state.ticker = result.get('ticker', 'Unknown')
-                            st.session_state.company_name = result.get('company_name', 'Unknown Company')
-                            st.session_state.last_close = result.get('last_close')
-                            st.session_state.last_date = result.get('last_date')
-                            st.success("✓ Data cleaned successfully! Scroll down to see the results.")
-                        else:
-                            st.error(f"Error: {result['error']}")
-                
-                if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
-                    st.markdown("---")
-                    st.subheader("✨ Cleaned Data")
-                    st.dataframe(st.session_state.cleaned_df.head(20), width='stretch')
-                    
-                    st.subheader("📋 Cleaning Report")
-                    if 'cleaning_report' in st.session_state:
-                        st.info(st.session_state.cleaning_report)
-                    
-                    st.subheader("📊 Data Statistics")
-                    st.dataframe(st.session_state.cleaned_df.describe(), width='stretch')
-                    
-                    csv = st.session_state.cleaned_df.to_csv(index=False)
-                    st.download_button(
-                        label="💾 Download Cleaned CSV",
-                        data=csv,
-                        file_name=f"cleaned_stock_data_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
-                        mime="text/csv",
-                        width='stretch'
-                    )
-                    
-            except Exception as e:
-                st.error(f"Error loading file: {str(e)}")
-    
-    with col2:
-        st.markdown("### Required Columns")
-        st.markdown("""
-        The AI will identify and extract:
-        - **Date**: Trading date
-        - **Open**: Opening price
-        - **High**: Highest price
-        - **Low**: Lowest price
-        - **Close**: Closing price
-        - **Volume**: Trading volume
-        """)
+                        st.subheader("📋 Cleaning Report")
+                        if 'cleaning_report' in st.session_state:
+                            st.info(st.session_state.cleaning_report)
+                        
+                        st.subheader("📊 Data Statistics")
+                        st.dataframe(st.session_state.cleaned_df.describe(), use_container_width=True)
+                        
+                        csv = st.session_state.cleaned_df.to_csv(index=False)
+                        st.download_button(
+                            label="💾 Download Cleaned CSV",
+                            data=csv,
+                            file_name=f"cleaned_stock_data_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
+                            mime="text/csv",
+                            use_container_width=True
+                        )
+                        
+                except Exception as e:
+                    st.error(f"Error loading file: {str(e)}")
         
-        st.markdown("### Features")
-        st.markdown("""
-        ✓ Auto-detect columns  
-        ✓ Handle missing data  
-        ✓ Convert data types  
-        ✓ Remove duplicates  
-        ✓ Sort by date  
-        ✓ Validate ranges  
-        """)
+        with col2:
+            st.markdown("### Required Columns")
+            st.markdown("""
+            The AI will identify and extract:
+            - **Date**: Trading date
+            - **Open**: Opening price
+            - **High**: Highest price
+            - **Low**: Lowest price
+            - **Close**: Closing price
+            - **Volume**: Trading volume
+            """)
+            
+            st.markdown("### Features")
+            st.markdown("""
+            ✓ Auto-detect columns  
+            ✓ Handle missing data  
+            ✓ Convert data types  
+            ✓ Remove duplicates  
+            ✓ Sort by date  
+            ✓ Validate ranges  
+            """)
+        
+        from utils.educational_content import get_data_education, render_education_section
+        st.markdown("---")
+        render_education_section(get_data_education())
 
-elif st.session_state.active_tab == "📊 Data Explorer":
+elif st.session_state.active_tab == "📊 Technical Charts":
     st.header("📊 Data Explorer & Technical Analysis")
     
     show_data_indicator()
