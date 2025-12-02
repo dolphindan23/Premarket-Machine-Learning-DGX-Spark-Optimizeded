@@ -38,6 +38,24 @@ A local `ticker_database.json` maps 300+ ticker symbols to company names.
 **Prediction History System**
 The Prediction History tab automatically logs predictions to a local SQLite database (`prediction_history.db`) for persistence across sessions. It captures detailed prediction settings, results, metrics, and future forecasts. Features include sortable/filterable tables, detailed cards with charts, and export options (CSV/JSON).
 
+**Advanced Analysis Tabs (NEW)**
+Three new analysis tabs after Predictions, adapted from ErikThiart/ai-stock-dashboard:
+- **AI Market Analysis** - Signal strength scoring (0-100), AI-generated market narrative, technical indicator summaries, and Bollinger Bands analysis
+- **Advanced Technical** - Multi-panel charts with candlestick + volume + MACD + RSI/Stochastic panels, downloadable indicator data
+- **Performance Analysis** - Key metrics (Sharpe, Sortino, max drawdown), cumulative returns, drawdown analysis, volatility charts, and monthly returns heatmap
+
+The `utils/advanced_analysis.py` module provides:
+- `StockAnalyzer` class for indicator calculations and market analysis generation
+- `create_advanced_chart()` for multi-panel technical charts
+- `create_performance_charts()` for cumulative returns, drawdown, and volatility visualizations
+- `create_returns_heatmap()` for monthly performance color-coded by year
+
+**Enhanced Data Explorer**
+The Data Explorer tab now offers three view modes:
+1. **Multi-Graph Dashboard** - Advanced charts with cumulative returns, drawdown, volatility, and heatmap panels
+2. **Single Chart View** - Traditional candlestick/line/OHLC with technical indicators
+3. **Data Table** - Raw data with optional technical indicator columns
+
 **Data Storage**
 The application primarily uses in-memory processing. TensorFlow/Keras models can be saved/loaded. Annotated images are saved to `annotated_charts/`. Prediction history is stored in a local SQLite database.
 

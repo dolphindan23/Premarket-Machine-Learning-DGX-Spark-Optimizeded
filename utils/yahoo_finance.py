@@ -16,21 +16,37 @@ def _create_session():
     """
     Create a requests session with compatible browser impersonation.
     Fixes the 'Impersonating chrome136 is not supported' error.
+    Falls back to standard requests if curl_cffi fails.
     """
     try:
         from curl_cffi import requests as curl_requests
-        SUPPORTED_BROWSERS = ['chrome131', 'chrome124', 'chrome120', 'chrome119', 'chrome116', 'chrome110', 'chrome107', 'chrome']
+        SUPPORTED_BROWSERS = ['chrome110', 'chrome107', 'chrome', 'safari15_3', 'safari', 'edge99']
         
         for browser in SUPPORTED_BROWSERS:
             try:
                 session = curl_requests.Session(impersonate=browser)
+                session.get("https://finance.yahoo.com", timeout=5)
                 return session
             except Exception:
                 continue
         
-        return curl_requests.Session()
+        try:
+            session = curl_requests.Session()
+            return session
+        except:
+            pass
         
     except ImportError:
+        pass
+    
+    try:
+        import requests
+        session = requests.Session()
+        session.headers.update({
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+        })
+        return session
+    except:
         return None
 
 

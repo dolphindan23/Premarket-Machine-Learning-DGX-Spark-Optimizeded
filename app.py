@@ -342,6 +342,9 @@ tab_options = [
     "📊 Data Explorer", 
     "🧠 ML Training",
     "🎯 Predictions",
+    "🤖 AI Market Analysis",
+    "📈 Advanced Technical",
+    "📉 Performance Analysis",
     "📜 Prediction History",
     "💾 Models",
     "👁️ Vision Prediction Tools",
@@ -1324,77 +1327,203 @@ elif st.session_state.active_tab == "📊 Data Explorer":
     
     if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
         df = st.session_state.cleaned_df
+        symbol = st.session_state.alpha_data.get('symbol', 'Stock') if 'alpha_data' in st.session_state else 'Stock'
         
-        col1, col2, col3 = st.columns(3)
+        from utils.advanced_analysis import StockAnalyzer
+        analyzer = StockAnalyzer()
+        
+        close_col = analyzer._get_column(df, ['Close', 'close', 'Adj Close', 'adj_close'])
+        high_col = analyzer._get_column(df, ['High', 'high'])
+        low_col = analyzer._get_column(df, ['Low', 'low'])
+        volume_col = analyzer._get_column(df, ['Volume', 'volume'])
+        
+        col1, col2, col3, col4, col5 = st.columns(5)
+        
         with col1:
-            st.markdown('<div class="metric-card">', unsafe_allow_html=True)
             st.metric("Total Days", len(df))
-            st.markdown('</div>', unsafe_allow_html=True)
         
         with col2:
-            st.markdown('<div class="metric-card">', unsafe_allow_html=True)
-            if 'close' in df.columns:
-                latest_price = df['close'].iloc[-1]
+            if close_col:
+                latest_price = df[close_col].iloc[-1]
                 st.metric("Latest Close", f"${latest_price:.2f}")
-            st.markdown('</div>', unsafe_allow_html=True)
         
         with col3:
-            st.markdown('<div class="metric-card">', unsafe_allow_html=True)
-            if 'close' in df.columns and len(df) > 1:
-                price_change = ((df['close'].iloc[-1] / df['close'].iloc[0]) - 1) * 100
-                st.metric("Total Change", f"{price_change:.2f}%")
-            st.markdown('</div>', unsafe_allow_html=True)
+            if close_col and len(df) > 1:
+                price_change = ((df[close_col].iloc[-1] / df[close_col].iloc[0]) - 1) * 100
+                st.metric("Total Change", f"{price_change:+.2f}%")
+        
+        with col4:
+            if high_col and low_col and close_col:
+                high_52w = df[high_col].max()
+                low_52w = df[low_col].min()
+                st.metric("52W High/Low", f"${high_52w:.0f} / ${low_52w:.0f}")
+        
+        with col5:
+            if volume_col:
+                avg_vol = df[volume_col].mean()
+                st.metric("Avg Volume", f"{avg_vol/1e6:.2f}M")
         
         st.markdown("---")
         
+        explorer_view = st.radio(
+            "View Mode",
+            ["📊 Multi-Graph Dashboard", "📈 Single Chart View", "📋 Data Table"],
+            horizontal=True,
+            key="explorer_view_mode"
+        )
+        
         viz = StockVisualizer()
         
-        if 'chart_type' not in st.session_state:
-            st.session_state.chart_type = "Candlestick"
+        if explorer_view == "📊 Multi-Graph Dashboard":
+            from utils.advanced_analysis import create_advanced_chart, create_performance_charts, create_returns_heatmap
+            from plotly.subplots import make_subplots
+            
+            st.subheader(f"📊 {symbol} Multi-Graph Dashboard")
+            
+            col_range, col_empty = st.columns([1, 3])
+            with col_range:
+                dash_range = st.selectbox(
+                    "Data Range",
+                    ["Last 30 Days", "Last 60 Days", "Last 90 Days", "Last 180 Days", "All Data"],
+                    index=2,
+                    key="dashboard_range"
+                )
+                range_map = {"Last 30 Days": 30, "Last 60 Days": 60, "Last 90 Days": 90, "Last 180 Days": 180, "All Data": len(df)}
+                df_display = df.tail(range_map[dash_range])
+            
+            advanced_fig = create_advanced_chart(df_display, symbol)
+            if advanced_fig:
+                st.plotly_chart(advanced_fig, use_container_width=True)
+            
+            st.markdown("---")
+            
+            col_perf1, col_perf2 = st.columns(2)
+            
+            cumulative_fig, drawdown_fig, volatility_fig = create_performance_charts(df_display, symbol)
+            
+            with col_perf1:
+                if cumulative_fig:
+                    st.plotly_chart(cumulative_fig, use_container_width=True)
+            
+            with col_perf2:
+                if drawdown_fig:
+                    st.plotly_chart(drawdown_fig, use_container_width=True)
+            
+            st.markdown("---")
+            
+            col_vol, col_heat = st.columns(2)
+            
+            with col_vol:
+                if volatility_fig:
+                    st.plotly_chart(volatility_fig, use_container_width=True)
+            
+            with col_heat:
+                heatmap_fig = create_returns_heatmap(df)
+                if heatmap_fig:
+                    st.plotly_chart(heatmap_fig, use_container_width=True)
+                else:
+                    st.info("Monthly heatmap requires date-indexed data")
+            
+            st.markdown("---")
+            
+            st.subheader("📊 Key Statistics")
+            
+            metrics = analyzer.calculate_performance_metrics(df_display)
+            
+            if metrics:
+                stat_col1, stat_col2, stat_col3, stat_col4 = st.columns(4)
+                
+                with stat_col1:
+                    st.markdown("**Returns**")
+                    st.write(f"Total: {metrics.get('total_return', 0):.2f}%")
+                    st.write(f"Annual: {metrics.get('annual_return', 0):.2f}%")
+                
+                with stat_col2:
+                    st.markdown("**Risk**")
+                    st.write(f"Volatility: {metrics.get('annual_volatility', 0):.2f}%")
+                    st.write(f"Max DD: {metrics.get('max_drawdown', 0):.2f}%")
+                
+                with stat_col3:
+                    st.markdown("**Risk-Adjusted**")
+                    st.write(f"Sharpe: {metrics.get('sharpe_ratio', 0):.2f}")
+                    st.write(f"Sortino: {metrics.get('sortino_ratio', 0):.2f}")
+                
+                with stat_col4:
+                    st.markdown("**Trading Stats**")
+                    st.write(f"Win Rate: {metrics.get('win_rate', 0):.1f}%")
+                    st.write(f"Days: {metrics.get('total_days', 0)}")
         
-        if 'selected_indicators' not in st.session_state:
-            st.session_state.selected_indicators = ["Moving Average (20)"]
+        elif explorer_view == "📈 Single Chart View":
+            if 'chart_type' not in st.session_state:
+                st.session_state.chart_type = "Candlestick"
+            
+            if 'selected_indicators' not in st.session_state:
+                st.session_state.selected_indicators = ["Moving Average (20)"]
+            
+            col_chart, col_ind = st.columns([1, 2])
+            
+            with col_chart:
+                chart_type = st.selectbox(
+                    "Chart Type", 
+                    ["Candlestick", "Line Chart", "OHLC"],
+                    key="chart_type_selector",
+                    index=["Candlestick", "Line Chart", "OHLC"].index(st.session_state.chart_type)
+                )
+                st.session_state.chart_type = chart_type
+            
+            with col_ind:
+                indicators = st.multiselect(
+                    "Technical Indicators",
+                    [
+                        "Moving Average (20)",
+                        "Moving Average (50)",
+                        "SMA (100)",
+                        "SMA (200)",
+                        "EMA (20)",
+                        "EMA (50)",
+                        "RSI",
+                        "MACD",
+                        "Bollinger Bands"
+                    ],
+                    default=st.session_state.selected_indicators,
+                    key="indicator_selector"
+                )
+                st.session_state.selected_indicators = indicators
+            
+            if chart_type == "Candlestick":
+                fig = viz.create_candlestick(df, indicators)
+            elif chart_type == "Line Chart":
+                fig = viz.create_line_chart(df, indicators)
+            else:
+                fig = viz.create_ohlc(df, indicators)
+            
+            st.plotly_chart(fig, use_container_width=True)
+            
+            show_volume = st.checkbox("Show Volume Chart", key='show_volume_chart')
+            
+            if show_volume:
+                volume_fig = viz.create_volume_chart(df)
+                st.plotly_chart(volume_fig, use_container_width=True)
         
-        chart_type = st.selectbox(
-            "Select Chart Type", 
-            ["Candlestick", "Line Chart", "OHLC"],
-            key="chart_type_selector",
-            index=["Candlestick", "Line Chart", "OHLC"].index(st.session_state.chart_type)
-        )
-        st.session_state.chart_type = chart_type
-        
-        indicators = st.multiselect(
-            "Add Technical Indicators",
-            [
-                "Moving Average (20)",
-                "Moving Average (50)",
-                "SMA (100)",
-                "SMA (200)",
-                "EMA (20)",
-                "EMA (50)",
-                "RSI",
-                "MACD",
-                "Bollinger Bands"
-            ],
-            default=st.session_state.selected_indicators,
-            key="indicator_selector"
-        )
-        st.session_state.selected_indicators = indicators
-        
-        if chart_type == "Candlestick":
-            fig = viz.create_candlestick(df, indicators)
-        elif chart_type == "Line Chart":
-            fig = viz.create_line_chart(df, indicators)
         else:
-            fig = viz.create_ohlc(df, indicators)
-        
-        st.plotly_chart(fig, width='stretch')
-        
-        show_volume = st.checkbox("Show Volume Chart", key='show_volume_chart')
-        
-        if show_volume:
-            volume_fig = viz.create_volume_chart(df)
-            st.plotly_chart(volume_fig, width='stretch')
+            st.subheader("📋 Data Table")
+            
+            df_with_ind = analyzer.calculate_technical_indicators(df)
+            
+            show_indicators = st.checkbox("Include Technical Indicators", value=True, key="show_table_indicators")
+            
+            if show_indicators:
+                st.dataframe(df_with_ind.tail(100), use_container_width=True)
+            else:
+                st.dataframe(df.tail(100), use_container_width=True)
+            
+            csv_data = df_with_ind.to_csv() if show_indicators else df.to_csv()
+            st.download_button(
+                label="💾 Download Data",
+                data=csv_data,
+                file_name=f"{symbol}_data.csv",
+                mime="text/csv"
+            )
         
     else:
         st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
@@ -1862,6 +1991,422 @@ elif st.session_state.active_tab == "🎯 Predictions":
     
     else:
         st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
+
+elif st.session_state.active_tab == "🤖 AI Market Analysis":
+    st.header("🤖 AI-Powered Market Analysis")
+    st.markdown("*Intelligent market insights using technical indicators and pattern recognition*")
+    
+    show_data_indicator()
+    st.markdown("---")
+    
+    from utils.advanced_analysis import StockAnalyzer, create_advanced_chart
+    
+    df = None
+    symbol = "Stock"
+    
+    if 'alpha_data' in st.session_state and st.session_state.alpha_data.get('cleaned_df') is not None:
+        df = st.session_state.alpha_data['cleaned_df']
+        symbol = st.session_state.alpha_data.get('symbol', 'Stock')
+    elif 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
+        df = st.session_state.cleaned_df
+    
+    if df is not None and not df.empty:
+        analyzer = StockAnalyzer()
+        
+        signal_info = analyzer.get_signal_strength(df)
+        
+        col1, col2, col3, col4 = st.columns(4)
+        
+        with col1:
+            st.markdown(f"""
+            <div style='background: linear-gradient(135deg, {signal_info['color']}22, {signal_info['color']}44); 
+                        padding: 20px; border-radius: 10px; text-align: center; border: 2px solid {signal_info['color']};'>
+                <div style='font-size: 2.5em; font-weight: bold; color: {signal_info['color']};'>{signal_info['score']}</div>
+                <div style='font-size: 1.2em; color: {signal_info['color']};'>{signal_info['signal']}</div>
+                <div style='font-size: 0.9em; color: #888; margin-top: 5px;'>Signal Strength</div>
+            </div>
+            """, unsafe_allow_html=True)
+        
+        df_with_indicators = analyzer.calculate_technical_indicators(df)
+        latest = df_with_indicators.iloc[-1]
+        
+        close_col = analyzer._get_column(df, ['Close', 'close', 'Adj Close', 'adj_close'])
+        current_price = latest[close_col] if close_col else 0
+        
+        with col2:
+            rsi = latest.get('RSI', 50)
+            rsi_color = '#ff4444' if rsi > 70 else '#00ff88' if rsi < 30 else '#ffff00'
+            st.markdown(f"""
+            <div style='background: rgba(0,0,0,0.3); padding: 20px; border-radius: 10px; text-align: center;'>
+                <div style='font-size: 2em; font-weight: bold; color: {rsi_color};'>{rsi:.1f}</div>
+                <div style='font-size: 1em; color: #888;'>RSI (14)</div>
+                <div style='font-size: 0.8em; color: {rsi_color};'>{'Overbought' if rsi > 70 else 'Oversold' if rsi < 30 else 'Neutral'}</div>
+            </div>
+            """, unsafe_allow_html=True)
+        
+        with col3:
+            macd = latest.get('MACD', 0)
+            macd_signal = latest.get('MACD_signal', 0)
+            macd_diff = macd - macd_signal if pd.notna(macd) and pd.notna(macd_signal) else 0
+            macd_color = '#00ff88' if macd_diff > 0 else '#ff4444'
+            st.markdown(f"""
+            <div style='background: rgba(0,0,0,0.3); padding: 20px; border-radius: 10px; text-align: center;'>
+                <div style='font-size: 2em; font-weight: bold; color: {macd_color};'>{macd:.3f}</div>
+                <div style='font-size: 1em; color: #888;'>MACD</div>
+                <div style='font-size: 0.8em; color: {macd_color};'>{'Bullish' if macd_diff > 0 else 'Bearish'}</div>
+            </div>
+            """, unsafe_allow_html=True)
+        
+        with col4:
+            atr = latest.get('ATR', 0)
+            atr_pct = (atr / current_price * 100) if current_price > 0 and pd.notna(atr) else 0
+            vol_color = '#ff9500' if atr_pct > 3 else '#00ff88'
+            st.markdown(f"""
+            <div style='background: rgba(0,0,0,0.3); padding: 20px; border-radius: 10px; text-align: center;'>
+                <div style='font-size: 2em; font-weight: bold; color: {vol_color};'>{atr_pct:.2f}%</div>
+                <div style='font-size: 1em; color: #888;'>ATR Volatility</div>
+                <div style='font-size: 0.8em; color: {vol_color};'>{'High' if atr_pct > 3 else 'Normal'}</div>
+            </div>
+            """, unsafe_allow_html=True)
+        
+        st.markdown("---")
+        
+        st.subheader("📝 AI Market Narrative")
+        
+        analysis = analyzer.generate_market_analysis(df, symbol)
+        
+        for point in analysis:
+            st.markdown(point)
+        
+        st.markdown("---")
+        
+        st.subheader("📊 Technical Indicator Summary")
+        
+        col_ind1, col_ind2 = st.columns(2)
+        
+        with col_ind1:
+            st.markdown("##### Moving Averages")
+            sma_20 = latest.get('SMA_20')
+            sma_50 = latest.get('SMA_50')
+            sma_200 = latest.get('SMA_200')
+            
+            ma_data = []
+            if pd.notna(sma_20):
+                status = "Above" if current_price > sma_20 else "Below"
+                color = "🟢" if current_price > sma_20 else "🔴"
+                ma_data.append({"Indicator": "SMA 20", "Value": f"${sma_20:.2f}", "Price vs MA": f"{color} {status}"})
+            if pd.notna(sma_50):
+                status = "Above" if current_price > sma_50 else "Below"
+                color = "🟢" if current_price > sma_50 else "🔴"
+                ma_data.append({"Indicator": "SMA 50", "Value": f"${sma_50:.2f}", "Price vs MA": f"{color} {status}"})
+            if pd.notna(sma_200):
+                status = "Above" if current_price > sma_200 else "Below"
+                color = "🟢" if current_price > sma_200 else "🔴"
+                ma_data.append({"Indicator": "SMA 200", "Value": f"${sma_200:.2f}", "Price vs MA": f"{color} {status}"})
+            
+            if ma_data:
+                st.dataframe(pd.DataFrame(ma_data), hide_index=True, use_container_width=True)
+        
+        with col_ind2:
+            st.markdown("##### Momentum Indicators")
+            
+            momentum_data = []
+            
+            rsi = latest.get('RSI')
+            if pd.notna(rsi):
+                signal = "Overbought" if rsi > 70 else "Oversold" if rsi < 30 else "Neutral"
+                color = "🔴" if rsi > 70 else "🟢" if rsi < 30 else "🟡"
+                momentum_data.append({"Indicator": "RSI (14)", "Value": f"{rsi:.1f}", "Signal": f"{color} {signal}"})
+            
+            stoch_k = latest.get('Stoch_K')
+            if pd.notna(stoch_k):
+                signal = "Overbought" if stoch_k > 80 else "Oversold" if stoch_k < 20 else "Neutral"
+                color = "🔴" if stoch_k > 80 else "🟢" if stoch_k < 20 else "🟡"
+                momentum_data.append({"Indicator": "Stochastic %K", "Value": f"{stoch_k:.1f}", "Signal": f"{color} {signal}"})
+            
+            macd = latest.get('MACD')
+            macd_sig = latest.get('MACD_signal')
+            if pd.notna(macd) and pd.notna(macd_sig):
+                signal = "Bullish" if macd > macd_sig else "Bearish"
+                color = "🟢" if macd > macd_sig else "🔴"
+                momentum_data.append({"Indicator": "MACD", "Value": f"{macd:.4f}", "Signal": f"{color} {signal}"})
+            
+            if momentum_data:
+                st.dataframe(pd.DataFrame(momentum_data), hide_index=True, use_container_width=True)
+        
+        st.markdown("---")
+        
+        st.subheader("📈 Bollinger Bands Analysis")
+        
+        bb_upper = latest.get('BB_upper')
+        bb_middle = latest.get('BB_middle')
+        bb_lower = latest.get('BB_lower')
+        
+        if all(pd.notna(x) for x in [bb_upper, bb_middle, bb_lower]):
+            bb_width = ((bb_upper - bb_lower) / bb_middle) * 100
+            
+            if current_price > bb_upper:
+                bb_position = "Above Upper Band (Overbought)"
+                bb_color = "#ff4444"
+            elif current_price < bb_lower:
+                bb_position = "Below Lower Band (Oversold)"
+                bb_color = "#00ff88"
+            elif current_price > bb_middle:
+                bb_position = "Between Middle and Upper Band"
+                bb_color = "#ffff00"
+            else:
+                bb_position = "Between Lower and Middle Band"
+                bb_color = "#ffff00"
+            
+            col_bb1, col_bb2, col_bb3 = st.columns(3)
+            with col_bb1:
+                st.metric("Upper Band", f"${bb_upper:.2f}")
+            with col_bb2:
+                st.metric("Middle Band (SMA 20)", f"${bb_middle:.2f}")
+            with col_bb3:
+                st.metric("Lower Band", f"${bb_lower:.2f}")
+            
+            st.markdown(f"**Current Position:** <span style='color: {bb_color};'>{bb_position}</span>", unsafe_allow_html=True)
+            st.markdown(f"**Band Width:** {bb_width:.2f}% (Volatility indicator)")
+    else:
+        st.info("👆 Please load stock data via 'Live Data Fetch' or 'Data Upload & Cleaning' tab first.")
+        st.markdown("""
+        ### What you'll see here:
+        - **Signal Strength Score** - Overall buy/sell signal from 0-100
+        - **AI Market Narrative** - Intelligent analysis of price action, momentum, and trends
+        - **Technical Indicator Summary** - Quick view of all key indicators
+        - **Bollinger Bands Analysis** - Volatility and price position analysis
+        """)
+
+elif st.session_state.active_tab == "📈 Advanced Technical":
+    st.header("📈 Advanced Technical Analysis")
+    st.markdown("*Multi-panel technical charts with comprehensive indicator overlay*")
+    
+    show_data_indicator()
+    st.markdown("---")
+    
+    from utils.advanced_analysis import StockAnalyzer, create_advanced_chart
+    
+    df = None
+    symbol = "Stock"
+    
+    if 'alpha_data' in st.session_state and st.session_state.alpha_data.get('cleaned_df') is not None:
+        df = st.session_state.alpha_data['cleaned_df']
+        symbol = st.session_state.alpha_data.get('symbol', 'Stock')
+    elif 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
+        df = st.session_state.cleaned_df
+    
+    if df is not None and not df.empty:
+        st.subheader(f"📊 {symbol} Multi-Panel Technical Chart")
+        
+        col_chart_settings, col_chart_range = st.columns([2, 1])
+        
+        with col_chart_range:
+            data_range = st.selectbox(
+                "Data Range",
+                ["Last 30 Days", "Last 60 Days", "Last 90 Days", "Last 180 Days", "All Data"],
+                index=2,
+                key="advanced_tech_range"
+            )
+            
+            range_map = {
+                "Last 30 Days": 30,
+                "Last 60 Days": 60,
+                "Last 90 Days": 90,
+                "Last 180 Days": 180,
+                "All Data": len(df)
+            }
+            days = range_map[data_range]
+            df_display = df.tail(days)
+        
+        advanced_fig = create_advanced_chart(df_display, symbol)
+        if advanced_fig:
+            st.plotly_chart(advanced_fig, use_container_width=True)
+        else:
+            st.error("Unable to create chart. Please check your data format.")
+        
+        st.markdown("---")
+        
+        st.subheader("📋 Technical Indicator Data Table")
+        
+        analyzer = StockAnalyzer()
+        df_with_indicators = analyzer.calculate_technical_indicators(df_display)
+        
+        indicator_cols = ['SMA_20', 'SMA_50', 'EMA_12', 'EMA_26', 'MACD', 'MACD_signal', 
+                         'RSI', 'BB_upper', 'BB_middle', 'BB_lower', 'ATR', 'Stoch_K', 'Stoch_D']
+        
+        close_col = analyzer._get_column(df, ['Close', 'close', 'Adj Close', 'adj_close'])
+        available_cols = [close_col] if close_col else []
+        available_cols += [col for col in indicator_cols if col in df_with_indicators.columns]
+        
+        display_df = df_with_indicators[available_cols].tail(20).round(4)
+        st.dataframe(display_df, use_container_width=True)
+        
+        csv_data = df_with_indicators[available_cols].to_csv()
+        st.download_button(
+            label="💾 Download Technical Data",
+            data=csv_data,
+            file_name=f"{symbol}_technical_analysis.csv",
+            mime="text/csv"
+        )
+    else:
+        st.info("👆 Please load stock data via 'Live Data Fetch' or 'Data Upload & Cleaning' tab first.")
+        st.markdown("""
+        ### What you'll see here:
+        - **Price Action Chart** - Candlestick with SMA 20/50/200 and Bollinger Bands overlay
+        - **Volume Panel** - Color-coded volume bars
+        - **MACD Panel** - MACD line, signal line, and histogram
+        - **RSI & Stochastic Panel** - Momentum oscillators with overbought/oversold zones
+        """)
+
+elif st.session_state.active_tab == "📉 Performance Analysis":
+    st.header("📉 Performance Analysis")
+    st.markdown("*Comprehensive risk-adjusted returns and portfolio metrics*")
+    
+    show_data_indicator()
+    st.markdown("---")
+    
+    from utils.advanced_analysis import StockAnalyzer, create_performance_charts, create_returns_heatmap
+    
+    df = None
+    symbol = "Stock"
+    
+    if 'alpha_data' in st.session_state and st.session_state.alpha_data.get('cleaned_df') is not None:
+        df = st.session_state.alpha_data['cleaned_df']
+        symbol = st.session_state.alpha_data.get('symbol', 'Stock')
+    elif 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
+        df = st.session_state.cleaned_df
+    
+    if df is not None and not df.empty:
+        analyzer = StockAnalyzer()
+        metrics = analyzer.calculate_performance_metrics(df)
+        
+        if metrics:
+            st.subheader("📊 Key Performance Metrics")
+            
+            col1, col2, col3, col4 = st.columns(4)
+            
+            with col1:
+                total_ret = metrics.get('total_return', 0)
+                ret_color = '#00ff88' if total_ret >= 0 else '#ff4444'
+                st.markdown(f"""
+                <div style='background: rgba(0,0,0,0.3); padding: 15px; border-radius: 10px; text-align: center;'>
+                    <div style='font-size: 1.8em; font-weight: bold; color: {ret_color};'>{total_ret:+.2f}%</div>
+                    <div style='font-size: 0.9em; color: #888;'>Total Return</div>
+                </div>
+                """, unsafe_allow_html=True)
+            
+            with col2:
+                annual_ret = metrics.get('annual_return', 0)
+                ret_color = '#00ff88' if annual_ret >= 0 else '#ff4444'
+                st.markdown(f"""
+                <div style='background: rgba(0,0,0,0.3); padding: 15px; border-radius: 10px; text-align: center;'>
+                    <div style='font-size: 1.8em; font-weight: bold; color: {ret_color};'>{annual_ret:+.2f}%</div>
+                    <div style='font-size: 0.9em; color: #888;'>Annualized Return</div>
+                </div>
+                """, unsafe_allow_html=True)
+            
+            with col3:
+                sharpe = metrics.get('sharpe_ratio', 0)
+                sharpe_color = '#00ff88' if sharpe >= 1 else '#ffff00' if sharpe >= 0 else '#ff4444'
+                st.markdown(f"""
+                <div style='background: rgba(0,0,0,0.3); padding: 15px; border-radius: 10px; text-align: center;'>
+                    <div style='font-size: 1.8em; font-weight: bold; color: {sharpe_color};'>{sharpe:.2f}</div>
+                    <div style='font-size: 0.9em; color: #888;'>Sharpe Ratio</div>
+                </div>
+                """, unsafe_allow_html=True)
+            
+            with col4:
+                max_dd = metrics.get('max_drawdown', 0)
+                st.markdown(f"""
+                <div style='background: rgba(0,0,0,0.3); padding: 15px; border-radius: 10px; text-align: center;'>
+                    <div style='font-size: 1.8em; font-weight: bold; color: #ff4444;'>{max_dd:.2f}%</div>
+                    <div style='font-size: 0.9em; color: #888;'>Max Drawdown</div>
+                </div>
+                """, unsafe_allow_html=True)
+            
+            st.markdown("")
+            
+            col5, col6, col7, col8 = st.columns(4)
+            
+            with col5:
+                vol = metrics.get('annual_volatility', 0)
+                st.metric("Annual Volatility", f"{vol:.2f}%")
+            
+            with col6:
+                sortino = metrics.get('sortino_ratio', 0)
+                st.metric("Sortino Ratio", f"{sortino:.2f}")
+            
+            with col7:
+                win_rate = metrics.get('win_rate', 0)
+                st.metric("Win Rate", f"{win_rate:.1f}%")
+            
+            with col8:
+                avg_gain = metrics.get('avg_gain', 0)
+                avg_loss = metrics.get('avg_loss', 0)
+                st.metric("Avg Gain / Loss", f"{avg_gain:.2f}% / {avg_loss:.2f}%")
+            
+            st.markdown("---")
+            
+            cumulative_fig, drawdown_fig, volatility_fig = create_performance_charts(df, symbol)
+            
+            st.subheader("📈 Cumulative Returns")
+            if cumulative_fig:
+                st.plotly_chart(cumulative_fig, use_container_width=True)
+            
+            col_charts1, col_charts2 = st.columns(2)
+            
+            with col_charts1:
+                st.subheader("📉 Drawdown Analysis")
+                if drawdown_fig:
+                    st.plotly_chart(drawdown_fig, use_container_width=True)
+            
+            with col_charts2:
+                st.subheader("📊 Volatility & Distribution")
+                if volatility_fig:
+                    st.plotly_chart(volatility_fig, use_container_width=True)
+            
+            st.markdown("---")
+            
+            st.subheader("📅 Monthly Returns Heatmap")
+            heatmap_fig = create_returns_heatmap(df)
+            if heatmap_fig:
+                st.plotly_chart(heatmap_fig, use_container_width=True)
+            else:
+                st.info("Monthly heatmap requires data with proper date index.")
+            
+            st.markdown("---")
+            
+            st.subheader("📋 Detailed Metrics Summary")
+            
+            metrics_summary = {
+                "Total Return": f"{metrics.get('total_return', 0):.2f}%",
+                "Annualized Return": f"{metrics.get('annual_return', 0):.2f}%",
+                "Annualized Volatility": f"{metrics.get('annual_volatility', 0):.2f}%",
+                "Sharpe Ratio": f"{metrics.get('sharpe_ratio', 0):.3f}",
+                "Sortino Ratio": f"{metrics.get('sortino_ratio', 0):.3f}",
+                "Maximum Drawdown": f"{metrics.get('max_drawdown', 0):.2f}%",
+                "Win Rate": f"{metrics.get('win_rate', 0):.1f}%",
+                "Positive Days": f"{metrics.get('positive_days', 0)}",
+                "Total Trading Days": f"{metrics.get('total_days', 0)}",
+                "Average Gain (when up)": f"{metrics.get('avg_gain', 0):.3f}%",
+                "Average Loss (when down)": f"{metrics.get('avg_loss', 0):.3f}%",
+            }
+            
+            metrics_df = pd.DataFrame(list(metrics_summary.items()), columns=['Metric', 'Value'])
+            st.dataframe(metrics_df, hide_index=True, use_container_width=True)
+        else:
+            st.warning("Unable to calculate performance metrics. Please check your data.")
+    else:
+        st.info("👆 Please load stock data via 'Live Data Fetch' or 'Data Upload & Cleaning' tab first.")
+        st.markdown("""
+        ### What you'll see here:
+        - **Key Performance Metrics** - Total return, Sharpe ratio, max drawdown
+        - **Cumulative Returns Chart** - Visual tracking of investment growth
+        - **Drawdown Analysis** - Identify and measure peak-to-trough declines
+        - **Volatility Analysis** - Rolling volatility and returns distribution
+        - **Monthly Returns Heatmap** - Color-coded monthly performance by year
+        """)
 
 elif st.session_state.active_tab == "📜 Prediction History":
     st.header("📜 Prediction History")
