@@ -1343,213 +1343,618 @@ elif st.session_state.active_tab == "📥 Get Data":
         render_education_section(get_data_education())
 
 elif st.session_state.active_tab == "📊 Technical Charts":
-    st.header("📊 Data Explorer & Technical Analysis")
-    
+    st.header("📊 Technical Charts & Analysis")
     show_data_indicator()
     st.markdown("---")
     
-    if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
-        df = st.session_state.cleaned_df
-        symbol = st.session_state.alpha_data.get('symbol', 'Stock') if 'alpha_data' in st.session_state else 'Stock'
-        
-        from utils.advanced_analysis import StockAnalyzer
-        analyzer = StockAnalyzer()
-        
-        close_col = analyzer._get_column(df, ['Close', 'close', 'Adj Close', 'adj_close'])
-        high_col = analyzer._get_column(df, ['High', 'high'])
-        low_col = analyzer._get_column(df, ['Low', 'low'])
-        volume_col = analyzer._get_column(df, ['Volume', 'volume'])
-        
-        col1, col2, col3, col4, col5 = st.columns(5)
-        
-        with col1:
-            st.metric("Total Days", len(df))
-        
-        with col2:
-            if close_col:
-                latest_price = df[close_col].iloc[-1]
-                st.metric("Latest Close", f"${latest_price:.2f}")
-        
-        with col3:
-            if close_col and len(df) > 1:
-                price_change = ((df[close_col].iloc[-1] / df[close_col].iloc[0]) - 1) * 100
-                st.metric("Total Change", f"{price_change:+.2f}%")
-        
-        with col4:
-            if high_col and low_col and close_col:
-                high_52w = df[high_col].max()
-                low_52w = df[low_col].min()
-                st.metric("52W High/Low", f"${high_52w:.0f} / ${low_52w:.0f}")
-        
-        with col5:
-            if volume_col:
-                avg_vol = df[volume_col].mean()
-                st.metric("Avg Volume", f"{avg_vol/1e6:.2f}M")
-        
-        st.markdown("---")
-        
-        explorer_view = st.radio(
-            "View Mode",
-            ["📊 Multi-Graph Dashboard", "📈 Single Chart View", "📋 Data Table"],
-            horizontal=True,
-            key="explorer_view_mode"
-        )
-        
-        viz = StockVisualizer()
-        
-        if explorer_view == "📊 Multi-Graph Dashboard":
-            from utils.advanced_analysis import create_advanced_chart, create_performance_charts, create_returns_heatmap
-            from plotly.subplots import make_subplots
+    charts_tab1, charts_tab2, charts_tab3 = st.tabs([
+        "📊 Data Explorer", 
+        "📈 Advanced Technical", 
+        "👁 Pattern Detection"
+    ])
+    
+    with charts_tab1:
+        if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
+            df = st.session_state.cleaned_df
+            symbol = st.session_state.alpha_data.get('symbol', 'Stock') if 'alpha_data' in st.session_state else 'Stock'
             
-            st.subheader(f"📊 {symbol} Multi-Graph Dashboard")
+            from utils.advanced_analysis import StockAnalyzer
+            analyzer = StockAnalyzer()
             
-            col_range, col_empty = st.columns([1, 3])
-            with col_range:
-                dash_range = st.selectbox(
+            close_col = analyzer._get_column(df, ['Close', 'close', 'Adj Close', 'adj_close'])
+            high_col = analyzer._get_column(df, ['High', 'high'])
+            low_col = analyzer._get_column(df, ['Low', 'low'])
+            volume_col = analyzer._get_column(df, ['Volume', 'volume'])
+            
+            col1, col2, col3, col4, col5 = st.columns(5)
+            
+            with col1:
+                st.metric("Total Days", len(df))
+            
+            with col2:
+                if close_col:
+                    latest_price = df[close_col].iloc[-1]
+                    st.metric("Latest Close", f"${latest_price:.2f}")
+            
+            with col3:
+                if close_col and len(df) > 1:
+                    price_change = ((df[close_col].iloc[-1] / df[close_col].iloc[0]) - 1) * 100
+                    st.metric("Total Change", f"{price_change:+.2f}%")
+            
+            with col4:
+                if high_col and low_col and close_col:
+                    high_52w = df[high_col].max()
+                    low_52w = df[low_col].min()
+                    st.metric("52W High/Low", f"${high_52w:.0f} / ${low_52w:.0f}")
+            
+            with col5:
+                if volume_col:
+                    avg_vol = df[volume_col].mean()
+                    st.metric("Avg Volume", f"{avg_vol/1e6:.2f}M")
+            
+            st.markdown("---")
+            
+            explorer_view = st.radio(
+                "View Mode",
+                ["📊 Multi-Graph Dashboard", "📈 Single Chart View", "📋 Data Table"],
+                horizontal=True,
+                key="explorer_view_mode"
+            )
+            
+            viz = StockVisualizer()
+            
+            if explorer_view == "📊 Multi-Graph Dashboard":
+                from utils.advanced_analysis import create_advanced_chart, create_performance_charts, create_returns_heatmap
+                from plotly.subplots import make_subplots
+                
+                st.subheader(f"📊 {symbol} Multi-Graph Dashboard")
+                
+                col_range, col_empty = st.columns([1, 3])
+                with col_range:
+                    dash_range = st.selectbox(
+                        "Data Range",
+                        ["Last 30 Days", "Last 60 Days", "Last 90 Days", "Last 180 Days", "All Data"],
+                        index=2,
+                        key="dashboard_range"
+                    )
+                    range_map = {"Last 30 Days": 30, "Last 60 Days": 60, "Last 90 Days": 90, "Last 180 Days": 180, "All Data": len(df)}
+                    df_display = df.tail(range_map[dash_range])
+                
+                advanced_fig = create_advanced_chart(df_display, symbol)
+                if advanced_fig:
+                    st.plotly_chart(advanced_fig, use_container_width=True)
+                
+                st.markdown("---")
+                
+                col_perf1, col_perf2 = st.columns(2)
+                
+                cumulative_fig, drawdown_fig, volatility_fig = create_performance_charts(df_display, symbol)
+                
+                with col_perf1:
+                    if cumulative_fig:
+                        st.plotly_chart(cumulative_fig, use_container_width=True)
+                
+                with col_perf2:
+                    if drawdown_fig:
+                        st.plotly_chart(drawdown_fig, use_container_width=True)
+                
+                st.markdown("---")
+                
+                col_vol, col_heat = st.columns(2)
+                
+                with col_vol:
+                    if volatility_fig:
+                        st.plotly_chart(volatility_fig, use_container_width=True)
+                
+                with col_heat:
+                    heatmap_fig = create_returns_heatmap(df)
+                    if heatmap_fig:
+                        st.plotly_chart(heatmap_fig, use_container_width=True)
+                    else:
+                        st.info("Monthly heatmap requires date-indexed data")
+                
+                st.markdown("---")
+                
+                st.subheader("📊 Key Statistics")
+                
+                metrics = analyzer.calculate_performance_metrics(df_display)
+                
+                if metrics:
+                    stat_col1, stat_col2, stat_col3, stat_col4 = st.columns(4)
+                    
+                    with stat_col1:
+                        st.markdown("**Returns**")
+                        st.write(f"Total: {metrics.get('total_return', 0):.2f}%")
+                        st.write(f"Annual: {metrics.get('annual_return', 0):.2f}%")
+                    
+                    with stat_col2:
+                        st.markdown("**Risk**")
+                        st.write(f"Volatility: {metrics.get('annual_volatility', 0):.2f}%")
+                        st.write(f"Max DD: {metrics.get('max_drawdown', 0):.2f}%")
+                    
+                    with stat_col3:
+                        st.markdown("**Risk-Adjusted**")
+                        st.write(f"Sharpe: {metrics.get('sharpe_ratio', 0):.2f}")
+                        st.write(f"Sortino: {metrics.get('sortino_ratio', 0):.2f}")
+                    
+                    with stat_col4:
+                        st.markdown("**Trading Stats**")
+                        st.write(f"Win Rate: {metrics.get('win_rate', 0):.1f}%")
+                        st.write(f"Days: {metrics.get('total_days', 0)}")
+            
+            elif explorer_view == "📈 Single Chart View":
+                if 'chart_type' not in st.session_state:
+                    st.session_state.chart_type = "Candlestick"
+                
+                if 'selected_indicators' not in st.session_state:
+                    st.session_state.selected_indicators = ["Moving Average (20)"]
+                
+                col_chart, col_ind = st.columns([1, 2])
+                
+                with col_chart:
+                    chart_type = st.selectbox(
+                        "Chart Type", 
+                        ["Candlestick", "Line Chart", "OHLC"],
+                        key="chart_type_selector",
+                        index=["Candlestick", "Line Chart", "OHLC"].index(st.session_state.chart_type)
+                    )
+                    st.session_state.chart_type = chart_type
+                
+                with col_ind:
+                    indicators = st.multiselect(
+                        "Technical Indicators",
+                        [
+                            "Moving Average (20)",
+                            "Moving Average (50)",
+                            "SMA (100)",
+                            "SMA (200)",
+                            "EMA (20)",
+                            "EMA (50)",
+                            "RSI",
+                            "MACD",
+                            "Bollinger Bands"
+                        ],
+                        default=st.session_state.selected_indicators,
+                        key="indicator_selector"
+                    )
+                    st.session_state.selected_indicators = indicators
+                
+                if chart_type == "Candlestick":
+                    fig = viz.create_candlestick(df, indicators)
+                elif chart_type == "Line Chart":
+                    fig = viz.create_line_chart(df, indicators)
+                else:
+                    fig = viz.create_ohlc(df, indicators)
+                
+                st.plotly_chart(fig, use_container_width=True)
+                
+                show_volume = st.checkbox("Show Volume Chart", key='show_volume_chart')
+                
+                if show_volume:
+                    volume_fig = viz.create_volume_chart(df)
+                    st.plotly_chart(volume_fig, use_container_width=True)
+            
+            else:
+                st.subheader("📋 Data Table")
+                
+                df_with_ind = analyzer.calculate_technical_indicators(df)
+                
+                show_indicators = st.checkbox("Include Technical Indicators", value=True, key="show_table_indicators")
+                
+                if show_indicators:
+                    st.dataframe(df_with_ind.tail(100), use_container_width=True)
+                else:
+                    st.dataframe(df.tail(100), use_container_width=True)
+                
+                csv_data = df_with_ind.to_csv() if show_indicators else df.to_csv()
+                st.download_button(
+                    label="💾 Download Data",
+                    data=csv_data,
+                    file_name=f"{symbol}_data.csv",
+                    mime="text/csv"
+                )
+        else:
+            st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
+    
+    with charts_tab2:
+        st.subheader("📈 Advanced Technical Analysis")
+        st.markdown("*Multi-panel technical charts with comprehensive indicator overlay*")
+        
+        from utils.advanced_analysis import StockAnalyzer, create_advanced_chart
+        
+        df = None
+        symbol = "Stock"
+        
+        if 'alpha_data' in st.session_state and st.session_state.alpha_data.get('cleaned_df') is not None:
+            df = st.session_state.alpha_data['cleaned_df']
+            symbol = st.session_state.alpha_data.get('symbol', 'Stock')
+        elif 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
+            df = st.session_state.cleaned_df
+        
+        if df is not None and not df.empty:
+            st.markdown(f"**📊 {symbol} Multi-Panel Technical Chart**")
+            
+            col_chart_settings, col_chart_range = st.columns([2, 1])
+            
+            with col_chart_range:
+                data_range = st.selectbox(
                     "Data Range",
                     ["Last 30 Days", "Last 60 Days", "Last 90 Days", "Last 180 Days", "All Data"],
                     index=2,
-                    key="dashboard_range"
+                    key="advanced_tech_range"
                 )
-                range_map = {"Last 30 Days": 30, "Last 60 Days": 60, "Last 90 Days": 90, "Last 180 Days": 180, "All Data": len(df)}
-                df_display = df.tail(range_map[dash_range])
+                
+                range_map = {
+                    "Last 30 Days": 30,
+                    "Last 60 Days": 60,
+                    "Last 90 Days": 90,
+                    "Last 180 Days": 180,
+                    "All Data": len(df)
+                }
+                days = range_map[data_range]
+                df_display = df.tail(days)
             
             advanced_fig = create_advanced_chart(df_display, symbol)
             if advanced_fig:
                 st.plotly_chart(advanced_fig, use_container_width=True)
-            
-            st.markdown("---")
-            
-            col_perf1, col_perf2 = st.columns(2)
-            
-            cumulative_fig, drawdown_fig, volatility_fig = create_performance_charts(df_display, symbol)
-            
-            with col_perf1:
-                if cumulative_fig:
-                    st.plotly_chart(cumulative_fig, use_container_width=True)
-            
-            with col_perf2:
-                if drawdown_fig:
-                    st.plotly_chart(drawdown_fig, use_container_width=True)
-            
-            st.markdown("---")
-            
-            col_vol, col_heat = st.columns(2)
-            
-            with col_vol:
-                if volatility_fig:
-                    st.plotly_chart(volatility_fig, use_container_width=True)
-            
-            with col_heat:
-                heatmap_fig = create_returns_heatmap(df)
-                if heatmap_fig:
-                    st.plotly_chart(heatmap_fig, use_container_width=True)
-                else:
-                    st.info("Monthly heatmap requires date-indexed data")
-            
-            st.markdown("---")
-            
-            st.subheader("📊 Key Statistics")
-            
-            metrics = analyzer.calculate_performance_metrics(df_display)
-            
-            if metrics:
-                stat_col1, stat_col2, stat_col3, stat_col4 = st.columns(4)
-                
-                with stat_col1:
-                    st.markdown("**Returns**")
-                    st.write(f"Total: {metrics.get('total_return', 0):.2f}%")
-                    st.write(f"Annual: {metrics.get('annual_return', 0):.2f}%")
-                
-                with stat_col2:
-                    st.markdown("**Risk**")
-                    st.write(f"Volatility: {metrics.get('annual_volatility', 0):.2f}%")
-                    st.write(f"Max DD: {metrics.get('max_drawdown', 0):.2f}%")
-                
-                with stat_col3:
-                    st.markdown("**Risk-Adjusted**")
-                    st.write(f"Sharpe: {metrics.get('sharpe_ratio', 0):.2f}")
-                    st.write(f"Sortino: {metrics.get('sortino_ratio', 0):.2f}")
-                
-                with stat_col4:
-                    st.markdown("**Trading Stats**")
-                    st.write(f"Win Rate: {metrics.get('win_rate', 0):.1f}%")
-                    st.write(f"Days: {metrics.get('total_days', 0)}")
-        
-        elif explorer_view == "📈 Single Chart View":
-            if 'chart_type' not in st.session_state:
-                st.session_state.chart_type = "Candlestick"
-            
-            if 'selected_indicators' not in st.session_state:
-                st.session_state.selected_indicators = ["Moving Average (20)"]
-            
-            col_chart, col_ind = st.columns([1, 2])
-            
-            with col_chart:
-                chart_type = st.selectbox(
-                    "Chart Type", 
-                    ["Candlestick", "Line Chart", "OHLC"],
-                    key="chart_type_selector",
-                    index=["Candlestick", "Line Chart", "OHLC"].index(st.session_state.chart_type)
-                )
-                st.session_state.chart_type = chart_type
-            
-            with col_ind:
-                indicators = st.multiselect(
-                    "Technical Indicators",
-                    [
-                        "Moving Average (20)",
-                        "Moving Average (50)",
-                        "SMA (100)",
-                        "SMA (200)",
-                        "EMA (20)",
-                        "EMA (50)",
-                        "RSI",
-                        "MACD",
-                        "Bollinger Bands"
-                    ],
-                    default=st.session_state.selected_indicators,
-                    key="indicator_selector"
-                )
-                st.session_state.selected_indicators = indicators
-            
-            if chart_type == "Candlestick":
-                fig = viz.create_candlestick(df, indicators)
-            elif chart_type == "Line Chart":
-                fig = viz.create_line_chart(df, indicators)
             else:
-                fig = viz.create_ohlc(df, indicators)
+                st.error("Unable to create chart. Please check your data format.")
             
-            st.plotly_chart(fig, use_container_width=True)
+            st.markdown("---")
             
-            show_volume = st.checkbox("Show Volume Chart", key='show_volume_chart')
+            st.markdown("**📋 Technical Indicator Data Table**")
             
-            if show_volume:
-                volume_fig = viz.create_volume_chart(df)
-                st.plotly_chart(volume_fig, use_container_width=True)
-        
-        else:
-            st.subheader("📋 Data Table")
+            analyzer = StockAnalyzer()
+            df_with_indicators = analyzer.calculate_technical_indicators(df_display)
             
-            df_with_ind = analyzer.calculate_technical_indicators(df)
+            indicator_cols = ['SMA_20', 'SMA_50', 'EMA_12', 'EMA_26', 'MACD', 'MACD_signal', 
+                             'RSI', 'BB_upper', 'BB_middle', 'BB_lower', 'ATR', 'Stoch_K', 'Stoch_D']
             
-            show_indicators = st.checkbox("Include Technical Indicators", value=True, key="show_table_indicators")
+            close_col = analyzer._get_column(df, ['Close', 'close', 'Adj Close', 'adj_close'])
+            available_cols = [close_col] if close_col else []
+            available_cols += [col for col in indicator_cols if col in df_with_indicators.columns]
             
-            if show_indicators:
-                st.dataframe(df_with_ind.tail(100), use_container_width=True)
-            else:
-                st.dataframe(df.tail(100), use_container_width=True)
+            display_df = df_with_indicators[available_cols].tail(20).round(4)
+            st.dataframe(display_df, use_container_width=True)
             
-            csv_data = df_with_ind.to_csv() if show_indicators else df.to_csv()
+            csv_data = df_with_indicators[available_cols].to_csv()
             st.download_button(
-                label="💾 Download Data",
+                label="💾 Download Technical Data",
                 data=csv_data,
-                file_name=f"{symbol}_data.csv",
-                mime="text/csv"
+                file_name=f"{symbol}_technical_analysis.csv",
+                mime="text/csv",
+                key="download_advanced_tech"
             )
+        else:
+            st.info("👆 Please load stock data via 'Live Data Fetch' or 'Data Upload & Cleaning' tab first.")
+            st.markdown("""
+            ### What you'll see here:
+            - **Price Action Chart** - Candlestick with SMA 20/50/200 and Bollinger Bands overlay
+            - **Volume Panel** - Color-coded volume bars
+            - **MACD Panel** - MACD line, signal line, and histogram
+            - **RSI & Stochastic Panel** - Momentum oscillators with overbought/oversold zones
+            """)
+    
+    with charts_tab3:
+        st.subheader("👁️ Pattern Detection")
+        st.markdown("*🚀 Local GPU-Accelerated Processing on DGX Spark GB10*")
         
-    else:
-        st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
+        if 'force_enable_vision' not in st.session_state:
+            st.session_state.force_enable_vision = False
+        
+        with st.expander("⚙️ Advanced Options (for testing)"):
+            st.session_state.force_enable_vision = st.checkbox(
+                "Force enable pattern detection (bypass dependency check)",
+                value=st.session_state.force_enable_vision,
+                help="Enable this if you have ultralytics installed on your system and want to test pattern detection",
+                key='force_vision_checkbox_subtab'
+            )
+            if st.session_state.force_enable_vision:
+                st.info("🔓 Pattern detection forced enabled. Make sure ultralytics is installed on your system.")
+        
+        detector_status = {
+            'success': False,
+            'model_loaded': False,
+            'gpu_available': False,
+            'device': 'cpu',
+            'error': 'Dependencies not checked yet'
+        }
+        
+        vision_detector = None
+        
+        if st.session_state.force_enable_vision:
+            st.info("🔓 **Bypass Mode Active** - Pattern detection will be attempted when you analyze data. Make sure ultralytics is installed.")
+            detector_status = {
+                'success': True,
+                'model_loaded': True,
+                'gpu_available': False,
+                'device': 'cpu',
+                'error': None,
+                'bypass_mode': True
+            }
+        else:
+            try:
+                vision_detector = PatternDetector()
+                detector_status = vision_detector.check_status()
+            except Exception as e:
+                detector_status = {
+                    'success': False,
+                    'model_loaded': False,
+                    'gpu_available': False,
+                    'device': 'cpu',
+                    'error': str(e),
+                    'bypass_mode': False
+                }
+        
+        st.markdown("### 🖥️ DGX Spark System Status")
+        col_status, col_info = st.columns([2, 1])
+        
+        with col_status:
+            if detector_status.get('model_loaded'):
+                st.success("✅ YOLOv8 Pattern Detection: Ready")
+                st.success("✅ Kaleido Image Engine: Ready")
+                
+                if detector_status.get('gpu_available'):
+                    st.success(f"🎮 GPU: {detector_status.get('gpu_name', 'Blackwell GPU')}")
+                    st.info("⚡ **Blackwell GPU Acceleration Enabled**")
+                else:
+                    st.info("💻 CPU Mode (GPU available on DGX Spark)")
+            else:
+                st.warning("⚠️ Pattern Detection: Not Available")
+                st.error(f"Dependencies missing: {detector_status.get('error', 'Unknown error')}")
+                
+                with st.expander("📋 DGX Spark Installation Instructions"):
+                    st.markdown("""
+                    **Install dependencies on your DGX Spark GB10:**
+                    
+                    ```bash
+                    # Step 1: Install PyTorch with CUDA 13.0+ support
+                    pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
+                    
+                    # Step 2: Install DGX-specific dependencies
+                    pip install .[dgx]
+                    
+                    # Step 3: Verify installation
+                    python -c "import torch; print(f'CUDA: {torch.cuda.is_available()}')"
+                    python -c "from ultralytics import YOLO; print('YOLOv8 ready')"
+                    ```
+                    
+                    **What gets installed:**
+                    - ultralytics (YOLOv8 for pattern detection)
+                    - torch + torchvision (PyTorch with CUDA support)
+                    - pynvml (GPU monitoring)
+                    
+                    See `requirements-dgx-spark.txt` for full instructions.
+                    """)
+        
+        with col_info:
+            st.success("✅ **100% Local Processing**")
+            with st.expander("ℹ️ How it works"):
+                st.markdown("""
+                **DGX Spark Local Detection:**
+                - Zero-latency local processing
+                - Grace Blackwell GPU acceleration
+                - YOLOv8 pattern recognition
+                - Detects: Head & Shoulders, Triangles, Double Tops/Bottoms
+                - Complete data privacy (never leaves your system)
+                - Optimized for GB10 architecture
+                """)
+        
+        st.markdown("---")
+        
+        if 'cleaned_df' not in st.session_state or st.session_state.cleaned_df is None:
+            st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first to use pattern detection on your data.")
+        elif not detector_status.get('model_loaded'):
+            st.warning("⚠️ Pattern detection not available. Install ultralytics on DGX Spark.")
+        else:
+            df = st.session_state.cleaned_df
+            from utils.data_viz import StockVisualizer
+            viz = StockVisualizer()
+            
+            st.markdown("### 📐 Analysis Configuration")
+            
+            col_range, col_resolution = st.columns(2)
+            
+            with col_range:
+                analysis_range = st.selectbox(
+                    "📅 Time Range to Analyze",
+                    [
+                        "Last 30 Days",
+                        "Last 60 Days",
+                        "Last 90 Days",
+                        "Last 6 Months",
+                        "Last Year",
+                        "All Data"
+                    ],
+                    help="Select which portion of your data to analyze",
+                    key='vision_analysis_range_subtab'
+                )
+            
+            with col_resolution:
+                analysis_resolution = st.selectbox(
+                    "🔍 Chart Resolution",
+                    ["Standard (1200x800)", "High (1600x1000)", "Ultra (2000x1200)"],
+                    help="Higher resolution provides more detail for pattern detection",
+                    key='vision_analysis_resolution_subtab'
+                )
+            
+            range_mapping = {
+                "Last 30 Days": 30,
+                "Last 60 Days": 60,
+                "Last 90 Days": 90,
+                "Last 6 Months": 180,
+                "Last Year": 365,
+                "All Data": len(df)
+            }
+            
+            resolution_mapping = {
+                "Standard (1200x800)": (1200, 800),
+                "High (1600x1000)": (1600, 1000),
+                "Ultra (2000x1200)": (2000, 1200)
+            }
+            
+            days_to_analyze = range_mapping[analysis_range]
+            width, height = resolution_mapping[analysis_resolution]
+            df_analyze = df.tail(days_to_analyze)
+            
+            st.info(f"📊 Ready to analyze {len(df_analyze)} days of data at {width}x{height} resolution")
+            
+            indicators = st.multiselect(
+                "Add Technical Indicators to Chart",
+                [
+                    "Moving Average (20)",
+                    "Moving Average (50)",
+                    "SMA (100)",
+                    "SMA (200)",
+                    "EMA (20)",
+                    "EMA (50)",
+                    "RSI",
+                    "MACD",
+                    "Bollinger Bands"
+                ],
+                default=["Moving Average (20)", "Moving Average (50)"],
+                key='vision_indicators_subtab'
+            )
+            
+            st.markdown("---")
+            
+            run_analysis = st.button("🚀 Detect Chart Patterns", type="primary", key='detect_patterns_subtab_btn')
+            st.caption("⚡ Local DGX Spark GPU-accelerated detection (zero latency)")
+            
+            if run_analysis:
+                st.markdown("---")
+                st.markdown("### 🖥️ Analysis Console")
+                
+                console_output = st.empty()
+                log_messages = []
+                
+                def log(msg):
+                    log_messages.append(msg)
+                    console_output.code("\n".join(log_messages), language="bash")
+                
+                log("=" * 60)
+                log("DGX SPARK LOCAL PATTERN DETECTION")
+                log("=" * 60)
+                log(f"[INFO] Analysis Region: {analysis_range} ({len(df_analyze)} days)")
+                log(f"[INFO] Chart Resolution: {width}x{height}")
+                log(f"[INFO] Technical Indicators: {len(indicators)} active")
+                log(f"[INFO] Processing Device: {detector_status.get('device', 'cpu').upper()}")
+                log("[INFO] Generating high-resolution chart visualization...")
+                
+                analysis_fig = viz.create_candlestick(df_analyze, indicators)
+                
+                if detector_status.get('bypass_mode'):
+                    try:
+                        if vision_detector is None:
+                            vision_detector = PatternDetector()
+                        chart_img = vision_detector.plotly_to_image(analysis_fig, width, height)
+                    except Exception as e:
+                        log(f"[ERROR] Failed to initialize PatternDetector: {str(e)}")
+                        st.error(f"❌ Pattern detection failed: {str(e)}")
+                        st.info("Make sure ultralytics and torch are installed: `pip install .[dgx]`")
+                        chart_img = None
+                else:
+                    chart_img = vision_detector.plotly_to_image(analysis_fig, width, height)
+                
+                if chart_img is None:
+                    log("[ERROR] Chart conversion failed - check kaleido installation")
+                    st.error("❌ Failed to convert chart to image")
+                else:
+                    log("[SUCCESS] Chart visualization complete")
+                    log("")
+                    log("[LOCAL GPU] Running YOLOv8 pattern detection...")
+                    log("-" * 60)
+                    
+                    log("[INFO] Initializing Blackwell GPU accelerated inference...")
+                    log("[INFO] Loading YOLOv8 stock pattern detection model...")
+                    log("[INFO] Running detection on local hardware...")
+                    
+                    pattern_detections = vision_detector.detect_patterns(chart_img, "chart.png")
+                    
+                    if pattern_detections.get('success', False):
+                        inference_time = pattern_detections.get('inference_time_ms', 0)
+                        log(f"[SUCCESS] Pattern detection complete: {pattern_detections.get('count', 0)} pattern(s) detected")
+                        log(f"[PERFORMANCE] Inference time: {inference_time:.2f}ms on {detector_status.get('device', 'cpu').upper()}")
+                    else:
+                        log(f"[ERROR] Pattern detection failed: {pattern_detections.get('error', 'Unknown error')}")
+                    
+                    log("")
+                    log("=" * 60)
+                    log("ANALYSIS COMPLETE")
+                    log("=" * 60)
+                    
+                    st.markdown("---")
+                    st.markdown("### 📊 Detected Patterns")
+                    
+                    if pattern_detections.get('success', False):
+                        pattern_count = pattern_detections.get('count', 0)
+                        
+                        if pattern_count > 0:
+                            st.success(f"✓ Found {pattern_count} chart pattern(s)")
+                            
+                            col_img, col_details = st.columns([2, 1])
+                            
+                            with col_img:
+                                st.markdown("**Annotated Chart**")
+                                if 'annotated_image_url' in pattern_detections:
+                                    st.image(pattern_detections['annotated_image_url'], use_container_width=True, caption="YOLOv8 Pattern Detection")
+                                elif 'annotated_image' in pattern_detections:
+                                    st.image(pattern_detections['annotated_image'], use_container_width=True)
+                                else:
+                                    st.warning("Annotated image not available in response")
+                            
+                            with col_details:
+                                st.markdown("**Detected Patterns**")
+                                if 'detections' in pattern_detections and len(pattern_detections['detections']) > 0:
+                                    for i, detection in enumerate(pattern_detections['detections'], 1):
+                                        pattern_name = detection.get('pattern', detection.get('label', 'Unknown'))
+                                        st.markdown(f"**{i}. {pattern_name}**")
+                                        
+                                        confidence = detection.get('confidence', detection.get('score', 0))
+                                        confidence_pct = confidence * 100 if confidence < 1.5 else confidence
+                                        st.metric("Confidence", f"{confidence_pct:.1f}%")
+                                        st.markdown("---")
+                                    
+                                    pattern_names = [d.get('pattern', d.get('label', '')) for d in pattern_detections['detections']]
+                                    
+                                    st.markdown("**Trading Signal:**")
+                                    if any('Head and shoulders top' in p for p in pattern_names) or any('M_Head' in p for p in pattern_names):
+                                        st.warning("⚠️ **Bearish Reversal**")
+                                    elif any('Head and shoulders bottom' in p for p in pattern_names) or any('W_Bottom' in p for p in pattern_names):
+                                        st.success("✅ **Bullish Reversal**")
+                                    elif any('Triangle' in p for p in pattern_names):
+                                        st.info("📊 **Continuation Pattern**")
+                                else:
+                                    st.info("Detection data not available in response")
+                        else:
+                            st.info("No classic chart patterns detected in this region. Try a different time range or resolution.")
+                    else:
+                        error_msg = pattern_detections.get('error', 'Unknown error occurred')
+                        st.error(f"❌ Pattern detection failed: {error_msg}")
+                        st.info("Check System Status above. Install ultralytics if running on DGX Spark: `pip install ultralytics`")
+        
+        st.markdown("---")
+        st.markdown("### ℹ️ About Pattern Detection")
+        st.markdown("""
+        **Technology:** YOLOv8 Object Detection (Local GPU Processing)  
+        **Model Accuracy:** 93.2% mAP@0.5
+        
+        **Detected Patterns:**
+        - Head and Shoulders Top/Bottom (reversal patterns)
+        - M_Head (Double Top) / W_Bottom (Double Bottom)
+        - Triangle (continuation pattern)
+        - StockLine (trendlines and support/resistance)
+        
+        **Important Notes:**
+        - Uses visual pattern recognition, not numerical data analysis
+        - Complements your LSTM predictions with chart pattern insights
+        - Pattern detection accuracy depends on chart quality and clarity
+        - Not financial advice - combine with other analysis methods
+        """)
+    
+    st.markdown("---")
+    from utils.educational_content import get_technical_education, render_education_section
+    render_education_section(get_technical_education())
 
 elif st.session_state.active_tab == "🧠 ML Training":
     st.header("🧠 ML Model Training")
@@ -2201,87 +2606,6 @@ elif st.session_state.active_tab == "🤖 AI Market Analysis":
         - **Bollinger Bands Analysis** - Volatility and price position analysis
         """)
 
-elif st.session_state.active_tab == "📈 Advanced Technical":
-    st.header("📈 Advanced Technical Analysis")
-    st.markdown("*Multi-panel technical charts with comprehensive indicator overlay*")
-    
-    show_data_indicator()
-    st.markdown("---")
-    
-    from utils.advanced_analysis import StockAnalyzer, create_advanced_chart
-    
-    df = None
-    symbol = "Stock"
-    
-    if 'alpha_data' in st.session_state and st.session_state.alpha_data.get('cleaned_df') is not None:
-        df = st.session_state.alpha_data['cleaned_df']
-        symbol = st.session_state.alpha_data.get('symbol', 'Stock')
-    elif 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
-        df = st.session_state.cleaned_df
-    
-    if df is not None and not df.empty:
-        st.subheader(f"📊 {symbol} Multi-Panel Technical Chart")
-        
-        col_chart_settings, col_chart_range = st.columns([2, 1])
-        
-        with col_chart_range:
-            data_range = st.selectbox(
-                "Data Range",
-                ["Last 30 Days", "Last 60 Days", "Last 90 Days", "Last 180 Days", "All Data"],
-                index=2,
-                key="advanced_tech_range"
-            )
-            
-            range_map = {
-                "Last 30 Days": 30,
-                "Last 60 Days": 60,
-                "Last 90 Days": 90,
-                "Last 180 Days": 180,
-                "All Data": len(df)
-            }
-            days = range_map[data_range]
-            df_display = df.tail(days)
-        
-        advanced_fig = create_advanced_chart(df_display, symbol)
-        if advanced_fig:
-            st.plotly_chart(advanced_fig, use_container_width=True)
-        else:
-            st.error("Unable to create chart. Please check your data format.")
-        
-        st.markdown("---")
-        
-        st.subheader("📋 Technical Indicator Data Table")
-        
-        analyzer = StockAnalyzer()
-        df_with_indicators = analyzer.calculate_technical_indicators(df_display)
-        
-        indicator_cols = ['SMA_20', 'SMA_50', 'EMA_12', 'EMA_26', 'MACD', 'MACD_signal', 
-                         'RSI', 'BB_upper', 'BB_middle', 'BB_lower', 'ATR', 'Stoch_K', 'Stoch_D']
-        
-        close_col = analyzer._get_column(df, ['Close', 'close', 'Adj Close', 'adj_close'])
-        available_cols = [close_col] if close_col else []
-        available_cols += [col for col in indicator_cols if col in df_with_indicators.columns]
-        
-        display_df = df_with_indicators[available_cols].tail(20).round(4)
-        st.dataframe(display_df, use_container_width=True)
-        
-        csv_data = df_with_indicators[available_cols].to_csv()
-        st.download_button(
-            label="💾 Download Technical Data",
-            data=csv_data,
-            file_name=f"{symbol}_technical_analysis.csv",
-            mime="text/csv"
-        )
-    else:
-        st.info("👆 Please load stock data via 'Live Data Fetch' or 'Data Upload & Cleaning' tab first.")
-        st.markdown("""
-        ### What you'll see here:
-        - **Price Action Chart** - Candlestick with SMA 20/50/200 and Bollinger Bands overlay
-        - **Volume Panel** - Color-coded volume bars
-        - **MACD Panel** - MACD line, signal line, and histogram
-        - **RSI & Stochastic Panel** - Momentum oscillators with overbought/oversold zones
-        """)
-
 elif st.session_state.active_tab == "📉 Performance Analysis":
     st.header("📉 Performance Analysis")
     st.markdown("*Comprehensive risk-adjusted returns and portfolio metrics*")
@@ -2828,912 +3152,6 @@ elif st.session_state.active_tab == "💾 Models":
     - Compare different architectures and parameters
     - Use the best performing model for predictions
     """)
-
-elif st.session_state.active_tab == "👁️ Vision Prediction Tools":
-    st.header("👁️ Vision Prediction Tools - Chart Pattern Detection")
-    st.markdown("*🚀 Local GPU-Accelerated Processing on DGX Spark GB10*")
-    
-    # Developer/testing option to force enable pattern detection
-    if 'force_enable_vision' not in st.session_state:
-        st.session_state.force_enable_vision = False
-    
-    with st.expander("⚙️ Advanced Options (for testing)"):
-        st.session_state.force_enable_vision = st.checkbox(
-            "Force enable pattern detection (bypass dependency check)",
-            value=st.session_state.force_enable_vision,
-            help="Enable this if you have ultralytics installed on your system and want to test pattern detection",
-            key='force_vision_checkbox'
-        )
-        if st.session_state.force_enable_vision:
-            st.info("🔓 Pattern detection forced enabled. Make sure ultralytics is installed on your system.")
-    
-    # Lazy initialization of pattern detector (only when needed)
-    # This prevents blocking the UI if dependencies aren't installed
-    detector_status = {
-        'success': False,
-        'model_loaded': False,
-        'gpu_available': False,
-        'device': 'cpu',
-        'error': 'Dependencies not checked yet'
-    }
-    
-    vision_detector = None
-    
-    # If force enabled, assume dependencies are available and provide optimistic status
-    if st.session_state.force_enable_vision:
-        st.info("🔓 **Bypass Mode Active** - Pattern detection will be attempted when you analyze data. Make sure ultralytics is installed.")
-        detector_status = {
-            'success': True,
-            'model_loaded': True,  # Assume it will work when actually needed
-            'gpu_available': False,  # Will be checked during actual detection
-            'device': 'cpu',
-            'error': None,
-            'bypass_mode': True
-        }
-    else:
-        # Normal mode: try to initialize and check dependencies
-        try:
-            vision_detector = PatternDetector()
-            detector_status = vision_detector.check_status()
-        except Exception as e:
-            detector_status = {
-                'success': False,
-                'model_loaded': False,
-                'gpu_available': False,
-                'device': 'cpu',
-                'error': str(e),
-                'bypass_mode': False
-            }
-    
-    st.markdown("### 🖥️ DGX Spark System Status")
-    col_status, col_info = st.columns([2, 1])
-    
-    with col_status:
-        if detector_status.get('model_loaded'):
-            st.success("✅ YOLOv8 Pattern Detection: Ready")
-            st.success("✅ Kaleido Image Engine: Ready")
-            
-            if detector_status.get('gpu_available'):
-                st.success(f"🎮 GPU: {detector_status.get('gpu_name', 'Blackwell GPU')}")
-                st.info("⚡ **Blackwell GPU Acceleration Enabled**")
-            else:
-                st.info("💻 CPU Mode (GPU available on DGX Spark)")
-        else:
-            st.warning("⚠️ Pattern Detection: Not Available")
-            st.error(f"Dependencies missing: {detector_status.get('error', 'Unknown error')}")
-            
-            with st.expander("📋 DGX Spark Installation Instructions"):
-                st.markdown("""
-                **Install dependencies on your DGX Spark GB10:**
-                
-                ```bash
-                # Step 1: Install PyTorch with CUDA 13.0+ support
-                pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
-                
-                # Step 2: Install DGX-specific dependencies
-                pip install .[dgx]
-                
-                # Step 3: Verify installation
-                python -c "import torch; print(f'CUDA: {torch.cuda.is_available()}')"
-                python -c "from ultralytics import YOLO; print('YOLOv8 ready')"
-                ```
-                
-                **What gets installed:**
-                - ultralytics (YOLOv8 for pattern detection)
-                - torch + torchvision (PyTorch with CUDA support)
-                - pynvml (GPU monitoring)
-                
-                See `requirements-dgx-spark.txt` for full instructions.
-                """)
-    
-    with col_info:
-        st.success("✅ **100% Local Processing**")
-        with st.expander("ℹ️ How it works"):
-            st.markdown("""
-            **DGX Spark Local Detection:**
-            - Zero-latency local processing
-            - Grace Blackwell GPU acceleration
-            - YOLOv8 pattern recognition
-            - Detects: Head & Shoulders, Triangles, Double Tops/Bottoms
-            - Complete data privacy (never leaves your system)
-            - Optimized for GB10 architecture
-            """)
-    
-    st.markdown("---")
-    
-    vision_tab1, vision_tab2, vision_tab3 = st.tabs(["📊 Multi-Timeframe Analysis", "📁 Analyze Your Data", "📤 Analyze External Images"])
-    
-    with vision_tab1:
-        st.markdown("### 📊 Multi-Timeframe Pattern Detection")
-        st.markdown("*Detect actionable patterns at different trading horizons - from intraday to macro trends*")
-        
-        st.markdown("---")
-        
-        TIMEFRAME_CONFIG = {
-            "Micro (1 min)": {
-                "description": "Scalping patterns - forms in minutes, action within seconds",
-                "interval": "1m",
-                "period": "1d",
-                "lookback_label": "Last trading day",
-                "pattern_horizon": "Minutes",
-                "trading_style": "Scalping / HFT",
-                "icon": "⚡",
-                "color": "#ff4757",
-                "yahoo_interval": "1m",
-                "yahoo_period": "1d",
-                "av_interval": "1min",
-                "av_outputsize": "full",
-                "requires_intraday": True
-            },
-            "Intraday (5 min)": {
-                "description": "Day trading patterns - forms over hours, action within 1-3 hours",
-                "interval": "5m",
-                "period": "5d",
-                "lookback_label": "Last 5 trading days",
-                "pattern_horizon": "Hours",
-                "trading_style": "Day Trading",
-                "icon": "🔥",
-                "color": "#ff6b6b",
-                "yahoo_interval": "5m",
-                "yahoo_period": "5d",
-                "av_interval": "5min",
-                "av_outputsize": "full",
-                "requires_intraday": True
-            },
-            "Intraday (15 min)": {
-                "description": "Intraday swing - forms over hours, hold for hours to a day",
-                "interval": "15m",
-                "period": "5d",
-                "lookback_label": "Last 5 trading days",
-                "pattern_horizon": "Hours",
-                "trading_style": "Intraday Swing",
-                "icon": "📊",
-                "color": "#ffa502",
-                "yahoo_interval": "15m",
-                "yahoo_period": "5d",
-                "av_interval": "15min",
-                "av_outputsize": "full",
-                "requires_intraday": True
-            },
-            "Swing (1 hour)": {
-                "description": "Swing trading patterns - forms over days, hold 2-10 days",
-                "interval": "1h",
-                "period": "1mo",
-                "lookback_label": "Last 30 days",
-                "pattern_horizon": "Days",
-                "trading_style": "Swing Trading",
-                "icon": "📈",
-                "color": "#feca57",
-                "yahoo_interval": "1h",
-                "yahoo_period": "1mo",
-                "av_interval": "60min",
-                "av_outputsize": "full",
-                "requires_intraday": True
-            },
-            "Weekly (Daily candles)": {
-                "description": "Position trading patterns - forms over weeks, hold 2-8 weeks",
-                "interval": "1d",
-                "period": "3mo",
-                "lookback_label": "Last 3 months",
-                "pattern_horizon": "Weeks",
-                "trading_style": "Position Trading",
-                "icon": "📅",
-                "color": "#48dbfb",
-                "yahoo_interval": "1d",
-                "yahoo_period": "3mo",
-                "av_interval": "daily",
-                "av_outputsize": "compact",
-                "requires_intraday": False
-            },
-            "Monthly (Weekly candles)": {
-                "description": "Investment patterns - forms over months, hold 2-6 months",
-                "interval": "1wk",
-                "period": "1y",
-                "lookback_label": "Last 12 months",
-                "pattern_horizon": "Months",
-                "trading_style": "Medium-term Investing",
-                "icon": "🎯",
-                "color": "#1dd1a1",
-                "yahoo_interval": "1wk",
-                "yahoo_period": "1y",
-                "av_interval": "weekly",
-                "av_outputsize": "full",
-                "requires_intraday": False
-            },
-            "Macro (Monthly candles)": {
-                "description": "Long-term trends - forms over quarters/years, multi-year holds",
-                "interval": "1mo",
-                "period": "5y",
-                "lookback_label": "Last 5 years",
-                "pattern_horizon": "Quarters/Years",
-                "trading_style": "Long-term Investing",
-                "icon": "🏛️",
-                "color": "#5f27cd",
-                "yahoo_interval": "1mo",
-                "yahoo_period": "5y",
-                "av_interval": "monthly",
-                "av_outputsize": "full",
-                "requires_intraday": False
-            }
-        }
-        
-        st.markdown("#### 📡 Data Source")
-        
-        has_session_data = False
-        session_data_info = ""
-        session_data_symbol = ""
-        if 'alpha_data' in st.session_state and st.session_state.alpha_data:
-            alpha_df = st.session_state.alpha_data.get('historical_df')
-            if alpha_df is not None and not alpha_df.empty:
-                has_session_data = True
-                session_data_symbol = st.session_state.alpha_data.get('symbol', '')
-                session_data_info = f"Live Data: {session_data_symbol} ({len(alpha_df)} rows)"
-        if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
-            cleaned_df = st.session_state.cleaned_df
-            if not cleaned_df.empty:
-                has_session_data = True
-                if session_data_info:
-                    session_data_info += f" | Uploaded: {len(cleaned_df)} rows"
-                else:
-                    session_data_info = f"Uploaded CSV: {len(cleaned_df)} rows"
-        
-        has_av_key = bool(os.getenv('ALPHAVANTAGE_API_KEY'))
-        
-        data_source_options = ["🌐 Yahoo Finance (Free)"]
-        if has_session_data:
-            data_source_options.append(f"💾 Use Session Data")
-        if has_av_key:
-            data_source_options.append("🔑 Alpha Vantage (Premium)")
-        
-        mtf_data_source = st.radio(
-            "Select Data Source",
-            data_source_options,
-            horizontal=True,
-            help="Yahoo Finance: Free, no limits. Session Data: Use already-loaded data. Alpha Vantage: Premium intraday (rate limited).",
-            key='mtf_data_source'
-        )
-        
-        if "Alpha Vantage" in mtf_data_source:
-            st.warning("⚠️ **Alpha Vantage Rate Limits:** 5 requests/min, 25 requests/day (free tier). Use sparingly!")
-        
-        if "Session Data" in mtf_data_source:
-            st.info(f"📋 **Available Data:** {session_data_info}")
-        
-        st.markdown("---")
-        
-        col_symbol, col_timeframe = st.columns(2)
-        
-        with col_symbol:
-            default_symbol = ""
-            if 'alpha_data' in st.session_state and st.session_state.alpha_data:
-                default_symbol = st.session_state.alpha_data.get('symbol', '')
-            
-            vision_symbol = st.text_input(
-                "📈 Stock Symbol",
-                value=default_symbol,
-                placeholder="AAPL, MSFT, TSLA, NVDA...",
-                help="Enter stock ticker symbol for pattern detection",
-                key='vision_multi_tf_symbol'
-            ).upper().strip()
-        
-        with col_timeframe:
-            selected_timeframe = st.selectbox(
-                "⏱️ Trading Timeframe",
-                list(TIMEFRAME_CONFIG.keys()),
-                index=2,
-                help="Choose the timeframe that matches your trading style",
-                key='vision_timeframe_select'
-            )
-        
-        tf_config = TIMEFRAME_CONFIG[selected_timeframe]
-        
-        st.info(f"""
-        {tf_config['icon']} **{selected_timeframe}** - {tf_config['description']}
-        
-        | Data Range | Pattern Horizon | Best For |
-        |------------|-----------------|----------|
-        | {tf_config['lookback_label']} | {tf_config['pattern_horizon']} | {tf_config['trading_style']} |
-        """)
-        
-        col_res, col_indicators = st.columns(2)
-        
-        with col_res:
-            mtf_resolution = st.selectbox(
-                "🔍 Chart Resolution",
-                ["Standard (1200x800)", "High (1600x1000)", "Ultra (2000x1200)"],
-                help="Higher resolution = more detail for pattern detection",
-                key='vision_mtf_resolution'
-            )
-        
-        with col_indicators:
-            mtf_indicators = st.multiselect(
-                "📉 Technical Indicators",
-                ["SMA 20", "SMA 50", "EMA 20", "Bollinger Bands"],
-                default=["SMA 20", "SMA 50"],
-                help="Add indicators to the chart",
-                key='vision_mtf_indicators'
-            )
-        
-        resolution_mapping = {
-            "Standard (1200x800)": (1200, 800),
-            "High (1600x1000)": (1600, 1000),
-            "Ultra (2000x1200)": (2000, 1200)
-        }
-        
-        st.markdown("---")
-        
-        run_mtf_analysis = st.button(
-            f"🔍 Detect {selected_timeframe} Patterns", 
-            type="primary", 
-            disabled=(not vision_symbol or not detector_status.get('model_loaded')),
-            key='run_mtf_analysis_btn'
-        )
-        
-        if not vision_symbol:
-            st.caption("👆 Enter a stock symbol to begin analysis")
-        elif not detector_status.get('model_loaded'):
-            st.warning("⚠️ Pattern detection not available. Install ultralytics on DGX Spark.")
-        
-        if run_mtf_analysis and vision_symbol:
-            st.markdown("---")
-            st.markdown(f"### 🔍 {selected_timeframe} Pattern Analysis: {vision_symbol}")
-            
-            console_output = st.empty()
-            log_messages = []
-            
-            def log_mtf(msg):
-                log_messages.append(msg)
-                console_output.code("\n".join(log_messages), language="bash")
-            
-            log_mtf("=" * 60)
-            log_mtf(f"MULTI-TIMEFRAME PATTERN DETECTION")
-            log_mtf("=" * 60)
-            log_mtf(f"[INFO] Symbol: {vision_symbol}")
-            log_mtf(f"[INFO] Timeframe: {selected_timeframe}")
-            log_mtf(f"[INFO] Data Interval: {tf_config['interval']} candles")
-            log_mtf(f"[INFO] Data Range: {tf_config['lookback_label']}")
-            log_mtf(f"[INFO] Pattern Horizon: {tf_config['pattern_horizon']}")
-            
-            if "Alpha Vantage" in mtf_data_source:
-                log_mtf(f"[CONFIG] Data Source: Alpha Vantage (Premium API)")
-            elif "Session Data" in mtf_data_source:
-                log_mtf(f"[CONFIG] Data Source: Session Data (No API Call)")
-            else:
-                log_mtf(f"[CONFIG] Data Source: Yahoo Finance (Free)")
-            
-            from utils.data_viz import StockVisualizer
-            viz = StockVisualizer()
-            
-            df_mtf = None
-            error = None
-            data_source_used = ""
-            
-            if "Session Data" in mtf_data_source:
-                log_mtf("[INFO] Using session data (no API call)...")
-                data_source_used = "Session Data"
-                
-                if 'alpha_data' in st.session_state and st.session_state.alpha_data:
-                    alpha_df = st.session_state.alpha_data.get('historical_df')
-                    if alpha_df is None or (hasattr(alpha_df, 'empty') and alpha_df.empty):
-                        alpha_df = st.session_state.alpha_data.get('cleaned_df')
-                    if alpha_df is not None and not alpha_df.empty:
-                        df_mtf = alpha_df.copy()
-                        session_symbol = st.session_state.alpha_data.get('symbol', vision_symbol)
-                        log_mtf(f"[INFO] Loaded {len(df_mtf)} rows from live data session ({session_symbol})")
-                
-                if df_mtf is None and 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
-                    df_mtf = st.session_state.cleaned_df.copy()
-                    log_mtf(f"[INFO] Loaded {len(df_mtf)} rows from uploaded CSV")
-                
-                if df_mtf is None or df_mtf.empty:
-                    error = "No session data available. Load data via 'Live Data Fetch' or 'Data Upload' tabs first."
-                    
-            elif "Alpha Vantage" in mtf_data_source:
-                log_mtf("[INFO] Fetching data from Alpha Vantage (API call)...")
-                data_source_used = "Alpha Vantage"
-                
-                try:
-                    from utils.alphavantage_fetcher import AlphaVantageFetcher, AlphaVantageError
-                    av_fetcher = AlphaVantageFetcher()
-                    
-                    if tf_config.get('requires_intraday', False):
-                        av_interval = tf_config.get('av_interval', '5min')
-                        av_outputsize = tf_config.get('av_outputsize', 'compact')
-                        log_mtf(f"[INFO] Fetching intraday data: {av_interval} interval, {av_outputsize}")
-                        df_mtf = av_fetcher.get_intraday_data(
-                            symbol=vision_symbol,
-                            interval=av_interval,
-                            outputsize=av_outputsize
-                        )
-                    else:
-                        av_outputsize = tf_config.get('av_outputsize', 'compact')
-                        log_mtf(f"[INFO] Fetching daily data: {av_outputsize}")
-                        df_mtf = av_fetcher.get_daily_data(
-                            symbol=vision_symbol,
-                            outputsize=av_outputsize
-                        )
-                    
-                    if 'date' in df_mtf.columns:
-                        df_mtf = df_mtf.set_index('date')
-                    
-                    log_mtf(f"[SUCCESS] Alpha Vantage returned {len(df_mtf)} data points")
-                    
-                except AlphaVantageError as e:
-                    error = str(e)
-                    log_mtf(f"[ERROR] Alpha Vantage API error: {error}")
-                except Exception as e:
-                    error = str(e)
-                    log_mtf(f"[ERROR] Failed to fetch Alpha Vantage data: {error}")
-                    
-            else:
-                log_mtf("[INFO] Fetching data from Yahoo Finance (free)...")
-                data_source_used = "Yahoo Finance"
-                
-                from utils.yahoo_finance import get_yahoo_fetcher
-                fetcher = get_yahoo_fetcher()
-                
-                df_mtf, error = fetcher.get_historical_data(
-                    symbol=vision_symbol,
-                    period=tf_config.get('yahoo_period', tf_config['period']),
-                    interval=tf_config.get('yahoo_interval', tf_config['interval'])
-                )
-            
-            if error or df_mtf is None or df_mtf.empty:
-                log_mtf(f"[ERROR] Failed to get data: {error or 'No data returned'}")
-                st.error(f"Failed to get data for {vision_symbol}: {error or 'No data available'}")
-            else:
-                log_mtf(f"[SUCCESS] Fetched {len(df_mtf)} candles")
-                log_mtf("[INFO] Generating pattern detection chart...")
-                
-                indicator_map = {
-                    "SMA 20": "Moving Average (20)",
-                    "SMA 50": "Moving Average (50)",
-                    "EMA 20": "EMA (20)",
-                    "Bollinger Bands": "Bollinger Bands"
-                }
-                mapped_indicators = [indicator_map.get(i, i) for i in mtf_indicators]
-                
-                mtf_fig = viz.create_candlestick(df_mtf, mapped_indicators)
-                mtf_fig.update_layout(
-                    title=f"{vision_symbol} - {selected_timeframe} ({tf_config['interval']} candles) via {data_source_used}",
-                    title_font_size=16
-                )
-                
-                width, height = resolution_mapping[mtf_resolution]
-                
-                try:
-                    if vision_detector is None:
-                        log_mtf("[INFO] Initializing pattern detector...")
-                        vision_detector = PatternDetector()
-                    chart_img = vision_detector.plotly_to_image(mtf_fig, width, height)
-                except Exception as e:
-                    log_mtf(f"[ERROR] Failed to initialize PatternDetector: {str(e)}")
-                    st.error(f"Pattern detector initialization failed: {str(e)}")
-                    st.info("Make sure ultralytics is installed: `pip install ultralytics`")
-                    chart_img = None
-                
-                if chart_img is None:
-                    log_mtf("[ERROR] Chart conversion failed")
-                    st.error("Failed to convert chart to image")
-                else:
-                    log_mtf("[SUCCESS] Chart generated")
-                    log_mtf("[INFO] Running YOLOv8 pattern detection...")
-                    
-                    pattern_results = vision_detector.detect_patterns(chart_img, f"{vision_symbol}_{tf_config['interval']}.png")
-                    
-                    if pattern_results.get('success', False):
-                        inference_time = pattern_results.get('inference_time_ms', 0)
-                        pattern_count = pattern_results.get('count', 0)
-                        log_mtf(f"[SUCCESS] Detection complete: {pattern_count} pattern(s) found")
-                        log_mtf(f"[PERFORMANCE] Inference: {inference_time:.2f}ms")
-                        log_mtf("=" * 60)
-                        
-                        st.markdown("---")
-                        
-                        if pattern_count > 0:
-                            st.success(f"✓ Found {pattern_count} pattern(s) on {selected_timeframe} timeframe")
-                            
-                            st.markdown(f"""
-                            <div style="background: linear-gradient(135deg, {tf_config['color']}33, {tf_config['color']}11); 
-                                        padding: 15px; border-radius: 10px; border-left: 4px solid {tf_config['color']}; margin: 15px 0;">
-                                <h4 style="margin:0 0 10px 0;">{tf_config['icon']} {selected_timeframe} Trading Context</h4>
-                                <table style="width:100%;">
-                                    <tr><td><b>⏱️ Action Window:</b></td><td>{tf_config['pattern_horizon']}</td></tr>
-                                    <tr><td><b>📈 Trading Style:</b></td><td>{tf_config['trading_style']}</td></tr>
-                                    <tr><td><b>📊 Data Range:</b></td><td>{tf_config['lookback_label']}</td></tr>
-                                    <tr><td><b>🕐 Candle Interval:</b></td><td>{tf_config['interval']}</td></tr>
-                                    <tr><td><b>📡 Data Source:</b></td><td>{data_source_used}</td></tr>
-                                </table>
-                            </div>
-                            """, unsafe_allow_html=True)
-                            
-                            col_chart, col_analysis = st.columns([2, 1])
-                            
-                            with col_chart:
-                                st.markdown("**📊 Annotated Chart**")
-                                if 'annotated_image' in pattern_results:
-                                    st.image(pattern_results['annotated_image'], use_container_width=True)
-                                elif 'annotated_image_url' in pattern_results:
-                                    st.image(pattern_results['annotated_image_url'], use_container_width=True)
-                            
-                            with col_analysis:
-                                st.markdown("**🎯 Pattern Analysis**")
-                                
-                                for i, detection in enumerate(pattern_results.get('detections', []), 1):
-                                    pattern_name = detection.get('pattern', detection.get('label', 'Unknown'))
-                                    confidence = detection.get('confidence', detection.get('score', 0))
-                                    confidence_pct = confidence * 100 if confidence < 1.5 else confidence
-                                    
-                                    is_bullish = any(word in pattern_name.lower() for word in ['bottom', 'w_bottom', 'ascending'])
-                                    is_bearish = any(word in pattern_name.lower() for word in ['top', 'm_head', 'head', 'descending'])
-                                    
-                                    if is_bullish:
-                                        signal_color = "🟢"
-                                        signal_text = "BULLISH"
-                                    elif is_bearish:
-                                        signal_color = "🔴"
-                                        signal_text = "BEARISH"
-                                    else:
-                                        signal_color = "🟡"
-                                        signal_text = "NEUTRAL"
-                                    
-                                    with st.container():
-                                        st.markdown(f"**{i}. {pattern_name}**")
-                                        st.markdown(f"{signal_color} **{signal_text}** | Confidence: {confidence_pct:.1f}%")
-                                        
-                                        st.markdown(f"""
-                                        <div style="background: linear-gradient(135deg, {tf_config['color']}22, {tf_config['color']}11); 
-                                                    padding: 10px; border-radius: 8px; border-left: 3px solid {tf_config['color']}; margin: 5px 0;">
-                                            <b>⏱️ Action Window:</b> {tf_config['pattern_horizon']}<br>
-                                            <b>📈 Trading Style:</b> {tf_config['trading_style']}
-                                        </div>
-                                        """, unsafe_allow_html=True)
-                                        st.markdown("---")
-                                
-                                pattern_names = [d.get('pattern', d.get('label', '')) for d in pattern_results.get('detections', [])]
-                                bullish_count = sum(1 for p in pattern_names if any(word in p.lower() for word in ['bottom', 'w_bottom', 'ascending']))
-                                bearish_count = sum(1 for p in pattern_names if any(word in p.lower() for word in ['top', 'm_head', 'head', 'descending']))
-                                
-                                st.markdown("**📋 Summary**")
-                                if bullish_count > bearish_count:
-                                    st.success(f"Overall: **BULLISH** ({bullish_count} bullish vs {bearish_count} bearish)")
-                                elif bearish_count > bullish_count:
-                                    st.error(f"Overall: **BEARISH** ({bearish_count} bearish vs {bullish_count} bullish)")
-                                else:
-                                    st.info(f"Overall: **MIXED** signals")
-                        else:
-                            st.info(f"No classic chart patterns detected on {selected_timeframe} timeframe.")
-                            st.markdown(f"""
-                            **💡 Tips:**
-                            - Try a different timeframe to find patterns at other scales
-                            - Patterns may be forming but not yet complete
-                            - Clear trends sometimes don't show classic reversal patterns
-                            """)
-                    else:
-                        log_mtf(f"[ERROR] Detection failed: {pattern_results.get('error', 'Unknown')}")
-                        st.error(f"Pattern detection failed: {pattern_results.get('error', 'Unknown')}")
-    
-    with vision_tab2:
-        st.markdown("### 📁 AI Vision Analysis on Your Uploaded Data")
-        
-        if 'cleaned_df' not in st.session_state or st.session_state.cleaned_df is None:
-            st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
-        elif not detector_status.get('model_loaded'):
-            st.warning("⚠️ Pattern detection not available. Install ultralytics on DGX Spark.")
-        else:
-            df = st.session_state.cleaned_df
-            from utils.data_viz import StockVisualizer
-            viz = StockVisualizer()
-            
-            st.markdown("### 📐 Analysis Configuration")
-            
-            col_range, col_resolution = st.columns(2)
-            
-            with col_range:
-                analysis_range = st.selectbox(
-                    "📅 Time Range to Analyze",
-                    [
-                        "Last 30 Days",
-                        "Last 60 Days",
-                        "Last 90 Days",
-                        "Last 6 Months",
-                        "Last Year",
-                        "All Data"
-                    ],
-                    help="Select which portion of your data to analyze",
-                    key='vision_analysis_range'
-                )
-            
-            with col_resolution:
-                analysis_resolution = st.selectbox(
-                    "🔍 Chart Resolution",
-                    ["Standard (1200x800)", "High (1600x1000)", "Ultra (2000x1200)"],
-                    help="Higher resolution provides more detail for pattern detection",
-                    key='vision_analysis_resolution'
-                )
-            
-            range_mapping = {
-                "Last 30 Days": 30,
-                "Last 60 Days": 60,
-                "Last 90 Days": 90,
-                "Last 6 Months": 180,
-                "Last Year": 365,
-                "All Data": len(df)
-            }
-            
-            resolution_mapping = {
-                "Standard (1200x800)": (1200, 800),
-                "High (1600x1000)": (1600, 1000),
-                "Ultra (2000x1200)": (2000, 1200)
-            }
-            
-            days_to_analyze = range_mapping[analysis_range]
-            width, height = resolution_mapping[analysis_resolution]
-            df_analyze = df.tail(days_to_analyze)
-            
-            st.info(f"📊 Ready to analyze {len(df_analyze)} days of data at {width}x{height} resolution")
-            
-            indicators = st.multiselect(
-                "Add Technical Indicators to Chart",
-                [
-                    "Moving Average (20)",
-                    "Moving Average (50)",
-                    "SMA (100)",
-                    "SMA (200)",
-                    "EMA (20)",
-                    "EMA (50)",
-                    "RSI",
-                    "MACD",
-                    "Bollinger Bands"
-                ],
-                default=["Moving Average (20)", "Moving Average (50)"],
-                key='vision_indicators'
-            )
-            
-            st.markdown("---")
-            
-            run_analysis = st.button("🚀 Detect Chart Patterns", type="primary", width='stretch', key='detect_patterns_btn')
-            st.caption("⚡ Local DGX Spark GPU-accelerated detection (zero latency)")
-            
-            if run_analysis:
-                st.markdown("---")
-                st.markdown("### 🖥️ Analysis Console")
-                
-                console_output = st.empty()
-                log_messages = []
-                
-                def log(msg):
-                    log_messages.append(msg)
-                    console_output.code("\n".join(log_messages), language="bash")
-                
-                log("=" * 60)
-                log("DGX SPARK LOCAL PATTERN DETECTION")
-                log("=" * 60)
-                log(f"[INFO] Analysis Region: {analysis_range} ({len(df_analyze)} days)")
-                log(f"[INFO] Chart Resolution: {width}x{height}")
-                log(f"[INFO] Technical Indicators: {len(indicators)} active")
-                log(f"[INFO] Processing Device: {detector_status.get('device', 'cpu').upper()}")
-                log("[INFO] Generating high-resolution chart visualization...")
-                
-                analysis_fig = viz.create_candlestick(df_analyze, indicators)
-                
-                # Handle bypass mode - create detector on-the-fly
-                if detector_status.get('bypass_mode'):
-                    try:
-                        if vision_detector is None:
-                            vision_detector = PatternDetector()
-                        chart_img = vision_detector.plotly_to_image(analysis_fig, width, height)
-                    except Exception as e:
-                        log(f"[ERROR] Failed to initialize PatternDetector: {str(e)}")
-                        st.error(f"❌ Pattern detection failed: {str(e)}")
-                        st.info("Make sure ultralytics and torch are installed: `pip install .[dgx]`")
-                        chart_img = None
-                else:
-                    chart_img = vision_detector.plotly_to_image(analysis_fig, width, height)
-                
-                if chart_img is None:
-                    log("[ERROR] Chart conversion failed - check kaleido installation")
-                    st.error("❌ Failed to convert chart to image")
-                else:
-                    log("[SUCCESS] Chart visualization complete")
-                    log("")
-                    log("[LOCAL GPU] Running YOLOv8 pattern detection...")
-                    log("-" * 60)
-                    
-                    log("[INFO] Initializing Blackwell GPU accelerated inference...")
-                    log("[INFO] Loading YOLOv8 stock pattern detection model...")
-                    log("[INFO] Running detection on local hardware...")
-                    
-                    pattern_detections = vision_detector.detect_patterns(chart_img, "chart.png")
-                    
-                    if pattern_detections.get('success', False):
-                        inference_time = pattern_detections.get('inference_time_ms', 0)
-                        log(f"[SUCCESS] Pattern detection complete: {pattern_detections.get('count', 0)} pattern(s) detected")
-                        log(f"[PERFORMANCE] Inference time: {inference_time:.2f}ms on {detector_status.get('device', 'cpu').upper()}")
-                    else:
-                        log(f"[ERROR] Pattern detection failed: {pattern_detections.get('error', 'Unknown error')}")
-                    
-                    log("")
-                    log("=" * 60)
-                    log("ANALYSIS COMPLETE")
-                    log("=" * 60)
-                    
-                    st.markdown("---")
-                    st.markdown("### 📊 Detected Patterns")
-                    
-                    if pattern_detections.get('success', False):
-                        pattern_count = pattern_detections.get('count', 0)
-                        
-                        if pattern_count > 0:
-                            st.success(f"✓ Found {pattern_count} chart pattern(s)")
-                            
-                            col_img, col_details = st.columns([2, 1])
-                            
-                            with col_img:
-                                st.markdown("**Annotated Chart**")
-                                if 'annotated_image_url' in pattern_detections:
-                                    st.image(pattern_detections['annotated_image_url'], width='stretch', caption="YOLOv8 Pattern Detection")
-                                elif 'annotated_image' in pattern_detections:
-                                    st.image(pattern_detections['annotated_image'], width='stretch')
-                                else:
-                                    st.warning("Annotated image not available in response")
-                            
-                            with col_details:
-                                st.markdown("**Detected Patterns**")
-                                if 'detections' in pattern_detections and len(pattern_detections['detections']) > 0:
-                                    for i, detection in enumerate(pattern_detections['detections'], 1):
-                                        pattern_name = detection.get('pattern', detection.get('label', 'Unknown'))
-                                        st.markdown(f"**{i}. {pattern_name}**")
-                                        
-                                        confidence = detection.get('confidence', detection.get('score', 0))
-                                        confidence_pct = confidence * 100 if confidence < 1.5 else confidence
-                                        st.metric("Confidence", f"{confidence_pct:.1f}%")
-                                        st.markdown("---")
-                                    
-                                    pattern_names = [d.get('pattern', d.get('label', '')) for d in pattern_detections['detections']]
-                                    
-                                    st.markdown("**Trading Signal:**")
-                                    if any('Head and shoulders top' in p for p in pattern_names) or any('M_Head' in p for p in pattern_names):
-                                        st.warning("⚠️ **Bearish Reversal**")
-                                    elif any('Head and shoulders bottom' in p for p in pattern_names) or any('W_Bottom' in p for p in pattern_names):
-                                        st.success("✅ **Bullish Reversal**")
-                                    elif any('Triangle' in p for p in pattern_names):
-                                        st.info("📊 **Continuation Pattern**")
-                                else:
-                                    st.info("Detection data not available in response")
-                        else:
-                            st.info("No classic chart patterns detected in this region. Try a different time range or resolution.")
-                    else:
-                        error_msg = pattern_detections.get('error', 'Unknown error occurred')
-                        st.error(f"❌ Pattern detection failed: {error_msg}")
-                        st.info("Check System Status above. Install ultralytics if running on DGX Spark: `pip install ultralytics`")
-    
-    with vision_tab3:
-        st.markdown("### 📤 Analyze External Chart Screenshots")
-        
-        st.info("""
-        **Upload any stock chart screenshot** from TradingView, Yahoo Finance, or other sources. 
-        DGX Spark will analyze it locally using YOLOv8 pattern detection with zero latency.
-        """)
-        
-        st.markdown("---")
-        st.markdown("Upload a screenshot from TradingView, Yahoo Finance, or any other source to detect patterns.")
-        
-        uploaded_chart = st.file_uploader(
-            "Upload Chart Screenshot",
-            type=['png', 'jpg', 'jpeg'],
-            help="Upload a screenshot of a stock chart to analyze",
-            key="external_chart_upload"
-        )
-        
-        if uploaded_chart:
-            st.image(uploaded_chart, caption="Uploaded Chart", width='stretch')
-            
-            if not detector_status.get('model_loaded'):
-                st.error("❌ Pattern detection not available")
-                st.info("📋 Install ultralytics on DGX Spark: `pip install ultralytics`")
-            else:
-                run_external_analysis = st.button("🚀 Detect Patterns", type="primary", width='stretch', key='detect_external_patterns_btn')
-                
-                if run_external_analysis:
-                    st.markdown("---")
-                    st.markdown("### 🔍 Pattern Detection Results")
-                    
-                    with st.spinner("Running local GPU-accelerated pattern detection on DGX Spark..."):
-                        image_bytes = uploaded_chart.getvalue()
-                        
-                        # Handle bypass mode - create detector on-the-fly
-                        if detector_status.get('bypass_mode'):
-                            try:
-                                if vision_detector is None:
-                                    vision_detector = PatternDetector()
-                                result = vision_detector.detect_patterns(image_bytes, uploaded_chart.name)
-                            except Exception as e:
-                                result = {
-                                    'success': False,
-                                    'error': f"Failed to initialize PatternDetector: {str(e)}. Make sure ultralytics and torch are installed: pip install .[dgx]"
-                                }
-                        else:
-                            result = vision_detector.detect_patterns(image_bytes, uploaded_chart.name)
-                        
-                        if result.get('success', False):
-                            inference_time = result.get('inference_time_ms', 0)
-                            st.success(f"✓ Analysis Complete! Found {result.get('count', 0)} pattern(s)")
-                            if inference_time > 0:
-                                st.info(f"⚡ Inference time: {inference_time:.2f}ms on {detector_status.get('device', 'cpu').upper()}")
-                            
-                            col_img, col_details = st.columns([2, 1])
-                            
-                            with col_img:
-                                st.markdown("**Annotated Chart with Detected Patterns**")
-                                if 'annotated_image_url' in result:
-                                    st.image(result['annotated_image_url'], width='stretch', caption="YOLOv8 Pattern Detection")
-                                elif 'annotated_image' in result:
-                                    st.image(result['annotated_image'], width='stretch')
-                                else:
-                                    st.warning("Annotated image not available in response")
-                            
-                            with col_details:
-                                st.markdown("**Detection Details**")
-                                if result.get('detections') and len(result['detections']) > 0:
-                                    for i, detection in enumerate(result['detections'], 1):
-                                        pattern_name = detection.get('pattern', detection.get('label', 'Unknown'))
-                                        st.markdown(f"**{i}. {pattern_name}**")
-                                        confidence = detection.get('confidence', detection.get('score', 0))
-                                        confidence_pct = confidence * 100 if confidence < 1.5 else confidence
-                                        st.metric("Confidence", f"{confidence_pct:.1f}%")
-                                        st.markdown("---")
-                                    
-                                    pattern_names = [d.get('pattern', d.get('label', '')) for d in result['detections']]
-                                    
-                                    st.markdown("**Trading Signal:**")
-                                    if any('Head and shoulders top' in p for p in pattern_names) or any('M_Head' in p for p in pattern_names):
-                                        st.warning("⚠️ **Bearish Signal**")
-                                    elif any('Head and shoulders bottom' in p for p in pattern_names) or any('W_Bottom' in p for p in pattern_names):
-                                        st.success("✅ **Bullish Signal**")
-                                    elif any('Triangle' in p for p in pattern_names):
-                                        st.info("📊 **Continuation Pattern**")
-                                else:
-                                    st.info("No clear patterns detected.")
-                        else:
-                            st.error(f"❌ Pattern detection failed: {result.get('error', 'Unknown error')}")
-        else:
-            st.info("👆 Upload a chart image to begin analysis")
-    
-    st.markdown("---")
-    st.markdown("### ℹ️ About This System")
-    st.markdown("""
-    **Hardware:** NVIDIA DGX Spark GB10 Superchip  
-    **CPU:** ARM Grace (20 cores)  
-    **GPU:** NVIDIA Blackwell (CUDA-accelerated)  
-    **Technology:** YOLOv8 Object Detection (Local GPU Processing)  
-    **Model Accuracy:** 93.2% mAP@0.5
-    
-    **Detected Patterns:**
-    - Head and Shoulders Top/Bottom (reversal patterns)
-    - M_Head (Double Top) / W_Bottom (Double Bottom)
-    - Triangle (continuation pattern)
-    - StockLine (trendlines and support/resistance)
-    
-    **DGX Spark GB10 Advantages:**
-    - 🚀 **Zero Latency** - 100% local processing, no cloud delays
-    - 🔒 **Complete Privacy** - Your data never leaves your system
-    - ⚡ **Blackwell GPU** - Optimized for Grace Blackwell unified memory
-    - 💪 **High Performance** - Mixed precision (FP16) inference
-    - 🎯 **Premium Application** - Exclusively for DGX Spark users
-    
-    **Important Notes:**
-    - Uses visual pattern recognition, not numerical data analysis
-    - Complements your LSTM predictions with chart pattern insights
-    - Pattern detection accuracy depends on chart quality and clarity
-    - Not financial advice - combine with other analysis methods
-    
-    **Technical Details:**
-    - Model: YOLOv8 from Hugging Face (foduucom/stockmarket-pattern-detection-yolov8)
-    - Inference: Local Blackwell GPU with CUDA 13.0+ and mixed precision
-    - Optimized: Grace Blackwell unified memory architecture
-    """)
-
 elif st.session_state.active_tab == "📉 Options Trading":
     st.header("📉 Options Trading Dashboard")
     st.markdown("*Black-Scholes Options Pricing with GPU Acceleration*")
