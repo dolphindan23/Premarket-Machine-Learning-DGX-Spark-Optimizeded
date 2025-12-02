@@ -26,10 +26,7 @@ if 'theme' not in st.session_state:
     st.session_state.theme = 'dark'
 
 if 'active_tab' not in st.session_state:
-    st.session_state.active_tab = "📥 Get Data"
-
-if 'workspace_view' not in st.session_state:
-    st.session_state.workspace_view = {}
+    st.session_state.active_tab = "📚 How to Use"
 
 def init_alpha_data():
     """Initialize unified Alpha Vantage data bundle for persistent cross-tab access"""
@@ -339,21 +336,27 @@ if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
     """, unsafe_allow_html=True)
 
 tab_options = [
-    "📥 Get Data",
-    "📊 Technical Charts",
-    "🧠 Predictions",
-    "📈 Market Insights",
-    "💹 Options Lab"
+    "📚 How to Use",
+    "📡 Live Data Fetch",
+    "📤 Data Upload & Cleaning",
+    "📊 Data Explorer", 
+    "🧠 ML Training",
+    "🎯 Predictions",
+    "🤖 AI Market Analysis",
+    "📈 Advanced Technical",
+    "📉 Performance Analysis",
+    "📜 Prediction History",
+    "💾 Models",
+    "👁️ Vision Prediction Tools",
+    "📉 Options Trading",
+    "💝 Support the Project",
+    "👥 Community"
 ]
-
-valid_tabs = tab_options
-if st.session_state.active_tab not in valid_tabs:
-    st.session_state.active_tab = "📥 Get Data"
 
 st.session_state.active_tab = st.radio(
     "Navigation",
     tab_options,
-    index=tab_options.index(st.session_state.active_tab),
+    index=tab_options.index(st.session_state.active_tab) if st.session_state.active_tab in tab_options else 0,
     key='main_navigation',
     horizontal=True,
     label_visibility='collapsed'
@@ -361,177 +364,215 @@ st.session_state.active_tab = st.radio(
 
 st.markdown("---")
 
-if st.session_state.active_tab == "📥 Get Data":
-    st.header("📥 Get Stock Data")
-    
-    show_data_indicator()
-    
-    data_mode = st.radio(
-        "Choose how to load data:",
-        ["🌐 Fetch Online", "📤 Upload CSV"],
-        horizontal=True,
-        key='data_mode_selector'
-    )
+if st.session_state.active_tab == "📚 How to Use":
+    st.header("📚 How to Use This Application")
+    st.markdown("""
+    Welcome to the **AI Stock Market Prediction Dashboard**! This guide will walk you through 
+    the complete workflow from uploading data to generating predictions.
+    """)
     
     st.markdown("---")
     
-    if data_mode == "📤 Upload CSV":
-        st.subheader("📤 Upload & Clean CSV Data")
-        st.markdown("Upload any CSV file with stock data. The AI will automatically identify and extract the required columns.")
+    st.subheader("🎯 Overview")
+    st.markdown("""
+    This application provides a complete pipeline for stock market analysis and prediction:
+    
+    1. **Upload & Clean** - Import CSV files with intelligent AI-powered data cleaning
+    2. **Explore & Visualize** - Analyze trends with interactive charts and technical indicators
+    3. **Train Models** - Build custom LSTM/GRU neural networks for your data
+    4. **Generate Predictions** - Create multi-day forecasts with uncertainty estimates
+    """)
+    
+    st.markdown("---")
+    
+    st.subheader("📋 Step 1: Upload & Clean Your Data")
+    st.markdown("""
+    Start by uploading a CSV file containing stock market data. The AI agent will automatically:
+    - Identify the correct columns (Date, Open, High, Low, Close, Volume)
+    - Clean and standardize the data format
+    - Extract ticker symbol and company information
+    - Provide detailed statistics and cleaning reports
+    """)
+    
+    st.image("attached_assets/Screenshot from 2025-11-16 12-32-28_1763325247149.png", 
+             caption="Example: CSV Upload showing raw data, column mapping, cleaned data, and statistics",
+             width='stretch')
+    
+    st.markdown("""
+    **What you see in this example:**
+    - **Raw Data Preview** - Your original CSV file contents
+    - **Column Information** - Automatic detection of data types and formats
+    - **Cleaned Data** - Standardized output ready for analysis
+    - **Cleaning Report** - Summary of transformations applied
+    - **Data Statistics** - Mean, std dev, min/max values for all columns
+    """)
+    
+    st.markdown("---")
+    
+    st.subheader("📊 Step 2: Explore & Visualize")
+    st.markdown("""
+    Once your data is cleaned, navigate to the **Data Explorer** tab to:
+    - View interactive candlestick charts
+    - Add technical indicators (SMA, EMA, MACD, RSI, Bollinger Bands)
+    - Analyze price movements and volume patterns
+    - Identify trends and support/resistance levels
+    """)
+    
+    st.image("attached_assets/Screenshot from 2025-11-16 12-26-15_1763325247149.png",
+             caption="Example: Interactive candlestick chart with SMA and EMA technical indicators for VISA (V)",
+             width='stretch')
+    
+    st.markdown("""
+    **What you see in this example:**
+    - **Stock Information** - Ticker symbol (V), company name (Visa Inc.), last price ($100.05), and date
+    - **Data Metrics** - Total data points (1899), latest price, and total change percentage (809.24%)
+    - **Candlestick Chart** - Historical price movements with green (up) and red (down) candles
+    - **Technical Indicators** - SMA and EMA lines overlaid on the price chart
+    - **Interactive Controls** - Chart type selection and indicator toggles
+    """)
+    
+    st.markdown("---")
+    
+    st.subheader("🎯 Step 3: Train Models & Generate Predictions")
+    st.markdown("""
+    Use the **ML Training** tab to build your neural network, then view results in the **Predictions** tab:
+    - Choose model architecture (LSTM, GRU, or Bidirectional LSTM)
+    - Configure training parameters (epochs, batch size, sequence length)
+    - Generate predictions for 1-30 days ahead
+    - View confidence intervals using Monte Carlo dropout
+    - Compare historical predictions vs actual prices
+    """)
+    
+    st.image("attached_assets/Screenshot from 2025-11-16 12-25-47_1763325247149.png",
+             caption="Example: Prediction results showing price targets, confidence levels, and detailed forecasts",
+             width='stretch')
+    
+    st.markdown("""
+    **What you see in this example:**
+    - **Main Price Target** - Predicted price ($316.77) with confidence interval
+    - **Detailed Metrics** - Current price, predicted price, confidence level (89.8%), and RMSE
+    - **Historical Predictions vs Actual** - Chart comparing model predictions (green line) against real prices (white line) with uncertainty bands
+    - **Prediction Details Table** - Day-by-day breakdown with Open, High, Low, Close predictions and confidence scores
+    """)
+    
+    st.markdown("---")
+    
+    st.subheader("💡 Tips for Best Results")
+    st.markdown("""
+    **Data Quality:**
+    - Use at least 500-1000 data points for reliable training
+    - Ensure your CSV has consistent date formatting
+    - Remove any gaps or missing trading days if possible
+    
+    **Model Training:**
+    - Start with default parameters (60-day sequence, 50 epochs)
+    - LSTM works well for most stocks; try Bidirectional LSTM for complex patterns
+    - More epochs = better training but longer wait time
+    
+    **Making Predictions:**
+    - Shorter prediction windows (1-7 days) are generally more accurate
+    - Pay attention to confidence levels - higher is better
+    - Use predictions as one of many tools, not the only factor
+    
+    **Understanding Uncertainty:**
+    - The shaded bands show prediction uncertainty ranges
+    - Wider bands = less confident prediction
+    - Monte Carlo dropout provides probabilistic estimates
+    """)
+    
+    st.markdown("---")
+    
+    st.info("""
+    **🚀 Quick Start:** Upload CSV → Clean Data → Train Model → View Predictions
+    
+    Need help? Check the sidebar for feature descriptions and important disclaimers.
+    """)
+
+elif st.session_state.active_tab == "📡 Live Data Fetch":
+    st.header("📡 Live Stock Data Fetch")
+    st.markdown("*Fetch real-time and historical stock data - choose your data source*")
+    
+    data_source = st.radio(
+        "🔌 Select Data Source",
+        ["Yahoo Finance (Free - No API Key)", "Alpha Vantage (API Key Required)"],
+        horizontal=True,
+        key='data_source_selector',
+        help="Yahoo Finance is free with no API key required. Alpha Vantage offers more features but requires an API key."
+    )
+    
+    use_yahoo = "Yahoo" in data_source
+    
+    if use_yahoo:
+        st.success("✅ **Yahoo Finance Selected** - No API key required! Unlimited requests.")
         
-        col1, col2 = st.columns([2, 1])
+        from utils.yahoo_finance import get_yahoo_fetcher
+        yahoo_fetcher = get_yahoo_fetcher()
+        fetcher = None
         
-        with col1:
-            uploaded_file = st.file_uploader(
-                "Upload your stock data CSV",
-                type=['csv'],
-                help="Upload a CSV file with stock data containing date, open, high, low, close, and volume.",
-                key='csv_uploader_unified'
-            )
-            
-            st.markdown("**OR**")
-            
-            if st.button("📊 Load Sample Data", help="Load a sample stock dataset to try the application", key='load_sample_data_unified'):
-                st.session_state.sample_data_loaded = True
-            
-            df_raw = None
-            filename = None
-            
-            if uploaded_file is not None:
-                df_raw = pd.read_csv(uploaded_file)
-                filename = uploaded_file.name
-                st.success(f"✓ Loaded {len(df_raw)} rows and {len(df_raw.columns)} columns")
-            elif st.session_state.get('sample_data_loaded', False):
-                if os.path.exists("sample_stock_data.csv"):
-                    df_raw = pd.read_csv("sample_stock_data.csv")
-                    filename = "sample_stock_data.csv"
-                    st.info(f"✓ Loaded {len(df_raw)} rows of sample stock data")
-                    
-                    cleaner = CSVCleaner()
-                    result = cleaner.clean_csv(df_raw, filename=filename)
-                    
-                    if result['success']:
-                        st.session_state.cleaned_df = result['cleaned_df']
-                        st.session_state.cleaning_report = result['report']
-                        st.session_state.ticker = result.get('ticker', 'AAPL')
-                        st.session_state.company_name = result.get('company_name', 'Apple Inc.')
-                        st.session_state.last_close = result.get('last_close')
-                        st.session_state.last_date = result.get('last_date')
-                else:
-                    st.warning("Sample data file not found. Please upload a CSV file.")
-            
-            if df_raw is not None:
-                try:
-                    with st.expander("📋 Raw Data Preview", expanded=False):
-                        st.dataframe(df_raw.head(10), use_container_width=True)
-                        
-                        col_info = pd.DataFrame({
-                            'Column': df_raw.columns,
-                            'Type': df_raw.dtypes.values,
-                            'Non-Null': df_raw.count().values,
-                            'Sample': [str(df_raw[col].iloc[0])[:50] if len(df_raw) > 0 else '' for col in df_raw.columns]
-                        })
-                        st.dataframe(col_info, use_container_width=True)
-                    
-                    if st.button("🤖 Clean with AI Agent", type="primary", use_container_width=True, key='clean_data_btn_unified'):
-                        with st.spinner("AI is analyzing your data..."):
-                            cleaner = CSVCleaner()
-                            result = cleaner.clean_csv(df_raw, filename=filename)
-                            
-                            if result['success']:
-                                st.session_state.cleaned_df = result['cleaned_df']
-                                st.session_state.cleaning_report = result['report']
-                                st.session_state.ticker = result.get('ticker', 'Unknown')
-                                st.session_state.company_name = result.get('company_name', 'Unknown Company')
-                                st.session_state.last_close = result.get('last_close')
-                                st.session_state.last_date = result.get('last_date')
-                                st.success("✓ Data cleaned successfully!")
-                                st.rerun()
-                            else:
-                                st.error(f"Error: {result['error']}")
-                    
-                    if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
-                        st.markdown("---")
-                        st.subheader("✨ Cleaned Data Ready")
-                        st.dataframe(st.session_state.cleaned_df.head(10), use_container_width=True)
-                        
-                        with st.expander("📋 Cleaning Report"):
-                            if 'cleaning_report' in st.session_state:
-                                st.info(st.session_state.cleaning_report)
-                        
-                        csv = st.session_state.cleaned_df.to_csv(index=False)
-                        st.download_button(
-                            label="💾 Download Cleaned CSV",
-                            data=csv,
-                            file_name=f"cleaned_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
-                            mime="text/csv",
-                            use_container_width=True
-                        )
-                        
-                except Exception as e:
-                    st.error(f"Error loading file: {str(e)}")
+        col_status, col_info = st.columns([2, 1])
         
-        with col2:
-            st.markdown("### Required Columns")
-            st.markdown("""
-            The AI will identify:
-            - **Date**: Trading date
-            - **Open**: Opening price
-            - **High**: Highest price
-            - **Low**: Lowest price
-            - **Close**: Closing price
-            - **Volume**: Trading volume
-            """)
-            
-            with st.expander("ℹ️ Tips"):
+        with col_status:
+            st.markdown("### Data Source: Yahoo Finance ✅")
+            st.info("🚀 **Perfect for local deployment** - No API limits, no subscription required!")
+        
+        with col_info:
+            with st.expander("ℹ️ About Yahoo Finance"):
                 st.markdown("""
-                ✓ Auto-detect columns  
-                ✓ Handle missing data  
-                ✓ Convert data types  
-                ✓ Remove duplicates  
-                ✓ Sort by date  
+                **Features:**
+                - Real-time stock quotes
+                - Historical data (various periods)
+                - Company fundamentals
+                - No API key needed
+                - Unlimited requests
+                
+                **Perfect for:**
+                - Local DGX Spark deployment
+                - Apps you distribute to users
+                - No recurring API costs
+                """)
+    else:
+        st.warning("⚠️ **IMPORTANT**: Free tier limited to **25 requests per day**. Use wisely!")
+        
+        from utils.alphavantage_fetcher import AlphaVantageFetcher, AlphaVantageError
+        yahoo_fetcher = None
+        
+        try:
+            fetcher = AlphaVantageFetcher()
+            api_status = "✅ Connected"
+        except AlphaVantageError as e:
+            st.error(f"❌ API Error: {str(e)}")
+            st.info("Please add your ALPHAVANTAGE_API_KEY to Replit Secrets")
+            api_status = "❌ Not Connected"
+            fetcher = None
+        
+        col_status, col_info = st.columns([2, 1])
+        
+        with col_status:
+            st.markdown(f"### API Status: {api_status}")
+            if fetcher:
+                st.success("Alpha Vantage API ready")
+                st.warning("⚠️ **Free tier: 25 requests per day** (5 per minute)")
+                st.caption("Each search, quote, fetch, or company info = 1 request")
+        
+        with col_info:
+            with st.expander("ℹ️ About Alpha Vantage"):
+                st.markdown("""
+                **Features:**
+                - Real-time stock quotes
+                - 20+ years historical data
+                - Company fundamentals
+                - Symbol search
+                
+                **Free API Key:**
+                Get yours at [alphavantage.co](https://www.alphavantage.co/support/#api-key)
                 """)
     
-    else:
-        st.subheader("🌐 Fetch Online Data")
+    st.markdown("---")
+    
+    if use_yahoo and yahoo_fetcher:
+        fetch_tab1, fetch_tab2, fetch_tab3 = st.tabs(["🔍 Search & Fetch", "📈 Real-Time Quote", "🏢 Company Info"])
         
-        data_source = st.radio(
-            "🔌 Select Data Source",
-            ["Yahoo Finance (Free - No API Key)", "Alpha Vantage (API Key Required)"],
-            horizontal=True,
-            key='data_source_selector',
-            help="Yahoo Finance is free with no API key required. Alpha Vantage offers more features but requires an API key."
-        )
-        
-        use_yahoo = "Yahoo" in data_source
-        
-        if use_yahoo:
-            st.success("✅ **Yahoo Finance Selected** - No API key required! Unlimited requests.")
-            
-            from utils.yahoo_finance import get_yahoo_fetcher
-            yahoo_fetcher = get_yahoo_fetcher()
-            fetcher = None
-        else:
-            st.warning("⚠️ **IMPORTANT**: Free tier limited to **25 requests per day**. Use wisely!")
-            
-            from utils.alphavantage_fetcher import AlphaVantageFetcher, AlphaVantageError
-            yahoo_fetcher = None
-            
-            try:
-                fetcher = AlphaVantageFetcher()
-                api_status = "✅ Connected"
-            except AlphaVantageError as e:
-                st.error(f"❌ API Error: {str(e)}")
-                st.info("Please add your ALPHAVANTAGE_API_KEY to Replit Secrets")
-                api_status = "❌ Not Connected"
-                fetcher = None
-        
-        st.markdown("---")
-        
-        if use_yahoo and yahoo_fetcher:
-            fetch_tab1, fetch_tab2, fetch_tab3 = st.tabs(["🔍 Search & Fetch", "📈 Real-Time Quote", "🏢 Company Info"])
-            
-            with fetch_tab1:
+        with fetch_tab1:
             st.markdown("### 🔍 Search for Stocks")
             
             col_search, col_fetch = st.columns([1, 1])
