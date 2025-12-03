@@ -20,10 +20,10 @@ def ensure_kaggle_credentials():
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def fetch_all_market_data_kaggle() -> Tuple[Optional[Dict], Optional[pd.DataFrame], Optional[pd.DataFrame]]:
+def fetch_all_market_data_kaggle() -> Tuple[Optional[Dict], Optional[pd.DataFrame], Optional[pd.DataFrame], Optional[pd.DataFrame], Optional[pd.DataFrame]]:
     """
-    Fetch all market data from Kaggle S&P 500 dataset.
-    Returns (index_data, gainers_df, losers_df) tuple.
+    Fetch all market data from Kaggle S&P 500 and NASDAQ datasets.
+    Returns (index_data, sp500_gainers, sp500_losers, nasdaq_gainers, nasdaq_losers) tuple.
     
     Uses cached Kaggle data - no API rate limits.
     """
@@ -32,7 +32,7 @@ def fetch_all_market_data_kaggle() -> Tuple[Optional[Dict], Optional[pd.DataFram
         
         available, _ = check_kaggle_available()
         if not available:
-            return None, None, None
+            return None, None, None, None, None
         
         fetcher = get_kaggle_fetcher()
         
@@ -47,26 +47,35 @@ def fetch_all_market_data_kaggle() -> Tuple[Optional[Dict], Optional[pd.DataFram
                 'symbol': '^GSPC'
             }
         
-        gainers, losers = fetcher.get_top_movers(n=5)
+        sp500_gainers, sp500_losers = fetcher.get_top_movers(n=5)
         
-        return index_data if index_data else None, gainers, losers
+        nasdaq_gainers, nasdaq_losers = fetcher.get_nasdaq_top_movers(n=5)
+        
+        return index_data if index_data else None, sp500_gainers, sp500_losers, nasdaq_gainers, nasdaq_losers
         
     except Exception as e:
-        return None, None, None
+        return None, None, None, None, None
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def fetch_index_data():
     """Fetch S&P 500 index data from Kaggle."""
-    index_data, _, _ = fetch_all_market_data_kaggle()
+    index_data, _, _, _, _ = fetch_all_market_data_kaggle()
     return index_data
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def fetch_top_movers():
     """Fetch top gainers and losers from S&P 500 stocks."""
-    _, gainers, losers = fetch_all_market_data_kaggle()
-    return gainers, losers
+    _, sp500_gainers, sp500_losers, _, _ = fetch_all_market_data_kaggle()
+    return sp500_gainers, sp500_losers
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def fetch_nasdaq_top_movers():
+    """Fetch top gainers and losers from NASDAQ stocks."""
+    _, _, _, nasdaq_gainers, nasdaq_losers = fetch_all_market_data_kaggle()
+    return nasdaq_gainers, nasdaq_losers
 
 
 def calculate_market_sentiment(index_data: dict, gainers: pd.DataFrame, losers: pd.DataFrame) -> dict:
@@ -137,33 +146,41 @@ def calculate_market_sentiment(index_data: dict, gainers: pd.DataFrame, losers: 
 def get_market_summary() -> dict:
     """
     Get comprehensive market summary including index data, top movers, and sentiment.
-    Uses Kaggle S&P 500 dataset.
+    Uses Kaggle S&P 500 and NASDAQ datasets.
     """
     summary = {
         'indices': None,
-        'gainers': None,
-        'losers': None,
+        'sp500_gainers': None,
+        'sp500_losers': None,
+        'nasdaq_gainers': None,
+        'nasdaq_losers': None,
         'sentiment': None,
         'last_updated': datetime.now().strftime('%Y-%m-%d %H:%M'),
         'data_available': False,
-        'source': 'Kaggle S&P 500'
+        'source': 'Kaggle'
     }
     
     try:
-        index_data, gainers, losers = fetch_all_market_data_kaggle()
+        index_data, sp500_gainers, sp500_losers, nasdaq_gainers, nasdaq_losers = fetch_all_market_data_kaggle()
         
         if index_data:
             summary['indices'] = index_data
             summary['data_available'] = True
         
-        if gainers is not None and not gainers.empty:
-            summary['gainers'] = gainers
+        if sp500_gainers is not None and not sp500_gainers.empty:
+            summary['sp500_gainers'] = sp500_gainers
             summary['data_available'] = True
-        if losers is not None and not losers.empty:
-            summary['losers'] = losers
+        if sp500_losers is not None and not sp500_losers.empty:
+            summary['sp500_losers'] = sp500_losers
+            
+        if nasdaq_gainers is not None and not nasdaq_gainers.empty:
+            summary['nasdaq_gainers'] = nasdaq_gainers
+            summary['data_available'] = True
+        if nasdaq_losers is not None and not nasdaq_losers.empty:
+            summary['nasdaq_losers'] = nasdaq_losers
         
         summary['sentiment'] = calculate_market_sentiment(
-            index_data, gainers, losers
+            index_data, sp500_gainers, sp500_losers
         )
     except Exception:
         pass
@@ -265,10 +282,22 @@ def render_market_header():
             st.caption(index_text)
     
     with col2:
-        st.markdown("**🏆 Top Gainers (S&P 500)**")
-        gainers = summary.get('gainers')
-        if gainers is not None and not gainers.empty:
-            for _, row in gainers.head(3).iterrows():
+        st.markdown("**🏆 Top Gainers**")
+        
+        st.caption("S&P 500:")
+        sp500_gainers = summary.get('sp500_gainers')
+        if sp500_gainers is not None and not sp500_gainers.empty:
+            for _, row in sp500_gainers.head(2).iterrows():
+                change = row.get('Change %', 0)
+                symbol = row.get('Symbol', 'N/A')
+                st.markdown(f"<span style='color: #00ff88;'>▲ {symbol}: +{change:.2f}%</span>", unsafe_allow_html=True)
+        else:
+            st.caption("Loading...")
+        
+        st.caption("NASDAQ:")
+        nasdaq_gainers = summary.get('nasdaq_gainers')
+        if nasdaq_gainers is not None and not nasdaq_gainers.empty:
+            for _, row in nasdaq_gainers.head(2).iterrows():
                 change = row.get('Change %', 0)
                 symbol = row.get('Symbol', 'N/A')
                 st.markdown(f"<span style='color: #00ff88;'>▲ {symbol}: +{change:.2f}%</span>", unsafe_allow_html=True)
@@ -276,10 +305,22 @@ def render_market_header():
             st.caption("Loading...")
     
     with col3:
-        st.markdown("**📉 Top Losers (S&P 500)**")
-        losers = summary.get('losers')
-        if losers is not None and not losers.empty:
-            for _, row in losers.head(3).iterrows():
+        st.markdown("**📉 Top Losers**")
+        
+        st.caption("S&P 500:")
+        sp500_losers = summary.get('sp500_losers')
+        if sp500_losers is not None and not sp500_losers.empty:
+            for _, row in sp500_losers.head(2).iterrows():
+                change = row.get('Change %', 0)
+                symbol = row.get('Symbol', 'N/A')
+                st.markdown(f"<span style='color: #ff4444;'>▼ {symbol}: {change:.2f}%</span>", unsafe_allow_html=True)
+        else:
+            st.caption("Loading...")
+        
+        st.caption("NASDAQ:")
+        nasdaq_losers = summary.get('nasdaq_losers')
+        if nasdaq_losers is not None and not nasdaq_losers.empty:
+            for _, row in nasdaq_losers.head(2).iterrows():
                 change = row.get('Change %', 0)
                 symbol = row.get('Symbol', 'N/A')
                 st.markdown(f"<span style='color: #ff4444;'>▼ {symbol}: {change:.2f}%</span>", unsafe_allow_html=True)
@@ -355,19 +396,35 @@ def render_compact_market_bar():
             sign = "+" if change_pct >= 0 else ""
             index_html += f"<span style='color: {color}; margin-right: 15px;'>{name}: {sign}{change_pct:.1f}%</span>"
     
-    gainers = summary.get('gainers')
-    losers = summary.get('losers')
+    sp500_gainers = summary.get('sp500_gainers')
+    sp500_losers = summary.get('sp500_losers')
+    nasdaq_gainers = summary.get('nasdaq_gainers')
+    nasdaq_losers = summary.get('nasdaq_losers')
     
-    top_gainer = ""
-    top_loser = ""
+    sp500_gainer = ""
+    sp500_loser = ""
+    nasdaq_gainer = ""
+    nasdaq_loser = ""
     
-    if gainers is not None and not gainers.empty:
-        row = gainers.iloc[0]
-        top_gainer = f"🏆 Top Gainer: {row.get('Symbol', 'N/A')} +{row.get('Change %', 0):.1f}%"
+    if sp500_gainers is not None and not sp500_gainers.empty:
+        row = sp500_gainers.iloc[0]
+        sp500_gainer = f"🏆 S&P: {row.get('Symbol', 'N/A')} +{row.get('Change %', 0):.1f}%"
     
-    if losers is not None and not losers.empty:
-        row = losers.iloc[0]
-        top_loser = f"📉 Top Loser: {row.get('Symbol', 'N/A')} {row.get('Change %', 0):.1f}%"
+    if sp500_losers is not None and not sp500_losers.empty:
+        row = sp500_losers.iloc[0]
+        sp500_loser = f"📉 S&P: {row.get('Symbol', 'N/A')} {row.get('Change %', 0):.1f}%"
+    
+    if nasdaq_gainers is not None and not nasdaq_gainers.empty:
+        row = nasdaq_gainers.iloc[0]
+        nasdaq_gainer = f"🏆 NASDAQ: {row.get('Symbol', 'N/A')} +{row.get('Change %', 0):.1f}%"
+    else:
+        nasdaq_gainer = "🏆 NASDAQ: Loading..."
+    
+    if nasdaq_losers is not None and not nasdaq_losers.empty:
+        row = nasdaq_losers.iloc[0]
+        nasdaq_loser = f"📉 NASDAQ: {row.get('Symbol', 'N/A')} {row.get('Change %', 0):.1f}%"
+    else:
+        nasdaq_loser = "📉 NASDAQ: Loading..."
     
     freshness = get_data_freshness_info()
     
@@ -381,17 +438,19 @@ def render_compact_market_bar():
         justify-content: space-between;
         align-items: center;
         flex-wrap: wrap;
-        gap: 10px;
+        gap: 8px;
         border: 1px solid #0f3460;
-        font-size: 0.9em;
+        font-size: 0.85em;
     ">
         <span style="color: {trend_color}; font-weight: bold;">
             {trend_emoji} {description} ({score}/100)
         </span>
         <span>{index_html}</span>
-        <span style="color: #00ff88;">{top_gainer}</span>
-        <span style="color: #ff4444;">{top_loser}</span>
-        <span style="color: #888; font-size: 0.85em;">S&P 500 via Kaggle • {freshness}</span>
+        <span style="color: #00ff88;">{sp500_gainer}</span>
+        <span style="color: #ff4444;">{sp500_loser}</span>
+        <span style="color: #00ff88;">{nasdaq_gainer}</span>
+        <span style="color: #ff4444;">{nasdaq_loser}</span>
+        <span style="color: #888; font-size: 0.85em;">Kaggle • {freshness}</span>
     </div>
     """
     
