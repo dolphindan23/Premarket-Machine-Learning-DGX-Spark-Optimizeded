@@ -349,6 +349,7 @@ tab_options = [
     "🎯 Predictions",
     "📈 Market Insights",
     "💹 Options Lab",
+    "🤖 AI Agents",
     "⚙️ Settings",
     "💡 Support"
 ]
@@ -3595,6 +3596,387 @@ elif st.session_state.active_tab == "💹 Options Lab":
     from utils.educational_content import get_options_education, render_education_section
     st.markdown("---")
     render_education_section(get_options_education())
+
+elif st.session_state.active_tab == "🤖 AI Agents":
+    st.header("🤖 Multi-Agent Market Analysis")
+    st.markdown("""
+    **Powered by local Ollama LLMs** - Run sophisticated multi-agent trading analysis on your personal server.
+    No API costs, complete privacy, and full control over your models.
+    """)
+    st.markdown("---")
+    
+    if 'ollama_config' not in st.session_state:
+        st.session_state.ollama_config = {
+            'server_url': 'http://localhost:11434',
+            'deep_model': 'llama3.1:8b',
+            'quick_model': 'llama3.2:3b',
+            'connected': False,
+            'models': []
+        }
+    
+    if 'agent_results' not in st.session_state:
+        st.session_state.agent_results = None
+    
+    agents_tab1, agents_tab2, agents_tab3 = st.tabs([
+        "⚡ Run Analysis",
+        "📊 Agent Reports", 
+        "🔧 Ollama Settings"
+    ])
+    
+    with agents_tab1:
+        st.subheader("⚡ Multi-Agent Stock Analysis")
+        
+        col_status, col_info = st.columns([1, 2])
+        with col_status:
+            if st.session_state.ollama_config['connected']:
+                st.success("🟢 Ollama Connected")
+                st.caption(f"Server: {st.session_state.ollama_config['server_url']}")
+            else:
+                st.warning("🔴 Not Connected")
+                st.caption("Configure Ollama in Settings tab")
+        
+        with col_info:
+            st.info("""
+            **How it works:** 8 specialized AI agents analyze your stock:
+            1. 📊 **Analyst Team** - Fundamentals, Sentiment, News, Technical (parallel)
+            2. 🐂🐻 **Research Debate** - Bull vs Bear researchers argue the case
+            3. 💼 **Trader** - Makes the final trading decision
+            4. 🛡️ **Risk Manager** - Approves or rejects the trade
+            """)
+        
+        st.markdown("---")
+        
+        col_sym, col_data = st.columns(2)
+        
+        with col_sym:
+            analysis_symbol = st.text_input(
+                "Stock Symbol",
+                value=st.session_state.get('ticker', 'AAPL'),
+                placeholder="e.g., AAPL, MSFT, NVDA",
+                key="agent_analysis_symbol"
+            )
+        
+        with col_data:
+            data_source = st.selectbox(
+                "Data Source",
+                ["Use Session Data", "Manual Entry"],
+                key="agent_data_source"
+            )
+        
+        has_session_data = 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None
+        
+        if data_source == "Use Session Data" and not has_session_data:
+            st.warning("⚠️ No data loaded. Go to 'Get Data' tab to load stock data first, or switch to Manual Entry.")
+        
+        st.markdown("---")
+        
+        col_btn1, col_btn2, col_btn3 = st.columns(3)
+        
+        with col_btn1:
+            run_full = st.button("🚀 Run Full Analysis", type="primary", use_container_width=True)
+        with col_btn2:
+            run_quick = st.button("⚡ Quick Technical", use_container_width=True)
+        with col_btn3:
+            test_connection = st.button("🔌 Test Connection", use_container_width=True)
+        
+        if test_connection:
+            with st.spinner("Connecting to Ollama..."):
+                try:
+                    from tradingagents_integration import OllamaClient
+                    client = OllamaClient(base_url=st.session_state.ollama_config['server_url'])
+                    status = client.health_check()
+                    
+                    if status['status'] == 'connected':
+                        st.session_state.ollama_config['connected'] = True
+                        st.session_state.ollama_config['models'] = status.get('models', [])
+                        st.success(f"✅ Connected! Found {len(status.get('models', []))} models")
+                        if status.get('models'):
+                            st.write("**Available models:**", ", ".join(status['models'][:10]))
+                    else:
+                        st.session_state.ollama_config['connected'] = False
+                        st.error(f"❌ Connection failed: {status.get('error', 'Unknown error')}")
+                except Exception as e:
+                    st.session_state.ollama_config['connected'] = False
+                    st.error(f"❌ Error: {str(e)}")
+        
+        if run_quick or run_full:
+            if not st.session_state.ollama_config['connected']:
+                st.error("⚠️ Please connect to Ollama first using 'Test Connection'")
+            else:
+                price_data = None
+                if data_source == "Use Session Data" and has_session_data:
+                    price_data = st.session_state.cleaned_df
+                
+                progress_bar = st.progress(0)
+                status_text = st.empty()
+                
+                def update_progress(stage: str, progress: float):
+                    progress_bar.progress(progress)
+                    status_text.text(f"Stage: {stage}")
+                
+                try:
+                    from tradingagents_integration import TradingAgentsOrchestrator, TradingAgentsConfig
+                    
+                    config = TradingAgentsConfig(
+                        ollama_base_url=st.session_state.ollama_config['server_url'],
+                        deep_think_model=st.session_state.ollama_config['deep_model'],
+                        quick_think_model=st.session_state.ollama_config['quick_model'],
+                        max_debate_rounds=2 if run_full else 1
+                    )
+                    
+                    orchestrator = TradingAgentsOrchestrator(config, progress_callback=update_progress)
+                    
+                    if run_quick:
+                        status_text.text("Running quick technical analysis...")
+                        result = orchestrator.quick_analyze(analysis_symbol, price_data)
+                        progress_bar.progress(1.0)
+                        
+                        if result['status'] == 'success':
+                            st.success(f"✅ Quick analysis complete for {analysis_symbol}")
+                            
+                            col_r1, col_r2, col_r3 = st.columns(3)
+                            with col_r1:
+                                st.metric("Recommendation", result.get('recommendation', 'N/A'))
+                            with col_r2:
+                                st.metric("Confidence", f"{result.get('confidence', 0):.0%}")
+                            with col_r3:
+                                st.metric("Signal Strength", "Strong" if result.get('confidence', 0) > 0.7 else "Moderate")
+                            
+                            if result.get('key_points'):
+                                st.markdown("**Key Points:**")
+                                for point in result['key_points'][:5]:
+                                    st.markdown(f"- {point}")
+                        else:
+                            st.error(f"Analysis failed: {result.get('error', 'Unknown error')}")
+                    
+                    else:
+                        with st.spinner("Running full multi-agent analysis (this may take 1-3 minutes)..."):
+                            result = orchestrator.analyze(analysis_symbol, price_data)
+                        
+                        progress_bar.progress(1.0)
+                        status_text.text("Analysis complete!")
+                        
+                        if result.status == "completed":
+                            st.session_state.agent_results = result
+                            st.success(f"✅ Full analysis complete for {analysis_symbol}")
+                            
+                            st.markdown("### 📊 Final Decision")
+                            decision = result.final_decision
+                            if decision:
+                                col_d1, col_d2, col_d3, col_d4 = st.columns(4)
+                                with col_d1:
+                                    action_color = "green" if decision.action == "BUY" else "red" if decision.action == "SELL" else "gray"
+                                    st.markdown(f"**Action**: :{action_color}[{decision.action}]")
+                                with col_d2:
+                                    st.metric("Confidence", f"{decision.confidence:.0%}")
+                                with col_d3:
+                                    risk_status = "✅ Approved" if decision.risk_approved else "❌ Rejected"
+                                    st.metric("Risk Status", risk_status)
+                                with col_d4:
+                                    st.metric("Position Size", f"{decision.position_size_pct:.1f}%")
+                                
+                                if decision.entry_price or decision.stop_loss or decision.take_profit:
+                                    st.markdown("**Trade Parameters:**")
+                                    param_cols = st.columns(3)
+                                    with param_cols[0]:
+                                        if decision.entry_price:
+                                            st.metric("Entry", f"${decision.entry_price:.2f}")
+                                    with param_cols[1]:
+                                        if decision.stop_loss:
+                                            st.metric("Stop Loss", f"${decision.stop_loss:.2f}")
+                                    with param_cols[2]:
+                                        if decision.take_profit:
+                                            st.metric("Take Profit", f"${decision.take_profit:.2f}")
+                            
+                            st.info(f"⏱️ Total analysis time: {result.total_latency_ms/1000:.1f} seconds")
+                            st.caption("See 'Agent Reports' tab for detailed analysis from each agent.")
+                        else:
+                            st.error(f"Analysis failed: {result.error}")
+                
+                except ImportError as e:
+                    st.error(f"Module import error: {str(e)}")
+                except Exception as e:
+                    st.error(f"Analysis error: {str(e)}")
+    
+    with agents_tab2:
+        st.subheader("📊 Detailed Agent Reports")
+        
+        if st.session_state.agent_results is None:
+            st.info("No analysis results yet. Run an analysis from the 'Run Analysis' tab.")
+        else:
+            result = st.session_state.agent_results
+            
+            st.markdown(f"### Analysis for {result.symbol}")
+            st.caption(f"Generated: {result.timestamp.strftime('%Y-%m-%d %H:%M:%S')}")
+            
+            st.markdown("---")
+            st.markdown("### 📊 Analyst Team Reports")
+            
+            for report in result.analyst_reports:
+                with st.expander(f"{report.agent_name} (Confidence: {report.confidence:.0%})", expanded=False):
+                    st.markdown(f"**Recommendation:** {report.recommendation or 'N/A'}")
+                    st.markdown(f"**Latency:** {report.latency_ms:.0f}ms | **Model:** {report.model_used}")
+                    st.markdown("---")
+                    st.markdown("**Analysis:**")
+                    st.markdown(report.analysis)
+                    
+                    if report.key_points:
+                        st.markdown("**Key Points:**")
+                        for point in report.key_points:
+                            st.markdown(f"- {point}")
+            
+            st.markdown("---")
+            st.markdown("### 🐂🐻 Research Debate")
+            
+            debate_col1, debate_col2 = st.columns(2)
+            
+            with debate_col1:
+                st.markdown("#### 🐂 Bull Case")
+                for i, report in enumerate(result.bull_reports):
+                    with st.expander(f"Round {i+1} (Confidence: {report.confidence:.0%})", expanded=(i == len(result.bull_reports)-1)):
+                        st.markdown(report.analysis)
+            
+            with debate_col2:
+                st.markdown("#### 🐻 Bear Case")
+                for i, report in enumerate(result.bear_reports):
+                    with st.expander(f"Round {i+1} (Confidence: {report.confidence:.0%})", expanded=(i == len(result.bear_reports)-1)):
+                        st.markdown(report.analysis)
+            
+            st.markdown("---")
+            st.markdown("### 💼 Trader Decision")
+            if result.trader_report:
+                st.markdown(result.trader_report.analysis)
+            
+            st.markdown("---")
+            st.markdown("### 🛡️ Risk Assessment")
+            if result.risk_report:
+                approved = result.risk_report.metrics.get('approved', False)
+                if approved:
+                    st.success("✅ Trade Approved by Risk Manager")
+                else:
+                    st.error("❌ Trade Rejected by Risk Manager")
+                st.markdown(result.risk_report.analysis)
+    
+    with agents_tab3:
+        st.subheader("🔧 Ollama Server Configuration")
+        st.markdown("""
+        Configure your personal Ollama server for local LLM inference.
+        Running LLMs locally means **no API costs** and **complete data privacy**.
+        """)
+        
+        st.markdown("---")
+        
+        st.markdown("### 🌐 Server Connection")
+        
+        server_url = st.text_input(
+            "Ollama Server URL",
+            value=st.session_state.ollama_config['server_url'],
+            placeholder="http://localhost:11434 or http://192.168.1.100:11434",
+            help="Enter the URL of your Ollama server. Default is localhost:11434"
+        )
+        
+        if server_url != st.session_state.ollama_config['server_url']:
+            st.session_state.ollama_config['server_url'] = server_url
+            st.session_state.ollama_config['connected'] = False
+        
+        if st.button("🔌 Connect to Server", key="connect_ollama_settings"):
+            with st.spinner("Testing connection..."):
+                try:
+                    from tradingagents_integration import OllamaClient
+                    client = OllamaClient(base_url=server_url)
+                    status = client.health_check()
+                    
+                    if status['status'] == 'connected':
+                        st.session_state.ollama_config['connected'] = True
+                        st.session_state.ollama_config['models'] = status.get('models', [])
+                        st.success(f"✅ Connected! Found {len(status.get('models', []))} models")
+                    else:
+                        st.session_state.ollama_config['connected'] = False
+                        st.error(f"❌ {status.get('error', 'Connection failed')}")
+                except Exception as e:
+                    st.error(f"❌ Error: {str(e)}")
+        
+        st.markdown("---")
+        
+        st.markdown("### 🧠 Model Selection")
+        
+        available_models = st.session_state.ollama_config.get('models', [])
+        
+        if available_models:
+            deep_model = st.selectbox(
+                "Deep Thinking Model (for complex analysis)",
+                available_models,
+                index=available_models.index(st.session_state.ollama_config['deep_model']) 
+                    if st.session_state.ollama_config['deep_model'] in available_models else 0,
+                help="Larger models for research debate and trading decisions"
+            )
+            st.session_state.ollama_config['deep_model'] = deep_model
+            
+            quick_model = st.selectbox(
+                "Quick Thinking Model (for fast analysis)",
+                available_models,
+                index=available_models.index(st.session_state.ollama_config['quick_model']) 
+                    if st.session_state.ollama_config['quick_model'] in available_models else 0,
+                help="Smaller, faster models for analyst reports"
+            )
+            st.session_state.ollama_config['quick_model'] = quick_model
+        else:
+            st.warning("Connect to Ollama server to see available models")
+            
+            st.text_input(
+                "Deep Thinking Model",
+                value=st.session_state.ollama_config['deep_model'],
+                key="manual_deep_model",
+                help="Enter model name manually (e.g., llama3.1:8b, qwen2.5:32b)"
+            )
+            st.text_input(
+                "Quick Thinking Model", 
+                value=st.session_state.ollama_config['quick_model'],
+                key="manual_quick_model",
+                help="Enter model name manually (e.g., llama3.2:3b, phi3:mini)"
+            )
+        
+        st.markdown("---")
+        
+        st.markdown("### 📖 Recommended Models")
+        
+        st.markdown("""
+        | Tier | Deep Model | Quick Model | VRAM Required |
+        |------|------------|-------------|---------------|
+        | 🔥 **High-End** | llama3.1:70b | llama3.2:8b | 64GB+ (DGX, A100) |
+        | ⚡ **Mid-Range** | qwen2.5:32b | mistral:7b | 32GB+ (4090, A6000) |
+        | 💚 **Budget** | llama3.1:8b | llama3.2:3b | 16GB+ (3080, 4080) |
+        | 🪶 **Minimal** | phi3:mini | phi3:mini | 8GB+ |
+        """)
+        
+        st.markdown("---")
+        
+        st.markdown("### 📋 Setup Instructions")
+        with st.expander("How to set up Ollama on your server", expanded=False):
+            st.markdown("""
+            **1. Install Ollama on your server:**
+            ```bash
+            curl -fsSL https://ollama.com/install.sh | sh
+            ```
+            
+            **2. Pull your desired models:**
+            ```bash
+            ollama pull llama3.1:8b
+            ollama pull llama3.2:3b
+            ```
+            
+            **3. Start Ollama with network access:**
+            ```bash
+            OLLAMA_HOST=0.0.0.0 ollama serve
+            ```
+            
+            **4. Configure firewall (if needed):**
+            ```bash
+            sudo ufw allow 11434/tcp
+            ```
+            
+            **5. Enter your server's IP address above** (e.g., http://192.168.1.100:11434)
+            """)
 
 elif st.session_state.active_tab == "⚙️ Settings":
     st.header("⚙️ Settings")
