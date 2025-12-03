@@ -357,6 +357,85 @@ class KaggleFetcher:
         
         return gainers.reset_index(drop=True), losers.reset_index(drop=True)
     
+    @st.cache_data(ttl=3600, show_spinner=False)
+    def get_nasdaq_top_movers(_self, n: int = 5) -> Tuple[Optional[pd.DataFrame], Optional[pd.DataFrame]]:
+        """
+        Calculate top gainers and losers from ALL NASDAQ stocks.
+        Processes all files and caches results for 1 hour.
+        
+        Args:
+            n: Number of top movers to return
+            
+        Returns:
+            Tuple of (gainers_df, losers_df)
+        """
+        try:
+            path = _self.get_nasdaq_path()
+            csv_files = list(Path(path).glob("*.csv"))
+            
+            if not csv_files:
+                return None, None
+            
+            movers_data = []
+            processed = 0
+            
+            for csv_file in csv_files:
+                try:
+                    symbol = csv_file.stem
+                    if not symbol or not (symbol.isalpha() or symbol.replace('.', '').replace('-', '').isalnum()):
+                        continue
+                    
+                    if len(symbol) > 5:
+                        continue
+                    
+                    df = pd.read_csv(csv_file, usecols=['Date', 'Close'], parse_dates=['Date'], nrows=5)
+                    
+                    if len(df) < 2:
+                        continue
+                    
+                    df = df.sort_values('Date', ascending=False)
+                    latest = df.iloc[0]
+                    prev = df.iloc[1]
+                    
+                    latest_close = float(latest['Close'])
+                    prev_close = float(prev['Close'])
+                    
+                    if prev_close <= 0 or latest_close <= 0:
+                        continue
+                    
+                    if latest_close < 1.0:
+                        continue
+                    
+                    change = latest_close - prev_close
+                    change_pct = ((latest_close / prev_close) - 1) * 100
+                    
+                    if abs(change_pct) > 50:
+                        continue
+                    
+                    movers_data.append({
+                        'Symbol': symbol,
+                        'Name': symbol,
+                        'Latest': latest_close,
+                        'Change': change,
+                        'Change %': change_pct
+                    })
+                    processed += 1
+                except Exception:
+                    continue
+            
+            if not movers_data:
+                return None, None
+            
+            df = pd.DataFrame(movers_data)
+            
+            gainers = df.nlargest(n, 'Change %')[['Symbol', 'Name', 'Latest', 'Change', 'Change %']]
+            losers = df.nsmallest(n, 'Change %')[['Symbol', 'Name', 'Latest', 'Change', 'Change %']]
+            
+            return gainers.reset_index(drop=True), losers.reset_index(drop=True)
+            
+        except Exception as e:
+            return None, None
+    
     def get_index_summary(self) -> Optional[Dict]:
         """
         Get S&P 500 index summary for market intelligence.
