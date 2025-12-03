@@ -60,6 +60,17 @@ Market sentiment calculation:
 
 Note: Yahoo Finance was removed due to persistent curl-cffi impersonation errors on local systems. A unified `st.session_state.alpha_data` bundle stores fetched data for cross-tab persistence.
 
+**DGX Spark Optimization Module**
+The `utils/dgx_optimizer.py` module provides optimized processing for NVIDIA DGX Spark GB10:
+- `ThreadPoolExecutor` for parallel file I/O (auto-scales to 2x CPU cores)
+- NumPy vectorized operations using `argpartition` for O(n) top-N selection
+- Optional CuPy GPU acceleration when CUDA is available
+- Optional cuDF GPU-accelerated DataFrames when available
+- Fallback to sequential processing if parallel fails
+- Processing stats tracking (files/second, process time)
+
+The System Status tab (Support > System Status) displays real-time performance metrics.
+
 **Options Trading Engine**
 The `options/` module provides a Black-Scholes-Merton options pricing engine with optional CuPy GPU acceleration. It includes modules for CPU-based vectorized Black-Scholes, CuPy-accelerated GPU backend, and a unified facade for pricing, Greeks analysis, multi-leg strategies, and scenario analysis.
 

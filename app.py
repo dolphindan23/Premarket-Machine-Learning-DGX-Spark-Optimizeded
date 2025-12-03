@@ -3578,9 +3578,10 @@ elif st.session_state.active_tab == "💡 Support":
     st.header("💡 Support & Community")
     st.markdown("---")
     
-    support_tab1, support_tab2 = st.tabs([
+    support_tab1, support_tab2, support_tab3 = st.tabs([
         "💝 Support Project", 
-        "👥 Community"
+        "👥 Community",
+        "🖥️ System Status"
     ])
     
     with support_tab1:
@@ -3955,6 +3956,112 @@ elif st.session_state.active_tab == "💡 Support":
         st.markdown("---")
         
         st.info("👋 **New to Discord?** Discord is a free chat platform where communities gather. You can use it in your browser or download the app!")
+    
+    with support_tab3:
+        st.subheader("🖥️ DGX Spark System Status")
+        st.markdown("Monitor your system's hardware acceleration and processing capabilities.")
+        st.markdown("---")
+        
+        try:
+            from utils.dgx_optimizer import (
+                GPU_AVAILABLE, CUPY_AVAILABLE, CUDF_AVAILABLE,
+                get_optimal_workers, get_nasdaq_processor
+            )
+            
+            col1, col2, col3 = st.columns(3)
+            
+            with col1:
+                st.markdown("### 🔧 CPU Processing")
+                workers = get_optimal_workers()
+                st.metric("Thread Workers", f"{workers}")
+                st.caption("Parallel file processing threads")
+                
+                import os
+                cpu_count = os.cpu_count() or 1
+                st.metric("CPU Cores", f"{cpu_count}")
+                st.caption("Available processor cores")
+            
+            with col2:
+                st.markdown("### 🎮 GPU Acceleration")
+                if GPU_AVAILABLE:
+                    st.success("✅ GPU Available")
+                    st.caption("CuPy CUDA acceleration active")
+                else:
+                    st.warning("⚠️ GPU Not Available")
+                    st.caption("Using CPU-optimized processing")
+                
+                if CUPY_AVAILABLE:
+                    st.info("CuPy: Installed")
+                else:
+                    st.caption("CuPy: Not installed")
+                    
+                if CUDF_AVAILABLE:
+                    st.info("cuDF: Installed")
+                else:
+                    st.caption("cuDF: Not installed")
+            
+            with col3:
+                st.markdown("### 📊 Processing Stats")
+                processor = get_nasdaq_processor()
+                stats = processor.get_stats()
+                
+                if stats.get('last_process_time_seconds'):
+                    st.metric(
+                        "Last Process Time", 
+                        f"{stats['last_process_time_seconds']:.2f}s"
+                    )
+                    st.metric(
+                        "Files Processed",
+                        f"{stats['last_file_count']:,}"
+                    )
+                    if stats.get('files_per_second'):
+                        st.metric(
+                            "Processing Speed",
+                            f"{stats['files_per_second']:.0f} files/sec"
+                        )
+                else:
+                    st.caption("No processing stats yet")
+                    st.caption("Stats appear after NASDAQ data loads")
+            
+            st.markdown("---")
+            
+            st.markdown("### 🚀 DGX Spark Optimization Features")
+            st.markdown("""
+            This application is optimized for **NVIDIA DGX Spark GB10** with:
+            
+            | Feature | Description | Status |
+            |---------|-------------|--------|
+            | **Parallel File I/O** | ThreadPoolExecutor for concurrent CSV reads | ✅ Active |
+            | **NumPy Vectorization** | Efficient array operations for calculations | ✅ Active |
+            | **CuPy GPU Acceleration** | CUDA-accelerated array operations | """ + ("✅ Active" if GPU_AVAILABLE else "⏸️ CPU Fallback") + """ |
+            | **cuDF DataFrames** | GPU-accelerated pandas operations | """ + ("✅ Available" if CUDF_AVAILABLE else "❌ Not Installed") + """ |
+            | **Unified Memory (UMA)** | Shared CPU/GPU memory on DGX Spark | ✅ Supported |
+            
+            **Optimization Guide:** [NVIDIA DGX Spark Porting Guide](https://docs.nvidia.com/dgx/dgx-spark-porting-guide/optimization.html)
+            """)
+            
+            with st.expander("📖 About DGX Spark Optimizations"):
+                st.markdown("""
+                **Why Parallel Processing?**
+                
+                The NASDAQ dataset contains 3,300+ individual stock CSV files. Processing them sequentially 
+                would be slow. Our implementation uses:
+                
+                1. **ThreadPoolExecutor** - Reads multiple files concurrently (I/O bound tasks)
+                2. **NumPy argpartition** - O(n) algorithm to find top N gainers/losers
+                3. **CuPy (when available)** - GPU-accelerated sorting for large datasets
+                
+                **DGX Spark Architecture:**
+                - Hybrid CPU with P-cores (performance) and E-cores (efficiency)
+                - Up to 10 cores per cluster (2 clusters)
+                - Unified Memory Architecture (UMA) - GPU shares system memory
+                
+                This design allows processing thousands of files in seconds instead of minutes.
+                """)
+            
+        except Exception as e:
+            st.error(f"Could not load system status: {e}")
+            st.info("DGX optimizer module may not be available")
 
 st.markdown("---")
 st.markdown("*Built with Streamlit • Powered by TensorFlow & OpenAI*")
