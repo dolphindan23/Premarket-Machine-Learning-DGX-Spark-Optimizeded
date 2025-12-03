@@ -69,7 +69,16 @@ The `utils/dgx_optimizer.py` module provides optimized processing for NVIDIA DGX
 - Fallback to sequential processing if parallel fails
 - Processing stats tracking (files/second, process time)
 
-The System Status tab (Support > System Status) displays real-time performance metrics.
+The System Status tab (Settings > System Status) displays real-time performance metrics.
+
+**Settings Manager**
+The `utils/settings_manager.py` module provides a user-friendly interface for API key configuration:
+- API Keys tab: Configure Alpha Vantage, Kaggle credentials, and OpenAI API keys without editing code
+- Keys are stored in session memory only (not persisted to files) for security
+- Keys are also set as environment variables for the current process
+- Provides validation/test buttons for each API
+- Includes instructions and signup links for each service
+- For permanent configuration, users can set environment variables in their shell profile
 
 **Options Trading Engine**
 The `options/` module provides a Black-Scholes-Merton options pricing engine with optional CuPy GPU acceleration. It includes modules for CPU-based vectorized Black-Scholes, CuPy-accelerated GPU backend, and a unified facade for pricing, Greeks analysis, multi-leg strategies, and scenario analysis.
