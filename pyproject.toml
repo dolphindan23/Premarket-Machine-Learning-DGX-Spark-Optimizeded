@@ -4,8 +4,9 @@ version = "0.1.0"
 description = "Stock Market AI Predictor - DGX Spark GB10 Edition"
 requires-python = ">=3.11"
 dependencies = [
-    "curl-cffi>=0.13.0",
+    "curl-cffi==0.13.0",
     "fastapi>=0.121.2",
+    "kaggle>=1.8.2",
     "kaleido>=1.2.0",
     "numpy>=2.3.4",
     "openai>=2.8.0",
@@ -21,7 +22,7 @@ dependencies = [
     "tensorflow>=2.20.0",
     "uvicorn>=0.38.0",
     "xgboost>=3.1.1",
-    "yfinance>=0.2.40",
+    "yfinance>=0.2.66",
 ]
 
 [project.optional-dependencies]

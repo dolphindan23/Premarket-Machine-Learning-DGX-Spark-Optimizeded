@@ -14,6 +14,7 @@ from utils.ml_trainer import ModelTrainer
 from utils.predictor import StockPredictor
 from utils.pattern_detector import PatternDetector
 from utils.prediction_history_db import get_prediction_db
+from utils.market_intelligence import render_market_header, render_compact_market_bar
 
 st.set_page_config(
     page_title="Stock Market AI Predictor",
@@ -297,6 +298,12 @@ with st.sidebar:
     """)
 
 st.title("🤖 AI Stock Market Prediction Dashboard")
+
+try:
+    render_compact_market_bar()
+except Exception as e:
+    pass
+
 st.markdown("*Powered by LSTM Neural Networks with Monte Carlo Dropout*")
 
 if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
