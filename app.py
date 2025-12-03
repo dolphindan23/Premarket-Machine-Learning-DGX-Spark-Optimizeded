@@ -339,7 +339,7 @@ tab_options = [
     "📚 Quick Start",
     "📥 Get Data",
     "📊 Technical Charts",
-    "🧠 Predictions",
+    "🎯 Predictions",
     "📈 Market Insights",
     "💹 Options Lab",
     "💝 Support"
@@ -350,13 +350,13 @@ old_to_new_tab_mapping = {
     "📡 Live Data Fetch": "📥 Get Data",
     "📤 Data Upload & Cleaning": "📥 Get Data",
     "📊 Data Explorer": "📊 Technical Charts",
-    "🧠 ML Training": "🧠 Predictions",
-    "🎯 Predictions": "🧠 Predictions",
+    "🧠 ML Training": "🎯 Predictions",
+    "🧠 Predictions": "🎯 Predictions",
     "🤖 AI Market Analysis": "📈 Market Insights",
     "📈 Advanced Technical": "📊 Technical Charts",
     "📉 Performance Analysis": "📈 Market Insights",
-    "📜 Prediction History": "🧠 Predictions",
-    "💾 Models": "🧠 Predictions",
+    "📜 Prediction History": "🎯 Predictions",
+    "💾 Models": "🎯 Predictions",
     "👁️ Vision Prediction Tools": "📊 Technical Charts",
     "📉 Options Trading": "💹 Options Lab",
     "💝 Support the Project": "💝 Support",
@@ -1956,469 +1956,869 @@ elif st.session_state.active_tab == "📊 Technical Charts":
     from utils.educational_content import get_technical_education, render_education_section
     render_education_section(get_technical_education())
 
-elif st.session_state.active_tab == "🧠 ML Training":
-    st.header("🧠 ML Model Training")
-    
-    show_data_indicator()
-    st.markdown("---")
-    
-    if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
-        df = st.session_state.cleaned_df
-        
-        st.info("🖥️ Training on DGX Spark (Local GPU/CPU)")
-        
-        st.markdown("---")
-        st.markdown("### Model Configuration")
-        
-        ml_method = st.selectbox(
-            "🔬 Select ML Method",
-            [
-                "LSTM (Long Short-Term Memory)",
-                "GRU (Gated Recurrent Unit)",
-                "Bidirectional LSTM",
-                "XGBoost (Coming Soon)",
-                "Transformer (Coming Soon)"
-            ],
-            index=0,
-            help="Choose the machine learning algorithm for stock prediction.",
-            key='ml_method_selector'
-        )
-        
-        model_type_mapping = {
-            "LSTM (Long Short-Term Memory)": "lstm",
-            "GRU (Gated Recurrent Unit)": "gru",
-            "Bidirectional LSTM": "bidirectional_lstm",
-            "XGBoost (Coming Soon)": "xgboost",
-            "Transformer (Coming Soon)": "transformer"
-        }
-        
-        selected_model_type = model_type_mapping[ml_method]
-        
-        if ml_method in ["XGBoost (Coming Soon)", "Transformer (Coming Soon)"]:
-            st.info("🚧 This ML method is not yet implemented. Currently LSTM, GRU, and Bidirectional LSTM are available.")
-        else:
-            model_descriptions = {
-                "LSTM (Long Short-Term Memory)": "📘 LSTM excels at learning long-term dependencies in time series data. Uses memory cells to remember important patterns over time.",
-                "GRU (Gated Recurrent Unit)": "⚡ GRU is similar to LSTM but simpler and faster to train. Great for when you need quick results with good accuracy.",
-                "Bidirectional LSTM": "🔄 Bi-LSTM processes data in both forward and backward directions, capturing context from past and future. Best for complex patterns."
-            }
-            if ml_method in model_descriptions:
-                st.info(model_descriptions[ml_method])
-        
-        st.markdown("---")
-        
-        col1, col2 = st.columns(2)
-        
-        with col1:
-            if selected_model_type in ['lstm', 'gru', 'bidirectional_lstm']:
-                layer_name = "LSTM" if selected_model_type == 'lstm' else "GRU" if selected_model_type == 'gru' else "Bi-LSTM"
-                st.subheader(f"{layer_name} Architecture")
-                lstm_units_1 = st.slider(f"{layer_name} Layer 1 Units", 32, 256, 128, 32, key='lstm_units_1')
-                lstm_units_2 = st.slider(f"{layer_name} Layer 2 Units", 32, 128, 64, 32, key='lstm_units_2')
-                dropout_rate = st.slider("Dropout Rate", 0.1, 0.5, 0.2, 0.05, key='dropout_rate')
-            else:
-                lstm_units_1 = 128
-                lstm_units_2 = 64
-                dropout_rate = 0.2
-            
-        with col2:
-            st.subheader("Training Parameters")
-            epochs = st.slider("Epochs", 10, 200, 50, 10, key='epochs_slider')
-            batch_size = st.selectbox("Batch Size", [16, 32, 64, 128], index=1, key='batch_size_selector')
-            lookback = st.slider("Lookback Period (days)", 10, 90, 60, 5, key='lookback_slider')
-        
-        st.markdown("---")
-        
-        st.subheader("🧠 Neural Network Architecture Preview")
-        from utils.nn_visualizer import NeuralNetworkVisualizer
-        nn_viz = NeuralNetworkVisualizer()
-        
-        preview_config = {
-            'model_type': selected_model_type,
-            'lookback': lookback,
-            'lstm_units_1': lstm_units_1,
-            'lstm_units_2': lstm_units_2
-        }
-        architecture = nn_viz.get_architecture_from_config(preview_config)
-        preview_fig = nn_viz.create_network_diagram(architecture, title="🔮 Your Neural Network Architecture")
-        st.plotly_chart(preview_fig, width='stretch')
-        
-        st.markdown("---")
-        
-        if st.button("🚀 Start Training", type="primary", width='stretch', key='start_training_btn'):
-            config = {
-                'model_type': selected_model_type,
-                'lstm_units_1': lstm_units_1,
-                'lstm_units_2': lstm_units_2,
-                'dropout_rate': dropout_rate,
-                'epochs': epochs,
-                'batch_size': batch_size,
-                'lookback': lookback
-            }
-            
-            progress_bar = st.progress(0)
-            status_text = st.empty()
-            nn_animation_placeholder = st.empty()
-            
-            with st.spinner("Training model locally... This may take a few minutes."):
-                status_text.text("🔧 Training model on local CPU/GPU...")
-                trainer = ModelTrainer()
-                
-                architecture = nn_viz.get_architecture_from_config(config)
-                training_html = nn_viz.create_animated_training_html(architecture)
-                
-                try:
-                    with nn_animation_placeholder.container():
-                        components.html(training_html, height=600, scrolling=False)
-                    
-                    result = trainer.train_model(df, config, progress_bar, status_text)
-                finally:
-                    nn_animation_placeholder.empty()
-                
-                if result.get('success', False):
-                    st.session_state.trained_model = result['model']
-                    st.session_state.training_history = result['history']
-                    st.session_state.model_config = config
-                    st.session_state.scaler = trainer.scaler
-                    st.session_state.training_backend = 'local'
-                    
-                    st.success("✓ Model trained successfully!")
-                    
-                    col1, col2 = st.columns(2)
-                    with col1:
-                        st.subheader("Training Loss")
-                        fig_loss = trainer.plot_training_history(result['history'], 'loss')
-                        st.plotly_chart(fig_loss, width='stretch')
-                    
-                    with col2:
-                        st.subheader("Validation Loss")
-                        fig_val = trainer.plot_training_history(result['history'], 'val_loss')
-                        st.plotly_chart(fig_val, width='stretch')
-                    
-                    model_name = f"lstm_model_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
-                    trainer.save_model(result['model'], model_name, config)
-                    st.info(f"Model saved as: {model_name}")
-                else:
-                        st.error(f"Training failed: {result.get('error', 'Unknown error')}")
-        
-        if 'training_history' in st.session_state:
-            st.markdown("---")
-            st.subheader("📈 Training Metrics")
-            
-            history = st.session_state.training_history
-            metrics_df = pd.DataFrame({
-                'Epoch': range(1, len(history['loss']) + 1),
-                'Training Loss': history['loss'],
-                'Validation Loss': history.get('val_loss', [0] * len(history['loss']))
-            })
-            st.dataframe(metrics_df, width='stretch')
-    
-    else:
-        st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
-
 elif st.session_state.active_tab == "🎯 Predictions":
-    st.header("🎯 Stock Predictions & Trading Signals")
-    
+    st.header("🎯 Predictions & ML Models")
     show_data_indicator()
     st.markdown("---")
     
-    st.error("⚠️ **IMPORTANT DISCLAIMER**")
-    st.markdown("""
-    **This is NOT financial advice.** Predictions shown here are generated by machine learning models 
-    for testing and educational purposes only. The creator is **NOT responsible** for any financial 
-    losses or decisions made based on these predictions.
+    pred_tab1, pred_tab2, pred_tab3, pred_tab4 = st.tabs([
+        "🧠 Train Model", 
+        "🔮 Make Predictions", 
+        "📜 History",
+        "💾 Saved Models"
+    ])
     
-    **Always do your own research** and consult qualified financial advisors before making investment decisions.
-    """)
-    st.markdown("---")
-    
-    if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
-        df = st.session_state.cleaned_df
-        
-        st.info("🖥️ Running predictions on DGX Spark (Local GPU/CPU)")
-        
-        st.markdown("---")
-        st.markdown("### ⚙️ Prediction Settings")
-        
-        col1, col2 = st.columns(2)
-        
-        with col1:
-            data_range = st.selectbox(
-                "📅 Data Range",
+    with pred_tab1:
+        if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
+            df = st.session_state.cleaned_df
+            
+            st.info("🖥️ Training on DGX Spark (Local GPU/CPU)")
+            
+            st.markdown("---")
+            st.markdown("### Model Configuration")
+            
+            ml_method = st.selectbox(
+                "🔬 Select ML Method",
                 [
-                    "Last Week",
-                    "Last 2 Weeks",
-                    "Last 30 Days",
-                    "Last 60 Days",
-                    "Last 100 Days",
-                    "Last 200 Days",
-                    "Year to Date",
-                    "1 Year",
-                    "2 Years",
-                    "5 Years",
-                    "All Data"
+                    "LSTM (Long Short-Term Memory)",
+                    "GRU (Gated Recurrent Unit)",
+                    "Bidirectional LSTM",
+                    "XGBoost (Coming Soon)",
+                    "Transformer (Coming Soon)"
                 ],
-                index=4,
-                help="Select how much historical data to use. Less data = faster predictions.",
-                key='prediction_data_range'
-            )
-            
-            if data_range == "Year to Date":
-                if 'date' in df.columns:
-                    current_year = pd.Timestamp.now().year
-                    ytd_start = pd.Timestamp(f"{current_year}-01-01")
-                    df_filtered = df[df['date'] >= ytd_start].copy()
-                else:
-                    df_filtered = df.tail(252).copy()
-            elif data_range == "1 Year":
-                df_filtered = df.tail(252).copy()
-            elif data_range == "2 Years":
-                df_filtered = df.tail(504).copy()
-            elif data_range == "5 Years":
-                df_filtered = df.tail(1260).copy()
-            else:
-                range_mapping = {
-                    "Last Week": 7,
-                    "Last 2 Weeks": 14,
-                    "Last 30 Days": 30,
-                    "Last 60 Days": 60,
-                    "Last 100 Days": 100,
-                    "Last 200 Days": 200,
-                    "All Data": len(df)
-                }
-                num_days = range_mapping[data_range]
-                df_filtered = df.tail(num_days).copy()
-            
-            st.caption(f"Using {len(df_filtered)} days of data")
-        
-        with col2:
-            prediction_horizon = st.slider(
-                "📅 Prediction Horizon (Days Ahead)",
-                min_value=1,
-                max_value=30,
-                value=1,
-                step=1,
-                help="How many days into the future to predict. 1 = next day only, 30 = full month forecast.",
-                key='prediction_horizon_slider'
-            )
-            
-            if prediction_horizon > 1:
-                st.caption(f"🔮 Forecasting {prediction_horizon} days into the future")
-            else:
-                st.caption("📊 Single-day ahead prediction")
-        
-        col3, col4 = st.columns(2)
-        
-        with col3:
-            mc_samples = st.slider(
-                "🎲 Monte Carlo Samples",
-                min_value=5,
-                max_value=50,
-                value=30,
-                step=5,
-                help="More samples = more accurate but slower. 10-15 samples is usually fast and accurate enough.",
-                key='mc_samples_slider'
-            )
-            
-            speed_estimate = "⚡ Very Fast" if mc_samples <= 10 else "🚀 Fast" if mc_samples <= 20 else "⏱️ Moderate" if mc_samples <= 30 else "🐌 Slower"
-            st.caption(f"Speed: {speed_estimate}")
-        
-        with col4:
-            forecast_mode = st.radio(
-                "Forecast Method",
-                ["Recursive", "Direct"],
                 index=0,
-                help="Recursive: Each prediction feeds into next (good for short-term). Direct: Independent predictions (experimental).",
-                key='forecast_mode_radio'
-            ) if prediction_horizon > 1 else "Single"
-        
-        st.markdown("---")
-        
-        model_choice = st.selectbox(
-            "Select Model",
-            ["Current Session Model"] + [f for f in os.listdir('models') if f.endswith('.h5')] if os.path.exists('models') else ["Current Session Model"],
-            key='model_choice_selector'
-        )
-        
-        if st.button("🔮 Generate Predictions", type="primary", width='stretch', key='generate_predictions_btn'):
-            has_local_model = 'trained_model' in st.session_state
+                help="Choose the machine learning algorithm for stock prediction.",
+                key='ml_method_selector'
+            )
             
-            if not has_local_model:
-                st.error("❌ No trained model available. Please train a model first in the ML Training tab.")
+            model_type_mapping = {
+                "LSTM (Long Short-Term Memory)": "lstm",
+                "GRU (Gated Recurrent Unit)": "gru",
+                "Bidirectional LSTM": "bidirectional_lstm",
+                "XGBoost (Coming Soon)": "xgboost",
+                "Transformer (Coming Soon)": "transformer"
+            }
+            
+            selected_model_type = model_type_mapping[ml_method]
+            
+            if ml_method in ["XGBoost (Coming Soon)", "Transformer (Coming Soon)"]:
+                st.info("🚧 This ML method is not yet implemented. Currently LSTM, GRU, and Bidirectional LSTM are available.")
             else:
-                lookback = st.session_state.get('model_config', {}).get('lookback', 60)
-                
-                if len(df_filtered) <= lookback:
-                    st.error(f"⚠️ Not enough data! You need at least {lookback + 1} days of data, but you selected {len(df_filtered)} days. Please increase the data range.")
+                model_descriptions = {
+                    "LSTM (Long Short-Term Memory)": "📘 LSTM excels at learning long-term dependencies in time series data. Uses memory cells to remember important patterns over time.",
+                    "GRU (Gated Recurrent Unit)": "⚡ GRU is similar to LSTM but simpler and faster to train. Great for when you need quick results with good accuracy.",
+                    "Bidirectional LSTM": "🔄 Bi-LSTM processes data in both forward and backward directions, capturing context from past and future. Best for complex patterns."
+                }
+                if ml_method in model_descriptions:
+                    st.info(model_descriptions[ml_method])
+            
+            st.markdown("---")
+            
+            col1, col2 = st.columns(2)
+            
+            with col1:
+                if selected_model_type in ['lstm', 'gru', 'bidirectional_lstm']:
+                    layer_name = "LSTM" if selected_model_type == 'lstm' else "GRU" if selected_model_type == 'gru' else "Bi-LSTM"
+                    st.subheader(f"{layer_name} Architecture")
+                    lstm_units_1 = st.slider(f"{layer_name} Layer 1 Units", 32, 256, 128, 32, key='lstm_units_1')
+                    lstm_units_2 = st.slider(f"{layer_name} Layer 2 Units", 32, 128, 64, 32, key='lstm_units_2')
+                    dropout_rate = st.slider("Dropout Rate", 0.1, 0.5, 0.2, 0.05, key='dropout_rate')
                 else:
-                    progress_bar = st.progress(0)
-                    status_text = st.empty()
-                    nn_prediction_placeholder = st.empty()
+                    lstm_units_1 = 128
+                    lstm_units_2 = 64
+                    dropout_rate = 0.2
+                
+            with col2:
+                st.subheader("Training Parameters")
+                epochs = st.slider("Epochs", 10, 200, 50, 10, key='epochs_slider')
+                batch_size = st.selectbox("Batch Size", [16, 32, 64, 128], index=1, key='batch_size_selector')
+                lookback = st.slider("Lookback Period (days)", 10, 90, 60, 5, key='lookback_slider')
+            
+            st.markdown("---")
+            
+            st.subheader("🧠 Neural Network Architecture Preview")
+            from utils.nn_visualizer import NeuralNetworkVisualizer
+            nn_viz = NeuralNetworkVisualizer()
+            
+            preview_config = {
+                'model_type': selected_model_type,
+                'lookback': lookback,
+                'lstm_units_1': lstm_units_1,
+                'lstm_units_2': lstm_units_2
+            }
+            architecture = nn_viz.get_architecture_from_config(preview_config)
+            preview_fig = nn_viz.create_network_diagram(architecture, title="🔮 Your Neural Network Architecture")
+            st.plotly_chart(preview_fig, width='stretch')
+            
+            st.markdown("---")
+            
+            if st.button("🚀 Start Training", type="primary", width='stretch', key='start_training_btn'):
+                config = {
+                    'model_type': selected_model_type,
+                    'lstm_units_1': lstm_units_1,
+                    'lstm_units_2': lstm_units_2,
+                    'dropout_rate': dropout_rate,
+                    'epochs': epochs,
+                    'batch_size': batch_size,
+                    'lookback': lookback
+                }
+                
+                progress_bar = st.progress(0)
+                status_text = st.empty()
+                nn_animation_placeholder = st.empty()
+                
+                with st.spinner("Training model locally... This may take a few minutes."):
+                    status_text.text("🔧 Training model on local CPU/GPU...")
+                    trainer = ModelTrainer()
                     
-                    status_text.text(f"🔄 Generating predictions with {mc_samples} Monte Carlo samples...")
-                    
-                    from utils.nn_visualizer import NeuralNetworkVisualizer
-                    import streamlit.components.v1 as components
-                    
-                    nn_viz = NeuralNetworkVisualizer()
-                    model_config = st.session_state.get('model_config', {})
-                    architecture = nn_viz.get_architecture_from_config(model_config)
-                    prediction_html = nn_viz.create_animated_prediction_html(architecture, days_ahead=prediction_horizon)
-                    
-                    with nn_prediction_placeholder:
-                        components.html(prediction_html, height=600, scrolling=False)
-                    
-                    predictor = StockPredictor()
+                    architecture = nn_viz.get_architecture_from_config(config)
+                    training_html = nn_viz.create_animated_training_html(architecture)
                     
                     try:
-                        scaler = st.session_state.get('scaler', None)
-                        predictions = predictor.predict(
-                            st.session_state.trained_model,
-                            df_filtered,
-                            st.session_state.get('model_config', {}),
-                            scaler=scaler,
-                            days_ahead=prediction_horizon,
-                            mc_samples=mc_samples,
-                            progress_callback=lambda p: progress_bar.progress(p / 100)
-                        )
+                        with nn_animation_placeholder.container():
+                            components.html(training_html, height=600, scrolling=False)
+                        
+                        result = trainer.train_model(df, config, progress_bar, status_text)
                     finally:
-                        nn_prediction_placeholder.empty()
+                        nn_animation_placeholder.empty()
                     
-                    progress_bar.progress(1.0)
-                    status_text.text("✅ Predictions complete!")
-                    
-                    if len(predictions) == 0 or 'predicted_price' not in predictions.columns:
-                        st.error("⚠️ Prediction generation failed. The model encountered an error. Please try with fewer Monte Carlo samples or a shorter prediction horizon.")
+                    if result.get('success', False):
+                        st.session_state.trained_model = result['model']
+                        st.session_state.training_history = result['history']
+                        st.session_state.model_config = config
+                        st.session_state.scaler = trainer.scaler
+                        st.session_state.training_backend = 'local'
+                        
+                        st.success("✓ Model trained successfully!")
+                        
+                        col1, col2 = st.columns(2)
+                        with col1:
+                            st.subheader("Training Loss")
+                            fig_loss = trainer.plot_training_history(result['history'], 'loss')
+                            st.plotly_chart(fig_loss, width='stretch')
+                        
+                        with col2:
+                            st.subheader("Validation Loss")
+                            fig_val = trainer.plot_training_history(result['history'], 'val_loss')
+                            st.plotly_chart(fig_val, width='stretch')
+                        
+                        model_name = f"lstm_model_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+                        trainer.save_model(result['model'], model_name, config)
+                        st.info(f"Model saved as: {model_name}")
                     else:
-                        st.session_state.predictions = predictions
+                        st.error(f"Training failed: {result.get('error', 'Unknown error')}")
+            
+            if 'training_history' in st.session_state:
+                st.markdown("---")
+                st.subheader("📈 Training Metrics")
+                
+                history = st.session_state.training_history
+                metrics_df = pd.DataFrame({
+                    'Epoch': range(1, len(history['loss']) + 1),
+                    'Training Loss': history['loss'],
+                    'Validation Loss': history.get('val_loss', [0] * len(history['loss']))
+                })
+                st.dataframe(metrics_df, width='stretch')
+        
+        else:
+            st.info("👆 Please load stock data in the 'Get Data' tab first.")
+
+    with pred_tab2:
+        st.error("⚠️ **IMPORTANT DISCLAIMER**")
+        st.markdown("""
+        **This is NOT financial advice.** Predictions shown here are generated by machine learning models 
+        for testing and educational purposes only. The creator is **NOT responsible** for any financial 
+        losses or decisions made based on these predictions.
+        
+        **Always do your own research** and consult qualified financial advisors before making investment decisions.
+        """)
+        st.markdown("---")
+        
+        if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
+            df = st.session_state.cleaned_df
+            
+            st.info("🖥️ Running predictions on DGX Spark (Local GPU/CPU)")
+            
+            st.markdown("---")
+            st.markdown("### ⚙️ Prediction Settings")
+            
+            col1, col2 = st.columns(2)
+            
+            with col1:
+                data_range = st.selectbox(
+                    "📅 Data Range",
+                    [
+                        "Last Week",
+                        "Last 2 Weeks",
+                        "Last 30 Days",
+                        "Last 60 Days",
+                        "Last 100 Days",
+                        "Last 200 Days",
+                        "Year to Date",
+                        "1 Year",
+                        "2 Years",
+                        "5 Years",
+                        "All Data"
+                    ],
+                    index=4,
+                    help="Select how much historical data to use. Less data = faster predictions.",
+                    key='prediction_data_range'
+                )
+                
+                if data_range == "Year to Date":
+                    if 'date' in df.columns:
+                        current_year = pd.Timestamp.now().year
+                        ytd_start = pd.Timestamp(f"{current_year}-01-01")
+                        df_filtered = df[df['date'] >= ytd_start].copy()
+                    else:
+                        df_filtered = df.tail(252).copy()
+                elif data_range == "1 Year":
+                    df_filtered = df.tail(252).copy()
+                elif data_range == "2 Years":
+                    df_filtered = df.tail(504).copy()
+                elif data_range == "5 Years":
+                    df_filtered = df.tail(1260).copy()
+                else:
+                    range_mapping = {
+                        "Last Week": 7,
+                        "Last 2 Weeks": 14,
+                        "Last 30 Days": 30,
+                        "Last 60 Days": 60,
+                        "Last 100 Days": 100,
+                        "Last 200 Days": 200,
+                        "All Data": len(df)
+                    }
+                    num_days = range_mapping[data_range]
+                    df_filtered = df.tail(num_days).copy()
+                
+                st.caption(f"Using {len(df_filtered)} days of data")
+            
+            with col2:
+                prediction_horizon = st.slider(
+                    "📅 Prediction Horizon (Days Ahead)",
+                    min_value=1,
+                    max_value=30,
+                    value=1,
+                    step=1,
+                    help="How many days into the future to predict. 1 = next day only, 30 = full month forecast.",
+                    key='prediction_horizon_slider'
+                )
+                
+                if prediction_horizon > 1:
+                    st.caption(f"🔮 Forecasting {prediction_horizon} days into the future")
+                else:
+                    st.caption("📊 Single-day ahead prediction")
+            
+            col3, col4 = st.columns(2)
+            
+            with col3:
+                mc_samples = st.slider(
+                    "🎲 Monte Carlo Samples",
+                    min_value=5,
+                    max_value=50,
+                    value=30,
+                    step=5,
+                    help="More samples = more accurate but slower. 10-15 samples is usually fast and accurate enough.",
+                    key='mc_samples_slider'
+                )
+                
+                speed_estimate = "⚡ Very Fast" if mc_samples <= 10 else "🚀 Fast" if mc_samples <= 20 else "⏱️ Moderate" if mc_samples <= 30 else "🐌 Slower"
+                st.caption(f"Speed: {speed_estimate}")
+            
+            with col4:
+                forecast_mode = st.radio(
+                    "Forecast Method",
+                    ["Recursive", "Direct"],
+                    index=0,
+                    help="Recursive: Each prediction feeds into next (good for short-term). Direct: Independent predictions (experimental).",
+                    key='forecast_mode_radio'
+                ) if prediction_horizon > 1 else "Single"
+            
+            st.markdown("---")
+            
+            model_choice = st.selectbox(
+                "Select Model",
+                ["Current Session Model"] + [f for f in os.listdir('models') if f.endswith('.h5')] if os.path.exists('models') else ["Current Session Model"],
+                key='model_choice_selector'
+            )
+            
+            if st.button("🔮 Generate Predictions", type="primary", width='stretch', key='generate_predictions_btn'):
+                has_local_model = 'trained_model' in st.session_state
+                
+                if not has_local_model:
+                    st.error("❌ No trained model available. Please train a model first in the Train Model tab.")
+                else:
+                    lookback = st.session_state.get('model_config', {}).get('lookback', 60)
+                    
+                    if len(df_filtered) <= lookback:
+                        st.error(f"⚠️ Not enough data! You need at least {lookback + 1} days of data, but you selected {len(df_filtered)} days. Please increase the data range.")
+                    else:
+                        progress_bar = st.progress(0)
+                        status_text = st.empty()
+                        nn_prediction_placeholder = st.empty()
                         
-                        st.success("✓ Predictions generated!")
+                        status_text.text(f"🔄 Generating predictions with {mc_samples} Monte Carlo samples...")
                         
-                        latest = predictions.iloc[-1]
-                        price_min = latest['predicted_price'] - latest['uncertainty']
-                        price_max = latest['predicted_price'] + latest['uncertainty']
+                        from utils.nn_visualizer import NeuralNetworkVisualizer
+                        import streamlit.components.v1 as components
                         
-                        st.markdown("### 🎯 Main Price Target")
-                        col1, col2 = st.columns([1, 1])
-                        with col1:
-                            st.markdown('<div class="metric-card">', unsafe_allow_html=True)
-                            st.metric("Target Price", f"${latest['predicted_price']:.2f}", 
-                                     f"{((latest['predicted_price'] - latest['close']) / latest['close'] * 100):+.2f}%")
-                            st.markdown('</div>', unsafe_allow_html=True)
+                        nn_viz = NeuralNetworkVisualizer()
+                        model_config = st.session_state.get('model_config', {})
+                        architecture = nn_viz.get_architecture_from_config(model_config)
+                        prediction_html = nn_viz.create_animated_prediction_html(architecture, days_ahead=prediction_horizon)
                         
-                        with col2:
-                            st.markdown('<div class="metric-card">', unsafe_allow_html=True)
-                            st.markdown(f"**Price Range:** ${price_min:.2f} - ${price_max:.2f}")
-                            st.markdown(f"**Confidence:** ±${latest['uncertainty']:.2f}")
-                            st.markdown('</div>', unsafe_allow_html=True)
+                        with nn_prediction_placeholder:
+                            components.html(prediction_html, height=600, scrolling=False)
                         
-                        st.markdown("---")
-                        st.markdown("### 📊 Detailed Metrics")
+                        predictor = StockPredictor()
                         
-                        metrics = predictor.calculate_metrics(predictions)
+                        try:
+                            scaler = st.session_state.get('scaler', None)
+                            predictions = predictor.predict(
+                                st.session_state.trained_model,
+                                df_filtered,
+                                st.session_state.get('model_config', {}),
+                                scaler=scaler,
+                                days_ahead=prediction_horizon,
+                                mc_samples=mc_samples,
+                                progress_callback=lambda p: progress_bar.progress(p / 100)
+                            )
+                        finally:
+                            nn_prediction_placeholder.empty()
                         
-                        alpha = st.session_state.alpha_data
-                        symbol = alpha.get('symbol', '') or st.session_state.get('ticker_symbol', 'Unknown')
-                        company_name = alpha.get('company_name', '') or symbol
-                        prediction_settings = {
-                            'data_range': data_range,
-                            'prediction_horizon': prediction_horizon,
-                            'mc_samples': mc_samples,
-                            'forecast_mode': forecast_mode if prediction_horizon > 1 else 'Single',
-                            'model_name': model_choice,
-                            'lookback': st.session_state.get('model_config', {}).get('lookback', 60),
-                        }
-                        log_prediction(symbol, company_name, predictions, metrics, prediction_settings)
+                        progress_bar.progress(1.0)
+                        status_text.text("✅ Predictions complete!")
                         
-                        col1, col2, col3, col4, col5 = st.columns(5)
-                        
-                        with col1:
-                            st.markdown('<div class="metric-card">', unsafe_allow_html=True)
-                            st.metric("Current Price", f"${latest['close']:.2f}")
-                            st.markdown('</div>', unsafe_allow_html=True)
-                        
-                        with col2:
-                            st.markdown('<div class="metric-card">', unsafe_allow_html=True)
-                            st.metric("Min Target", f"${price_min:.2f}")
-                            st.markdown('</div>', unsafe_allow_html=True)
-                        
-                        with col3:
-                            st.markdown('<div class="metric-card">', unsafe_allow_html=True)
-                            st.metric("Max Target", f"${price_max:.2f}")
-                            st.markdown('</div>', unsafe_allow_html=True)
-                        
-                        with col4:
-                            st.markdown('<div class="metric-card">', unsafe_allow_html=True)
-                            confidence_score = metrics.get('confidence')
-                            if confidence_score is not None:
-                                confidence_color = '#00ff88' if confidence_score >= 70 else '#ffa500' if confidence_score >= 50 else '#ff4444'
-                                st.markdown(f'<p style="color: {confidence_color}; font-weight: bold; font-size: 1.2em;">Confidence</p>', unsafe_allow_html=True)
-                                st.markdown(f'<p style="color: {confidence_color}; font-weight: bold; font-size: 1.5em;">{confidence_score:.1f}%</p>', unsafe_allow_html=True)
-                            else:
-                                st.markdown('<p style="color: #ffa500; font-weight: bold; font-size: 1.2em;">Confidence</p>', unsafe_allow_html=True)
-                                st.markdown('<p style="color: #ffa500; font-weight: bold; font-size: 1.2em;">Unavailable</p>', unsafe_allow_html=True)
-                                st.caption("⚠️ Invalid data")
-                            st.markdown('</div>', unsafe_allow_html=True)
-                        
-                        with col5:
-                            st.markdown('<div class="metric-card">', unsafe_allow_html=True)
-                            signal = latest['signal']
-                            prob_up = latest['prob_up'] * 100
-                            signal_class = 'buy-signal' if signal == 'BUY' else 'hold-signal'
-                            st.markdown(f'<p class="{signal_class}">{signal} ({prob_up:.1f}%)</p>', unsafe_allow_html=True)
-                            st.markdown('</div>', unsafe_allow_html=True)
-                        
-                        st.markdown("---")
-                        
-                        if prediction_horizon > 1 and 'future_forecast' in predictions.columns:
-                            st.subheader(f"🔮 {prediction_horizon}-Day Future Forecast")
+                        if len(predictions) == 0 or 'predicted_price' not in predictions.columns:
+                            st.error("⚠️ Prediction generation failed. The model encountered an error. Please try with fewer Monte Carlo samples or a shorter prediction horizon.")
+                        else:
+                            st.session_state.predictions = predictions
                             
-                            future_data = predictions['future_forecast'].iloc[0]
-                            if future_data and isinstance(future_data, dict):
-                                last_date = predictions['date'].iloc[-1] if 'date' in predictions.columns else None
-                                forecast_fig = predictor.plot_future_forecast(predictions, last_date)
-                                
-                                if forecast_fig:
-                                    st.plotly_chart(forecast_fig, width='stretch')
-                                    
-                                    st.markdown("### 📈 Future Price Targets")
-                                    forecast_df = pd.DataFrame({
-                                        'Day': range(1, len(future_data['predictions']) + 1),
-                                        'Predicted Price': [f"${p:.2f}" for p in future_data['predictions']],
-                                        'Uncertainty': [f"±${u:.2f}" for u in future_data['uncertainties']]
-                                    })
-                                    st.dataframe(forecast_df, width='stretch')
-                                    
-                                    final_forecast = future_data['predictions'][-1]
-                                    current_price = predictions['close'].iloc[-1]
-                                    price_change_pct = ((final_forecast - current_price) / current_price) * 100
-                                    
-                                    st.info(f"📊 **{prediction_horizon}-Day Forecast Summary:** "
-                                           f"Starting at ${current_price:.2f}, "
-                                           f"predicted to reach ${final_forecast:.2f} "
-                                           f"({price_change_pct:+.2f}%) in {prediction_horizon} days.")
+                            st.success("✓ Predictions generated!")
+                            
+                            latest = predictions.iloc[-1]
+                            price_min = latest['predicted_price'] - latest['uncertainty']
+                            price_max = latest['predicted_price'] + latest['uncertainty']
+                            
+                            st.markdown("### 🎯 Main Price Target")
+                            col1, col2 = st.columns([1, 1])
+                            with col1:
+                                st.markdown('<div class="metric-card">', unsafe_allow_html=True)
+                                st.metric("Target Price", f"${latest['predicted_price']:.2f}", 
+                                         f"{((latest['predicted_price'] - latest['close']) / latest['close'] * 100):+.2f}%")
+                                st.markdown('</div>', unsafe_allow_html=True)
+                            
+                            with col2:
+                                st.markdown('<div class="metric-card">', unsafe_allow_html=True)
+                                st.markdown(f"**Price Range:** ${price_min:.2f} - ${price_max:.2f}")
+                                st.markdown(f"**Confidence:** ±${latest['uncertainty']:.2f}")
+                                st.markdown('</div>', unsafe_allow_html=True)
                             
                             st.markdown("---")
+                            st.markdown("### 📊 Detailed Metrics")
+                            
+                            metrics = predictor.calculate_metrics(predictions)
+                            
+                            alpha = st.session_state.alpha_data
+                            symbol = alpha.get('symbol', '') or st.session_state.get('ticker_symbol', 'Unknown')
+                            company_name = alpha.get('company_name', '') or symbol
+                            prediction_settings = {
+                                'data_range': data_range,
+                                'prediction_horizon': prediction_horizon,
+                                'mc_samples': mc_samples,
+                                'forecast_mode': forecast_mode if prediction_horizon > 1 else 'Single',
+                                'model_name': model_choice,
+                                'lookback': st.session_state.get('model_config', {}).get('lookback', 60),
+                            }
+                            log_prediction(symbol, company_name, predictions, metrics, prediction_settings)
+                            
+                            col1, col2, col3, col4, col5 = st.columns(5)
+                            
+                            with col1:
+                                st.markdown('<div class="metric-card">', unsafe_allow_html=True)
+                                st.metric("Current Price", f"${latest['close']:.2f}")
+                                st.markdown('</div>', unsafe_allow_html=True)
+                            
+                            with col2:
+                                st.markdown('<div class="metric-card">', unsafe_allow_html=True)
+                                st.metric("Min Target", f"${price_min:.2f}")
+                                st.markdown('</div>', unsafe_allow_html=True)
+                            
+                            with col3:
+                                st.markdown('<div class="metric-card">', unsafe_allow_html=True)
+                                st.metric("Max Target", f"${price_max:.2f}")
+                                st.markdown('</div>', unsafe_allow_html=True)
+                            
+                            with col4:
+                                st.markdown('<div class="metric-card">', unsafe_allow_html=True)
+                                confidence_score = metrics.get('confidence')
+                                if confidence_score is not None:
+                                    confidence_color = '#00ff88' if confidence_score >= 70 else '#ffa500' if confidence_score >= 50 else '#ff4444'
+                                    st.markdown(f'<p style="color: {confidence_color}; font-weight: bold; font-size: 1.2em;">Confidence</p>', unsafe_allow_html=True)
+                                    st.markdown(f'<p style="color: {confidence_color}; font-weight: bold; font-size: 1.5em;">{confidence_score:.1f}%</p>', unsafe_allow_html=True)
+                                else:
+                                    st.markdown('<p style="color: #ffa500; font-weight: bold; font-size: 1.2em;">Confidence</p>', unsafe_allow_html=True)
+                                    st.markdown('<p style="color: #ffa500; font-weight: bold; font-size: 1.2em;">Unavailable</p>', unsafe_allow_html=True)
+                                    st.caption("⚠️ Invalid data")
+                                st.markdown('</div>', unsafe_allow_html=True)
+                            
+                            with col5:
+                                st.markdown('<div class="metric-card">', unsafe_allow_html=True)
+                                signal = latest['signal']
+                                prob_up = latest['prob_up'] * 100
+                                signal_class = 'buy-signal' if signal == 'BUY' else 'hold-signal'
+                                st.markdown(f'<p class="{signal_class}">{signal} ({prob_up:.1f}%)</p>', unsafe_allow_html=True)
+                                st.markdown('</div>', unsafe_allow_html=True)
+                            
+                            st.markdown("---")
+                            
+                            if prediction_horizon > 1 and 'future_forecast' in predictions.columns:
+                                st.subheader(f"🔮 {prediction_horizon}-Day Future Forecast")
+                                
+                                future_data = predictions['future_forecast'].iloc[0]
+                                if future_data and isinstance(future_data, dict):
+                                    last_date = predictions['date'].iloc[-1] if 'date' in predictions.columns else None
+                                    forecast_fig = predictor.plot_future_forecast(predictions, last_date)
+                                    
+                                    if forecast_fig:
+                                        st.plotly_chart(forecast_fig, width='stretch')
+                                        
+                                        st.markdown("### 📈 Future Price Targets")
+                                        forecast_df = pd.DataFrame({
+                                            'Day': range(1, len(future_data['predictions']) + 1),
+                                            'Predicted Price': [f"${p:.2f}" for p in future_data['predictions']],
+                                            'Uncertainty': [f"±${u:.2f}" for u in future_data['uncertainties']]
+                                        })
+                                        st.dataframe(forecast_df, width='stretch')
+                                        
+                                        final_forecast = future_data['predictions'][-1]
+                                        current_price = predictions['close'].iloc[-1]
+                                        price_change_pct = ((final_forecast - current_price) / current_price) * 100
+                                        
+                                        st.info(f"📊 **{prediction_horizon}-Day Forecast Summary:** "
+                                               f"Starting at ${current_price:.2f}, "
+                                               f"predicted to reach ${final_forecast:.2f} "
+                                               f"({price_change_pct:+.2f}%) in {prediction_horizon} days.")
+                                
+                                st.markdown("---")
+                            
+                            st.subheader("📊 Historical Predictions vs Actual")
+                            
+                            fig = predictor.plot_predictions(predictions)
+                            st.plotly_chart(fig, width='stretch')
+                            
+                            st.markdown("---")
+                            st.subheader("📋 Prediction Details")
+                            st.dataframe(predictions.tail(20), width='stretch')
+                            
+                            csv = predictions.to_csv(index=False)
+                            st.download_button(
+                                label="💾 Download Predictions",
+                                data=csv,
+                                file_name=f"predictions_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
+                                mime="text/csv"
+                            )
+        
+        else:
+            st.info("👆 Please load stock data in the 'Get Data' tab first.")
+    
+    with pred_tab3:
+        load_prediction_history()
+        
+        st.markdown("""
+        Track all your stock predictions in one place. Review past predictions, compare results, 
+        and export your history for analysis.
+        """)
+        st.markdown("---")
+        
+        db = get_prediction_db()
+        db_status = "🟢 Database Connected" if db.is_available else "🟡 Session Storage Only"
+        st.caption(f"Storage: {db_status}")
+        
+        history = st.session_state.prediction_history
+        
+        if not history:
+            st.info("📊 No predictions yet! Generate predictions in the 'Make Predictions' tab to start building your history.")
+            st.markdown("""
+            ### Getting Started
+            1. **Load Data** - Go to 'Get Data' to load stock data
+            2. **Train Model** - Use 'Train Model' tab to build your prediction model
+            3. **Generate Predictions** - Run predictions in the 'Make Predictions' tab
+            4. **Track History** - All predictions will automatically appear here!
+            """)
+        else:
+            col1, col2, col3 = st.columns([2, 2, 1])
+            
+            with col1:
+                unique_symbols = list(set(entry.get('symbol', 'Unknown') for entry in history))
+                unique_symbols.sort()
+                filter_symbol = st.selectbox(
+                    "🔍 Filter by Symbol",
+                    ["All Symbols"] + unique_symbols,
+                    key="history_symbol_filter"
+                )
+            
+            with col2:
+                sort_options = {
+                    "Newest First": ("timestamp", True),
+                    "Oldest First": ("timestamp", False),
+                    "Highest Confidence": ("confidence", True),
+                    "Lowest Confidence": ("confidence", False),
+                    "Symbol A-Z": ("symbol", False),
+                }
+                sort_choice = st.selectbox(
+                    "📊 Sort By",
+                    list(sort_options.keys()),
+                    key="history_sort_choice"
+                )
+            
+            with col3:
+                if st.button("🗑️ Clear All", type="secondary", help="Delete all prediction history"):
+                    st.session_state.prediction_history = []
+                    if db.is_available:
+                        db.clear_all_predictions()
+                    st.rerun()
+            
+            filtered_history = history.copy()
+            if filter_symbol != "All Symbols":
+                filtered_history = [e for e in filtered_history if e.get('symbol') == filter_symbol]
+            
+            sort_key, reverse = sort_options[sort_choice]
+            if sort_key == "confidence":
+                filtered_history.sort(
+                    key=lambda x: x.get('metrics', {}).get('confidence') or 0,
+                    reverse=reverse
+                )
+            elif sort_key == "timestamp":
+                filtered_history.sort(
+                    key=lambda x: x.get('timestamp', ''),
+                    reverse=reverse
+                )
+            else:
+                filtered_history.sort(
+                    key=lambda x: x.get(sort_key, ''),
+                    reverse=reverse
+                )
+            
+            st.markdown(f"### 📈 {len(filtered_history)} Prediction{'s' if len(filtered_history) != 1 else ''}")
+            st.markdown("---")
+            
+            history_tab1, history_tab2, history_tab3 = st.tabs(["📋 Summary Table", "📊 Detailed Cards", "📥 Export"])
+            
+            with history_tab1:
+                if filtered_history:
+                    table_data = []
+                    for entry in filtered_history:
+                        results = entry.get('results', {})
+                        metrics = entry.get('metrics', {})
+                        settings = entry.get('settings', {})
                         
-                        st.subheader("📊 Historical Predictions vs Actual")
+                        try:
+                            ts = datetime.fromisoformat(entry.get('timestamp', ''))
+                            formatted_time = ts.strftime('%Y-%m-%d %H:%M')
+                        except:
+                            formatted_time = entry.get('timestamp', 'N/A')[:16]
                         
-                        fig = predictor.plot_predictions(predictions)
-                        st.plotly_chart(fig, width='stretch')
+                        current = results.get('current_price')
+                        target = results.get('target_price')
+                        change_pct = results.get('price_change_pct')
+                        
+                        table_data.append({
+                            'ID': entry.get('id', 'N/A'),
+                            'Timestamp': formatted_time,
+                            'Symbol': entry.get('symbol', 'Unknown'),
+                            'Current $': f"${current:.2f}" if current else 'N/A',
+                            'Target $': f"${target:.2f}" if target else 'N/A',
+                            'Change %': f"{change_pct:+.2f}%" if change_pct else 'N/A',
+                            'Signal': results.get('signal', 'N/A'),
+                            'Confidence': f"{metrics.get('confidence', 0):.1f}%" if metrics.get('confidence') else 'N/A',
+                            'Horizon': f"{settings.get('prediction_horizon', 1)} day{'s' if settings.get('prediction_horizon', 1) > 1 else ''}",
+                            'Data Range': settings.get('data_range', 'N/A'),
+                        })
+                    
+                    df_history = pd.DataFrame(table_data)
+                    
+                    st.dataframe(
+                        df_history,
+                        use_container_width=True,
+                        hide_index=True,
+                        column_config={
+                            'ID': st.column_config.TextColumn('ID', width='small'),
+                            'Timestamp': st.column_config.TextColumn('Date/Time', width='medium'),
+                            'Symbol': st.column_config.TextColumn('Symbol', width='small'),
+                            'Current $': st.column_config.TextColumn('Current', width='small'),
+                            'Target $': st.column_config.TextColumn('Target', width='small'),
+                            'Change %': st.column_config.TextColumn('Change', width='small'),
+                            'Signal': st.column_config.TextColumn('Signal', width='small'),
+                            'Confidence': st.column_config.TextColumn('Confidence', width='small'),
+                            'Horizon': st.column_config.TextColumn('Horizon', width='small'),
+                            'Data Range': st.column_config.TextColumn('Data Range', width='medium'),
+                        }
+                    )
+            
+            with history_tab2:
+                for i, entry in enumerate(filtered_history):
+                    results = entry.get('results', {})
+                    metrics = entry.get('metrics', {})
+                    settings = entry.get('settings', {})
+                    future_forecast = entry.get('future_forecast')
+                    
+                    try:
+                        ts = datetime.fromisoformat(entry.get('timestamp', ''))
+                        formatted_time = ts.strftime('%B %d, %Y at %I:%M %p')
+                    except:
+                        formatted_time = entry.get('timestamp', 'Unknown time')
+                    
+                    signal = results.get('signal', 'N/A')
+                    signal_color = '#00ff88' if signal == 'BUY' else '#ffa500' if signal == 'HOLD' else '#ff4444'
+                    
+                    with st.expander(f"**{entry.get('symbol', 'Unknown')}** - {entry.get('company_name', '')} | {formatted_time}", expanded=(i == 0)):
+                        col1, col2, col3, col4 = st.columns(4)
+                        
+                        with col1:
+                            current = results.get('current_price')
+                            st.metric("Current Price", f"${current:.2f}" if current else 'N/A')
+                        
+                        with col2:
+                            target = results.get('target_price')
+                            change_pct = results.get('price_change_pct')
+                            st.metric(
+                                "Target Price", 
+                                f"${target:.2f}" if target else 'N/A',
+                                f"{change_pct:+.2f}%" if change_pct else None
+                            )
+                        
+                        with col3:
+                            uncertainty = results.get('uncertainty')
+                            st.metric("Uncertainty", f"±${uncertainty:.2f}" if uncertainty else 'N/A')
+                        
+                        with col4:
+                            prob_up = results.get('prob_up')
+                            st.markdown(f"""
+                            <div style='text-align: center; padding: 10px; background: {signal_color}20; border-radius: 8px; border: 1px solid {signal_color};'>
+                                <span style='font-size: 1.5em; font-weight: bold; color: {signal_color};'>{signal}</span>
+                                <br><span style='color: #888;'>{prob_up*100:.1f}% probability</span>
+                            </div>
+                            """, unsafe_allow_html=True)
                         
                         st.markdown("---")
-                        st.subheader("📋 Prediction Details")
-                        st.dataframe(predictions.tail(20), width='stretch')
                         
-                        csv = predictions.to_csv(index=False)
-                        st.download_button(
-                            label="💾 Download Predictions",
-                            data=csv,
-                            file_name=f"predictions_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
-                            mime="text/csv"
-                        )
+                        detail_col1, detail_col2 = st.columns(2)
+                        
+                        with detail_col1:
+                            st.markdown("**📊 Prediction Metrics**")
+                            metrics_data = {
+                                'MAE': f"${metrics.get('mae', 0):.4f}" if metrics.get('mae') else 'N/A',
+                                'RMSE': f"${metrics.get('rmse', 0):.4f}" if metrics.get('rmse') else 'N/A',
+                                'MAPE': f"{metrics.get('mape', 0):.2f}%" if metrics.get('mape') else 'N/A',
+                                'R² Score': f"{metrics.get('r2', 0):.4f}" if metrics.get('r2') else 'N/A',
+                                'Direction Accuracy': f"{metrics.get('direction_accuracy', 0):.1f}%" if metrics.get('direction_accuracy') else 'N/A',
+                                'Confidence': f"{metrics.get('confidence', 0):.1f}%" if metrics.get('confidence') else 'N/A',
+                            }
+                            for key, value in metrics_data.items():
+                                st.markdown(f"- **{key}:** {value}")
+                        
+                        with detail_col2:
+                            st.markdown("**⚙️ Prediction Settings**")
+                            st.markdown(f"- **Data Range:** {settings.get('data_range', 'N/A')}")
+                            st.markdown(f"- **Prediction Horizon:** {settings.get('prediction_horizon', 1)} day{'s' if settings.get('prediction_horizon', 1) > 1 else ''}")
+                            st.markdown(f"- **Monte Carlo Samples:** {settings.get('mc_samples', 30)}")
+                            st.markdown(f"- **Forecast Mode:** {settings.get('forecast_mode', 'Single')}")
+                            st.markdown(f"- **Model:** {settings.get('model_name', 'Session Model')}")
+                            st.markdown(f"- **Lookback Period:** {settings.get('lookback', 60)} days")
+                            st.markdown(f"- **Data Points Used:** {results.get('data_points_used', 'N/A')}")
+                        
+                        if future_forecast and future_forecast.get('predictions'):
+                            st.markdown("---")
+                            st.markdown(f"**🔮 {future_forecast.get('days_ahead', 0)}-Day Future Forecast**")
+                            
+                            forecast_fig = go.Figure()
+                            days = list(range(1, len(future_forecast['predictions']) + 1))
+                            predictions_list = future_forecast['predictions']
+                            uncertainties_list = future_forecast.get('uncertainties', [])
+                            
+                            forecast_fig.add_trace(go.Scatter(
+                                x=days,
+                                y=predictions_list,
+                                mode='lines+markers',
+                                name='Predicted Price',
+                                line=dict(color='#00ff88', width=2),
+                                marker=dict(size=8)
+                            ))
+                            
+                            if uncertainties_list:
+                                upper = [p + u for p, u in zip(predictions_list, uncertainties_list)]
+                                lower = [p - u for p, u in zip(predictions_list, uncertainties_list)]
+                                
+                                forecast_fig.add_trace(go.Scatter(
+                                    x=days + days[::-1],
+                                    y=upper + lower[::-1],
+                                    fill='toself',
+                                    fillcolor='rgba(0, 255, 136, 0.1)',
+                                    line=dict(color='rgba(0,0,0,0)'),
+                                    name='Uncertainty Range'
+                                ))
+                            
+                            forecast_fig.update_layout(
+                                title=f"Price Forecast - Next {future_forecast.get('days_ahead', 0)} Days",
+                                xaxis_title="Days Ahead",
+                                yaxis_title="Predicted Price ($)",
+                                template='plotly_dark',
+                                height=300,
+                                showlegend=True
+                            )
+                            
+                            st.plotly_chart(forecast_fig, use_container_width=True)
+                        
+                        col_del1, col_del2 = st.columns([4, 1])
+                        with col_del2:
+                            if st.button("🗑️ Delete", key=f"del_{entry.get('id', i)}", type="secondary"):
+                                st.session_state.prediction_history = [
+                                    e for e in st.session_state.prediction_history 
+                                    if e.get('id') != entry.get('id')
+                                ]
+                                if db.is_available:
+                                    db.delete_prediction(entry.get('id', ''))
+                                st.rerun()
+            
+            with history_tab3:
+                st.markdown("### 📥 Export Prediction History")
+                st.markdown("Download your prediction history in various formats for further analysis.")
+                
+                export_data = []
+                for entry in filtered_history:
+                    results = entry.get('results', {})
+                    metrics = entry.get('metrics', {})
+                    settings = entry.get('settings', {})
+                    future = entry.get('future_forecast', {}) or {}
+                    
+                    export_row = {
+                        'ID': entry.get('id', ''),
+                        'Timestamp': entry.get('timestamp', ''),
+                        'Symbol': entry.get('symbol', ''),
+                        'Company': entry.get('company_name', ''),
+                        'Current_Price': results.get('current_price'),
+                        'Target_Price': results.get('target_price'),
+                        'Uncertainty': results.get('uncertainty'),
+                        'Price_Change_Pct': results.get('price_change_pct'),
+                        'Signal': results.get('signal'),
+                        'Prob_Up': results.get('prob_up'),
+                        'Data_Points': results.get('data_points_used'),
+                        'MAE': metrics.get('mae'),
+                        'RMSE': metrics.get('rmse'),
+                        'MAPE': metrics.get('mape'),
+                        'R2': metrics.get('r2'),
+                        'Direction_Accuracy': metrics.get('direction_accuracy'),
+                        'Confidence': metrics.get('confidence'),
+                        'Data_Range': settings.get('data_range'),
+                        'Prediction_Horizon': settings.get('prediction_horizon'),
+                        'MC_Samples': settings.get('mc_samples'),
+                        'Forecast_Mode': settings.get('forecast_mode'),
+                        'Model_Name': settings.get('model_name'),
+                        'Lookback': settings.get('lookback'),
+                        'Future_Days': future.get('days_ahead'),
+                        'Future_Final_Price': future.get('final_price'),
+                    }
+                    export_data.append(export_row)
+                
+                df_export = pd.DataFrame(export_data)
+                
+                col1, col2 = st.columns(2)
+                
+                with col1:
+                    csv_data = df_export.to_csv(index=False)
+                    st.download_button(
+                        label="📄 Download as CSV",
+                        data=csv_data,
+                        file_name=f"prediction_history_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
+                        mime="text/csv",
+                        use_container_width=True
+                    )
+                
+                with col2:
+                    import json
+                    json_data = json.dumps(filtered_history, indent=2, default=str)
+                    st.download_button(
+                        label="📋 Download as JSON",
+                        data=json_data,
+                        file_name=f"prediction_history_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json",
+                        mime="application/json",
+                        use_container_width=True
+                    )
+                
+                st.markdown("---")
+                st.markdown("### 📊 Statistics Summary")
+                
+                if filtered_history:
+                    stat_col1, stat_col2, stat_col3, stat_col4 = st.columns(4)
+                    
+                    with stat_col1:
+                        st.metric("Total Predictions", len(filtered_history))
+                    
+                    with stat_col2:
+                        buy_signals = sum(1 for e in filtered_history if e.get('results', {}).get('signal') == 'BUY')
+                        st.metric("BUY Signals", buy_signals)
+                    
+                    with stat_col3:
+                        confidences = [e.get('metrics', {}).get('confidence') for e in filtered_history if e.get('metrics', {}).get('confidence')]
+                        avg_confidence = sum(confidences) / len(confidences) if confidences else 0
+                        st.metric("Avg Confidence", f"{avg_confidence:.1f}%")
+                    
+                    with stat_col4:
+                        unique_sym = len(set(e.get('symbol', '') for e in filtered_history))
+                        st.metric("Unique Symbols", unique_sym)
+        
+        st.markdown("---")
+        st.caption("⚠️ **Disclaimer:** Past predictions do not guarantee future performance. Always do your own research.")
     
-    else:
-        st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
+    with pred_tab4:
+        if os.path.exists('models') and os.listdir('models'):
+            model_files = [f for f in os.listdir('models') if f.endswith('.h5')]
+            
+            if model_files:
+                st.subheader(f"📁 {len(model_files)} Saved Models")
+                
+                for model_file in sorted(model_files, reverse=True):
+                    with st.expander(f"📊 {model_file}"):
+                        model_path = os.path.join('models', model_file)
+                        
+                        config_file = model_path.replace('.h5', '_config.json')
+                        if os.path.exists(config_file):
+                            import json
+                            with open(config_file, 'r') as f:
+                                config = json.load(f)
+                            
+                            st.json(config)
+                        
+                        col1, col2 = st.columns(2)
+                        with col1:
+                            if st.button(f"Load {model_file}", key=f"load_{model_file}"):
+                                st.info(f"Loading {model_file}...")
+                        
+                        with col2:
+                            if st.button(f"Delete {model_file}", key=f"delete_{model_file}"):
+                                os.remove(model_path)
+                                if os.path.exists(config_file):
+                                    os.remove(config_file)
+                                st.success(f"Deleted {model_file}")
+                                st.rerun()
+            else:
+                st.info("No saved models found. Train a model in the 'Train Model' tab.")
+        else:
+            st.info("No saved models yet. Train your first model in the 'Train Model' tab!")
+            
+        st.markdown("---")
+        st.subheader("💡 Model Management Tips")
+        st.markdown("""
+        - Models are automatically saved after training
+        - Each model includes its configuration
+        - Compare different architectures and parameters
+        - Use the best performing model for predictions
+        """)
+    
+    st.markdown("---")
+    from utils.educational_content import get_predictions_education, render_education_section
+    render_education_section(get_predictions_education())
 
 elif st.session_state.active_tab == "🤖 AI Market Analysis":
     st.header("🤖 AI-Powered Market Analysis")
@@ -2755,403 +3155,6 @@ elif st.session_state.active_tab == "📉 Performance Analysis":
         - **Monthly Returns Heatmap** - Color-coded monthly performance by year
         """)
 
-elif st.session_state.active_tab == "📜 Prediction History":
-    st.header("📜 Prediction History")
-    
-    load_prediction_history()
-    
-    st.markdown("""
-    Track all your stock predictions in one place. Review past predictions, compare results, 
-    and export your history for analysis.
-    """)
-    st.markdown("---")
-    
-    db = get_prediction_db()
-    db_status = "🟢 Database Connected" if db.is_available else "🟡 Session Storage Only"
-    st.caption(f"Storage: {db_status}")
-    
-    history = st.session_state.prediction_history
-    
-    if not history:
-        st.info("📊 No predictions yet! Generate predictions in the 'Predictions' tab to start building your history.")
-        st.markdown("""
-        ### Getting Started
-        1. **Upload Data** - Go to 'Data Upload & Cleaning' or 'Live Data Fetch' to load stock data
-        2. **Train Model** - Use 'ML Training' to build your prediction model
-        3. **Generate Predictions** - Run predictions in the 'Predictions' tab
-        4. **Track History** - All predictions will automatically appear here!
-        """)
-    else:
-        col1, col2, col3 = st.columns([2, 2, 1])
-        
-        with col1:
-            unique_symbols = list(set(entry.get('symbol', 'Unknown') for entry in history))
-            unique_symbols.sort()
-            filter_symbol = st.selectbox(
-                "🔍 Filter by Symbol",
-                ["All Symbols"] + unique_symbols,
-                key="history_symbol_filter"
-            )
-        
-        with col2:
-            sort_options = {
-                "Newest First": ("timestamp", True),
-                "Oldest First": ("timestamp", False),
-                "Highest Confidence": ("confidence", True),
-                "Lowest Confidence": ("confidence", False),
-                "Symbol A-Z": ("symbol", False),
-            }
-            sort_choice = st.selectbox(
-                "📊 Sort By",
-                list(sort_options.keys()),
-                key="history_sort_choice"
-            )
-        
-        with col3:
-            if st.button("🗑️ Clear All", type="secondary", help="Delete all prediction history"):
-                st.session_state.prediction_history = []
-                if db.is_available:
-                    db.clear_all_predictions()
-                st.rerun()
-        
-        filtered_history = history.copy()
-        if filter_symbol != "All Symbols":
-            filtered_history = [e for e in filtered_history if e.get('symbol') == filter_symbol]
-        
-        sort_key, reverse = sort_options[sort_choice]
-        if sort_key == "confidence":
-            filtered_history.sort(
-                key=lambda x: x.get('metrics', {}).get('confidence') or 0,
-                reverse=reverse
-            )
-        elif sort_key == "timestamp":
-            filtered_history.sort(
-                key=lambda x: x.get('timestamp', ''),
-                reverse=reverse
-            )
-        else:
-            filtered_history.sort(
-                key=lambda x: x.get(sort_key, ''),
-                reverse=reverse
-            )
-        
-        st.markdown(f"### 📈 {len(filtered_history)} Prediction{'s' if len(filtered_history) != 1 else ''}")
-        st.markdown("---")
-        
-        history_tab1, history_tab2, history_tab3 = st.tabs(["📋 Summary Table", "📊 Detailed Cards", "📥 Export"])
-        
-        with history_tab1:
-            if filtered_history:
-                table_data = []
-                for entry in filtered_history:
-                    results = entry.get('results', {})
-                    metrics = entry.get('metrics', {})
-                    settings = entry.get('settings', {})
-                    
-                    try:
-                        ts = datetime.fromisoformat(entry.get('timestamp', ''))
-                        formatted_time = ts.strftime('%Y-%m-%d %H:%M')
-                    except:
-                        formatted_time = entry.get('timestamp', 'N/A')[:16]
-                    
-                    current = results.get('current_price')
-                    target = results.get('target_price')
-                    change_pct = results.get('price_change_pct')
-                    
-                    table_data.append({
-                        'ID': entry.get('id', 'N/A'),
-                        'Timestamp': formatted_time,
-                        'Symbol': entry.get('symbol', 'Unknown'),
-                        'Current $': f"${current:.2f}" if current else 'N/A',
-                        'Target $': f"${target:.2f}" if target else 'N/A',
-                        'Change %': f"{change_pct:+.2f}%" if change_pct else 'N/A',
-                        'Signal': results.get('signal', 'N/A'),
-                        'Confidence': f"{metrics.get('confidence', 0):.1f}%" if metrics.get('confidence') else 'N/A',
-                        'Horizon': f"{settings.get('prediction_horizon', 1)} day{'s' if settings.get('prediction_horizon', 1) > 1 else ''}",
-                        'Data Range': settings.get('data_range', 'N/A'),
-                    })
-                
-                df_history = pd.DataFrame(table_data)
-                
-                st.dataframe(
-                    df_history,
-                    use_container_width=True,
-                    hide_index=True,
-                    column_config={
-                        'ID': st.column_config.TextColumn('ID', width='small'),
-                        'Timestamp': st.column_config.TextColumn('Date/Time', width='medium'),
-                        'Symbol': st.column_config.TextColumn('Symbol', width='small'),
-                        'Current $': st.column_config.TextColumn('Current', width='small'),
-                        'Target $': st.column_config.TextColumn('Target', width='small'),
-                        'Change %': st.column_config.TextColumn('Change', width='small'),
-                        'Signal': st.column_config.TextColumn('Signal', width='small'),
-                        'Confidence': st.column_config.TextColumn('Confidence', width='small'),
-                        'Horizon': st.column_config.TextColumn('Horizon', width='small'),
-                        'Data Range': st.column_config.TextColumn('Data Range', width='medium'),
-                    }
-                )
-        
-        with history_tab2:
-            for i, entry in enumerate(filtered_history):
-                results = entry.get('results', {})
-                metrics = entry.get('metrics', {})
-                settings = entry.get('settings', {})
-                future_forecast = entry.get('future_forecast')
-                
-                try:
-                    ts = datetime.fromisoformat(entry.get('timestamp', ''))
-                    formatted_time = ts.strftime('%B %d, %Y at %I:%M %p')
-                except:
-                    formatted_time = entry.get('timestamp', 'Unknown time')
-                
-                signal = results.get('signal', 'N/A')
-                signal_color = '#00ff88' if signal == 'BUY' else '#ffa500' if signal == 'HOLD' else '#ff4444'
-                
-                with st.expander(f"**{entry.get('symbol', 'Unknown')}** - {entry.get('company_name', '')} | {formatted_time}", expanded=(i == 0)):
-                    col1, col2, col3, col4 = st.columns(4)
-                    
-                    with col1:
-                        current = results.get('current_price')
-                        st.metric("Current Price", f"${current:.2f}" if current else 'N/A')
-                    
-                    with col2:
-                        target = results.get('target_price')
-                        change_pct = results.get('price_change_pct')
-                        st.metric(
-                            "Target Price", 
-                            f"${target:.2f}" if target else 'N/A',
-                            f"{change_pct:+.2f}%" if change_pct else None
-                        )
-                    
-                    with col3:
-                        uncertainty = results.get('uncertainty')
-                        st.metric("Uncertainty", f"±${uncertainty:.2f}" if uncertainty else 'N/A')
-                    
-                    with col4:
-                        prob_up = results.get('prob_up')
-                        st.markdown(f"""
-                        <div style='text-align: center; padding: 10px; background: {signal_color}20; border-radius: 8px; border: 1px solid {signal_color};'>
-                            <span style='font-size: 1.5em; font-weight: bold; color: {signal_color};'>{signal}</span>
-                            <br><span style='color: #888;'>{prob_up*100:.1f}% probability</span>
-                        </div>
-                        """, unsafe_allow_html=True)
-                    
-                    st.markdown("---")
-                    
-                    detail_col1, detail_col2 = st.columns(2)
-                    
-                    with detail_col1:
-                        st.markdown("**📊 Prediction Metrics**")
-                        metrics_data = {
-                            'MAE': f"${metrics.get('mae', 0):.4f}" if metrics.get('mae') else 'N/A',
-                            'RMSE': f"${metrics.get('rmse', 0):.4f}" if metrics.get('rmse') else 'N/A',
-                            'MAPE': f"{metrics.get('mape', 0):.2f}%" if metrics.get('mape') else 'N/A',
-                            'R² Score': f"{metrics.get('r2', 0):.4f}" if metrics.get('r2') else 'N/A',
-                            'Direction Accuracy': f"{metrics.get('direction_accuracy', 0):.1f}%" if metrics.get('direction_accuracy') else 'N/A',
-                            'Confidence': f"{metrics.get('confidence', 0):.1f}%" if metrics.get('confidence') else 'N/A',
-                        }
-                        for key, value in metrics_data.items():
-                            st.markdown(f"- **{key}:** {value}")
-                    
-                    with detail_col2:
-                        st.markdown("**⚙️ Prediction Settings**")
-                        st.markdown(f"- **Data Range:** {settings.get('data_range', 'N/A')}")
-                        st.markdown(f"- **Prediction Horizon:** {settings.get('prediction_horizon', 1)} day{'s' if settings.get('prediction_horizon', 1) > 1 else ''}")
-                        st.markdown(f"- **Monte Carlo Samples:** {settings.get('mc_samples', 30)}")
-                        st.markdown(f"- **Forecast Mode:** {settings.get('forecast_mode', 'Single')}")
-                        st.markdown(f"- **Model:** {settings.get('model_name', 'Session Model')}")
-                        st.markdown(f"- **Lookback Period:** {settings.get('lookback', 60)} days")
-                        st.markdown(f"- **Data Points Used:** {results.get('data_points_used', 'N/A')}")
-                    
-                    if future_forecast and future_forecast.get('predictions'):
-                        st.markdown("---")
-                        st.markdown(f"**🔮 {future_forecast.get('days_ahead', 0)}-Day Future Forecast**")
-                        
-                        forecast_fig = go.Figure()
-                        days = list(range(1, len(future_forecast['predictions']) + 1))
-                        predictions_list = future_forecast['predictions']
-                        uncertainties_list = future_forecast.get('uncertainties', [])
-                        
-                        forecast_fig.add_trace(go.Scatter(
-                            x=days,
-                            y=predictions_list,
-                            mode='lines+markers',
-                            name='Predicted Price',
-                            line=dict(color='#00ff88', width=2),
-                            marker=dict(size=8)
-                        ))
-                        
-                        if uncertainties_list:
-                            upper = [p + u for p, u in zip(predictions_list, uncertainties_list)]
-                            lower = [p - u for p, u in zip(predictions_list, uncertainties_list)]
-                            
-                            forecast_fig.add_trace(go.Scatter(
-                                x=days + days[::-1],
-                                y=upper + lower[::-1],
-                                fill='toself',
-                                fillcolor='rgba(0, 255, 136, 0.1)',
-                                line=dict(color='rgba(0,0,0,0)'),
-                                name='Uncertainty Range'
-                            ))
-                        
-                        forecast_fig.update_layout(
-                            title=f"Price Forecast - Next {future_forecast.get('days_ahead', 0)} Days",
-                            xaxis_title="Days Ahead",
-                            yaxis_title="Predicted Price ($)",
-                            template='plotly_dark',
-                            height=300,
-                            showlegend=True
-                        )
-                        
-                        st.plotly_chart(forecast_fig, use_container_width=True)
-                    
-                    col_del1, col_del2 = st.columns([4, 1])
-                    with col_del2:
-                        if st.button("🗑️ Delete", key=f"del_{entry.get('id', i)}", type="secondary"):
-                            st.session_state.prediction_history = [
-                                e for e in st.session_state.prediction_history 
-                                if e.get('id') != entry.get('id')
-                            ]
-                            if db.is_available:
-                                db.delete_prediction(entry.get('id', ''))
-                            st.rerun()
-        
-        with history_tab3:
-            st.markdown("### 📥 Export Prediction History")
-            st.markdown("Download your prediction history in various formats for further analysis.")
-            
-            export_data = []
-            for entry in filtered_history:
-                results = entry.get('results', {})
-                metrics = entry.get('metrics', {})
-                settings = entry.get('settings', {})
-                future = entry.get('future_forecast', {}) or {}
-                
-                export_row = {
-                    'ID': entry.get('id', ''),
-                    'Timestamp': entry.get('timestamp', ''),
-                    'Symbol': entry.get('symbol', ''),
-                    'Company': entry.get('company_name', ''),
-                    'Current_Price': results.get('current_price'),
-                    'Target_Price': results.get('target_price'),
-                    'Uncertainty': results.get('uncertainty'),
-                    'Price_Change_Pct': results.get('price_change_pct'),
-                    'Signal': results.get('signal'),
-                    'Prob_Up': results.get('prob_up'),
-                    'Data_Points': results.get('data_points_used'),
-                    'MAE': metrics.get('mae'),
-                    'RMSE': metrics.get('rmse'),
-                    'MAPE': metrics.get('mape'),
-                    'R2': metrics.get('r2'),
-                    'Direction_Accuracy': metrics.get('direction_accuracy'),
-                    'Confidence': metrics.get('confidence'),
-                    'Data_Range': settings.get('data_range'),
-                    'Prediction_Horizon': settings.get('prediction_horizon'),
-                    'MC_Samples': settings.get('mc_samples'),
-                    'Forecast_Mode': settings.get('forecast_mode'),
-                    'Model_Name': settings.get('model_name'),
-                    'Lookback': settings.get('lookback'),
-                    'Future_Days': future.get('days_ahead'),
-                    'Future_Final_Price': future.get('final_price'),
-                }
-                export_data.append(export_row)
-            
-            df_export = pd.DataFrame(export_data)
-            
-            col1, col2 = st.columns(2)
-            
-            with col1:
-                csv_data = df_export.to_csv(index=False)
-                st.download_button(
-                    label="📄 Download as CSV",
-                    data=csv_data,
-                    file_name=f"prediction_history_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
-                    mime="text/csv",
-                    use_container_width=True
-                )
-            
-            with col2:
-                import json
-                json_data = json.dumps(filtered_history, indent=2, default=str)
-                st.download_button(
-                    label="📋 Download as JSON",
-                    data=json_data,
-                    file_name=f"prediction_history_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json",
-                    mime="application/json",
-                    use_container_width=True
-                )
-            
-            st.markdown("---")
-            st.markdown("### 📊 Statistics Summary")
-            
-            if filtered_history:
-                stat_col1, stat_col2, stat_col3, stat_col4 = st.columns(4)
-                
-                with stat_col1:
-                    st.metric("Total Predictions", len(filtered_history))
-                
-                with stat_col2:
-                    buy_signals = sum(1 for e in filtered_history if e.get('results', {}).get('signal') == 'BUY')
-                    st.metric("BUY Signals", buy_signals)
-                
-                with stat_col3:
-                    confidences = [e.get('metrics', {}).get('confidence') for e in filtered_history if e.get('metrics', {}).get('confidence')]
-                    avg_confidence = sum(confidences) / len(confidences) if confidences else 0
-                    st.metric("Avg Confidence", f"{avg_confidence:.1f}%")
-                
-                with stat_col4:
-                    unique_sym = len(set(e.get('symbol', '') for e in filtered_history))
-                    st.metric("Unique Symbols", unique_sym)
-    
-    st.markdown("---")
-    st.caption("⚠️ **Disclaimer:** Past predictions do not guarantee future performance. Always do your own research.")
-
-elif st.session_state.active_tab == "💾 Models":
-    st.header("💾 Saved Models")
-    
-    if os.path.exists('models') and os.listdir('models'):
-        model_files = [f for f in os.listdir('models') if f.endswith('.h5')]
-        
-        if model_files:
-            st.subheader(f"📁 {len(model_files)} Saved Models")
-            
-            for model_file in sorted(model_files, reverse=True):
-                with st.expander(f"📊 {model_file}"):
-                    model_path = os.path.join('models', model_file)
-                    
-                    config_file = model_path.replace('.h5', '_config.json')
-                    if os.path.exists(config_file):
-                        import json
-                        with open(config_file, 'r') as f:
-                            config = json.load(f)
-                        
-                        st.json(config)
-                    
-                    col1, col2 = st.columns(2)
-                    with col1:
-                        if st.button(f"Load {model_file}", key=f"load_{model_file}"):
-                            st.info(f"Loading {model_file}...")
-                    
-                    with col2:
-                        if st.button(f"Delete {model_file}", key=f"del_{model_file}"):
-                            os.remove(model_path)
-                            if os.path.exists(config_file):
-                                os.remove(config_file)
-                            st.success(f"Deleted {model_file}")
-                            st.rerun()
-        else:
-            st.info("No saved models found. Train a model in the 'ML Training' tab.")
-    else:
-        st.info("No saved models yet. Train your first model in the 'ML Training' tab!")
-        
-    st.markdown("---")
-    st.subheader("💡 Model Management Tips")
-    st.markdown("""
-    - Models are automatically saved after training
-    - Each model includes its configuration
-    - Compare different architectures and parameters
-    - Use the best performing model for predictions
-    """)
 elif st.session_state.active_tab == "📉 Options Trading":
     st.header("📉 Options Trading Dashboard")
     st.markdown("*Black-Scholes Options Pricing with GPU Acceleration*")
