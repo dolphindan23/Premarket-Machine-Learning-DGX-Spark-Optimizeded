@@ -3023,7 +3023,9 @@ elif st.session_state.active_tab == "💹 Options Lab":
     if 'options_state' not in st.session_state:
         st.session_state.options_state = {
             'strategy_legs': [],
-            'use_gpu': False
+            'use_gpu': False,
+            'calculated': False,
+            'result': None
         }
     
     # Auto-populate from Alpha Vantage data
@@ -3038,71 +3040,80 @@ elif st.session_state.active_tab == "💹 Options Lab":
     except:
         gpu_available = False
     
-    # GPU toggle
+    # GPU toggle in header
     col_gpu1, col_gpu2 = st.columns([3, 1])
     with col_gpu1:
         show_data_indicator()
     with col_gpu2:
         if gpu_available:
             st.session_state.options_state['use_gpu'] = st.checkbox(
-                "⚡ GPU Acceleration (CuPy)",
+                "⚡ GPU Acceleration",
                 value=st.session_state.options_state['use_gpu'],
-                help="Enable DGX Spark GPU acceleration for batch operations",
+                help="Enable DGX Spark GPU acceleration",
                 key='options_gpu_toggle'
             )
-            if st.session_state.options_state['use_gpu']:
-                st.success("✓ GPU Mode")
-            else:
-                st.info("CPU Mode")
         else:
             st.info("💻 CPU Mode")
-            st.caption("Install CuPy for GPU acceleration")
     
     # Initialize service
     service = OptionsService(use_gpu=st.session_state.options_state['use_gpu'])
     
     st.markdown("---")
     
-    options_tabs = st.tabs([
-        "🧮 Pricing Calculator",
-        "📊 Greeks Analysis",
-        "🎯 IV Solver",
-        "📈 Strategy Builder",
-        "🌐 Scenario Analysis"
-    ])
+    # ═══════════════════════════════════════════════════════════════════════════
+    # UNIFIED INPUT PANEL - Shared across all analysis tools
+    # ═══════════════════════════════════════════════════════════════════════════
     
-    # Tab 1: Pricing Calculator
-    with options_tabs[0]:
-        st.subheader("🧮 Option Pricing Calculator")
+    with st.container():
+        st.subheader("📋 Option Parameters")
+        st.caption("These inputs are shared across all analysis tools below")
         
-        col1, col2, col3 = st.columns(3)
+        col1, col2, col3, col4 = st.columns(4)
         
         with col1:
-            option_type = st.selectbox("Option Type", ["call", "put"], key='calc_type')
+            option_type = st.selectbox(
+                "Option Type",
+                ["call", "put"],
+                key='unified_option_type',
+                help="Call = right to buy, Put = right to sell"
+            )
             spot_price = st.number_input(
                 "Spot Price ($)",
                 value=float(default_spot),
                 min_value=0.01,
                 step=1.0,
-                key='calc_spot'
+                key='unified_spot',
+                help="Current price of the underlying asset"
             )
+        
+        with col2:
             strike_price = st.number_input(
                 "Strike Price ($)",
                 value=float(default_spot * 1.05),
                 min_value=0.01,
                 step=1.0,
-                key='calc_strike'
+                key='unified_strike',
+                help="Price at which option can be exercised"
+            )
+            days_to_expiry = st.number_input(
+                "Days to Expiry",
+                value=30,
+                min_value=1,
+                max_value=730,
+                step=1,
+                key='unified_days',
+                help="Trading days until option expires"
             )
         
-        with col2:
+        with col3:
             volatility = st.slider(
                 "Volatility (σ)",
                 min_value=0.01,
                 max_value=2.0,
                 value=0.25,
                 step=0.01,
-                help="Annualized volatility (0.25 = 25%)",
-                key='calc_vol'
+                key='unified_vol',
+                help="Annualized volatility (0.25 = 25%)"
             )
             risk_free_rate = st.slider(
                 "Risk-Free Rate (r)",
@@ -3110,112 +3121,113 @@ elif st.session_state.active_tab == "💹 Options Lab":
                 max_value=0.20,
                 value=0.05,
                 step=0.001,
-                help="Annual risk-free rate (0.05 = 5%)",
-                key='calc_rate'
+                key='unified_rate',
+                help="Annual risk-free rate (0.05 = 5%)"
             )
+        
+        with col4:
             div_yield = st.slider(
                 "Dividend Yield (q)",
                 min_value=0.0,
                 max_value=0.10,
                 value=0.0,
                 step=0.001,
-                help="Annual dividend yield (0.02 = 2%)",
-                key='calc_div'
-            )
-        
-        with col3:
-            days_to_expiry = st.number_input(
-                "Days to Expiry",
-                value=30,
-                min_value=1,
-                max_value=730,
-                step=1,
-                key='calc_days'
+                key='unified_div',
+                help="Annual dividend yield"
             )
             maturity = days_to_expiry / 365.0
-            
-            st.metric("Time to Maturity (years)", f"{maturity:.4f}")
-            st.metric("Symbol", default_symbol)
-        
-        if st.button("💰 Calculate Price", type="primary", use_container_width=True, key='calc_price_btn'):
-            spec = OptionSpec(
-                spot=spot_price,
-                strike=strike_price,
-                rate=risk_free_rate,
-                volatility=volatility,
-                maturity=maturity,
-                div_yield=div_yield,
-                option_type=option_type
-            )
-            
-            result = service.price_option(spec)
-            
-            st.markdown("---")
-            st.subheader("📊 Results")
-            
-            col_r1, col_r2, col_r3, col_r4 = st.columns(4)
-            
-            with col_r1:
-                st.metric("Option Price", f"${result['price']:.4f}")
-            with col_r2:
-                st.metric("Delta (Δ)", f"{result['delta']:.4f}")
-            with col_r3:
-                st.metric("Gamma (Γ)", f"{result['gamma']:.6f}")
-            with col_r4:
-                st.metric("Vega (ν)", f"{result['vega']:.4f}")
-            
-            col_r5, col_r6, col_r7, col_r8 = st.columns(4)
-            
-            with col_r5:
-                st.metric("Theta (Θ)", f"{result['theta']:.4f}", delta="per day")
-            with col_r6:
-                st.metric("Rho (ρ)", f"{result['rho']:.4f}", delta="per 1% rate")
-            with col_r7:
-                st.metric("Vanna", f"{result['vanna']:.6f}")
-            with col_r8:
-                intrinsic = max(0, (spot_price - strike_price) if option_type == 'call' else (strike_price - spot_price))
-                time_value = result['price'] - intrinsic
-                st.metric("Time Value", f"${time_value:.4f}")
-            
-            # Interpretation
-            st.markdown("---")
-            st.info(f"""
-            **📖 Interpretation:**
-            - **Delta ({result['delta']:.3f})**: Option price changes by ${abs(result['delta']):.3f} for each $1 move in the underlying
-            - **Gamma ({result['gamma']:.5f})**: Delta changes by {result['gamma']:.5f} for each $1 move
-            - **Theta ({result['theta']:.3f})**: Option loses ${abs(result['theta']):.3f} per day due to time decay
-            - **Vega ({result['vega']:.3f})**: Option price changes by ${result['vega']:.3f} for 1% vol change
-            """)
+            st.metric("Time to Maturity", f"{maturity:.4f} yrs")
+            if default_symbol:
+                st.caption(f"Symbol: {default_symbol}")
     
-    # Tab 2: Greeks Analysis
-    with options_tabs[1]:
-        st.subheader("📊 Greeks Sensitivity Analysis")
+    # Calculate button that updates all sections
+    if st.button("🔄 Calculate All", type="primary", use_container_width=True, key='unified_calc_btn'):
+        spec = OptionSpec(
+            spot=spot_price,
+            strike=strike_price,
+            rate=risk_free_rate,
+            volatility=volatility,
+            maturity=maturity,
+            div_yield=div_yield,
+            option_type=option_type
+        )
+        result = service.price_option(spec)
+        st.session_state.options_state['calculated'] = True
+        st.session_state.options_state['result'] = result
+        st.session_state.options_state['spec'] = spec
+    
+    st.markdown("---")
+    
+    # ═══════════════════════════════════════════════════════════════════════════
+    # RESULTS DASHBOARD - All outputs in one view
+    # ═══════════════════════════════════════════════════════════════════════════
+    
+    # Always show pricing and Greeks if calculated
+    if st.session_state.options_state.get('calculated') and st.session_state.options_state.get('result'):
+        result = st.session_state.options_state['result']
         
-        col_g1, col_g2 = st.columns(2)
+        # Pricing & Greeks Cards in a row
+        st.subheader("💰 Option Price & Greeks")
         
+        col_p1, col_p2, col_p3, col_p4, col_p5 = st.columns(5)
+        
+        with col_p1:
+            st.metric("Option Price", f"${result['price']:.4f}")
+            intrinsic = max(0, (spot_price - strike_price) if option_type == 'call' else (strike_price - spot_price))
+            time_value = result['price'] - intrinsic
+            st.caption(f"Time Value: ${time_value:.2f}")
+        
+        with col_p2:
+            st.metric("Delta (Δ)", f"{result['delta']:.4f}")
+            st.caption("Price sensitivity")
+        
+        with col_p3:
+            st.metric("Gamma (Γ)", f"{result['gamma']:.6f}")
+            st.caption("Delta change rate")
+        
+        with col_p4:
+            st.metric("Theta (Θ)", f"{result['theta']:.4f}")
+            st.caption("Daily time decay")
+        
+        with col_p5:
+            st.metric("Vega (ν)", f"{result['vega']:.4f}")
+            st.caption("Vol sensitivity")
+        
+        # Additional Greeks
+        col_g1, col_g2, col_g3 = st.columns(3)
         with col_g1:
-            greek_spot = st.number_input("Spot Price ($)", value=float(default_spot), key='greek_spot')
-            greek_strike = st.number_input("Strike Price ($)", value=float(default_spot), key='greek_strike')
-            greek_vol = st.slider("Volatility", 0.01, 2.0, 0.25, 0.01, key='greek_vol')
-        
+            st.metric("Rho (ρ)", f"{result['rho']:.4f}", help="Interest rate sensitivity")
         with col_g2:
-            greek_type = st.selectbox("Option Type", ["call", "put"], key='greek_type')
-            greek_days = st.number_input("Days to Expiry", value=30, min_value=1, key='greek_days')
-            greek_rate = st.slider("Risk-Free Rate", 0.0, 0.20, 0.05, 0.001, key='greek_rate')
+            st.metric("Vanna", f"{result['vanna']:.6f}", help="Delta sensitivity to volatility")
+        with col_g3:
+            moneyness = "ITM" if (option_type == 'call' and spot_price > strike_price) or (option_type == 'put' and spot_price < strike_price) else "OTM" if (option_type == 'call' and spot_price < strike_price) or (option_type == 'put' and spot_price > strike_price) else "ATM"
+            st.metric("Moneyness", moneyness)
         
-        if st.button("📈 Generate Greeks Chart", type="primary", use_container_width=True, key='greeks_chart_btn'):
-            spot_range = np.linspace(greek_spot * 0.7, greek_spot * 1.3, 50)
+        st.markdown("---")
+    
+    # ═══════════════════════════════════════════════════════════════════════════
+    # ANALYSIS TOOLS - Expandable sections for detailed analysis
+    # ═══════════════════════════════════════════════════════════════════════════
+    
+    st.subheader("🔬 Analysis Tools")
+    
+    # Greeks Charts
+    with st.expander("📊 Greeks Sensitivity Charts", expanded=False):
+        st.markdown("Visualize how Greeks change across different spot prices")
+        
+        if st.button("📈 Generate Greeks Charts", type="primary", key='greeks_chart_btn'):
+            spot_range = np.linspace(spot_price * 0.7, spot_price * 1.3, 50)
             deltas, gammas, vegas, thetas = [], [], [], []
             
             progress_bar = st.progress(0)
             for i, S in enumerate(spot_range):
                 spec = OptionSpec(
                     spot=S,
-                    strike=greek_strike,
-                    rate=greek_rate,
-                    volatility=greek_vol,
-                    maturity=greek_days / 365.0,
-                    option_type=greek_type
+                    strike=strike_price,
+                    rate=risk_free_rate,
+                    volatility=volatility,
+                    maturity=maturity,
+                    option_type=option_type
                 )
                 res = service.price_option(spec)
                 deltas.append(res['delta'])
@@ -3226,34 +3238,33 @@ elif st.session_state.active_tab == "💹 Options Lab":
             
             progress_bar.empty()
             
-            # Plot Greeks
+            # Delta & Gamma chart
             fig = go.Figure()
             fig.add_trace(go.Scatter(x=spot_range, y=deltas, name='Delta', line=dict(color='#00ff88', width=3)))
-            fig.add_trace(go.Scatter(x=spot_range, y=gammas, name='Gamma (×100)', yaxis='y2', line=dict(color='#ff6b6b', width=2, dash='dot')))
+            fig.add_trace(go.Scatter(x=spot_range, y=[g*100 for g in gammas], name='Gamma (×100)', yaxis='y2', line=dict(color='#ff6b6b', width=2, dash='dot')))
             
             fig.update_layout(
-                title=f"{greek_type.upper()} Option Greeks vs Spot Price",
+                title=f"{option_type.upper()} Option Greeks vs Spot Price",
                 xaxis_title="Spot Price ($)",
                 yaxis_title="Delta",
                 yaxis2=dict(title="Gamma (×100)", overlaying='y', side='right'),
                 template='plotly_dark',
-                height=500
+                height=400
             )
-            
             st.plotly_chart(fig, use_container_width=True)
             
             # Theta decay chart
-            days_range = list(range(greek_days, 0, -1))
+            days_range = list(range(days_to_expiry, 0, -1))
             theta_values = []
             
             for d in days_range:
                 spec = OptionSpec(
-                    spot=greek_spot,
-                    strike=greek_strike,
-                    rate=greek_rate,
-                    volatility=greek_vol,
+                    spot=spot_price,
+                    strike=strike_price,
+                    rate=risk_free_rate,
+                    volatility=volatility,
                     maturity=d / 365.0,
-                    option_type=greek_type
+                    option_type=option_type
                 )
                 res = service.price_option(spec)
                 theta_values.append(abs(res['theta']))
@@ -3265,36 +3276,31 @@ elif st.session_state.active_tab == "💹 Options Lab":
                 xaxis_title="Days to Expiry",
                 yaxis_title="Daily Decay (|Theta|)",
                 template='plotly_dark',
-                height=400
+                height=350
             )
-            
             st.plotly_chart(fig2, use_container_width=True)
     
-    # Tab 3: IV Solver
-    with options_tabs[2]:
-        st.subheader("🎯 Implied Volatility Solver")
-        st.markdown("Calculate implied volatility from market prices")
+    # IV Solver
+    with st.expander("🎯 Implied Volatility Solver", expanded=False):
+        st.markdown("Calculate implied volatility from a market price")
         
-        col_iv1, col_iv2 = st.columns(2)
+        iv_market_price = st.number_input(
+            "Market Price ($)",
+            value=5.0,
+            min_value=0.01,
+            step=0.1,
+            key='iv_price',
+            help="Enter the observed market price of the option"
+        )
         
-        with col_iv1:
-            iv_market_price = st.number_input("Market Price ($)", value=5.0, min_value=0.01, step=0.1, key='iv_price')
-            iv_spot = st.number_input("Spot Price ($)", value=float(default_spot), key='iv_spot')
-            iv_strike = st.number_input("Strike Price ($)", value=float(default_spot * 1.05), key='iv_strike')
-        
-        with col_iv2:
-            iv_type = st.selectbox("Option Type", ["call", "put"], key='iv_type')
-            iv_days = st.number_input("Days to Expiry", value=30, min_value=1, key='iv_days')
-            iv_rate = st.slider("Risk-Free Rate", 0.0, 0.20, 0.05, 0.001, key='iv_rate')
-        
-        if st.button("🔍 Solve for IV", type="primary", use_container_width=True, key='iv_solve_btn'):
+        if st.button("🔍 Solve for IV", type="primary", key='iv_solve_btn'):
             spec = OptionSpec(
-                spot=iv_spot,
-                strike=iv_strike,
-                rate=iv_rate,
-                volatility=0.25,  # Initial guess
-                maturity=iv_days / 365.0,
-                option_type=iv_type
+                spot=spot_price,
+                strike=strike_price,
+                rate=risk_free_rate,
+                volatility=0.25,
+                maturity=maturity,
+                option_type=option_type
             )
             
             with st.spinner("Solving..."):
@@ -3302,7 +3308,6 @@ elif st.session_state.active_tab == "💹 Options Lab":
             
             st.success(f"✅ Implied Volatility: **{implied_vol:.2%}** ({implied_vol:.4f})")
             
-            # Verify
             spec.volatility = implied_vol
             theoretical_price = service.price_option(spec)['price']
             
@@ -3315,151 +3320,32 @@ elif st.session_state.active_tab == "💹 Options Lab":
                 error = abs(iv_market_price - theoretical_price)
                 st.metric("Pricing Error", f"${error:.6f}")
     
-    # Tab 4: Strategy Builder
-    with options_tabs[3]:
-        st.subheader("📈 Multi-Leg Strategy Builder")
-        
-        st.markdown("#### Add Strategy Legs")
-        
-        col_leg1, col_leg2, col_leg3, col_leg4, col_leg5 = st.columns(5)
-        
-        with col_leg1:
-            leg_type = st.selectbox("Type", ["call", "put"], key='leg_type')
-        with col_leg2:
-            leg_strike = st.number_input("Strike", value=float(default_spot), key='leg_strike')
-        with col_leg3:
-            leg_qty = st.number_input("Quantity", value=1, step=1, help="+1 for long, -1 for short", key='leg_qty')
-        with col_leg4:
-            leg_premium = st.number_input("Premium", value=5.0, min_value=0.0, step=0.1, key='leg_premium')
-        with col_leg5:
-            st.markdown("<br>", unsafe_allow_html=True)
-            if st.button("➕ Add Leg", use_container_width=True, key='add_leg_btn'):
-                st.session_state.options_state['strategy_legs'].append({
-                    'option_type': leg_type,
-                    'strike': leg_strike,
-                    'quantity': leg_qty,
-                    'premium': leg_premium
-                })
-                st.rerun()
-        
-        # Display current legs
-        if st.session_state.options_state['strategy_legs']:
-            st.markdown("#### Current Strategy")
-            for i, leg in enumerate(st.session_state.options_state['strategy_legs']):
-                col_d1, col_d2 = st.columns([4, 1])
-                with col_d1:
-                    st.info(f"Leg {i+1}: {leg['quantity']:+.0f}x {leg['option_type'].upper()} K=${leg['strike']:.2f} @ ${leg['premium']:.2f}")
-                with col_d2:
-                    if st.button("❌", key=f'del_leg_{i}'):
-                        st.session_state.options_state['strategy_legs'].pop(i)
-                        st.rerun()
-            
-            if st.button("🗑️ Clear All Legs", key='clear_legs_btn'):
-                st.session_state.options_state['strategy_legs'] = []
-                st.rerun()
-            
-            # Generate payoff diagram
-            if st.button("📊 Generate Payoff Diagram", type="primary", use_container_width=True, key='payoff_btn'):
-                spot_min = min([leg['strike'] for leg in st.session_state.options_state['strategy_legs']]) * 0.7
-                spot_max = max([leg['strike'] for leg in st.session_state.options_state['strategy_legs']]) * 1.3
-                
-                result = service.evaluate_strategy(
-                    st.session_state.options_state['strategy_legs'],
-                    (spot_min, spot_max),
-                    num_points=200
-                )
-                
-                # Plot
-                fig = go.Figure()
-                
-                # Individual legs
-                for i, (pnl, label) in enumerate(zip(result['leg_pnls'], result['leg_labels'])):
-                    fig.add_trace(go.Scatter(
-                        x=result['spot'],
-                        y=pnl,
-                        name=label,
-                        line=dict(width=1, dash='dot'),
-                        opacity=0.5
-                    ))
-                
-                # Total P&L
-                fig.add_trace(go.Scatter(
-                    x=result['spot'],
-                    y=result['total_pnl'],
-                    name='Total P&L',
-                    line=dict(color='#00ff88', width=4)
-                ))
-                
-                # Zero line
-                fig.add_hline(y=0, line_dash="dash", line_color="white", opacity=0.5)
-                
-                # Breakeven points
-                breakevens = []
-                for i in range(len(result['total_pnl']) - 1):
-                    if result['total_pnl'][i] * result['total_pnl'][i+1] < 0:
-                        breakevens.append(result['spot'][i])
-                
-                for be in breakevens:
-                    fig.add_vline(x=be, line_dash="dot", line_color="yellow", opacity=0.7, annotation_text=f"BE: ${be:.2f}")
-                
-                fig.update_layout(
-                    title="Strategy Payoff at Expiry",
-                    xaxis_title="Spot Price at Expiry ($)",
-                    yaxis_title="Profit/Loss ($)",
-                    template='plotly_dark',
-                    height=600,
-                    showlegend=True
-                )
-                
-                st.plotly_chart(fig, use_container_width=True)
-                
-                # Statistics
-                max_profit = np.max(result['total_pnl'])
-                max_loss = np.min(result['total_pnl'])
-                
-                col_s1, col_s2, col_s3 = st.columns(3)
-                with col_s1:
-                    st.metric("Max Profit", f"${max_profit:.2f}" if max_profit < 1e6 else "Unlimited")
-                with col_s2:
-                    st.metric("Max Loss", f"${abs(max_loss):.2f}" if abs(max_loss) < 1e6 else "Unlimited")
-                with col_s3:
-                    st.metric("Breakeven Points", len(breakevens))
-        else:
-            st.info("➕ Add strategy legs above to build your options strategy")
-    
-    # Tab 5: Scenario Analysis
-    with options_tabs[4]:
-        st.subheader("🌐 Scenario Analysis")
-        
-        scenario_type = st.selectbox(
+    # Scenario Analysis
+    with st.expander("🌐 Scenario Analysis", expanded=False):
+        scenario_type = st.radio(
             "Analysis Type",
             ["Price Surface (Spot × Volatility)", "Time Decay Curve"],
-            key='scenario_type'
+            key='scenario_type',
+            horizontal=True
         )
         
         if scenario_type == "Price Surface (Spot × Volatility)":
-            col_surf1, col_surf2 = st.columns(2)
-            
-            with col_surf1:
-                surf_strike = st.number_input("Strike Price", value=float(default_spot), key='surf_strike')
-                surf_type = st.selectbox("Option Type", ["call", "put"], key='surf_type')
-                surf_days = st.number_input("Days to Expiry", value=30, min_value=1, key='surf_days')
-                surf_rate = st.slider("Risk-Free Rate", 0.0, 0.20, 0.05, 0.001, key='surf_rate')
-            
-            with col_surf2:
-                spot_min = st.number_input("Min Spot Price", value=float(default_spot * 0.7), key='surf_spot_min')
-                spot_max = st.number_input("Max Spot Price", value=float(default_spot * 1.3), key='surf_spot_max')
+            col_s1, col_s2 = st.columns(2)
+            with col_s1:
+                spot_min = st.number_input("Min Spot", value=float(spot_price * 0.7), key='surf_spot_min')
                 vol_min = st.slider("Min Volatility", 0.01, 1.0, 0.1, 0.01, key='surf_vol_min')
+            with col_s2:
+                spot_max = st.number_input("Max Spot", value=float(spot_price * 1.3), key='surf_spot_max')
                 vol_max = st.slider("Max Volatility", 0.01, 2.0, 0.5, 0.01, key='surf_vol_max')
             
-            if st.button("🌐 Generate Surface", type="primary", use_container_width=True, key='surf_gen_btn'):
+            if st.button("🌐 Generate Surface", type="primary", key='surf_gen_btn'):
                 base_spec = OptionSpec(
-                    spot=default_spot,
-                    strike=surf_strike,
-                    rate=surf_rate,
-                    volatility=0.25,
-                    maturity=surf_days / 365.0,
-                    option_type=surf_type
+                    spot=spot_price,
+                    strike=strike_price,
+                    rate=risk_free_rate,
+                    volatility=volatility,
+                    maturity=maturity,
+                    option_type=option_type
                 )
                 
                 with st.spinner("Generating price surface..."):
@@ -3470,7 +3356,6 @@ elif st.session_state.active_tab == "💹 Options Lab":
                         num_points=30
                     )
                 
-                # 3D Surface plot
                 fig = go.Figure(data=[go.Surface(
                     x=df_surface['spot'].values.reshape(30, 30),
                     y=df_surface['volatility'].values.reshape(30, 30),
@@ -3479,39 +3364,28 @@ elif st.session_state.active_tab == "💹 Options Lab":
                 )])
                 
                 fig.update_layout(
-                    title=f"{surf_type.upper()} Option Price Surface",
+                    title=f"{option_type.upper()} Option Price Surface",
                     scene=dict(
                         xaxis_title="Spot Price ($)",
                         yaxis_title="Volatility (σ)",
                         zaxis_title="Option Price ($)"
                     ),
                     template='plotly_dark',
-                    height=700
+                    height=600
                 )
-                
                 st.plotly_chart(fig, use_container_width=True)
         
         else:  # Time Decay Curve
-            col_td1, col_td2 = st.columns(2)
+            td_max_days = st.number_input("Max Days to Analyze", value=90, min_value=10, max_value=365, key='td_days')
             
-            with col_td1:
-                td_spot = st.number_input("Spot Price", value=float(default_spot), key='td_spot')
-                td_strike = st.number_input("Strike Price", value=float(default_spot), key='td_strike')
-                td_vol = st.slider("Volatility", 0.01, 2.0, 0.25, 0.01, key='td_vol')
-            
-            with col_td2:
-                td_type = st.selectbox("Option Type", ["call", "put"], key='td_type')
-                td_max_days = st.number_input("Max Days to Expiry", value=90, min_value=10, max_value=365, key='td_days')
-                td_rate = st.slider("Risk-Free Rate", 0.0, 0.20, 0.05, 0.001, key='td_rate')
-            
-            if st.button("📉 Generate Time Decay", type="primary", use_container_width=True, key='td_gen_btn'):
+            if st.button("📉 Generate Time Decay", type="primary", key='td_gen_btn'):
                 base_spec = OptionSpec(
-                    spot=td_spot,
-                    strike=td_strike,
-                    rate=td_rate,
-                    volatility=td_vol,
+                    spot=spot_price,
+                    strike=strike_price,
+                    rate=risk_free_rate,
+                    volatility=volatility,
                     maturity=td_max_days / 365.0,
-                    option_type=td_type
+                    option_type=option_type
                 )
                 
                 days_range = list(range(td_max_days, 0, -1))
@@ -3519,7 +3393,6 @@ elif st.session_state.active_tab == "💹 Options Lab":
                 with st.spinner("Calculating time decay..."):
                     df_decay = service.generate_time_decay(days_range, base_spec)
                 
-                # Plot
                 fig = go.Figure()
                 fig.add_trace(go.Scatter(
                     x=df_decay['days'],
@@ -3530,45 +3403,124 @@ elif st.session_state.active_tab == "💹 Options Lab":
                 ))
                 
                 fig.update_layout(
-                    title=f"{td_type.upper()} Option Time Decay",
+                    title=f"{option_type.upper()} Option Time Decay",
                     xaxis_title="Days to Expiry",
                     yaxis_title="Option Price ($)",
                     template='plotly_dark',
-                    height=500
+                    height=450
                 )
-                
                 st.plotly_chart(fig, use_container_width=True)
-                
-                # Theta chart
-                fig2 = go.Figure()
-                fig2.add_trace(go.Scatter(
-                    x=df_decay['days'],
-                    y=df_decay['theta'].abs(),
-                    name='|Theta|',
-                    line=dict(color='#ff9500', width=3)
-                ))
-                
-                fig2.update_layout(
-                    title="Daily Time Decay (|Theta|)",
-                    xaxis_title="Days to Expiry",
-                    yaxis_title="Absolute Theta",
-                    template='plotly_dark',
-                    height=400
-                )
-                
-                st.plotly_chart(fig2, use_container_width=True)
+    
+    # Strategy Builder (separate section - different workflow)
+    with st.expander("📈 Multi-Leg Strategy Builder", expanded=False):
+        st.markdown("Build complex option strategies with multiple legs")
+        
+        col_leg1, col_leg2, col_leg3, col_leg4, col_leg5 = st.columns(5)
+        
+        with col_leg1:
+            leg_type = st.selectbox("Type", ["call", "put"], key='leg_type')
+        with col_leg2:
+            leg_strike = st.number_input("Strike", value=float(spot_price), key='leg_strike')
+        with col_leg3:
+            leg_qty = st.number_input("Qty (+buy/-sell)", value=1, step=1, key='leg_qty')
+        with col_leg4:
+            leg_premium = st.number_input("Premium", value=5.0, min_value=0.0, step=0.1, key='leg_premium')
+        with col_leg5:
+            st.markdown("<br>", unsafe_allow_html=True)
+            if st.button("➕ Add", use_container_width=True, key='add_leg_btn'):
+                st.session_state.options_state['strategy_legs'].append({
+                    'option_type': leg_type,
+                    'strike': leg_strike,
+                    'quantity': leg_qty,
+                    'premium': leg_premium
+                })
+                st.rerun()
+        
+        if st.session_state.options_state['strategy_legs']:
+            st.markdown("**Current Strategy:**")
+            for i, leg in enumerate(st.session_state.options_state['strategy_legs']):
+                col_d1, col_d2 = st.columns([5, 1])
+                with col_d1:
+                    st.info(f"Leg {i+1}: {leg['quantity']:+.0f}x {leg['option_type'].upper()} K=${leg['strike']:.2f} @ ${leg['premium']:.2f}")
+                with col_d2:
+                    if st.button("❌", key=f'del_leg_{i}'):
+                        st.session_state.options_state['strategy_legs'].pop(i)
+                        st.rerun()
+            
+            col_act1, col_act2 = st.columns(2)
+            with col_act1:
+                if st.button("🗑️ Clear All", key='clear_legs_btn'):
+                    st.session_state.options_state['strategy_legs'] = []
+                    st.rerun()
+            with col_act2:
+                if st.button("📊 Generate Payoff", type="primary", key='payoff_btn'):
+                    spot_min = min([leg['strike'] for leg in st.session_state.options_state['strategy_legs']]) * 0.7
+                    spot_max = max([leg['strike'] for leg in st.session_state.options_state['strategy_legs']]) * 1.3
+                    
+                    result = service.evaluate_strategy(
+                        st.session_state.options_state['strategy_legs'],
+                        (spot_min, spot_max),
+                        num_points=200
+                    )
+                    
+                    fig = go.Figure()
+                    
+                    for i, (pnl, label) in enumerate(zip(result['leg_pnls'], result['leg_labels'])):
+                        fig.add_trace(go.Scatter(
+                            x=result['spot'],
+                            y=pnl,
+                            name=label,
+                            line=dict(width=1, dash='dot'),
+                            opacity=0.5
+                        ))
+                    
+                    fig.add_trace(go.Scatter(
+                        x=result['spot'],
+                        y=result['total_pnl'],
+                        name='Total P&L',
+                        line=dict(color='#00ff88', width=4)
+                    ))
+                    
+                    fig.add_hline(y=0, line_dash="dash", line_color="white", opacity=0.5)
+                    
+                    breakevens = []
+                    for i in range(len(result['total_pnl']) - 1):
+                        if result['total_pnl'][i] * result['total_pnl'][i+1] < 0:
+                            breakevens.append(result['spot'][i])
+                    
+                    for be in breakevens:
+                        fig.add_vline(x=be, line_dash="dot", line_color="yellow", opacity=0.7, annotation_text=f"BE: ${be:.2f}")
+                    
+                    fig.update_layout(
+                        title="Strategy Payoff at Expiry",
+                        xaxis_title="Spot Price at Expiry ($)",
+                        yaxis_title="Profit/Loss ($)",
+                        template='plotly_dark',
+                        height=500,
+                        showlegend=True
+                    )
+                    
+                    st.plotly_chart(fig, use_container_width=True)
+                    
+                    max_profit = np.max(result['total_pnl'])
+                    max_loss = np.min(result['total_pnl'])
+                    
+                    col_s1, col_s2, col_s3 = st.columns(3)
+                    with col_s1:
+                        st.metric("Max Profit", f"${max_profit:.2f}" if max_profit < 1e6 else "Unlimited")
+                    with col_s2:
+                        st.metric("Max Loss", f"${abs(max_loss):.2f}" if abs(max_loss) < 1e6 else "Unlimited")
+                    with col_s3:
+                        st.metric("Breakeven Points", len(breakevens))
+        else:
+            st.info("➕ Add strategy legs to build your options strategy (spreads, straddles, etc.)")
     
     st.markdown("---")
     st.info("""
-    **📚 Options Trading Dashboard Features:**
-    - **Pricing Calculator**: Calculate option prices and Greeks using Black-Scholes-Merton model
-    - **Greeks Analysis**: Visualize Delta, Gamma, Vega, Theta sensitivity to spot price and time
-    - **IV Solver**: Reverse-engineer implied volatility from market prices
-    - **Strategy Builder**: Design multi-leg strategies (spreads, straddles, etc.) with P&L visualization
-    - **Scenario Analysis**: Generate 3D price surfaces and time decay curves
-    - **GPU Acceleration**: Optional CuPy acceleration for batch operations on DGX Spark GB10
+    **💡 How to use:** Enter your option parameters once at the top, then click "Calculate All" to see pricing and Greeks. 
+    Expand any analysis section below for deeper insights. All tools use the same shared inputs.
     
-    **⚠️ Disclaimer**: This tool is for educational and analysis purposes only. Options trading involves significant risk. Always consult a qualified financial advisor before making trading decisions.
+    **⚠️ Disclaimer**: This tool is for educational purposes only. Options trading involves significant risk.
     """)
     
     from utils.educational_content import get_options_education, render_education_section

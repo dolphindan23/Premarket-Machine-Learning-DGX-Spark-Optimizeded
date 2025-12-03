@@ -83,6 +83,17 @@ The `utils/settings_manager.py` module provides a user-friendly interface for AP
 **Options Trading Engine**
 The `options/` module provides a Black-Scholes-Merton options pricing engine with optional CuPy GPU acceleration. It includes modules for CPU-based vectorized Black-Scholes, CuPy-accelerated GPU backend, and a unified facade for pricing, Greeks analysis, multi-leg strategies, and scenario analysis.
 
+**Options Lab Unified Interface**
+The Options Lab has been consolidated from 5 separate tabs into a single unified interface:
+- **Unified Input Panel** - Enter option parameters once at the top (spot, strike, days, volatility, rate, dividend yield, option type)
+- **Calculate All Button** - Single button computes pricing and all Greeks
+- **Results Dashboard** - Displays Option Price, Delta, Gamma, Theta, Vega, Rho, Vanna, and Moneyness
+- **Analysis Tools** - Four expandable sections that all use the shared inputs:
+  1. Greeks Sensitivity Charts - Delta/Gamma vs spot price, Theta decay
+  2. Implied Volatility Solver - Calculate IV from market price
+  3. Scenario Analysis - 3D price surfaces or time decay curves
+  4. Multi-Leg Strategy Builder - Build complex strategies with payoff diagrams
+
 **Ticker Symbol Database**
 A local `ticker_database.json` maps 300+ ticker symbols to company names.
 
