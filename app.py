@@ -1123,8 +1123,8 @@ elif st.session_state.active_tab == "📥 Get Data":
                                                 st.session_state.cleaned_df = stock_df
                                                 st.session_state.ticker = selected_symbol
                                                 st.session_state.company_name = company_name_full
-                                                st.session_state.last_close = stock_df['Close'].iloc[-1] if 'Close' in stock_df.columns else None
-                                                st.session_state.last_date = stock_df['Date'].iloc[-1] if 'Date' in stock_df.columns else None
+                                                st.session_state.last_close = stock_df['close'].iloc[-1] if 'close' in stock_df.columns else None
+                                                st.session_state.last_date = stock_df['date'].iloc[-1] if 'date' in stock_df.columns else None
                                                 st.session_state.cleaning_report = f"Loaded {len(stock_df)} days from Kaggle S&P 500 dataset"
                                                 
                                                 st.session_state.alpha_data.update({
@@ -1148,17 +1148,18 @@ elif st.session_state.active_tab == "📥 Get Data":
                                                 with cols[0]:
                                                     st.metric("Total Days", len(stock_df))
                                                 with cols[1]:
-                                                    if 'Close' in stock_df.columns:
-                                                        st.metric("Latest Close", f"${stock_df['Close'].iloc[-1]:.2f}")
+                                                    if 'close' in stock_df.columns:
+                                                        st.metric("Latest Close", f"${stock_df['close'].iloc[-1]:.2f}")
                                                 with cols[2]:
-                                                    if 'Close' in stock_df.columns and len(stock_df) > 1:
-                                                        change = ((stock_df['Close'].iloc[-1] / stock_df['Close'].iloc[0]) - 1) * 100
+                                                    if 'close' in stock_df.columns and len(stock_df) > 1:
+                                                        change = ((stock_df['close'].iloc[-1] / stock_df['close'].iloc[0]) - 1) * 100
                                                         st.metric("Total Change", f"{change:+.2f}%")
                                                 with cols[3]:
-                                                    if 'Volume' in stock_df.columns:
-                                                        st.metric("Avg Volume", f"{stock_df['Volume'].mean()/1e6:.2f}M")
+                                                    if 'volume' in stock_df.columns:
+                                                        st.metric("Avg Volume", f"{stock_df['volume'].mean()/1e6:.2f}M")
                                             else:
-                                                st.error(f"No data found for {selected_symbol}")
+                                                st.error(f"No data found for {selected_symbol} in S&P 500 dataset")
+                                                st.info("💡 **Tip:** The S&P 500 dataset may have missing price data. Try switching to **NASDAQ** dataset above for this stock.")
                             else:
                                 st.warning("Could not load S&P 500 symbols. Try refreshing the data.")
                         except KaggleDataError as e:
@@ -1209,8 +1210,8 @@ elif st.session_state.active_tab == "📥 Get Data":
                                                 st.session_state.cleaned_df = stock_df
                                                 st.session_state.ticker = selected_symbol
                                                 st.session_state.company_name = selected_symbol
-                                                st.session_state.last_close = stock_df['Close'].iloc[-1] if 'Close' in stock_df.columns else None
-                                                st.session_state.last_date = stock_df['Date'].iloc[-1] if 'Date' in stock_df.columns else None
+                                                st.session_state.last_close = stock_df['close'].iloc[-1] if 'close' in stock_df.columns else None
+                                                st.session_state.last_date = stock_df['date'].iloc[-1] if 'date' in stock_df.columns else None
                                                 st.session_state.cleaning_report = f"Loaded {len(stock_df)} days from Kaggle NASDAQ dataset"
                                                 
                                                 st.session_state.alpha_data.update({
@@ -1234,15 +1235,15 @@ elif st.session_state.active_tab == "📥 Get Data":
                                                 with cols[0]:
                                                     st.metric("Total Days", len(stock_df))
                                                 with cols[1]:
-                                                    if 'Close' in stock_df.columns:
-                                                        st.metric("Latest Close", f"${stock_df['Close'].iloc[-1]:.2f}")
+                                                    if 'close' in stock_df.columns:
+                                                        st.metric("Latest Close", f"${stock_df['close'].iloc[-1]:.2f}")
                                                 with cols[2]:
-                                                    if 'Close' in stock_df.columns and len(stock_df) > 1:
-                                                        change = ((stock_df['Close'].iloc[-1] / stock_df['Close'].iloc[0]) - 1) * 100
+                                                    if 'close' in stock_df.columns and len(stock_df) > 1:
+                                                        change = ((stock_df['close'].iloc[-1] / stock_df['close'].iloc[0]) - 1) * 100
                                                         st.metric("Total Change", f"{change:+.2f}%")
                                                 with cols[3]:
-                                                    if 'Volume' in stock_df.columns:
-                                                        st.metric("Avg Volume", f"{stock_df['Volume'].mean()/1e6:.2f}M")
+                                                    if 'volume' in stock_df.columns:
+                                                        st.metric("Avg Volume", f"{stock_df['volume'].mean()/1e6:.2f}M")
                                             else:
                                                 st.error(f"No data found for {selected_symbol}")
                             else:

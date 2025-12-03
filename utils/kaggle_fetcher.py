@@ -219,7 +219,8 @@ class KaggleFetcher:
             symbol: Stock ticker symbol (e.g., 'AAPL')
             
         Returns:
-            DataFrame with OHLCV data
+            DataFrame with lowercase OHLCV columns: date, open, high, low, close, volume
+            Returns None if data is empty or invalid
         """
         stocks_df = self.load_sp500_stocks()
         if stocks_df is None:
@@ -233,18 +234,27 @@ class KaggleFetcher:
         stock_data = stock_data.sort_values('Date').reset_index(drop=True)
         
         column_mapping = {
-            'Date': 'Date',
-            'Open': 'Open',
-            'High': 'High',
-            'Low': 'Low',
-            'Close': 'Close',
-            'Adj Close': 'Adj Close',
-            'Volume': 'Volume'
+            'Date': 'date',
+            'Open': 'open',
+            'High': 'high',
+            'Low': 'low',
+            'Close': 'close',
+            'Adj Close': 'adjusted_close',
+            'Volume': 'volume',
+            'Symbol': 'symbol'
         }
         
-        for old_col, new_col in column_mapping.items():
-            if old_col in stock_data.columns and old_col != new_col:
-                stock_data = stock_data.rename(columns={old_col: new_col})
+        stock_data = stock_data.rename(columns=column_mapping)
+        
+        numeric_cols = ['open', 'high', 'low', 'close', 'adjusted_close', 'volume']
+        for col in numeric_cols:
+            if col in stock_data.columns:
+                stock_data[col] = pd.to_numeric(stock_data[col], errors='coerce')
+        
+        stock_data = stock_data.dropna(subset=['close'])
+        
+        if stock_data.empty:
+            return None
         
         return stock_data
     
@@ -256,15 +266,44 @@ class KaggleFetcher:
             symbol: Stock ticker symbol (e.g., 'AAPL')
             
         Returns:
-            DataFrame with OHLCV data
+            DataFrame with lowercase OHLCV columns: date, open, high, low, close, volume
         """
         try:
             path = self.get_nasdaq_path()
             stock_file = Path(path) / f"{symbol.upper()}.csv"
             
             if stock_file.exists():
-                df = pd.read_csv(stock_file, parse_dates=['Date'])
-                df = df.sort_values('Date').reset_index(drop=True)
+                df = pd.read_csv(stock_file)
+                
+                column_mapping = {
+                    'Date': 'date',
+                    'Open': 'open',
+                    'High': 'high',
+                    'Low': 'low',
+                    'Close': 'close',
+                    'Adj Close': 'adjusted_close',
+                    'Volume': 'volume',
+                    'ticker': 'symbol'
+                }
+                df = df.rename(columns=column_mapping)
+                
+                if 'date' in df.columns:
+                    df['date'] = pd.to_datetime(df['date'])
+                    df = df.sort_values('date').reset_index(drop=True)
+                
+                numeric_cols = ['open', 'high', 'low', 'close', 'adjusted_close', 'volume']
+                for col in numeric_cols:
+                    if col in df.columns:
+                        df[col] = pd.to_numeric(df[col], errors='coerce')
+                
+                if 'volume' not in df.columns:
+                    df['volume'] = 0
+                
+                df = df.dropna(subset=['close'])
+                
+                if df.empty:
+                    return None
+                
                 return df
             return None
         except Exception as e:
