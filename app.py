@@ -3741,7 +3741,7 @@ elif st.session_state.active_tab == "💡 Support":
             
             #### 🎓 Education & Credentials
             - **Bachelor of Science** in Plant and Soil Science
-            - **Associate of Computer Science** in Information Technology *(Graduating December 2024)*
+            - **Associate of Computer Science** in Information Technology *(Graduating December 2025)*
             - Currently pursuing **NVIDIA AI Operations** and **Data Center Certificates**
             
             #### 🌱 My Journey
