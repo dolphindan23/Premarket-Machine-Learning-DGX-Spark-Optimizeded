@@ -361,7 +361,8 @@ class KaggleFetcher:
     def get_nasdaq_top_movers(_self, n: int = 5) -> Tuple[Optional[pd.DataFrame], Optional[pd.DataFrame]]:
         """
         Calculate top gainers and losers from ALL NASDAQ stocks.
-        Processes all files and caches results for 1 hour.
+        Uses DGX Spark optimized parallel processing with optional GPU acceleration.
+        Results are cached for 1 hour.
         
         Args:
             n: Number of top movers to return
@@ -370,22 +371,47 @@ class KaggleFetcher:
             Tuple of (gainers_df, losers_df)
         """
         try:
+            from utils.dgx_optimizer import get_nasdaq_processor
+            
             path = _self.get_nasdaq_path()
+            
+            processor = get_nasdaq_processor(use_gpu=True)
+            gainers, losers = processor.get_top_movers(Path(path), n=n)
+            
+            stats = processor.get_stats()
+            if stats.get('last_process_time_seconds'):
+                import logging
+                logging.info(
+                    f"NASDAQ processed {stats['last_file_count']} files in "
+                    f"{stats['last_process_time_seconds']:.2f}s "
+                    f"({stats['files_per_second']:.0f} files/sec) "
+                    f"[GPU: {stats['using_gpu']}]"
+                )
+            
+            return gainers, losers
+            
+        except Exception as e:
+            import logging
+            logging.warning(f"Optimized NASDAQ processing failed, using fallback: {e}")
+            return _self._get_nasdaq_top_movers_fallback(n)
+    
+    def _get_nasdaq_top_movers_fallback(self, n: int = 5) -> Tuple[Optional[pd.DataFrame], Optional[pd.DataFrame]]:
+        """Fallback sequential processing if parallel fails"""
+        try:
+            path = self.get_nasdaq_path()
             csv_files = list(Path(path).glob("*.csv"))
             
             if not csv_files:
                 return None, None
             
             movers_data = []
-            processed = 0
             
             for csv_file in csv_files:
                 try:
                     symbol = csv_file.stem
-                    if not symbol or not (symbol.isalpha() or symbol.replace('.', '').replace('-', '').isalnum()):
+                    if not symbol or len(symbol) > 5:
                         continue
-                    
-                    if len(symbol) > 5:
+                    if not (symbol.isalpha() or symbol.replace('.', '').replace('-', '').isalnum()):
                         continue
                     
                     df = pd.read_csv(csv_file, usecols=['Date', 'Close'], parse_dates=['Date'], nrows=5)
@@ -394,19 +420,12 @@ class KaggleFetcher:
                         continue
                     
                     df = df.sort_values('Date', ascending=False)
-                    latest = df.iloc[0]
-                    prev = df.iloc[1]
+                    latest_close = float(df.iloc[0]['Close'])
+                    prev_close = float(df.iloc[1]['Close'])
                     
-                    latest_close = float(latest['Close'])
-                    prev_close = float(prev['Close'])
-                    
-                    if prev_close <= 0 or latest_close <= 0:
+                    if prev_close <= 0 or latest_close <= 0 or latest_close < 1.0:
                         continue
                     
-                    if latest_close < 1.0:
-                        continue
-                    
-                    change = latest_close - prev_close
                     change_pct = ((latest_close / prev_close) - 1) * 100
                     
                     if abs(change_pct) > 50:
@@ -416,10 +435,9 @@ class KaggleFetcher:
                         'Symbol': symbol,
                         'Name': symbol,
                         'Latest': latest_close,
-                        'Change': change,
+                        'Change': latest_close - prev_close,
                         'Change %': change_pct
                     })
-                    processed += 1
                 except Exception:
                     continue
             
@@ -427,13 +445,12 @@ class KaggleFetcher:
                 return None, None
             
             df = pd.DataFrame(movers_data)
-            
             gainers = df.nlargest(n, 'Change %')[['Symbol', 'Name', 'Latest', 'Change', 'Change %']]
             losers = df.nsmallest(n, 'Change %')[['Symbol', 'Name', 'Latest', 'Change', 'Change %']]
             
             return gainers.reset_index(drop=True), losers.reset_index(drop=True)
             
-        except Exception as e:
+        except Exception:
             return None, None
     
     def get_index_summary(self) -> Optional[Dict]:
