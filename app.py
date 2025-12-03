@@ -3716,6 +3716,10 @@ elif st.session_state.active_tab == "💹 Options Lab":
     
     **⚠️ Disclaimer**: This tool is for educational and analysis purposes only. Options trading involves significant risk. Always consult a qualified financial advisor before making trading decisions.
     """)
+    
+    from utils.educational_content import get_options_education, render_education_section
+    st.markdown("---")
+    render_education_section(get_options_education())
 
 elif st.session_state.active_tab == "💡 Support":
     st.header("💡 Support & Community")
