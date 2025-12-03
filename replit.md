@@ -9,7 +9,17 @@ Preferred communication style: Simple, everyday language.
 ## System Architecture
 
 ### Frontend
-The application uses Streamlit for a reactive web interface with dark/light themes and 12 horizontal tabs for navigation. Interactive visualizations, including candlestick charts with technical indicators (SMA, EMA, MACD, RSI, Bollinger Bands), are powered by Plotly. `st.session_state` manages application state.
+The application uses Streamlit for a reactive web interface with dark/light themes. **Navigation has been consolidated from 15 tabs to 7 main workspaces** with internal sub-tabs for reduced clutter:
+
+1. **🚀 Quick Start** - Introduction and getting started guide
+2. **📥 Get Data** - Sub-tabs: Fetch Live Data, Upload CSV File
+3. **📊 Technical Charts** - Sub-tabs: Data Explorer, Advanced Technical, Pattern Detection
+4. **🎯 Predictions** - Sub-tabs: Train Model, Make Predictions, History, Saved Models
+5. **📈 Market Insights** - Sub-tabs: AI Analysis, Performance
+6. **💹 Options Lab** - Black-Scholes pricing, Greeks analysis, strategy builder
+7. **💡 Support** - Sub-tabs: Support Project, Community
+
+Each workspace includes educational "Learn More" sections for new investors with definitions, chart interpretations, and technical terms. Interactive visualizations powered by Plotly include candlestick charts with technical indicators (SMA, EMA, MACD, RSI, Bollinger Bands). `st.session_state` manages application state.
 
 ### Backend - 100% Local Processing
 
