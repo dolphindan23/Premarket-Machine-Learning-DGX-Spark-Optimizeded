@@ -1954,8 +1954,8 @@ elif st.session_state.active_tab == "📊 Technical Charts":
         """)
     
     st.markdown("---")
-    from utils.educational_content import get_technical_education, render_education_section
-    render_education_section(get_technical_education())
+    from utils.educational_content import get_technical_charts_education, render_education_section
+    render_education_section(get_technical_charts_education())
 
 elif st.session_state.active_tab == "🎯 Predictions":
     st.header("🎯 Predictions & ML Models")
