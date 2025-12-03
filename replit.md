@@ -49,8 +49,14 @@ The `utils/kaggle_fetcher.py` module provides:
 **Market Intelligence Header**
 The `utils/market_intelligence.py` module now uses Kaggle data to display:
 - S&P 500 index change and market sentiment (0-100 score)
-- Top gainers and losers from S&P 500 stocks
+- Top gainers and losers from both S&P 500 AND NASDAQ datasets
+- Compact header format: 🏆 S&P: SYMBOL, 📉 S&P: SYMBOL, 🏆 NASDAQ: SYMBOL, 📉 NASDAQ: SYMBOL
 - Data freshness indicator showing last update time
+
+Market sentiment calculation:
+- Starts at 50 (neutral), adjusts based on S&P 500 index movement (+/-5 or 10 points)
+- Further adjusted by average gain/loss of top movers
+- Final score clamped 0-100, labeled as Bullish (65+), Neutral (46-64), or Bearish (35-)
 
 Note: Yahoo Finance was removed due to persistent curl-cffi impersonation errors on local systems. A unified `st.session_state.alpha_data` bundle stores fetched data for cross-tab persistence.
 
