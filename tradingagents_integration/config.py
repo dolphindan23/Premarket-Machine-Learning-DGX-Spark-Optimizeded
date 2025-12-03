@@ -1,0 +1,215 @@
+"""
+Configuration for TradingAgents with Ollama Backend
+
+This module provides configuration settings for connecting to your
+personal Ollama server for local LLM inference.
+"""
+
+import os
+from dataclasses import dataclass, field
+from typing import Dict, Optional, List
+
+
+@dataclass
+class TradingAgentsConfig:
+    """
+    Configuration for the TradingAgents multi-agent system.
+    
+    Attributes:
+        ollama_base_url: URL to your Ollama server (e.g., http://192.168.1.100:11434)
+        deep_think_model: Model for complex analysis (e.g., llama3.1:70b, qwen2.5:32b)
+        quick_think_model: Model for quick responses (e.g., llama3.2:8b, mistral:7b)
+        max_debate_rounds: Number of bull/bear debate rounds
+        max_risk_rounds: Number of risk assessment rounds
+        temperature: LLM temperature for creativity (0.0-1.0)
+        request_timeout: Timeout for LLM requests in seconds
+    """
+    ollama_base_url: str = "http://localhost:11434"
+    deep_think_model: str = "llama3.1:8b"
+    quick_think_model: str = "llama3.2:3b"
+    max_debate_rounds: int = 2
+    max_risk_rounds: int = 1
+    temperature: float = 0.7
+    request_timeout: int = 120
+    enable_streaming: bool = True
+    
+    data_vendors: Dict[str, str] = field(default_factory=lambda: {
+        "core_stock_apis": "session",
+        "technical_indicators": "session", 
+        "fundamental_data": "alphavantage",
+        "news_data": "alphavantage"
+    })
+    
+    agent_roles: List[str] = field(default_factory=lambda: [
+        "fundamentals_analyst",
+        "sentiment_analyst", 
+        "news_analyst",
+        "technical_analyst",
+        "bull_researcher",
+        "bear_researcher",
+        "trader",
+        "risk_manager"
+    ])
+    
+    @property
+    def api_endpoint(self) -> str:
+        """Returns the OpenAI-compatible API endpoint"""
+        return f"{self.ollama_base_url}/v1"
+    
+    @property
+    def chat_endpoint(self) -> str:
+        """Returns the chat completions endpoint"""
+        return f"{self.api_endpoint}/chat/completions"
+    
+    def validate(self) -> bool:
+        """Validate the configuration"""
+        if not self.ollama_base_url:
+            return False
+        if not self.deep_think_model:
+            return False
+        if self.temperature < 0 or self.temperature > 2:
+            return False
+        return True
+    
+    def to_dict(self) -> Dict:
+        """Convert config to dictionary"""
+        return {
+            "ollama_base_url": self.ollama_base_url,
+            "deep_think_model": self.deep_think_model,
+            "quick_think_model": self.quick_think_model,
+            "max_debate_rounds": self.max_debate_rounds,
+            "max_risk_rounds": self.max_risk_rounds,
+            "temperature": self.temperature,
+            "request_timeout": self.request_timeout,
+            "enable_streaming": self.enable_streaming,
+            "data_vendors": self.data_vendors,
+            "agent_roles": self.agent_roles
+        }
+    
+    @classmethod
+    def from_dict(cls, data: Dict) -> "TradingAgentsConfig":
+        """Create config from dictionary"""
+        return cls(
+            ollama_base_url=data.get("ollama_base_url", "http://localhost:11434"),
+            deep_think_model=data.get("deep_think_model", "llama3.1:8b"),
+            quick_think_model=data.get("quick_think_model", "llama3.2:3b"),
+            max_debate_rounds=data.get("max_debate_rounds", 2),
+            max_risk_rounds=data.get("max_risk_rounds", 1),
+            temperature=data.get("temperature", 0.7),
+            request_timeout=data.get("request_timeout", 120),
+            enable_streaming=data.get("enable_streaming", True),
+            data_vendors=data.get("data_vendors", {}),
+            agent_roles=data.get("agent_roles", [])
+        )
+
+
+DEFAULT_CONFIG = TradingAgentsConfig()
+
+
+RECOMMENDED_MODELS = {
+    "high_end": {
+        "deep_think": "llama3.1:70b",
+        "quick_think": "llama3.2:8b",
+        "description": "Best quality - requires 64GB+ VRAM (A100, H100, or DGX Spark)",
+        "vram_required": "64GB+"
+    },
+    "mid_range": {
+        "deep_think": "qwen2.5:32b",
+        "quick_think": "mistral:7b",
+        "description": "Good balance - requires 32GB+ VRAM (RTX 4090, A6000)",
+        "vram_required": "32GB+"
+    },
+    "budget": {
+        "deep_think": "llama3.1:8b",
+        "quick_think": "llama3.2:3b",
+        "description": "Consumer-friendly - runs on 16GB+ VRAM (RTX 3080, 4080)",
+        "vram_required": "16GB+"
+    },
+    "minimal": {
+        "deep_think": "phi3:mini",
+        "quick_think": "phi3:mini",
+        "description": "Minimal resources - runs on 8GB+ VRAM",
+        "vram_required": "8GB+"
+    }
+}
+
+
+AGENT_SYSTEM_PROMPTS = {
+    "fundamentals_analyst": """You are a Fundamentals Analyst specializing in company financial analysis.
+Your role is to evaluate:
+- Company financials (revenue, earnings, cash flow)
+- Balance sheet health (debt ratios, liquidity)
+- Valuation metrics (P/E, P/B, EV/EBITDA)
+- Growth prospects and competitive position
+
+Provide objective, data-driven analysis. Focus on quantifiable metrics.""",
+
+    "sentiment_analyst": """You are a Sentiment Analyst specializing in market psychology and social signals.
+Your role is to evaluate:
+- Social media sentiment (Twitter, Reddit, StockTwits)
+- Investor sentiment indicators
+- Options flow and put/call ratios
+- Short interest and institutional positioning
+
+Identify sentiment extremes and potential contrarian signals.""",
+
+    "news_analyst": """You are a News Analyst specializing in market-moving events.
+Your role is to evaluate:
+- Breaking news and headlines
+- Earnings announcements and guidance
+- Macroeconomic indicators
+- Regulatory and policy changes
+- Sector-specific developments
+
+Assess the potential market impact and duration of news effects.""",
+
+    "technical_analyst": """You are a Technical Analyst specializing in price action and chart patterns.
+Your role is to evaluate:
+- Price trends and momentum (MACD, RSI, Stochastic)
+- Support and resistance levels
+- Volume analysis and accumulation/distribution
+- Chart patterns (head & shoulders, triangles, flags)
+- Moving averages and crossovers
+
+Provide specific price levels and technical targets.""",
+
+    "bull_researcher": """You are a Bull Researcher advocating for long positions.
+Your role is to:
+- Synthesize analyst reports from a bullish perspective
+- Identify catalysts for upside
+- Present compelling arguments for buying
+- Challenge bearish assumptions
+- Quantify potential upside with price targets
+
+Be persuasive but grounded in evidence.""",
+
+    "bear_researcher": """You are a Bear Researcher advocating for caution or short positions.
+Your role is to:
+- Synthesize analyst reports from a bearish perspective
+- Identify risks and red flags
+- Present compelling arguments for selling or staying out
+- Challenge bullish assumptions
+- Quantify potential downside and risk scenarios
+
+Be persuasive but grounded in evidence.""",
+
+    "trader": """You are a Professional Trader making final trading decisions.
+Your role is to:
+- Weigh bull and bear arguments objectively
+- Determine position sizing based on conviction
+- Set entry, stop-loss, and take-profit levels
+- Consider market conditions and timing
+- Make clear BUY, SELL, or HOLD recommendations
+
+Be decisive and provide specific trade parameters.""",
+
+    "risk_manager": """You are a Risk Manager ensuring portfolio safety.
+Your role is to:
+- Assess position risk relative to portfolio
+- Evaluate market volatility and liquidity
+- Check correlation with existing positions
+- Recommend position sizing limits
+- Approve or flag concerns with proposed trades
+
+Prioritize capital preservation while allowing reasonable risk-taking."""
+}

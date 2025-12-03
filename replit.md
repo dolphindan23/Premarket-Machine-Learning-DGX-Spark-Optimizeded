@@ -9,7 +9,7 @@ Preferred communication style: Simple, everyday language.
 ## System Architecture
 
 ### Frontend
-The application uses Streamlit for a reactive web interface with dark/light themes. **Navigation has been consolidated from 15 tabs to 7 main workspaces** with internal sub-tabs for reduced clutter:
+The application uses Streamlit for a reactive web interface with dark/light themes. **Navigation has been consolidated to 9 main workspaces** with internal sub-tabs for reduced clutter:
 
 1. **🚀 Quick Start** - Introduction and getting started guide
 2. **📥 Get Data** - Sub-tabs: Fetch Live Data, Upload CSV File, Kaggle Datasets
@@ -17,7 +17,9 @@ The application uses Streamlit for a reactive web interface with dark/light them
 4. **🎯 Predictions** - Sub-tabs: Train Model, Make Predictions, History, Saved Models
 5. **📈 Market Insights** - Sub-tabs: AI Analysis, Performance
 6. **💹 Options Lab** - Black-Scholes pricing, Greeks analysis, strategy builder
-7. **💡 Support** - Sub-tabs: Support Project, Community
+7. **🤖 AI Agents** - Multi-agent market analysis powered by local Ollama LLMs
+8. **⚙️ Settings** - API keys and system status
+9. **💡 Support** - Sub-tabs: Support Project, Community
 
 Each workspace includes educational "Learn More" sections for new investors with definitions, chart interpretations, and technical terms. Interactive visualizations powered by Plotly include candlestick charts with technical indicators (SMA, EMA, MACD, RSI, Bollinger Bands). `st.session_state` manages application state.
 
@@ -59,6 +61,26 @@ Market sentiment calculation:
 - Final score clamped 0-100, labeled as Bullish (65+), Neutral (46-64), or Bearish (35-)
 
 Note: Yahoo Finance was removed due to persistent curl-cffi impersonation errors on local systems. A unified `st.session_state.alpha_data` bundle stores fetched data for cross-tab persistence.
+
+**Multi-Agent Market Analysis (NEW)**
+The `tradingagents_integration/` module provides a multi-agent trading analysis system inspired by TauricResearch/TradingAgents. It uses local Ollama LLMs for inference, avoiding OpenAI API costs:
+
+- **Architecture**: 8 specialized AI agents work in a pipeline:
+  1. Analyst Team (parallel): Fundamentals, Sentiment, News, Technical analysts
+  2. Research Team: Bull and Bear researchers engage in structured debates
+  3. Trader: Makes trading decisions based on research
+  4. Risk Manager: Approves or rejects trades
+
+- **Ollama Integration**: Connects to any Ollama server (local or remote) via OpenAI-compatible API
+  - Configurable deep/quick thinking models
+  - Recommended models: llama3.1:8b (deep), llama3.2:3b (quick)
+  - Supports any model available on the Ollama server
+
+- **Key Files**:
+  - `tradingagents_integration/config.py` - Configuration and agent system prompts
+  - `tradingagents_integration/llm_client.py` - OpenAI-compatible Ollama client
+  - `tradingagents_integration/agents/` - Agent implementations
+  - `tradingagents_integration/orchestrator.py` - Pipeline orchestration
 
 **DGX Spark Optimization Module**
 The `utils/dgx_optimizer.py` module provides optimized processing for NVIDIA DGX Spark GB10:
