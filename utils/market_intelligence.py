@@ -1,7 +1,7 @@
 """
 Market Intelligence Module - Fetches and displays daily market data.
-Provides S&P 500, NASDAQ index data with top movers and sentiment indicators.
-Uses Yahoo Finance batch download for fast parallel data fetching.
+Provides S&P 500 index data with top movers and sentiment indicators.
+Uses Kaggle daily-updated datasets for reliable, rate-limit-free data.
 """
 
 import os
@@ -9,7 +9,7 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 from datetime import datetime, timedelta
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from typing import Optional, Dict, Tuple
 
 
 def ensure_kaggle_credentials():
@@ -19,116 +19,35 @@ def ensure_kaggle_credentials():
     return bool(username and key)
 
 
-def _create_curl_session():
-    """Create a curl_cffi session with fallback browser impersonation."""
-    try:
-        from curl_cffi import requests as curl_requests
-        browsers = ['chrome131', 'chrome133a', 'chrome', 'safari15_5', 'safari']
-        for browser in browsers:
-            try:
-                session = curl_requests.Session(impersonate=browser)
-                return session
-            except Exception:
-                continue
-        return curl_requests.Session()
-    except ImportError:
-        return None
-
-
-@st.cache_data(ttl=300, show_spinner=False)
-def fetch_all_market_data():
+@st.cache_data(ttl=3600, show_spinner=False)
+def fetch_all_market_data_kaggle() -> Tuple[Optional[Dict], Optional[pd.DataFrame], Optional[pd.DataFrame]]:
     """
-    Fetch all market data in a single batch download for maximum speed.
-    Uses yfinance.download() with multiple tickers for parallel fetching.
+    Fetch all market data from Kaggle S&P 500 dataset.
     Returns (index_data, gainers_df, losers_df) tuple.
+    
+    Uses cached Kaggle data - no API rate limits.
     """
     try:
-        import yfinance as yf
+        from utils.kaggle_fetcher import get_kaggle_fetcher, check_kaggle_available
         
-        session = _create_curl_session()
-        
-        indices_map = {
-            '^GSPC': 'S&P 500',
-            '^IXIC': 'NASDAQ',
-            '^DJI': 'DOW'
-        }
-        
-        popular_stocks = [
-            'AAPL', 'MSFT', 'GOOGL', 'AMZN', 'NVDA', 'META', 'TSLA',
-            'JPM', 'V', 'JNJ', 'WMT', 'MA'
-        ]
-        
-        all_symbols = list(indices_map.keys()) + popular_stocks
-        
-        df = yf.download(
-            tickers=all_symbols,
-            period='5d',
-            group_by='ticker',
-            auto_adjust=True,
-            progress=False,
-            threads=True,
-            session=session
-        )
-        
-        if df is None or df.empty:
+        available, _ = check_kaggle_available()
+        if not available:
             return None, None, None
         
+        fetcher = get_kaggle_fetcher()
+        
+        index_summary = fetcher.get_index_summary()
         index_data = {}
-        for symbol, name in indices_map.items():
-            try:
-                if symbol in df.columns.get_level_values(0):
-                    ticker_df = df[symbol]
-                else:
-                    continue
-                    
-                if 'Close' in ticker_df.columns and len(ticker_df) >= 2:
-                    close_vals = ticker_df['Close'].dropna()
-                    if len(close_vals) >= 2:
-                        current = float(close_vals.iloc[-1])
-                        previous = float(close_vals.iloc[-2])
-                        change = current - previous
-                        change_pct = (change / previous) * 100
-                        
-                        index_data[name] = {
-                            'price': current,
-                            'change': change,
-                            'change_pct': change_pct,
-                            'symbol': symbol
-                        }
-            except Exception:
-                continue
         
-        stock_changes = []
-        for symbol in popular_stocks:
-            try:
-                if symbol in df.columns.get_level_values(0):
-                    ticker_df = df[symbol]
-                else:
-                    continue
-                    
-                if 'Close' in ticker_df.columns and len(ticker_df) >= 2:
-                    close_vals = ticker_df['Close'].dropna()
-                    if len(close_vals) >= 2:
-                        current = float(close_vals.iloc[-1])
-                        previous = float(close_vals.iloc[-2])
-                        change_pct = ((current - previous) / previous) * 100
-                        
-                        stock_changes.append({
-                            'Symbol': symbol,
-                            'Price': current,
-                            'Change %': change_pct
-                        })
-            except Exception:
-                continue
+        if index_summary:
+            index_data['S&P 500'] = {
+                'price': index_summary.get('price', 0),
+                'change': index_summary.get('change', 0),
+                'change_pct': index_summary.get('change_pct', 0),
+                'symbol': '^GSPC'
+            }
         
-        gainers = None
-        losers = None
-        
-        if stock_changes:
-            df_stocks = pd.DataFrame(stock_changes)
-            df_stocks = df_stocks.sort_values('Change %', ascending=False)
-            gainers = df_stocks.head(5)
-            losers = df_stocks.tail(5).sort_values('Change %')
+        gainers, losers = fetcher.get_top_movers(n=5)
         
         return index_data if index_data else None, gainers, losers
         
@@ -136,17 +55,17 @@ def fetch_all_market_data():
         return None, None, None
 
 
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=3600, show_spinner=False)
 def fetch_index_data():
-    """Fetch S&P 500 and NASDAQ index data using batch download."""
-    index_data, _, _ = fetch_all_market_data()
+    """Fetch S&P 500 index data from Kaggle."""
+    index_data, _, _ = fetch_all_market_data_kaggle()
     return index_data
 
 
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=3600, show_spinner=False)
 def fetch_top_movers():
-    """Fetch top gainers and losers from popular stocks using batch download."""
-    _, gainers, losers = fetch_all_market_data()
+    """Fetch top gainers and losers from S&P 500 stocks."""
+    _, gainers, losers = fetch_all_market_data_kaggle()
     return gainers, losers
 
 
@@ -214,11 +133,11 @@ def calculate_market_sentiment(index_data: dict, gainers: pd.DataFrame, losers: 
     }
 
 
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=3600, show_spinner=False)
 def get_market_summary() -> dict:
     """
     Get comprehensive market summary including index data, top movers, and sentiment.
-    Uses single batch download for all data.
+    Uses Kaggle S&P 500 dataset.
     """
     summary = {
         'indices': None,
@@ -226,20 +145,21 @@ def get_market_summary() -> dict:
         'losers': None,
         'sentiment': None,
         'last_updated': datetime.now().strftime('%Y-%m-%d %H:%M'),
-        'data_available': False
+        'data_available': False,
+        'source': 'Kaggle S&P 500'
     }
     
     try:
-        index_data, gainers, losers = fetch_all_market_data()
+        index_data, gainers, losers = fetch_all_market_data_kaggle()
         
         if index_data:
             summary['indices'] = index_data
             summary['data_available'] = True
         
-        if gainers is not None:
+        if gainers is not None and not gainers.empty:
             summary['gainers'] = gainers
             summary['data_available'] = True
-        if losers is not None:
+        if losers is not None and not losers.empty:
             summary['losers'] = losers
         
         summary['sentiment'] = calculate_market_sentiment(
@@ -251,16 +171,54 @@ def get_market_summary() -> dict:
     return summary
 
 
+def get_data_freshness_info() -> str:
+    """Get information about when Kaggle data was last updated."""
+    try:
+        from utils.kaggle_fetcher import get_kaggle_fetcher, check_kaggle_available
+        
+        available, _ = check_kaggle_available()
+        if not available:
+            return "Kaggle not configured"
+        
+        fetcher = get_kaggle_fetcher()
+        freshness = fetcher.get_data_freshness()
+        
+        sp500_info = freshness.get('sp500', {})
+        age_hours = sp500_info.get('age_hours')
+        
+        if age_hours is not None:
+            if age_hours < 1:
+                return "Data updated recently"
+            elif age_hours < 24:
+                return f"Updated {age_hours:.0f}h ago"
+            else:
+                days = age_hours / 24
+                return f"Updated {days:.1f}d ago"
+        return "Update pending"
+    except:
+        return "Unknown"
+
+
 def render_market_header():
     """Render the full market intelligence header component."""
+    
+    if not ensure_kaggle_credentials():
+        st.info("📊 Configure Kaggle API in Secrets for market intelligence header")
+        return
     
     with st.spinner("Loading market data..."):
         summary = get_market_summary()
     
     if not summary['data_available']:
-        st.info("📊 Market data unavailable. Click 'Refresh' to try again.")
+        st.info("📊 Market data unavailable. Click 'Refresh' to load data from Kaggle.")
         if st.button("🔄 Refresh Market Data", key="refresh_market_full"):
             st.cache_data.clear()
+            try:
+                from utils.kaggle_fetcher import get_kaggle_fetcher
+                fetcher = get_kaggle_fetcher()
+                fetcher.force_refresh_all()
+            except:
+                pass
             st.rerun()
         return
     
@@ -329,10 +287,17 @@ def render_market_header():
             st.caption("Loading...")
     
     with col4:
-        st.caption(f"Updated:")
-        st.caption(summary.get('last_updated', 'N/A'))
+        freshness = get_data_freshness_info()
+        st.caption(f"Source: Kaggle")
+        st.caption(freshness)
         if st.button("🔄 Refresh", key="refresh_market_header"):
             st.cache_data.clear()
+            try:
+                from utils.kaggle_fetcher import get_kaggle_fetcher
+                fetcher = get_kaggle_fetcher()
+                fetcher.force_refresh_all()
+            except:
+                pass
             st.rerun()
     
     st.markdown("---")
@@ -340,6 +305,9 @@ def render_market_header():
 
 def render_compact_market_bar():
     """Render a compact market bar for the header area."""
+    
+    if not ensure_kaggle_credentials():
+        return
     
     try:
         summary = get_market_summary()
@@ -358,7 +326,7 @@ def render_compact_market_bar():
             color: #888;
             font-size: 0.9em;
         ">
-            📊 Market data loading... (fetching from Yahoo Finance)
+            📊 Market data loading... (Kaggle S&P 500)
         </div>
         """, unsafe_allow_html=True)
         return
@@ -401,6 +369,8 @@ def render_compact_market_bar():
         row = losers.iloc[0]
         top_loser = f"📉 {row.get('Symbol', 'N/A')}: {row.get('Change %', 0):.1f}%"
     
+    freshness = get_data_freshness_info()
+    
     bar_html = f"""
     <div style="
         background: linear-gradient(90deg, #1a1a2e 0%, #16213e 50%, #1a1a2e 100%);
@@ -421,7 +391,7 @@ def render_compact_market_bar():
         <span>{index_html}</span>
         <span style="color: #00ff88;">{top_gainer}</span>
         <span style="color: #ff4444;">{top_loser}</span>
-        <span style="color: #888; font-size: 0.85em;">Updated: {summary.get('last_updated', 'N/A')}</span>
+        <span style="color: #888; font-size: 0.85em;">Kaggle • {freshness}</span>
     </div>
     """
     

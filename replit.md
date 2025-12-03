@@ -12,7 +12,7 @@ Preferred communication style: Simple, everyday language.
 The application uses Streamlit for a reactive web interface with dark/light themes. **Navigation has been consolidated from 15 tabs to 7 main workspaces** with internal sub-tabs for reduced clutter:
 
 1. **🚀 Quick Start** - Introduction and getting started guide
-2. **📥 Get Data** - Sub-tabs: Fetch Live Data, Upload CSV File
+2. **📥 Get Data** - Sub-tabs: Fetch Live Data, Upload CSV File, Kaggle Datasets
 3. **📊 Technical Charts** - Sub-tabs: Data Explorer, Pattern Detection
 4. **🎯 Predictions** - Sub-tabs: Train Model, Make Predictions, History, Saved Models
 5. **📈 Market Insights** - Sub-tabs: AI Analysis, Performance
@@ -36,6 +36,21 @@ The `PatternDetector` class utilizes YOLOv8 for local chart pattern detection, o
 The application provides data through:
 1.  **Alpha Vantage API**: Real-time and historical data via `AlphaVantageFetcher`, enforcing rate limits (5 req/min, 25 requests/day for free tier). Requires ALPHAVANTAGE_API_KEY secret.
 2.  **CSV File Upload**: Manual data import with intelligent column mapping via `CSVCleaner`.
+3.  **Kaggle Datasets** (NEW): Daily-updated S&P 500 and NASDAQ data via `KaggleFetcher`. Auto-refreshes every 6 hours with smart caching. No API rate limits. Requires KAGGLE_USERNAME and KAGGLE_KEY secrets.
+
+**Kaggle Data Integration**
+The `utils/kaggle_fetcher.py` module provides:
+- `KaggleFetcher` class with auto-refresh scheduler (6-hour TTL)
+- S&P 500 dataset: 500+ stocks with company info, index data, and historical prices
+- NASDAQ dataset: 3,300+ individual stock CSV files with OHLCV data
+- Market intelligence functions for top gainers/losers and index summaries
+- Smart caching using `st.cache_data` and `st.cache_resource`
+
+**Market Intelligence Header**
+The `utils/market_intelligence.py` module now uses Kaggle data to display:
+- S&P 500 index change and market sentiment (0-100 score)
+- Top gainers and losers from S&P 500 stocks
+- Data freshness indicator showing last update time
 
 Note: Yahoo Finance was removed due to persistent curl-cffi impersonation errors on local systems. A unified `st.session_state.alpha_data` bundle stores fetched data for cross-tab persistence.
 
