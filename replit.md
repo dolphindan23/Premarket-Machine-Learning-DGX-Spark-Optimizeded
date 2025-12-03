@@ -27,17 +27,17 @@ Each workspace includes educational "Learn More" sections for new investors with
 All machine learning runs locally on DGX Spark using TensorFlow/Keras. The pipeline includes `CSVCleaner`, `StockVisualizer`, `ModelTrainer` (for LSTM/GRU models), and `StockPredictor` (for price forecasting with Monte Carlo uncertainty quantification). Data preprocessing uses `MinMaxScaler` and a sliding window. Interactive bio-mech style neural network visualizations with HTML/CSS/JavaScript animate training and prediction processes.
 
 **Local Vision Processing with Multi-Timeframe Analysis**
-The `PatternDetector` class utilizes YOLOv8 for local chart pattern detection, optimized for DGX Spark GB10 with CUDA and FP16. It uses the `foduucom/stockmarket-pattern-detection-yolov8` model. Multi-Timeframe Pattern Detection features 8 trading horizons (Micro, Intraday, Swing, Weekly, Monthly, Macro) and 3 data source options (Yahoo Finance, Session Data, Alpha Vantage). `pynvml` monitors GPU utilization.
+The `PatternDetector` class utilizes YOLOv8 for local chart pattern detection, optimized for DGX Spark GB10 with CUDA and FP16. It uses the `foduucom/stockmarket-pattern-detection-yolov8` model. Multi-Timeframe Pattern Detection features 8 trading horizons (Micro, Intraday, Swing, Weekly, Monthly, Macro) and 3 data source options (Session Data, Alpha Vantage). `pynvml` monitors GPU utilization.
 
 **AI Integration Strategy**
 `CSVCleaner` includes optional OpenAI integration (via Replit's AI Integrations) for intelligent CSV column mapping, with graceful fallback to rule-based mapping if unavailable.
 
 **Live Data Fetching**
-The application offers dual data sources:
-1.  **Yahoo Finance (Default)**: Free, unlimited stock data via `YahooFinanceFetcher`.
-2.  **Alpha Vantage (Optional)**: Provides real-time and historical data via `AlphaVantageFetcher`, enforcing rate limits (5 req/min, 12-second intervals for free tier).
+The application provides data through:
+1.  **Alpha Vantage API**: Real-time and historical data via `AlphaVantageFetcher`, enforcing rate limits (5 req/min, 25 requests/day for free tier). Requires ALPHAVANTAGE_API_KEY secret.
+2.  **CSV File Upload**: Manual data import with intelligent column mapping via `CSVCleaner`.
 
-A unified `st.session_state.alpha_data` bundle stores fetched data for cross-tab persistence.
+Note: Yahoo Finance was removed due to persistent curl-cffi impersonation errors on local systems. A unified `st.session_state.alpha_data` bundle stores fetched data for cross-tab persistence.
 
 **Options Trading Engine**
 The `options/` module provides a Black-Scholes-Merton options pricing engine with optional CuPy GPU acceleration. It includes modules for CPU-based vectorized Black-Scholes, CuPy-accelerated GPU backend, and a unified facade for pricing, Greeks analysis, multi-leg strategies, and scenario analysis.
@@ -101,6 +101,5 @@ The application primarily uses in-memory processing. TensorFlow/Keras models can
 -   **Alpha Vantage API**: Real-time and historical stock market data.
 
 ### Data Sources
--   **Yahoo Finance**: Free stock data.
 -   **Alpha Vantage API**: Live stock data.
 -   **CSV file uploads**: Manual data import.
