@@ -3019,17 +3019,34 @@ elif st.session_state.active_tab == "💹 Options Lab":
     from options import OptionsService
     from options.core import OptionSpec
     
-    # Initialize options state
+    # Auto-populate from Alpha Vantage data
+    alpha = st.session_state.alpha_data
+    
+    # Initialize options state with persistent chart storage
     if 'options_state' not in st.session_state:
         st.session_state.options_state = {
             'strategy_legs': [],
             'use_gpu': False,
             'calculated': False,
-            'result': None
+            'result': None,
+            'spec': None,
+            'greeks_charts': None,
+            'iv_results': None,
+            'scenario_chart': None,
+            'strategy_payoff': None,
+            'data_symbol': None
         }
     
-    # Auto-populate from Alpha Vantage data
-    alpha = st.session_state.alpha_data
+    # Clear generated charts if stock data changed
+    current_symbol = alpha['symbol'] if alpha['symbol'] else None
+    if st.session_state.options_state.get('data_symbol') != current_symbol:
+        st.session_state.options_state['greeks_charts'] = None
+        st.session_state.options_state['iv_results'] = None
+        st.session_state.options_state['scenario_chart'] = None
+        st.session_state.options_state['strategy_payoff'] = None
+        st.session_state.options_state['calculated'] = False
+        st.session_state.options_state['result'] = None
+        st.session_state.options_state['data_symbol'] = current_symbol
     default_spot = alpha['last_close'] if alpha['last_close'] else 100.0
     default_symbol = alpha['symbol'] if alpha['symbol'] else 'SPY'
     
@@ -3251,7 +3268,6 @@ elif st.session_state.active_tab == "💹 Options Lab":
                 template='plotly_dark',
                 height=400
             )
-            st.plotly_chart(fig, use_container_width=True)
             
             # Theta decay chart
             days_range = list(range(days_to_expiry, 0, -1))
@@ -3278,7 +3294,18 @@ elif st.session_state.active_tab == "💹 Options Lab":
                 template='plotly_dark',
                 height=350
             )
-            st.plotly_chart(fig2, use_container_width=True)
+            
+            # Store charts in session state for persistence
+            st.session_state.options_state['greeks_charts'] = {
+                'delta_gamma_fig': fig,
+                'theta_fig': fig2
+            }
+        
+        # Display persisted charts if available
+        if st.session_state.options_state.get('greeks_charts'):
+            charts = st.session_state.options_state['greeks_charts']
+            st.plotly_chart(charts['delta_gamma_fig'], use_container_width=True)
+            st.plotly_chart(charts['theta_fig'], use_container_width=True)
     
     # IV Solver
     with st.expander("🎯 Implied Volatility Solver", expanded=False):
@@ -3306,19 +3333,30 @@ elif st.session_state.active_tab == "💹 Options Lab":
             with st.spinner("Solving..."):
                 implied_vol = service.calculate_iv(iv_market_price, spec)
             
-            st.success(f"✅ Implied Volatility: **{implied_vol:.2%}** ({implied_vol:.4f})")
-            
             spec.volatility = implied_vol
             theoretical_price = service.price_option(spec)['price']
+            error = abs(iv_market_price - theoretical_price)
+            
+            # Store IV results in session state for persistence
+            st.session_state.options_state['iv_results'] = {
+                'implied_vol': implied_vol,
+                'market_price': iv_market_price,
+                'theoretical_price': theoretical_price,
+                'error': error
+            }
+        
+        # Display persisted IV results if available
+        if st.session_state.options_state.get('iv_results'):
+            iv_res = st.session_state.options_state['iv_results']
+            st.success(f"✅ Implied Volatility: **{iv_res['implied_vol']:.2%}** ({iv_res['implied_vol']:.4f})")
             
             col_v1, col_v2, col_v3 = st.columns(3)
             with col_v1:
-                st.metric("Market Price", f"${iv_market_price:.4f}")
+                st.metric("Market Price", f"${iv_res['market_price']:.4f}")
             with col_v2:
-                st.metric("Theoretical Price", f"${theoretical_price:.4f}")
+                st.metric("Theoretical Price", f"${iv_res['theoretical_price']:.4f}")
             with col_v3:
-                error = abs(iv_market_price - theoretical_price)
-                st.metric("Pricing Error", f"${error:.6f}")
+                st.metric("Pricing Error", f"${iv_res['error']:.6f}")
     
     # Scenario Analysis
     with st.expander("🌐 Scenario Analysis", expanded=False):
@@ -3373,7 +3411,16 @@ elif st.session_state.active_tab == "💹 Options Lab":
                     template='plotly_dark',
                     height=600
                 )
-                st.plotly_chart(fig, use_container_width=True)
+                
+                # Store scenario chart in session state
+                st.session_state.options_state['scenario_chart'] = {
+                    'type': 'surface',
+                    'fig': fig
+                }
+            
+            # Display persisted surface chart if available
+            if st.session_state.options_state.get('scenario_chart') and st.session_state.options_state['scenario_chart'].get('type') == 'surface':
+                st.plotly_chart(st.session_state.options_state['scenario_chart']['fig'], use_container_width=True)
         
         else:  # Time Decay Curve
             td_max_days = st.number_input("Max Days to Analyze", value=90, min_value=10, max_value=365, key='td_days')
@@ -3409,7 +3456,16 @@ elif st.session_state.active_tab == "💹 Options Lab":
                     template='plotly_dark',
                     height=450
                 )
-                st.plotly_chart(fig, use_container_width=True)
+                
+                # Store scenario chart in session state
+                st.session_state.options_state['scenario_chart'] = {
+                    'type': 'decay',
+                    'fig': fig
+                }
+            
+            # Display persisted time decay chart if available
+            if st.session_state.options_state.get('scenario_chart') and st.session_state.options_state['scenario_chart'].get('type') == 'decay':
+                st.plotly_chart(st.session_state.options_state['scenario_chart']['fig'], use_container_width=True)
     
     # Strategy Builder (separate section - different workflow)
     with st.expander("📈 Multi-Leg Strategy Builder", expanded=False):
@@ -3451,6 +3507,7 @@ elif st.session_state.active_tab == "💹 Options Lab":
             with col_act1:
                 if st.button("🗑️ Clear All", key='clear_legs_btn'):
                     st.session_state.options_state['strategy_legs'] = []
+                    st.session_state.options_state['strategy_payoff'] = None
                     st.rerun()
             with col_act2:
                 if st.button("📊 Generate Payoff", type="primary", key='payoff_btn'):
@@ -3500,18 +3557,29 @@ elif st.session_state.active_tab == "💹 Options Lab":
                         showlegend=True
                     )
                     
-                    st.plotly_chart(fig, use_container_width=True)
-                    
                     max_profit = np.max(result['total_pnl'])
                     max_loss = np.min(result['total_pnl'])
                     
-                    col_s1, col_s2, col_s3 = st.columns(3)
-                    with col_s1:
-                        st.metric("Max Profit", f"${max_profit:.2f}" if max_profit < 1e6 else "Unlimited")
-                    with col_s2:
-                        st.metric("Max Loss", f"${abs(max_loss):.2f}" if abs(max_loss) < 1e6 else "Unlimited")
-                    with col_s3:
-                        st.metric("Breakeven Points", len(breakevens))
+                    # Store strategy payoff in session state
+                    st.session_state.options_state['strategy_payoff'] = {
+                        'fig': fig,
+                        'max_profit': max_profit,
+                        'max_loss': max_loss,
+                        'breakevens': breakevens
+                    }
+            
+            # Display persisted strategy payoff if available
+            if st.session_state.options_state.get('strategy_payoff'):
+                payoff = st.session_state.options_state['strategy_payoff']
+                st.plotly_chart(payoff['fig'], use_container_width=True)
+                
+                col_s1, col_s2, col_s3 = st.columns(3)
+                with col_s1:
+                    st.metric("Max Profit", f"${payoff['max_profit']:.2f}" if payoff['max_profit'] < 1e6 else "Unlimited")
+                with col_s2:
+                    st.metric("Max Loss", f"${abs(payoff['max_loss']):.2f}" if abs(payoff['max_loss']) < 1e6 else "Unlimited")
+                with col_s3:
+                    st.metric("Breakeven Points", len(payoff['breakevens']))
         else:
             st.info("➕ Add strategy legs to build your options strategy (spreads, straddles, etc.)")
     
