@@ -7,6 +7,7 @@ dependencies = [
     "curl-cffi==0.13.0",
     "fastapi>=0.121.2",
     "kaggle>=1.8.2",
+    "kagglehub>=0.3.13",
     "kaleido>=1.2.0",
     "numpy>=2.3.4",
     "openai>=2.8.0",

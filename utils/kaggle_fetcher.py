@@ -1,0 +1,466 @@
+"""
+Kaggle Data Fetcher with Auto-Refresh
+Fetches daily-updated S&P 500 and NASDAQ datasets from Kaggle
+with smart caching and automatic freshness checking.
+"""
+
+import os
+import json
+import time
+import pandas as pd
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Optional, Dict, List, Tuple
+import streamlit as st
+
+
+class KaggleDataError(Exception):
+    """Custom exception for Kaggle data errors"""
+    pass
+
+
+def ensure_kaggle_credentials():
+    """
+    Ensure Kaggle credentials are available.
+    Sets environment variables from Replit secrets if available.
+    """
+    username = os.getenv('KAGGLE_USERNAME')
+    key = os.getenv('KAGGLE_KEY')
+    
+    if not username or not key:
+        return False
+    
+    os.environ['KAGGLE_USERNAME'] = username
+    os.environ['KAGGLE_KEY'] = key
+    return True
+
+
+class KaggleFetcher:
+    """
+    Fetches and caches stock data from Kaggle datasets.
+    
+    Datasets:
+    - andrewmvd/sp-500-stocks: S&P 500 stocks (daily updated)
+    - svaningelgem/nasdaq-daily-stock-prices: NASDAQ stocks (daily updated)
+    """
+    
+    SP500_DATASET = "andrewmvd/sp-500-stocks"
+    NASDAQ_DATASET = "svaningelgem/nasdaq-daily-stock-prices"
+    
+    CACHE_DIR = Path.home() / ".cache" / "stock_predictor_kaggle"
+    METADATA_FILE = "kaggle_metadata.json"
+    
+    REFRESH_INTERVAL_HOURS = 6
+    
+    def __init__(self):
+        """Initialize Kaggle fetcher"""
+        self.credentials_valid = ensure_kaggle_credentials()
+        self.CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        self._metadata = self._load_metadata()
+    
+    def _load_metadata(self) -> dict:
+        """Load cached metadata"""
+        meta_path = self.CACHE_DIR / self.METADATA_FILE
+        if meta_path.exists():
+            try:
+                with open(meta_path, 'r') as f:
+                    return json.load(f)
+            except:
+                pass
+        return {
+            'sp500': {'last_download': None, 'last_check': None, 'version': None},
+            'nasdaq': {'last_download': None, 'last_check': None, 'version': None}
+        }
+    
+    def _save_metadata(self):
+        """Save metadata to cache"""
+        meta_path = self.CACHE_DIR / self.METADATA_FILE
+        with open(meta_path, 'w') as f:
+            json.dump(self._metadata, f, indent=2, default=str)
+    
+    def _needs_refresh(self, dataset_key: str) -> bool:
+        """Check if dataset needs refresh based on time interval"""
+        last_check = self._metadata.get(dataset_key, {}).get('last_check')
+        if not last_check:
+            return True
+        
+        try:
+            last_check_time = datetime.fromisoformat(last_check)
+            hours_since = (datetime.now() - last_check_time).total_seconds() / 3600
+            return hours_since >= self.REFRESH_INTERVAL_HOURS
+        except:
+            return True
+    
+    def _download_dataset(self, dataset_slug: str, dataset_key: str) -> Optional[str]:
+        """
+        Download dataset using kagglehub.
+        Returns path to downloaded files.
+        """
+        if not self.credentials_valid:
+            raise KaggleDataError("Kaggle credentials not configured. Add KAGGLE_USERNAME and KAGGLE_KEY secrets.")
+        
+        try:
+            import kagglehub
+            
+            path = kagglehub.dataset_download(dataset_slug)
+            
+            self._metadata[dataset_key]['last_download'] = datetime.now().isoformat()
+            self._metadata[dataset_key]['last_check'] = datetime.now().isoformat()
+            self._save_metadata()
+            
+            return path
+        except Exception as e:
+            raise KaggleDataError(f"Failed to download {dataset_slug}: {str(e)}")
+    
+    def get_sp500_path(self, force_refresh: bool = False) -> Optional[str]:
+        """
+        Get path to S&P 500 dataset, downloading if needed.
+        
+        Args:
+            force_refresh: Force re-download even if cached
+            
+        Returns:
+            Path to dataset directory
+        """
+        if force_refresh or self._needs_refresh('sp500'):
+            return self._download_dataset(self.SP500_DATASET, 'sp500')
+        
+        try:
+            import kagglehub
+            path = kagglehub.dataset_download(self.SP500_DATASET)
+            self._metadata['sp500']['last_check'] = datetime.now().isoformat()
+            self._save_metadata()
+            return path
+        except Exception as e:
+            raise KaggleDataError(f"Failed to access S&P 500 dataset: {str(e)}")
+    
+    def get_nasdaq_path(self, force_refresh: bool = False) -> Optional[str]:
+        """
+        Get path to NASDAQ dataset, downloading if needed.
+        
+        Args:
+            force_refresh: Force re-download even if cached
+            
+        Returns:
+            Path to dataset directory
+        """
+        if force_refresh or self._needs_refresh('nasdaq'):
+            return self._download_dataset(self.NASDAQ_DATASET, 'nasdaq')
+        
+        try:
+            import kagglehub
+            path = kagglehub.dataset_download(self.NASDAQ_DATASET)
+            self._metadata['nasdaq']['last_check'] = datetime.now().isoformat()
+            self._save_metadata()
+            return path
+        except Exception as e:
+            raise KaggleDataError(f"Failed to access NASDAQ dataset: {str(e)}")
+    
+    @st.cache_data(ttl=3600, show_spinner=False)
+    def load_sp500_index(_self) -> Optional[pd.DataFrame]:
+        """
+        Load S&P 500 index data.
+        Cached for 1 hour.
+        """
+        try:
+            path = _self.get_sp500_path()
+            index_file = Path(path) / "sp500_index.csv"
+            
+            if index_file.exists():
+                df = pd.read_csv(index_file, parse_dates=['Date'])
+                df = df.sort_values('Date', ascending=False)
+                return df
+            return None
+        except Exception as e:
+            st.warning(f"Could not load S&P 500 index: {e}")
+            return None
+    
+    @st.cache_data(ttl=3600, show_spinner=False)
+    def load_sp500_companies(_self) -> Optional[pd.DataFrame]:
+        """
+        Load S&P 500 companies list.
+        Cached for 1 hour.
+        """
+        try:
+            path = _self.get_sp500_path()
+            companies_file = Path(path) / "sp500_companies.csv"
+            
+            if companies_file.exists():
+                df = pd.read_csv(companies_file)
+                return df
+            return None
+        except Exception as e:
+            st.warning(f"Could not load S&P 500 companies: {e}")
+            return None
+    
+    @st.cache_data(ttl=3600, show_spinner=False)
+    def load_sp500_stocks(_self) -> Optional[pd.DataFrame]:
+        """
+        Load all S&P 500 stock prices.
+        Cached for 1 hour.
+        """
+        try:
+            path = _self.get_sp500_path()
+            stocks_file = Path(path) / "sp500_stocks.csv"
+            
+            if stocks_file.exists():
+                df = pd.read_csv(stocks_file, parse_dates=['Date'])
+                return df
+            return None
+        except Exception as e:
+            st.warning(f"Could not load S&P 500 stocks: {e}")
+            return None
+    
+    def get_sp500_stock(self, symbol: str) -> Optional[pd.DataFrame]:
+        """
+        Get historical data for a specific S&P 500 stock.
+        
+        Args:
+            symbol: Stock ticker symbol (e.g., 'AAPL')
+            
+        Returns:
+            DataFrame with OHLCV data
+        """
+        stocks_df = self.load_sp500_stocks()
+        if stocks_df is None:
+            return None
+        
+        stock_data = stocks_df[stocks_df['Symbol'] == symbol.upper()].copy()
+        
+        if stock_data.empty:
+            return None
+        
+        stock_data = stock_data.sort_values('Date').reset_index(drop=True)
+        
+        column_mapping = {
+            'Date': 'Date',
+            'Open': 'Open',
+            'High': 'High',
+            'Low': 'Low',
+            'Close': 'Close',
+            'Adj Close': 'Adj Close',
+            'Volume': 'Volume'
+        }
+        
+        for old_col, new_col in column_mapping.items():
+            if old_col in stock_data.columns and old_col != new_col:
+                stock_data = stock_data.rename(columns={old_col: new_col})
+        
+        return stock_data
+    
+    def get_nasdaq_stock(self, symbol: str) -> Optional[pd.DataFrame]:
+        """
+        Get historical data for a specific NASDAQ stock.
+        
+        Args:
+            symbol: Stock ticker symbol (e.g., 'AAPL')
+            
+        Returns:
+            DataFrame with OHLCV data
+        """
+        try:
+            path = self.get_nasdaq_path()
+            stock_file = Path(path) / f"{symbol.upper()}.csv"
+            
+            if stock_file.exists():
+                df = pd.read_csv(stock_file, parse_dates=['Date'])
+                df = df.sort_values('Date').reset_index(drop=True)
+                return df
+            return None
+        except Exception as e:
+            return None
+    
+    def get_stock_data(self, symbol: str, source: str = 'auto') -> Optional[pd.DataFrame]:
+        """
+        Get stock data from best available source.
+        
+        Args:
+            symbol: Stock ticker symbol
+            source: 'sp500', 'nasdaq', or 'auto' (tries both)
+            
+        Returns:
+            DataFrame with OHLCV data
+        """
+        symbol = symbol.upper()
+        
+        if source == 'sp500':
+            return self.get_sp500_stock(symbol)
+        elif source == 'nasdaq':
+            return self.get_nasdaq_stock(symbol)
+        else:
+            data = self.get_sp500_stock(symbol)
+            if data is not None and not data.empty:
+                return data
+            
+            return self.get_nasdaq_stock(symbol)
+    
+    def list_sp500_symbols(self) -> List[str]:
+        """Get list of all S&P 500 symbols"""
+        companies = self.load_sp500_companies()
+        if companies is not None and 'Symbol' in companies.columns:
+            return sorted(companies['Symbol'].unique().tolist())
+        return []
+    
+    def list_nasdaq_symbols(self) -> List[str]:
+        """Get list of all NASDAQ symbols"""
+        try:
+            path = self.get_nasdaq_path()
+            csv_files = list(Path(path).glob("*.csv"))
+            symbols = [f.stem for f in csv_files if f.stem.isalpha() or f.stem.replace('.', '').isalnum()]
+            return sorted(symbols)
+        except:
+            return []
+    
+    def get_top_movers(self, n: int = 5) -> Tuple[Optional[pd.DataFrame], Optional[pd.DataFrame]]:
+        """
+        Calculate top gainers and losers from S&P 500 stocks.
+        
+        Args:
+            n: Number of top movers to return
+            
+        Returns:
+            Tuple of (gainers_df, losers_df)
+        """
+        stocks_df = self.load_sp500_stocks()
+        if stocks_df is None:
+            return None, None
+        
+        latest_date = stocks_df['Date'].max()
+        prev_date = stocks_df[stocks_df['Date'] < latest_date]['Date'].max()
+        
+        if pd.isna(prev_date):
+            return None, None
+        
+        latest_prices = stocks_df[stocks_df['Date'] == latest_date][['Symbol', 'Close']].copy()
+        latest_prices = latest_prices.rename(columns={'Close': 'Latest'})
+        
+        prev_prices = stocks_df[stocks_df['Date'] == prev_date][['Symbol', 'Close']].copy()
+        prev_prices = prev_prices.rename(columns={'Close': 'Previous'})
+        
+        merged = latest_prices.merge(prev_prices, on='Symbol')
+        merged['Change'] = merged['Latest'] - merged['Previous']
+        merged['Change %'] = ((merged['Latest'] / merged['Previous']) - 1) * 100
+        
+        companies = self.load_sp500_companies()
+        if companies is not None and 'Symbol' in companies.columns and 'Shortname' in companies.columns:
+            merged = merged.merge(
+                companies[['Symbol', 'Shortname']], 
+                on='Symbol', 
+                how='left'
+            )
+            merged = merged.rename(columns={'Shortname': 'Name'})
+        else:
+            merged['Name'] = merged['Symbol']
+        
+        gainers = merged.nlargest(n, 'Change %')[['Symbol', 'Name', 'Latest', 'Change', 'Change %']]
+        losers = merged.nsmallest(n, 'Change %')[['Symbol', 'Name', 'Latest', 'Change', 'Change %']]
+        
+        return gainers.reset_index(drop=True), losers.reset_index(drop=True)
+    
+    def get_index_summary(self) -> Optional[Dict]:
+        """
+        Get S&P 500 index summary for market intelligence.
+        
+        Returns:
+            Dict with index price, change, change %
+        """
+        index_df = self.load_sp500_index()
+        if index_df is None or index_df.empty:
+            return None
+        
+        latest = index_df.iloc[0]
+        prev = index_df.iloc[1] if len(index_df) > 1 else latest
+        
+        latest_price = latest.get('S&P500', latest.get('Close', 0))
+        prev_price = prev.get('S&P500', prev.get('Close', latest_price))
+        
+        change = latest_price - prev_price
+        change_pct = ((latest_price / prev_price) - 1) * 100 if prev_price != 0 else 0
+        
+        return {
+            'name': 'S&P 500',
+            'price': latest_price,
+            'change': change,
+            'change_pct': change_pct,
+            'date': latest.get('Date', datetime.now())
+        }
+    
+    def get_data_freshness(self) -> Dict:
+        """
+        Get information about data freshness.
+        
+        Returns:
+            Dict with last update times and status
+        """
+        sp500_last = self._metadata.get('sp500', {}).get('last_download')
+        nasdaq_last = self._metadata.get('nasdaq', {}).get('last_download')
+        
+        def parse_time(t):
+            if t:
+                try:
+                    return datetime.fromisoformat(t)
+                except:
+                    pass
+            return None
+        
+        sp500_time = parse_time(sp500_last)
+        nasdaq_time = parse_time(nasdaq_last)
+        
+        now = datetime.now()
+        
+        return {
+            'sp500': {
+                'last_update': sp500_time,
+                'age_hours': (now - sp500_time).total_seconds() / 3600 if sp500_time else None,
+                'status': 'fresh' if sp500_time and (now - sp500_time).total_seconds() / 3600 < 24 else 'stale'
+            },
+            'nasdaq': {
+                'last_update': nasdaq_time,
+                'age_hours': (now - nasdaq_time).total_seconds() / 3600 if nasdaq_time else None,
+                'status': 'fresh' if nasdaq_time and (now - nasdaq_time).total_seconds() / 3600 < 24 else 'stale'
+            },
+            'next_refresh_hours': self.REFRESH_INTERVAL_HOURS
+        }
+    
+    def force_refresh_all(self):
+        """Force refresh all datasets"""
+        errors = []
+        
+        try:
+            self.get_sp500_path(force_refresh=True)
+        except Exception as e:
+            errors.append(f"S&P 500: {e}")
+        
+        try:
+            self.get_nasdaq_path(force_refresh=True)
+        except Exception as e:
+            errors.append(f"NASDAQ: {e}")
+        
+        if errors:
+            raise KaggleDataError("; ".join(errors))
+
+
+@st.cache_resource
+def get_kaggle_fetcher() -> KaggleFetcher:
+    """
+    Get singleton Kaggle fetcher instance.
+    Cached across Streamlit reruns.
+    """
+    return KaggleFetcher()
+
+
+def check_kaggle_available() -> Tuple[bool, str]:
+    """
+    Check if Kaggle integration is available.
+    
+    Returns:
+        Tuple of (is_available, message)
+    """
+    if not ensure_kaggle_credentials():
+        return False, "Kaggle credentials not configured. Add KAGGLE_USERNAME and KAGGLE_KEY secrets."
+    
+    try:
+        import kagglehub
+        return True, "Kaggle integration ready"
+    except ImportError:
+        return False, "kagglehub library not installed"
