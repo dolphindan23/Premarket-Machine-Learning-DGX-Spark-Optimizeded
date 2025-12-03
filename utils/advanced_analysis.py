@@ -588,18 +588,24 @@ def create_returns_heatmap(data):
     
     if date_col is not None:
         try:
-            df[date_col] = pd.to_datetime(df[date_col])
+            df[date_col] = pd.to_datetime(df[date_col], errors='coerce')
+            df = df.dropna(subset=[date_col])
+            if df.empty:
+                return None
             df = df.set_index(date_col)
-        except:
+        except Exception:
             pass
     
     if not isinstance(df.index, pd.DatetimeIndex):
         try:
-            df.index = pd.to_datetime(df.index)
-        except:
+            df.index = pd.to_datetime(df.index, errors='coerce')
+            df = df[~df.index.isna()]
+            if df.empty:
+                return None
+        except Exception:
             return None
     
-    if df.index.year.min() < 1980:
+    if len(df) == 0 or df.index.year.min() < 1980:
         return None
     
     df['Returns'] = df[close_col].pct_change()
