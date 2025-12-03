@@ -583,11 +583,24 @@ def create_returns_heatmap(data):
         return None
     
     df = data.copy()
+    
+    date_col = analyzer._get_column(df, ['Date', 'date', 'Datetime', 'datetime', 'timestamp', 'Timestamp'])
+    
+    if date_col is not None:
+        try:
+            df[date_col] = pd.to_datetime(df[date_col])
+            df = df.set_index(date_col)
+        except:
+            pass
+    
     if not isinstance(df.index, pd.DatetimeIndex):
         try:
             df.index = pd.to_datetime(df.index)
         except:
             return None
+    
+    if df.index.year.min() < 1980:
+        return None
     
     df['Returns'] = df[close_col].pct_change()
     df['Year'] = df.index.year
