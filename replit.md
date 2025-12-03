@@ -13,7 +13,7 @@ The application uses Streamlit for a reactive web interface with dark/light them
 
 1. **🚀 Quick Start** - Introduction and getting started guide
 2. **📥 Get Data** - Sub-tabs: Fetch Live Data, Upload CSV File
-3. **📊 Technical Charts** - Sub-tabs: Data Explorer, Advanced Technical, Pattern Detection
+3. **📊 Technical Charts** - Sub-tabs: Data Explorer, Pattern Detection
 4. **🎯 Predictions** - Sub-tabs: Train Model, Make Predictions, History, Saved Models
 5. **📈 Market Insights** - Sub-tabs: AI Analysis, Performance
 6. **💹 Options Lab** - Black-Scholes pricing, Greeks analysis, strategy builder
