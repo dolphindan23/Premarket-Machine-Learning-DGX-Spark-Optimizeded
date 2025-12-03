@@ -1423,7 +1423,7 @@ elif st.session_state.active_tab == "📊 Technical Charts":
                 
                 advanced_fig = create_advanced_chart(df_display, symbol)
                 if advanced_fig:
-                    st.plotly_chart(advanced_fig, use_container_width=True)
+                    st.plotly_chart(advanced_fig, use_container_width=True, key="explorer_advanced_chart")
                 
                 st.markdown("---")
                 
@@ -1433,11 +1433,11 @@ elif st.session_state.active_tab == "📊 Technical Charts":
                 
                 with col_perf1:
                     if cumulative_fig:
-                        st.plotly_chart(cumulative_fig, use_container_width=True)
+                        st.plotly_chart(cumulative_fig, use_container_width=True, key="explorer_cumulative_chart")
                 
                 with col_perf2:
                     if drawdown_fig:
-                        st.plotly_chart(drawdown_fig, use_container_width=True)
+                        st.plotly_chart(drawdown_fig, use_container_width=True, key="explorer_drawdown_chart")
                 
                 st.markdown("---")
                 
@@ -1445,12 +1445,12 @@ elif st.session_state.active_tab == "📊 Technical Charts":
                 
                 with col_vol:
                     if volatility_fig:
-                        st.plotly_chart(volatility_fig, use_container_width=True)
+                        st.plotly_chart(volatility_fig, use_container_width=True, key="explorer_volatility_chart")
                 
                 with col_heat:
                     heatmap_fig = create_returns_heatmap(df)
                     if heatmap_fig:
-                        st.plotly_chart(heatmap_fig, use_container_width=True)
+                        st.plotly_chart(heatmap_fig, use_container_width=True, key="explorer_heatmap_chart")
                     else:
                         st.info("Monthly heatmap requires date-indexed data")
                 
@@ -1597,7 +1597,7 @@ elif st.session_state.active_tab == "📊 Technical Charts":
             
             advanced_fig = create_advanced_chart(df_display, symbol)
             if advanced_fig:
-                st.plotly_chart(advanced_fig, use_container_width=True)
+                st.plotly_chart(advanced_fig, use_container_width=True, key="advanced_tech_chart")
             else:
                 st.error("Unable to create chart. Please check your data format.")
             
@@ -3098,26 +3098,26 @@ elif st.session_state.active_tab == "📈 Market Insights":
                 
                 st.subheader("📈 Cumulative Returns")
                 if cumulative_fig:
-                    st.plotly_chart(cumulative_fig, use_container_width=True)
+                    st.plotly_chart(cumulative_fig, use_container_width=True, key="insights_cumulative_chart")
                 
                 col_charts1, col_charts2 = st.columns(2)
                 
                 with col_charts1:
                     st.subheader("📉 Drawdown Analysis")
                     if drawdown_fig:
-                        st.plotly_chart(drawdown_fig, use_container_width=True)
+                        st.plotly_chart(drawdown_fig, use_container_width=True, key="insights_drawdown_chart")
                 
                 with col_charts2:
                     st.subheader("📊 Volatility & Distribution")
                     if volatility_fig:
-                        st.plotly_chart(volatility_fig, use_container_width=True)
+                        st.plotly_chart(volatility_fig, use_container_width=True, key="insights_volatility_chart")
                 
                 st.markdown("---")
                 
                 st.subheader("📅 Monthly Returns Heatmap")
                 heatmap_fig = create_returns_heatmap(df)
                 if heatmap_fig:
-                    st.plotly_chart(heatmap_fig, use_container_width=True)
+                    st.plotly_chart(heatmap_fig, use_container_width=True, key="insights_heatmap_chart")
                 else:
                     st.info("Monthly heatmap requires data with proper date index.")
                 
