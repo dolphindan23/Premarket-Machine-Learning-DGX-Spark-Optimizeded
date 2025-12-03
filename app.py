@@ -989,9 +989,8 @@ elif st.session_state.active_tab == "📊 Technical Charts":
     show_data_indicator()
     st.markdown("---")
     
-    charts_tab1, charts_tab2, charts_tab3 = st.tabs([
+    charts_tab1, charts_tab2 = st.tabs([
         "📊 Data Explorer", 
-        "📈 Advanced Technical", 
         "👁 Pattern Detection"
     ])
     
@@ -1199,85 +1198,6 @@ elif st.session_state.active_tab == "📊 Technical Charts":
             st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
     
     with charts_tab2:
-        st.subheader("📈 Advanced Technical Analysis")
-        st.markdown("*Multi-panel technical charts with comprehensive indicator overlay*")
-        
-        from utils.advanced_analysis import StockAnalyzer, create_advanced_chart
-        
-        df = None
-        symbol = "Stock"
-        
-        if 'alpha_data' in st.session_state and st.session_state.alpha_data.get('cleaned_df') is not None:
-            df = st.session_state.alpha_data['cleaned_df']
-            symbol = st.session_state.alpha_data.get('symbol', 'Stock')
-        elif 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
-            df = st.session_state.cleaned_df
-        
-        if df is not None and not df.empty:
-            st.markdown(f"**📊 {symbol} Multi-Panel Technical Chart**")
-            
-            col_chart_settings, col_chart_range = st.columns([2, 1])
-            
-            with col_chart_range:
-                data_range = st.selectbox(
-                    "Data Range",
-                    ["Last 30 Days", "Last 60 Days", "Last 90 Days", "Last 180 Days", "All Data"],
-                    index=2,
-                    key="advanced_tech_range"
-                )
-                
-                range_map = {
-                    "Last 30 Days": 30,
-                    "Last 60 Days": 60,
-                    "Last 90 Days": 90,
-                    "Last 180 Days": 180,
-                    "All Data": len(df)
-                }
-                days = range_map[data_range]
-                df_display = df.tail(days)
-            
-            advanced_fig = create_advanced_chart(df_display, symbol)
-            if advanced_fig:
-                st.plotly_chart(advanced_fig, use_container_width=True, key="advanced_tech_chart")
-            else:
-                st.error("Unable to create chart. Please check your data format.")
-            
-            st.markdown("---")
-            
-            st.markdown("**📋 Technical Indicator Data Table**")
-            
-            analyzer = StockAnalyzer()
-            df_with_indicators = analyzer.calculate_technical_indicators(df_display)
-            
-            indicator_cols = ['SMA_20', 'SMA_50', 'EMA_12', 'EMA_26', 'MACD', 'MACD_signal', 
-                             'RSI', 'BB_upper', 'BB_middle', 'BB_lower', 'ATR', 'Stoch_K', 'Stoch_D']
-            
-            close_col = analyzer._get_column(df, ['Close', 'close', 'Adj Close', 'adj_close'])
-            available_cols = [close_col] if close_col else []
-            available_cols += [col for col in indicator_cols if col in df_with_indicators.columns]
-            
-            display_df = df_with_indicators[available_cols].tail(20).round(4)
-            st.dataframe(display_df, use_container_width=True)
-            
-            csv_data = df_with_indicators[available_cols].to_csv()
-            st.download_button(
-                label="💾 Download Technical Data",
-                data=csv_data,
-                file_name=f"{symbol}_technical_analysis.csv",
-                mime="text/csv",
-                key="download_advanced_tech"
-            )
-        else:
-            st.info("👆 Please load stock data via 'Live Data Fetch' or 'Data Upload & Cleaning' tab first.")
-            st.markdown("""
-            ### What you'll see here:
-            - **Price Action Chart** - Candlestick with SMA 20/50/200 and Bollinger Bands overlay
-            - **Volume Panel** - Color-coded volume bars
-            - **MACD Panel** - MACD line, signal line, and histogram
-            - **RSI & Stochastic Panel** - Momentum oscillators with overbought/oversold zones
-            """)
-    
-    with charts_tab3:
         st.subheader("👁️ Pattern Detection")
         st.markdown("*🚀 Local GPU-Accelerated Processing on DGX Spark GB10*")
         
