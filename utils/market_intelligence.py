@@ -265,7 +265,7 @@ def render_market_header():
             st.caption(index_text)
     
     with col2:
-        st.markdown("**🏆 Top Gainers**")
+        st.markdown("**🏆 Top Gainers (S&P 500)**")
         gainers = summary.get('gainers')
         if gainers is not None and not gainers.empty:
             for _, row in gainers.head(3).iterrows():
@@ -276,7 +276,7 @@ def render_market_header():
             st.caption("Loading...")
     
     with col3:
-        st.markdown("**📉 Top Losers**")
+        st.markdown("**📉 Top Losers (S&P 500)**")
         losers = summary.get('losers')
         if losers is not None and not losers.empty:
             for _, row in losers.head(3).iterrows():
@@ -363,11 +363,11 @@ def render_compact_market_bar():
     
     if gainers is not None and not gainers.empty:
         row = gainers.iloc[0]
-        top_gainer = f"🏆 {row.get('Symbol', 'N/A')}: +{row.get('Change %', 0):.1f}%"
+        top_gainer = f"🏆 Top Gainer: {row.get('Symbol', 'N/A')} +{row.get('Change %', 0):.1f}%"
     
     if losers is not None and not losers.empty:
         row = losers.iloc[0]
-        top_loser = f"📉 {row.get('Symbol', 'N/A')}: {row.get('Change %', 0):.1f}%"
+        top_loser = f"📉 Top Loser: {row.get('Symbol', 'N/A')} {row.get('Change %', 0):.1f}%"
     
     freshness = get_data_freshness_info()
     
@@ -391,7 +391,7 @@ def render_compact_market_bar():
         <span>{index_html}</span>
         <span style="color: #00ff88;">{top_gainer}</span>
         <span style="color: #ff4444;">{top_loser}</span>
-        <span style="color: #888; font-size: 0.85em;">Kaggle • {freshness}</span>
+        <span style="color: #888; font-size: 0.85em;">S&P 500 via Kaggle • {freshness}</span>
     </div>
     """
     
