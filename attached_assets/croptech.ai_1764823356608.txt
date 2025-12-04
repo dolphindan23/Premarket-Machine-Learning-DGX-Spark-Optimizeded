@@ -1,0 +1,49 @@
+;;
+;; Domain:     croptech.ai.
+;; Exported:   2025-12-04 04:42:15
+;;
+;; This file is intended for use for informational and archival
+;; purposes ONLY and MUST be edited before use on a production
+;; DNS server.  In particular, you must:
+;;   -- update the SOA record with the correct authoritative name server
+;;   -- update the SOA record with the contact e-mail address information
+;;   -- update the NS record(s) with the authoritative name servers for this domain.
+;;
+;; For further information, please consult the BIND documentation
+;; located on the following website:
+;;
+;; http://www.isc.org/
+;;
+;; And RFC 1035:
+;;
+;; http://www.ietf.org/rfc/rfc1035.txt
+;;
+;; Please note that we do NOT offer technical support for any use
+;; of this zone data, the BIND name server, or any other third-party
+;; DNS software.
+;;
+;; Use at your own risk.
+;; SOA Record
+croptech.ai	3600	IN	SOA	dante.ns.cloudflare.com. dns.cloudflare.com. 2051648993 10000 2400 604800 3600
+
+;; NS Records
+croptech.ai.	86400	IN	NS	dante.ns.cloudflare.com.
+croptech.ai.	86400	IN	NS	fiona.ns.cloudflare.com.
+
+;; A Records
+croptech.ai.	1	IN	A	13.248.243.5 ; cf_tags=cf-proxied:true
+croptech.ai.	1	IN	A	76.223.105.230 ; cf_tags=cf-proxied:true
+
+;; CNAME Records
+api.croptech.ai.	1	IN	CNAME	f8c84337-1f00-40d7-bcc5-0e8b07017222.cfargotunnel.com. ; cf_tags=cf-proxied:true
+_domainconnect.croptech.ai.	1	IN	CNAME	_domainconnect.gd.domaincontrol.com. ; cf_tags=cf-proxied:true
+homepage.croptech.ai.	1	IN	CNAME	1397e949-7033-482a-b237-e00387557039.cfargotunnel.com. ; cf_tags=cf-proxied:true
+pay.croptech.ai.	1	IN	CNAME	paylinks.commerce.godaddy.com. ; cf_tags=cf-proxied:true
+www.croptech.ai.	1	IN	CNAME	croptech.ai. ; cf_tags=cf-proxied:true
+
+;; NS Records
+croptech.ai.	1	IN	NS	ns26.domaincontrol.com.
+croptech.ai.	1	IN	NS	ns25.domaincontrol.com.
+
+;; TXT Records
+_dmarc.croptech.ai.	1	IN	TXT	"v=DMARC1; p=quarantine; adkim=r; aspf=r; rua=mailto:dmarc_rua@onsecureserver.net;"
