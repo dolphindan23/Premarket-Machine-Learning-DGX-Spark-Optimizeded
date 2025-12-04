@@ -1,10 +1,39 @@
-# Stock Market AI Predictor - DGX Spark GB10 Edition
+# PreMarketML - Stock Market AI Predictor
+## DGX Spark GB10 Edition
 
 ## Overview
 This project is a Streamlit-based stock market prediction application optimized for NVIDIA DGX Spark GB10. It integrates LSTM neural networks for price prediction with YOLOv8 for chart pattern detection, leveraging the Grace Blackwell architecture for performance, data privacy, and zero-latency processing. It provides a high-performance, local stock market analysis tool with GPU acceleration.
 
 ## User Preferences
 Preferred communication style: Simple, everyday language.
+
+## Authentication & Access Control
+
+### Landing Page
+The app displays a marketing landing page (`utils/landing_page.py`) for unauthenticated visitors featuring:
+- Hero section with PreMarketML branding
+- Stats bar (100% Local Processing, 0ms Cloud Latency, 8+ Timeframes)
+- Feature cards (LSTM, YOLOv8, Options Pricing, AI Agents, etc.)
+- Tech stack showcase (TensorFlow, PyTorch, Plotly, etc.)
+- Login with Replit button
+
+### Replit Authentication
+Access is controlled via Replit's built-in authentication headers:
+- `X-Replit-User-Id`: Unique user identifier
+- `X-Replit-User-Name`: Username
+- `X-Replit-User-Profile-Image`: Avatar URL
+
+The app gate (`utils/app_gate.py`) checks:
+1. If not authenticated → Show landing page with login button
+2. If authenticated but not owner → Show "Access Restricted" message
+3. If authenticated as owner → Show full app
+
+Currently, only the repo owner (via `REPL_OWNER` env var) has access. Future expansion planned for additional authorized users and paid subscription tiers.
+
+### Key Auth Files
+- `utils/auth.py` - Authentication utilities (get user, check authorization)
+- `utils/app_gate.py` - Access gate that controls page rendering
+- `utils/landing_page.py` - Marketing landing page component
 
 ## System Architecture
 
