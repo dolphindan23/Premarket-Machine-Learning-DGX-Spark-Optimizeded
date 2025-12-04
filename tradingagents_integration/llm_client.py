@@ -121,7 +121,11 @@ class OllamaClient:
             
             if response.status_code == 200:
                 data = response.json()
-                models = [m.get("name", "") for m in data.get("models", [])]
+                models = [
+                    m.get("name") or m.get("model") or ""
+                    for m in data.get("models", [])
+                    if m.get("name") or m.get("model")
+                ]
                 return {
                     "status": "connected",
                     "models": models,
@@ -161,7 +165,11 @@ class OllamaClient:
             )
             if response.status_code == 200:
                 data = response.json()
-                return [m.get("name", "") for m in data.get("models", [])]
+                return [
+                    m.get("name") or m.get("model") or ""
+                    for m in data.get("models", [])
+                    if m.get("name") or m.get("model")
+                ]
             return []
         except Exception:
             return []
