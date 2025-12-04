@@ -605,6 +605,46 @@ class OllamaClient:
         ]
         return self.chat(messages, model, temperature)
     
+    def generate_analysis_with_fallback(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        model: str,
+        fallback_chain: Optional[List[str]] = None,
+        temperature: float = 0.7,
+        last_successful_model: Optional[str] = None
+    ) -> Tuple[ChatResponse, str]:
+        """
+        Generate analysis with automatic fallback to backup models on failure.
+        
+        Args:
+            system_prompt: System instructions for the agent
+            user_prompt: User query or data to analyze
+            model: Primary model to use
+            fallback_chain: List of backup models to try
+            temperature: Sampling temperature
+            last_successful_model: Model that worked recently (gets priority)
+            
+        Returns:
+            Tuple of (ChatResponse, model_used)
+        """
+        from .config import FALLBACK_MODEL_CHAIN
+        
+        messages = [
+            ChatMessage(role="system", content=system_prompt),
+            ChatMessage(role="user", content=user_prompt)
+        ]
+        
+        chain = fallback_chain or FALLBACK_MODEL_CHAIN
+        
+        return self.chat_with_fallback(
+            messages=messages,
+            primary_model=model,
+            fallback_chain=chain,
+            temperature=temperature,
+            last_successful_model=last_successful_model
+        )
+    
     def close(self):
         """Close the session"""
         if self._session:

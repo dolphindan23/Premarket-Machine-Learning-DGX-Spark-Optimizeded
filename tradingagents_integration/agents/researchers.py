@@ -8,7 +8,7 @@ and engage in structured debates to evaluate opportunities.
 from datetime import datetime
 from typing import Dict, List, Any
 
-from .base import BaseAgent, AgentReport
+from .base import BaseAgent, AgentReport, get_last_successful_model, set_last_successful_model
 from ..config import AGENT_SYSTEM_PROMPTS
 
 
@@ -71,11 +71,15 @@ Your bullish case should include:
 Be persuasive but grounded in the data provided.
 """
         
-        response = self.llm_client.generate_analysis(
+        response, model_used = self.llm_client.generate_analysis_with_fallback(
             system_prompt=self.system_prompt,
             user_prompt=prompt,
-            model=self.model
+            model=self.model,
+            last_successful_model=get_last_successful_model()
         )
+        
+        if response.finish_reason in ["stop", "length"]:
+            set_last_successful_model(model_used)
         
         report = AgentReport(
             agent_name=self.name,
@@ -88,7 +92,7 @@ Be persuasive but grounded in the data provided.
             metrics={'debate_round': data.get('debate_round', 1)},
             recommendation="BUY",
             latency_ms=response.latency_ms,
-            model_used=self.model
+            model_used=model_used
         )
         
         self.history.append(report)
@@ -171,11 +175,15 @@ Your bearish case should include:
 Be persuasive but grounded in the data provided.
 """
         
-        response = self.llm_client.generate_analysis(
+        response, model_used = self.llm_client.generate_analysis_with_fallback(
             system_prompt=self.system_prompt,
             user_prompt=prompt,
-            model=self.model
+            model=self.model,
+            last_successful_model=get_last_successful_model()
         )
+        
+        if response.finish_reason in ["stop", "length"]:
+            set_last_successful_model(model_used)
         
         report = AgentReport(
             agent_name=self.name,
@@ -188,7 +196,7 @@ Be persuasive but grounded in the data provided.
             metrics={'debate_round': data.get('debate_round', 1)},
             recommendation="SELL",
             latency_ms=response.latency_ms,
-            model_used=self.model
+            model_used=model_used
         )
         
         self.history.append(report)

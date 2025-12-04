@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Dict, List, Any, Optional
 from dataclasses import dataclass
 
-from .base import BaseAgent, AgentReport
+from .base import BaseAgent, AgentReport, get_last_successful_model, set_last_successful_model
 from ..config import AGENT_SYSTEM_PROMPTS
 
 
@@ -95,11 +95,15 @@ Format your response clearly with these specific fields.
 Be decisive - the market rewards conviction.
 """
         
-        response = self.llm_client.generate_analysis(
+        response, model_used = self.llm_client.generate_analysis_with_fallback(
             system_prompt=self.system_prompt,
             user_prompt=prompt,
-            model=self.model
+            model=self.model,
+            last_successful_model=get_last_successful_model()
         )
+        
+        if response.finish_reason in ["stop", "length"]:
+            set_last_successful_model(model_used)
         
         decision = self._parse_decision(response.content, symbol, current_price)
         
@@ -120,7 +124,7 @@ Be decisive - the market rewards conviction.
             },
             recommendation=decision.action,
             latency_ms=response.latency_ms,
-            model_used=self.model
+            model_used=model_used
         )
         
         self.history.append(report)
@@ -286,11 +290,15 @@ If REJECTING, explain why and suggest modifications.
 If APPROVING, confirm the risk parameters are acceptable.
 """
         
-        response = self.llm_client.generate_analysis(
+        response, model_used = self.llm_client.generate_analysis_with_fallback(
             system_prompt=self.system_prompt,
             user_prompt=prompt,
-            model=self.model
+            model=self.model,
+            last_successful_model=get_last_successful_model()
         )
+        
+        if response.finish_reason in ["stop", "length"]:
+            set_last_successful_model(model_used)
         
         approved = self._parse_approval(response.content)
         
@@ -309,7 +317,7 @@ If APPROVING, confirm the risk parameters are acceptable.
             },
             recommendation="APPROVED" if approved else "REJECTED",
             latency_ms=response.latency_ms,
-            model_used=self.model
+            model_used=model_used
         )
         
         self.history.append(report)
