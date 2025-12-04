@@ -363,6 +363,77 @@ class OllamaClient:
                 latency_ms=latency_ms
             )
     
+    def chat_with_fallback(
+        self,
+        messages: List[ChatMessage],
+        primary_model: str,
+        fallback_chain: List[str],
+        temperature: float = 0.7,
+        max_tokens: Optional[int] = None,
+        stream: bool = False,
+        last_successful_model: Optional[str] = None
+    ) -> Tuple[ChatResponse, str]:
+        """
+        Send a chat request with automatic fallback to backup models on failure.
+        
+        This method tries the primary model first, then falls back through
+        the chain until one succeeds. Optionally prioritizes a recently-successful model.
+        
+        Args:
+            messages: List of chat messages
+            primary_model: Primary model to try first
+            fallback_chain: List of fallback models (in priority order)
+            temperature: Sampling temperature (0.0-2.0)
+            max_tokens: Maximum tokens to generate
+            stream: Whether to stream (not supported with fallback)
+            last_successful_model: If set, try this model first (it worked recently)
+            
+        Returns:
+            Tuple of (ChatResponse, model_used) - the response and which model succeeded
+        """
+        from .config import EMERGENCY_FALLBACK_MODEL
+        
+        models_to_try = []
+        
+        if last_successful_model and last_successful_model != primary_model:
+            models_to_try.append(last_successful_model)
+        
+        models_to_try.append(primary_model)
+        
+        for fallback in fallback_chain:
+            if fallback not in models_to_try:
+                models_to_try.append(fallback)
+        
+        if EMERGENCY_FALLBACK_MODEL not in models_to_try:
+            models_to_try.append(EMERGENCY_FALLBACK_MODEL)
+        
+        last_error = None
+        
+        for model in models_to_try:
+            response = self.chat(
+                messages=messages,
+                model=model,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                stream=False
+            )
+            
+            if response.finish_reason in ["stop", "length"]:
+                return (response, model)
+            
+            if response.finish_reason == "validation_error":
+                return (response, model)
+            
+            last_error = response.content
+        
+        final_response = ChatResponse(
+            content=f"All models failed. Last error: {last_error}",
+            model="none",
+            finish_reason="all_failed",
+            latency_ms=0
+        )
+        return (final_response, "none")
+    
     def _stream_chat(self, payload: Dict, start_time: float) -> Generator[str, None, ChatResponse]:
         """Stream chat response chunks"""
         full_content = ""
