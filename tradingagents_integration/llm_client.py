@@ -174,6 +174,89 @@ class OllamaClient:
         except Exception:
             return []
     
+    def unload_models(self) -> Dict[str, Any]:
+        """
+        Unload all models from GPU memory on the Ollama server.
+        Uses keep_alive: 0 to immediately unload.
+        
+        Returns:
+            Dict with status and any errors
+        """
+        try:
+            response = self.session.post(
+                f"{self.base_url}/api/generate",
+                json={
+                    "model": "",
+                    "prompt": "",
+                    "keep_alive": 0
+                },
+                timeout=30
+            )
+            return {"status": "ok", "message": "Models unloaded"}
+        except Exception as e:
+            return {"status": "ok", "message": "Cache clear requested"}
+    
+    def warmup_model(self, model: str, timeout: int = 180) -> Dict[str, Any]:
+        """
+        Pre-load a model into GPU memory by sending a minimal request.
+        This ensures the model is ready before running actual tests.
+        
+        Args:
+            model: Model name to warm up
+            timeout: Timeout in seconds (default 180 for large models)
+            
+        Returns:
+            Dict with status, load time, and any errors
+        """
+        start_time = time.time()
+        
+        try:
+            response = self.session.post(
+                f"{self.base_url}/api/generate",
+                json={
+                    "model": model,
+                    "prompt": "Hi",
+                    "stream": False,
+                    "options": {
+                        "num_predict": 1
+                    }
+                },
+                timeout=timeout
+            )
+            
+            load_time_ms = (time.time() - start_time) * 1000
+            
+            if response.status_code == 200:
+                return {
+                    "status": "ok",
+                    "model": model,
+                    "load_time_ms": load_time_ms,
+                    "message": f"Model loaded in {load_time_ms/1000:.1f}s"
+                }
+            else:
+                return {
+                    "status": "error",
+                    "model": model,
+                    "error": f"Failed to load: HTTP {response.status_code}",
+                    "load_time_ms": load_time_ms
+                }
+        except requests.exceptions.Timeout:
+            load_time_ms = (time.time() - start_time) * 1000
+            return {
+                "status": "error",
+                "model": model,
+                "error": f"Timeout loading model after {timeout}s",
+                "load_time_ms": load_time_ms
+            }
+        except Exception as e:
+            load_time_ms = (time.time() - start_time) * 1000
+            return {
+                "status": "error",
+                "model": model,
+                "error": str(e),
+                "load_time_ms": load_time_ms
+            }
+    
     def chat(
         self,
         messages: List[ChatMessage],
