@@ -24,20 +24,21 @@ st.set_page_config(
 
 TERMINAL_CSS = """
 <style>
-    /* === TERMINAL THEME: Black & Neon Green === */
+    /* === TERMINAL THEME: Black & Magenta (preserving red/green for stock data) === */
     
     /* Root variables for easy customization */
     :root {
-        --neon-green: #00ff41;
-        --neon-cyan: #00ffff;
         --neon-magenta: #ff00ff;
+        --neon-cyan: #00ffff;
         --neon-yellow: #ffff00;
-        --neon-orange: #ff6600;
+        --stock-green: #00ff41;
+        --stock-red: #ff4444;
         --terminal-black: #0a0a0a;
         --terminal-dark: #1a1a1a;
         --terminal-gray: #2a2a2a;
-        --glow-green: 0 0 10px #00ff41, 0 0 20px #00ff4180;
-        --glow-cyan: 0 0 10px #00ffff, 0 0 20px #00ffff80;
+        --text-light: #e0e0e0;
+        --glow-magenta: 0 0 5px #ff00ff40;
+        --glow-cyan: 0 0 5px #00ffff40;
     }
     
     /* Main container backgrounds */
@@ -52,57 +53,57 @@ TERMINAL_CSS = """
     /* Sidebar styling */
     section[data-testid="stSidebar"] {
         background-color: var(--terminal-dark) !important;
-        border-right: 1px solid var(--neon-green) !important;
+        border-right: 1px solid var(--neon-magenta) !important;
     }
     
     section[data-testid="stSidebar"] .stMarkdown {
-        color: var(--neon-green) !important;
+        color: var(--text-light) !important;
     }
     
-    /* Headers with neon glow */
+    /* Headers with subtle glow */
     h1, h2, h3 {
-        color: var(--neon-green) !important;
-        text-shadow: var(--glow-green) !important;
+        color: var(--neon-magenta) !important;
+        text-shadow: var(--glow-magenta) !important;
         font-family: 'Courier New', monospace !important;
     }
     
     h1 {
-        border-bottom: 2px solid var(--neon-green) !important;
+        border-bottom: 2px solid var(--neon-magenta) !important;
         padding-bottom: 10px !important;
     }
     
-    /* All text in terminal green */
+    /* Body text in light gray (neutral) */
     p, span, label, .stMarkdown {
-        color: var(--neon-green) !important;
+        color: var(--text-light) !important;
     }
     
     /* Input fields - terminal style */
     .stTextInput input, .stNumberInput input, .stTextArea textarea {
         background-color: var(--terminal-dark) !important;
-        color: var(--neon-green) !important;
-        border: 1px solid var(--neon-green) !important;
+        color: var(--text-light) !important;
+        border: 1px solid var(--neon-magenta) !important;
         border-radius: 0 !important;
         font-family: 'Courier New', monospace !important;
     }
     
     .stTextInput input:focus, .stNumberInput input:focus, .stTextArea textarea:focus {
-        box-shadow: var(--glow-green) !important;
+        box-shadow: var(--glow-magenta) !important;
         border-color: var(--neon-cyan) !important;
     }
     
     /* Select boxes */
     .stSelectbox > div > div {
         background-color: var(--terminal-dark) !important;
-        color: var(--neon-green) !important;
-        border: 1px solid var(--neon-green) !important;
+        color: var(--text-light) !important;
+        border: 1px solid var(--neon-magenta) !important;
         border-radius: 0 !important;
     }
     
-    /* Buttons - neon glow effect */
+    /* Buttons - magenta accent */
     .stButton > button {
         background-color: transparent !important;
-        color: var(--neon-green) !important;
-        border: 2px solid var(--neon-green) !important;
+        color: var(--neon-magenta) !important;
+        border: 2px solid var(--neon-magenta) !important;
         border-radius: 0 !important;
         font-family: 'Courier New', monospace !important;
         font-weight: bold !important;
@@ -112,9 +113,9 @@ TERMINAL_CSS = """
     }
     
     .stButton > button:hover {
-        background-color: var(--neon-green) !important;
+        background-color: var(--neon-magenta) !important;
         color: var(--terminal-black) !important;
-        box-shadow: var(--glow-green) !important;
+        box-shadow: var(--glow-magenta) !important;
     }
     
     /* Primary buttons - cyan accent */
@@ -128,30 +129,30 @@ TERMINAL_CSS = """
         box-shadow: var(--glow-cyan) !important;
     }
     
-    /* Download buttons */
+    /* Download buttons - cyan */
     .stDownloadButton > button {
         background-color: transparent !important;
-        color: var(--neon-magenta) !important;
-        border: 2px solid var(--neon-magenta) !important;
+        color: var(--neon-cyan) !important;
+        border: 2px solid var(--neon-cyan) !important;
         border-radius: 0 !important;
     }
     
     .stDownloadButton > button:hover {
-        background-color: var(--neon-magenta) !important;
+        background-color: var(--neon-cyan) !important;
         color: var(--terminal-black) !important;
-        box-shadow: 0 0 10px var(--neon-magenta), 0 0 20px var(--neon-magenta) !important;
+        box-shadow: var(--glow-cyan) !important;
     }
     
-    /* Metrics - high contrast */
+    /* Metrics - neutral color, let delta show red/green */
     [data-testid="stMetricValue"] {
         color: var(--neon-cyan) !important;
-        text-shadow: var(--glow-cyan) !important;
+        text-shadow: none !important;
         font-family: 'Courier New', monospace !important;
         font-size: 2rem !important;
     }
     
     [data-testid="stMetricLabel"] {
-        color: var(--neon-green) !important;
+        color: var(--text-light) !important;
         font-family: 'Courier New', monospace !important;
         text-transform: uppercase !important;
     }
@@ -160,46 +161,41 @@ TERMINAL_CSS = """
         font-family: 'Courier New', monospace !important;
     }
     
-    /* Positive/negative delta colors */
-    [data-testid="stMetricDelta"] svg {
-        stroke: currentColor !important;
-    }
-    
-    /* Tabs - neon underline */
+    /* Tabs - magenta underline */
     .stTabs [data-baseweb="tab-list"] {
         background-color: var(--terminal-dark) !important;
-        border-bottom: 1px solid var(--neon-green) !important;
+        border-bottom: 1px solid var(--neon-magenta) !important;
     }
     
     .stTabs [data-baseweb="tab"] {
-        color: var(--neon-green) !important;
+        color: var(--text-light) !important;
         font-family: 'Courier New', monospace !important;
         background-color: transparent !important;
     }
     
     .stTabs [aria-selected="true"] {
-        color: var(--neon-cyan) !important;
-        border-bottom: 3px solid var(--neon-cyan) !important;
-        text-shadow: var(--glow-cyan) !important;
+        color: var(--neon-magenta) !important;
+        border-bottom: 3px solid var(--neon-magenta) !important;
+        text-shadow: none !important;
     }
     
     /* Expanders */
     .streamlit-expanderHeader {
         background-color: var(--terminal-dark) !important;
-        color: var(--neon-green) !important;
-        border: 1px solid var(--neon-green) !important;
+        color: var(--text-light) !important;
+        border: 1px solid var(--neon-magenta) !important;
         font-family: 'Courier New', monospace !important;
     }
     
     .streamlit-expanderContent {
         background-color: var(--terminal-dark) !important;
-        border: 1px solid var(--neon-green) !important;
+        border: 1px solid var(--neon-magenta) !important;
         border-top: none !important;
     }
     
     /* DataFrames and tables */
     .stDataFrame {
-        border: 1px solid var(--neon-green) !important;
+        border: 1px solid var(--neon-magenta) !important;
     }
     
     .stDataFrame [data-testid="stTable"] {
@@ -211,13 +207,13 @@ TERMINAL_CSS = """
         background-color: var(--terminal-gray) !important;
         color: var(--neon-cyan) !important;
         font-family: 'Courier New', monospace !important;
-        border-bottom: 2px solid var(--neon-green) !important;
+        border-bottom: 2px solid var(--neon-magenta) !important;
     }
     
     /* Table cells */
     tbody tr td {
         background-color: var(--terminal-dark) !important;
-        color: var(--neon-green) !important;
+        color: var(--text-light) !important;
         font-family: 'Courier New', monospace !important;
         border-bottom: 1px solid var(--terminal-gray) !important;
     }
@@ -233,9 +229,9 @@ TERMINAL_CSS = """
         font-family: 'Courier New', monospace !important;
     }
     
-    /* Success alert */
+    /* Success alert - keep green for positive feedback */
     [data-testid="stAlert"][data-baseweb="notification"]:has([data-testid="stAlertContentSuccess"]) {
-        border-left: 4px solid var(--neon-green) !important;
+        border-left: 4px solid var(--stock-green) !important;
     }
     
     /* Warning alert */
@@ -244,10 +240,10 @@ TERMINAL_CSS = """
         color: var(--neon-yellow) !important;
     }
     
-    /* Error alert */
+    /* Error alert - keep red for errors */
     .stError {
-        border-left: 4px solid var(--neon-magenta) !important;
-        color: var(--neon-magenta) !important;
+        border-left: 4px solid var(--stock-red) !important;
+        color: var(--stock-red) !important;
     }
     
     /* Info alert */
@@ -258,29 +254,29 @@ TERMINAL_CSS = """
     
     /* Progress bar */
     .stProgress > div > div {
-        background-color: var(--neon-green) !important;
-        box-shadow: var(--glow-green) !important;
+        background-color: var(--neon-magenta) !important;
+        box-shadow: var(--glow-magenta) !important;
     }
     
     /* Slider */
     .stSlider [data-baseweb="slider"] [role="slider"] {
-        background-color: var(--neon-green) !important;
-        box-shadow: var(--glow-green) !important;
+        background-color: var(--neon-magenta) !important;
+        box-shadow: var(--glow-magenta) !important;
     }
     
     .stSlider [data-testid="stTickBar"] > div {
-        background-color: var(--neon-green) !important;
+        background-color: var(--neon-magenta) !important;
     }
     
     /* Checkbox and radio */
     .stCheckbox label, .stRadio label {
-        color: var(--neon-green) !important;
+        color: var(--text-light) !important;
         font-family: 'Courier New', monospace !important;
     }
     
     /* File uploader */
     [data-testid="stFileUploader"] {
-        border: 2px dashed var(--neon-green) !important;
+        border: 2px dashed var(--neon-magenta) !important;
         background-color: var(--terminal-dark) !important;
     }
     
@@ -292,7 +288,7 @@ TERMINAL_CSS = """
     /* Code blocks */
     .stCodeBlock {
         background-color: var(--terminal-dark) !important;
-        border: 1px solid var(--neon-green) !important;
+        border: 1px solid var(--neon-magenta) !important;
     }
     
     code {
@@ -308,13 +304,13 @@ TERMINAL_CSS = """
     
     /* Spinner */
     .stSpinner > div {
-        border-top-color: var(--neon-green) !important;
+        border-top-color: var(--neon-magenta) !important;
     }
     
     /* Horizontal rule */
     hr {
-        border-color: var(--neon-green) !important;
-        box-shadow: var(--glow-green) !important;
+        border-color: var(--neon-magenta) !important;
+        box-shadow: none !important;
     }
     
     /* Links */
@@ -325,28 +321,28 @@ TERMINAL_CSS = """
     
     a:hover {
         color: var(--neon-magenta) !important;
-        text-shadow: 0 0 10px var(--neon-magenta) !important;
+        text-shadow: none !important;
     }
     
     /* Multiselect */
     .stMultiSelect [data-baseweb="tag"] {
         background-color: var(--terminal-gray) !important;
-        color: var(--neon-green) !important;
-        border: 1px solid var(--neon-green) !important;
+        color: var(--text-light) !important;
+        border: 1px solid var(--neon-magenta) !important;
     }
     
     /* Date input */
     .stDateInput input {
         background-color: var(--terminal-dark) !important;
-        color: var(--neon-green) !important;
-        border: 1px solid var(--neon-green) !important;
+        color: var(--text-light) !important;
+        border: 1px solid var(--neon-magenta) !important;
     }
     
     /* Toast notifications */
     [data-testid="stToast"] {
         background-color: var(--terminal-dark) !important;
-        border: 1px solid var(--neon-green) !important;
-        color: var(--neon-green) !important;
+        border: 1px solid var(--neon-magenta) !important;
+        color: var(--text-light) !important;
     }
     
     /* Column dividers */
@@ -365,7 +361,7 @@ TERMINAL_CSS = """
     }
     
     ::-webkit-scrollbar-thumb {
-        background: var(--neon-green);
+        background: var(--neon-magenta);
         border-radius: 0;
     }
     
@@ -388,7 +384,7 @@ TERMINAL_CSS = """
     /* JSON viewer */
     .stJson {
         background-color: var(--terminal-dark) !important;
-        border: 1px solid var(--neon-green) !important;
+        border: 1px solid var(--neon-magenta) !important;
     }
     
     /* Caption text */
