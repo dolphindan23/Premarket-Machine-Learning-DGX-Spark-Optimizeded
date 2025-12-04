@@ -196,66 +196,70 @@ class OllamaClient:
         except Exception as e:
             return {"status": "ok", "message": "Cache clear requested"}
     
-    def warmup_model(self, model: str, timeout: int = 180) -> Dict[str, Any]:
+    def warmup_model(self, model: str, timeout: int = 180, max_retries: int = 2, retry_delay: float = 5.0) -> Dict[str, Any]:
         """
         Pre-load a model into GPU memory by sending a minimal request.
         This ensures the model is ready before running actual tests.
+        Includes automatic retry with backoff on failure.
         
         Args:
             model: Model name to warm up
             timeout: Timeout in seconds (default 180 for large models)
+            max_retries: Maximum number of retry attempts (default 2)
+            retry_delay: Seconds to wait between retries (default 5)
             
         Returns:
-            Dict with status, load time, and any errors
+            Dict with status, load time, attempts, and any errors
         """
         start_time = time.time()
+        last_error = None
         
-        try:
-            response = self.session.post(
-                f"{self.base_url}/api/generate",
-                json={
-                    "model": model,
-                    "prompt": "Hi",
-                    "stream": False,
-                    "options": {
-                        "num_predict": 1
+        for attempt in range(max_retries + 1):
+            attempt_start = time.time()
+            
+            try:
+                response = self.session.post(
+                    f"{self.base_url}/api/generate",
+                    json={
+                        "model": model,
+                        "prompt": "Hi",
+                        "stream": False,
+                        "options": {
+                            "num_predict": 1
+                        }
+                    },
+                    timeout=timeout
+                )
+                
+                load_time_ms = (time.time() - start_time) * 1000
+                
+                if response.status_code == 200:
+                    return {
+                        "status": "ok",
+                        "model": model,
+                        "load_time_ms": load_time_ms,
+                        "attempts": attempt + 1,
+                        "message": f"Model loaded in {load_time_ms/1000:.1f}s" + (f" (attempt {attempt + 1})" if attempt > 0 else "")
                     }
-                },
-                timeout=timeout
-            )
+                else:
+                    last_error = f"Failed to load: HTTP {response.status_code}"
+                    
+            except requests.exceptions.Timeout:
+                last_error = f"Timeout loading model after {timeout}s"
+            except Exception as e:
+                last_error = str(e)
             
-            load_time_ms = (time.time() - start_time) * 1000
-            
-            if response.status_code == 200:
-                return {
-                    "status": "ok",
-                    "model": model,
-                    "load_time_ms": load_time_ms,
-                    "message": f"Model loaded in {load_time_ms/1000:.1f}s"
-                }
-            else:
-                return {
-                    "status": "error",
-                    "model": model,
-                    "error": f"Failed to load: HTTP {response.status_code}",
-                    "load_time_ms": load_time_ms
-                }
-        except requests.exceptions.Timeout:
-            load_time_ms = (time.time() - start_time) * 1000
-            return {
-                "status": "error",
-                "model": model,
-                "error": f"Timeout loading model after {timeout}s",
-                "load_time_ms": load_time_ms
-            }
-        except Exception as e:
-            load_time_ms = (time.time() - start_time) * 1000
-            return {
-                "status": "error",
-                "model": model,
-                "error": str(e),
-                "load_time_ms": load_time_ms
-            }
+            if attempt < max_retries:
+                time.sleep(retry_delay)
+        
+        load_time_ms = (time.time() - start_time) * 1000
+        return {
+            "status": "error",
+            "model": model,
+            "error": f"{last_error} (after {max_retries + 1} attempts)",
+            "load_time_ms": load_time_ms,
+            "attempts": max_retries + 1
+        }
     
     def chat(
         self,
