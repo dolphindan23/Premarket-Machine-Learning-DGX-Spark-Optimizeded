@@ -13,7 +13,7 @@ from typing import Dict, Any, Optional
 import pandas as pd
 import numpy as np
 
-from .base import BaseAgent, AgentReport
+from .base import BaseAgent, AgentReport, get_last_successful_model, set_last_successful_model
 from ..config import AGENT_SYSTEM_PROMPTS
 
 
@@ -68,11 +68,15 @@ Provide:
 4. Investment thesis summary
 """
         
-        response = self.llm_client.generate_analysis(
+        response, model_used = self.llm_client.generate_analysis_with_fallback(
             system_prompt=self.system_prompt,
             user_prompt=prompt,
-            model=self.model
+            model=self.model,
+            last_successful_model=get_last_successful_model()
         )
+        
+        if response.finish_reason in ["stop", "length"]:
+            set_last_successful_model(model_used)
         
         report = AgentReport(
             agent_name=self.name,
@@ -85,7 +89,7 @@ Provide:
             metrics=fundamental_data,
             recommendation=self._extract_recommendation(response.content),
             latency_ms=response.latency_ms,
-            model_used=self.model
+            model_used=model_used
         )
         
         self.history.append(report)
@@ -178,11 +182,15 @@ Based on these technical sentiment indicators, assess:
 4. Confidence level (0-100%)
 """
         
-        response = self.llm_client.generate_analysis(
+        response, model_used = self.llm_client.generate_analysis_with_fallback(
             system_prompt=self.system_prompt,
             user_prompt=prompt,
-            model=self.model
+            model=self.model,
+            last_successful_model=get_last_successful_model()
         )
+        
+        if response.finish_reason in ["stop", "length"]:
+            set_last_successful_model(model_used)
         
         report = AgentReport(
             agent_name=self.name,
@@ -195,7 +203,7 @@ Based on these technical sentiment indicators, assess:
             metrics=sentiment_data,
             recommendation=self._extract_recommendation(response.content),
             latency_ms=response.latency_ms,
-            model_used=self.model
+            model_used=model_used
         )
         
         self.history.append(report)
@@ -304,11 +312,15 @@ Without specific news feeds, focus on:
 4. Confidence level (0-100%)
 """
         
-        response = self.llm_client.generate_analysis(
+        response, model_used = self.llm_client.generate_analysis_with_fallback(
             system_prompt=self.system_prompt,
             user_prompt=prompt,
-            model=self.model
+            model=self.model,
+            last_successful_model=get_last_successful_model()
         )
+        
+        if response.finish_reason in ["stop", "length"]:
+            set_last_successful_model(model_used)
         
         report = AgentReport(
             agent_name=self.name,
@@ -321,7 +333,7 @@ Without specific news feeds, focus on:
             metrics=context,
             recommendation=self._extract_recommendation(response.content),
             latency_ms=response.latency_ms,
-            model_used=self.model
+            model_used=model_used
         )
         
         self.history.append(report)
@@ -418,11 +430,15 @@ Provide:
 5. Confidence level (0-100%)
 """
         
-        response = self.llm_client.generate_analysis(
+        response, model_used = self.llm_client.generate_analysis_with_fallback(
             system_prompt=self.system_prompt,
             user_prompt=prompt,
-            model=self.model
+            model=self.model,
+            last_successful_model=get_last_successful_model()
         )
+        
+        if response.finish_reason in ["stop", "length"]:
+            set_last_successful_model(model_used)
         
         report = AgentReport(
             agent_name=self.name,
@@ -435,7 +451,7 @@ Provide:
             metrics=technicals,
             recommendation=self._extract_recommendation(response.content),
             latency_ms=response.latency_ms,
-            model_used=self.model
+            model_used=model_used
         )
         
         self.history.append(report)
