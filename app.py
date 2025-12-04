@@ -15,12 +15,8 @@ from utils.predictor import StockPredictor
 from utils.pattern_detector import PatternDetector
 from utils.prediction_history_db import get_prediction_db
 
-from utils.app_gate import check_access, render_trial_banner, render_expired_trial_page, handle_checkout_callback
-from utils.auth import render_user_menu
-from utils.landing_page import render_landing_page
-
 st.set_page_config(
-    page_title="PreMarketML - AI Stock Predictions",
+    page_title="Stock Market AI Predictor",
     page_icon="📈",
     layout="wide",
     initial_sidebar_state="expanded"
@@ -405,22 +401,6 @@ TERMINAL_CSS = """
 """
 
 st.markdown(TERMINAL_CSS, unsafe_allow_html=True)
-
-handle_checkout_callback()
-
-access_state = check_access()
-
-if access_state['show_landing']:
-    render_landing_page()
-    st.stop()
-
-if access_state['show_pricing']:
-    render_expired_trial_page(access_state['user'])
-    st.stop()
-
-if access_state['show_app']:
-    render_user_menu()
-    render_trial_banner(access_state['access_info'])
 
 if 'theme' not in st.session_state:
     st.session_state.theme = 'dark'
