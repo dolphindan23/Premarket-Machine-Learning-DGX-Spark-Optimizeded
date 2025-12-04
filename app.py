@@ -4105,10 +4105,11 @@ elif st.session_state.active_tab == "🤖 AI Agents":
     st.markdown("---")
     
     if 'ollama_config' not in st.session_state:
+        from tradingagents_integration.config import RECOMMENDED_DEEP_MODEL, RECOMMENDED_QUICK_MODEL
         st.session_state.ollama_config = {
             'server_url': 'https://ollama.croptech.ai',
-            'deep_model': 'llama3.1:8b',
-            'quick_model': 'llama3.2:3b',
+            'deep_model': RECOMMENDED_DEEP_MODEL,
+            'quick_model': RECOMMENDED_QUICK_MODEL,
             'connected': False,
             'models': []
         }
@@ -4545,63 +4546,84 @@ elif st.session_state.active_tab == "🤖 AI Agents":
         
         st.markdown("---")
         
-        st.markdown("### 🧠 Model Selection")
+        st.markdown("### 🧠 Model Configuration")
         
-        available_models = st.session_state.ollama_config.get('models', [])
+        from tradingagents_integration.config import RECOMMENDED_DEEP_MODEL, RECOMMENDED_QUICK_MODEL
         
-        if available_models:
-            deep_model = st.selectbox(
-                "Deep Thinking Model (for complex analysis)",
-                available_models,
-                index=available_models.index(st.session_state.ollama_config['deep_model']) 
-                    if st.session_state.ollama_config['deep_model'] in available_models else 0,
-                help="Larger models for research debate and trading decisions"
-            )
-            st.session_state.ollama_config['deep_model'] = deep_model
+        st.success(f"""
+        **✅ Optimized Models for DGX Spark GB10:**
+        - 🧠 **Deep Thinker:** `{RECOMMENDED_DEEP_MODEL}` — Complex analysis & trading decisions
+        - ⚡ **Quick Thinker:** `{RECOMMENDED_QUICK_MODEL}` — Fast analyst reports
+        
+        *These models are pre-tested and stable for multi-agent analysis.*
+        """)
+        
+        st.caption(f"Currently using: Deep = `{st.session_state.ollama_config['deep_model']}` | Quick = `{st.session_state.ollama_config['quick_model']}`")
+        
+        with st.expander("🔧 Advanced Model Selection (Expert Only)", expanded=False):
+            st.warning("⚠️ **Warning:** Switching models can cause loading delays and instability. The default models are recommended for best results.")
             
-            quick_model = st.selectbox(
-                "Quick Thinking Model (for fast analysis)",
-                available_models,
-                index=available_models.index(st.session_state.ollama_config['quick_model']) 
-                    if st.session_state.ollama_config['quick_model'] in available_models else 0,
-                help="Smaller, faster models for analyst reports"
-            )
-            st.session_state.ollama_config['quick_model'] = quick_model
-        else:
-            if st.session_state.ollama_config.get('connected', False):
-                st.info("🔍 **No models found on server.** Pull models with: `ollama pull llama3.1:8b`")
-            else:
-                st.caption("💡 Connect to Ollama server above to see available models")
+            available_models = st.session_state.ollama_config.get('models', [])
             
-            manual_deep = st.text_input(
-                "Deep Thinking Model",
-                value=st.session_state.ollama_config['deep_model'],
-                key="manual_deep_model",
-                help="Enter model name manually (e.g., llama3.1:8b, qwen2.5:32b)"
-            )
-            if manual_deep:
-                st.session_state.ollama_config['deep_model'] = manual_deep
+            if available_models:
+                deep_model = st.selectbox(
+                    "Deep Thinking Model",
+                    available_models,
+                    index=available_models.index(st.session_state.ollama_config['deep_model']) 
+                        if st.session_state.ollama_config['deep_model'] in available_models else 0,
+                    help="Larger models for research debate and trading decisions"
+                )
+                st.session_state.ollama_config['deep_model'] = deep_model
                 
-            manual_quick = st.text_input(
-                "Quick Thinking Model", 
-                value=st.session_state.ollama_config['quick_model'],
-                key="manual_quick_model",
-                help="Enter model name manually (e.g., llama3.2:3b, phi3:mini)"
-            )
-            if manual_quick:
-                st.session_state.ollama_config['quick_model'] = manual_quick
+                quick_model = st.selectbox(
+                    "Quick Thinking Model",
+                    available_models,
+                    index=available_models.index(st.session_state.ollama_config['quick_model']) 
+                        if st.session_state.ollama_config['quick_model'] in available_models else 0,
+                    help="Smaller, faster models for analyst reports"
+                )
+                st.session_state.ollama_config['quick_model'] = quick_model
+            else:
+                if st.session_state.ollama_config.get('connected', False):
+                    st.info("🔍 **No models found on server.** Pull models with: `ollama pull gpt-oss20b`")
+                else:
+                    st.caption("💡 Connect to Ollama server above to see available models")
+                
+                manual_deep = st.text_input(
+                    "Deep Thinking Model",
+                    value=st.session_state.ollama_config['deep_model'],
+                    key="manual_deep_model",
+                    help="Enter model name manually"
+                )
+                if manual_deep:
+                    st.session_state.ollama_config['deep_model'] = manual_deep
+                    
+                manual_quick = st.text_input(
+                    "Quick Thinking Model", 
+                    value=st.session_state.ollama_config['quick_model'],
+                    key="manual_quick_model",
+                    help="Enter model name manually"
+                )
+                if manual_quick:
+                    st.session_state.ollama_config['quick_model'] = manual_quick
+            
+            if st.button("🔄 Reset to Defaults"):
+                st.session_state.ollama_config['deep_model'] = RECOMMENDED_DEEP_MODEL
+                st.session_state.ollama_config['quick_model'] = RECOMMENDED_QUICK_MODEL
+                st.success("Models reset to defaults!")
+                st.rerun()
         
         st.markdown("---")
         
-        st.markdown("### 📖 Recommended Models")
+        st.markdown("### 📖 Available Model Tiers")
         
-        st.markdown("""
-        | Tier | Deep Model | Quick Model | VRAM Required |
-        |------|------------|-------------|---------------|
-        | 🔥 **High-End** | llama3.1:70b | llama3.2:8b | 64GB+ (DGX, A100) |
-        | ⚡ **Mid-Range** | qwen2.5:32b | mistral:7b | 32GB+ (4090, A6000) |
-        | 💚 **Budget** | llama3.1:8b | llama3.2:3b | 16GB+ (3080, 4080) |
-        | 🪶 **Minimal** | phi3:mini | phi3:mini | 8GB+ |
+        st.markdown(f"""
+        | Tier | Deep Model | Quick Model | Hardware |
+        |------|------------|-------------|----------|
+        | 🎯 **DGX Spark (Default)** | {RECOMMENDED_DEEP_MODEL} | {RECOMMENDED_QUICK_MODEL} | DGX Spark GB10 |
+        | 🔥 **High-End** | llama3.1:70b | llama3.2:8b | 64GB+ VRAM |
+        | ⚡ **Mid-Range** | qwen2.5:32b | mistral:7b | 32GB+ VRAM |
+        | 💚 **Budget** | llama3.1:8b | llama3.2:3b | 16GB+ VRAM |
         """)
         
         st.markdown("---")

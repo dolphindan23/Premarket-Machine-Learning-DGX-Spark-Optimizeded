@@ -10,6 +10,10 @@ from dataclasses import dataclass, field
 from typing import Dict, Optional, List
 
 
+RECOMMENDED_DEEP_MODEL = "gpt-oss20b:latest"
+RECOMMENDED_QUICK_MODEL = "deepseek-r1:8b"
+
+
 @dataclass
 class TradingAgentsConfig:
     """
@@ -17,16 +21,16 @@ class TradingAgentsConfig:
     
     Attributes:
         ollama_base_url: URL to your Ollama server (e.g., http://192.168.1.100:11434)
-        deep_think_model: Model for complex analysis (e.g., llama3.1:70b, qwen2.5:32b)
-        quick_think_model: Model for quick responses (e.g., llama3.2:8b, mistral:7b)
+        deep_think_model: Model for complex analysis (default: gpt-oss20b for DGX Spark)
+        quick_think_model: Model for quick responses (default: deepseek-r1:8b)
         max_debate_rounds: Number of bull/bear debate rounds
         max_risk_rounds: Number of risk assessment rounds
         temperature: LLM temperature for creativity (0.0-1.0)
         request_timeout: Timeout for LLM requests in seconds
     """
     ollama_base_url: str = "https://ollama.croptech.ai"
-    deep_think_model: str = "llama3.1:8b"
-    quick_think_model: str = "llama3.2:3b"
+    deep_think_model: str = RECOMMENDED_DEEP_MODEL
+    quick_think_model: str = RECOMMENDED_QUICK_MODEL
     max_debate_rounds: int = 2
     max_risk_rounds: int = 1
     temperature: float = 0.7
@@ -91,8 +95,8 @@ class TradingAgentsConfig:
         """Create config from dictionary"""
         return cls(
             ollama_base_url=data.get("ollama_base_url", "https://ollama.croptech.ai"),
-            deep_think_model=data.get("deep_think_model", "llama3.1:8b"),
-            quick_think_model=data.get("quick_think_model", "llama3.2:3b"),
+            deep_think_model=data.get("deep_think_model", RECOMMENDED_DEEP_MODEL),
+            quick_think_model=data.get("quick_think_model", RECOMMENDED_QUICK_MODEL),
             max_debate_rounds=data.get("max_debate_rounds", 2),
             max_risk_rounds=data.get("max_risk_rounds", 1),
             temperature=data.get("temperature", 0.7),
@@ -107,10 +111,16 @@ DEFAULT_CONFIG = TradingAgentsConfig()
 
 
 RECOMMENDED_MODELS = {
+    "dgx_spark": {
+        "deep_think": RECOMMENDED_DEEP_MODEL,
+        "quick_think": RECOMMENDED_QUICK_MODEL,
+        "description": "Optimized for DGX Spark GB10 - tested and stable",
+        "vram_required": "128GB unified"
+    },
     "high_end": {
         "deep_think": "llama3.1:70b",
         "quick_think": "llama3.2:8b",
-        "description": "Best quality - requires 64GB+ VRAM (A100, H100, or DGX Spark)",
+        "description": "Best quality - requires 64GB+ VRAM (A100, H100)",
         "vram_required": "64GB+"
     },
     "mid_range": {
@@ -124,12 +134,6 @@ RECOMMENDED_MODELS = {
         "quick_think": "llama3.2:3b",
         "description": "Consumer-friendly - runs on 16GB+ VRAM (RTX 3080, 4080)",
         "vram_required": "16GB+"
-    },
-    "minimal": {
-        "deep_think": "phi3:mini",
-        "quick_think": "phi3:mini",
-        "description": "Minimal resources - runs on 8GB+ VRAM",
-        "vram_required": "8GB+"
     }
 }
 
