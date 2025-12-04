@@ -392,9 +392,11 @@ def render_compact_market_bar():
     if indices:
         for name, data in list(indices.items())[:2]:
             change_pct = data.get('change_pct', 0)
-            color = "#00ff88" if change_pct >= 0 else "#ff4444"
-            sign = "+" if change_pct >= 0 else ""
-            index_html += f"<span style='color: {color}; font-weight: bold; margin-right: 15px;'>{name}: {sign}{change_pct:.1f}%</span>"
+            if change_pct >= 0:
+                pct_html = f"<span style='color:#00ff00;font-weight:900;'>+{change_pct:.1f}%</span>"
+            else:
+                pct_html = f"<span style='color:#ff0000;font-weight:900;'>{change_pct:.1f}%</span>"
+            index_html += f"<span style='margin-right: 15px;'>{name}: {pct_html}</span>"
     
     sp500_gainers = summary.get('sp500_gainers')
     sp500_losers = summary.get('sp500_losers')
@@ -409,30 +411,30 @@ def render_compact_market_bar():
     if sp500_gainers is not None and not sp500_gainers.empty:
         row = sp500_gainers.iloc[0]
         pct = row.get('Change %', 0)
-        sp500_gainer = f"<span style='color: #ccc;'>S&P:</span> <b>{row.get('Symbol', 'N/A')}</b> <span style='color: #00ff88; font-weight: 800; font-size: 1.1em;'>+{pct:.1f}%</span>"
+        sp500_gainer = f"S&P: {row.get('Symbol', 'N/A')} <span style='color:#00ff00;font-weight:900;'>+{pct:.1f}%</span>"
     else:
-        sp500_gainer = "<span style='color: #888;'>S&P: --</span>"
+        sp500_gainer = "S&P: --"
     
     if sp500_losers is not None and not sp500_losers.empty:
         row = sp500_losers.iloc[0]
         pct = row.get('Change %', 0)
-        sp500_loser = f"<span style='color: #ccc;'>S&P:</span> <b>{row.get('Symbol', 'N/A')}</b> <span style='color: #ff4444; font-weight: 800; font-size: 1.1em;'>{pct:.1f}%</span>"
+        sp500_loser = f"S&P: {row.get('Symbol', 'N/A')} <span style='color:#ff0000;font-weight:900;'>{pct:.1f}%</span>"
     else:
-        sp500_loser = "<span style='color: #888;'>S&P: --</span>"
+        sp500_loser = "S&P: --"
     
     if nasdaq_gainers is not None and not nasdaq_gainers.empty:
         row = nasdaq_gainers.iloc[0]
         pct = row.get('Change %', 0)
-        nasdaq_gainer = f"<span style='color: #ccc;'>NASDAQ:</span> <b>{row.get('Symbol', 'N/A')}</b> <span style='color: #00ff88; font-weight: 800; font-size: 1.1em;'>+{pct:.1f}%</span>"
+        nasdaq_gainer = f"NASDAQ: {row.get('Symbol', 'N/A')} <span style='color:#00ff00;font-weight:900;'>+{pct:.1f}%</span>"
     else:
-        nasdaq_gainer = "<span style='color: #888;'>NASDAQ: --</span>"
+        nasdaq_gainer = "NASDAQ: --"
     
     if nasdaq_losers is not None and not nasdaq_losers.empty:
         row = nasdaq_losers.iloc[0]
         pct = row.get('Change %', 0)
-        nasdaq_loser = f"<span style='color: #ccc;'>NASDAQ:</span> <b>{row.get('Symbol', 'N/A')}</b> <span style='color: #ff4444; font-weight: 800; font-size: 1.1em;'>{pct:.1f}%</span>"
+        nasdaq_loser = f"NASDAQ: {row.get('Symbol', 'N/A')} <span style='color:#ff0000;font-weight:900;'>{pct:.1f}%</span>"
     else:
-        nasdaq_loser = "<span style='color: #888;'>NASDAQ: --</span>"
+        nasdaq_loser = "NASDAQ: --"
     
     freshness = get_data_freshness_info()
     
