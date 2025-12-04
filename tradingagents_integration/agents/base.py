@@ -6,9 +6,21 @@ Provides the foundation for all specialized trading agents.
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Any
+from typing import Dict, List, Optional, Any, Tuple
 from datetime import datetime
 import json
+
+_last_successful_model: Optional[str] = None
+
+def get_last_successful_model() -> Optional[str]:
+    """Get the last model that successfully responded"""
+    global _last_successful_model
+    return _last_successful_model
+
+def set_last_successful_model(model: str):
+    """Set the last model that successfully responded"""
+    global _last_successful_model
+    _last_successful_model = model
 
 
 @dataclass
@@ -160,3 +172,56 @@ Be concise but thorough. Focus on actionable insights.
         elif any(word in text_lower for word in ['hold', 'neutral', 'wait']):
             return "HOLD"
         return None
+    
+    def _chat_with_fallback(
+        self,
+        messages: List[Any],
+        fallback_chain: Optional[List[str]] = None,
+        temperature: float = 0.7,
+        max_tokens: Optional[int] = None
+    ) -> Tuple[Any, str]:
+        """
+        Send a chat request with automatic fallback support.
+        
+        Uses the fallback chain from config if available, otherwise
+        falls back to direct chat with the primary model.
+        
+        Args:
+            messages: List of ChatMessage objects
+            fallback_chain: Optional list of fallback models
+            temperature: Sampling temperature
+            max_tokens: Maximum tokens to generate
+            
+        Returns:
+            Tuple of (ChatResponse, model_used)
+        """
+        from ..config import FALLBACK_MODEL_CHAIN
+        
+        chain = fallback_chain or FALLBACK_MODEL_CHAIN
+        last_successful = get_last_successful_model()
+        
+        if hasattr(self.llm_client, 'chat_with_fallback'):
+            response, model_used = self.llm_client.chat_with_fallback(
+                messages=messages,
+                primary_model=self.model,
+                fallback_chain=chain,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                last_successful_model=last_successful
+            )
+            
+            if response.finish_reason in ["stop", "length"]:
+                set_last_successful_model(model_used)
+            
+            return response, model_used
+        else:
+            response = self.llm_client.chat(
+                messages=messages,
+                model=self.model,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                stream=False
+            )
+            if response.finish_reason in ["stop", "length"]:
+                set_last_successful_model(self.model)
+            return response, self.model
