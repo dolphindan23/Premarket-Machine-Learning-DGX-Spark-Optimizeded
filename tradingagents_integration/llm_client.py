@@ -6,10 +6,46 @@ OpenAI-compatible LLM backend for local inference.
 """
 
 import json
+import re
 import time
 import requests
-from typing import Dict, List, Optional, Generator, Any
+from typing import Dict, List, Optional, Generator, Any, Tuple
 from dataclasses import dataclass
+
+
+def validate_response(content: str, min_length: int = 0) -> Tuple[bool, str]:
+    """
+    Validate LLM response for garbage/repetition patterns.
+    
+    Args:
+        content: The response content to validate
+        min_length: Minimum acceptable length (default 0 for short answers)
+    
+    Returns:
+        Tuple of (is_valid, error_message)
+    """
+    if not content or len(content.strip()) == 0:
+        return False, "Response is empty"
+    
+    if min_length > 0 and len(content.strip()) < min_length:
+        return False, f"Response too short (expected at least {min_length} chars)"
+    
+    repeated_char = re.search(r'(.)\1{15,}', content)
+    if repeated_char:
+        char = repeated_char.group(1)
+        return False, f"Model output corrupted (repeated '{char}' detected). Try re-pulling the model: `ollama pull <model_name>`"
+    
+    repeated_pattern = re.search(r'(.{2,10})\1{8,}', content)
+    if repeated_pattern:
+        pattern = repeated_pattern.group(1)[:10]
+        return False, f"Model stuck in repetition loop ('{pattern}...'). Try a different model or lower temperature."
+    
+    if len(content) > 100:
+        unique_chars = len(set(content.lower()))
+        if unique_chars < 5:
+            return False, "Model output appears corrupted (very low character diversity). The model may need to be re-downloaded."
+    
+    return True, ""
 
 
 @dataclass
@@ -179,9 +215,20 @@ class OllamaClient:
                     data = response.json()
                     choice = data.get("choices", [{}])[0]
                     message = choice.get("message", {})
+                    content = message.get("content", "")
+                    
+                    is_valid, validation_error = validate_response(content)
+                    if not is_valid:
+                        return ChatResponse(
+                            content=f"⚠️ {validation_error}",
+                            model=data.get("model", model),
+                            finish_reason="validation_error",
+                            usage=data.get("usage"),
+                            latency_ms=latency_ms
+                        )
                     
                     return ChatResponse(
-                        content=message.get("content", ""),
+                        content=content,
                         model=data.get("model", model),
                         finish_reason=choice.get("finish_reason", "stop"),
                         usage=data.get("usage"),
@@ -252,6 +299,16 @@ class OllamaClient:
                             continue
             
             latency_ms = (time.time() - start_time) * 1000
+            
+            is_valid, validation_error = validate_response(full_content)
+            if not is_valid:
+                return ChatResponse(
+                    content=f"⚠️ {validation_error}",
+                    model=model,
+                    finish_reason="validation_error",
+                    latency_ms=latency_ms
+                )
+            
             return ChatResponse(
                 content=full_content,
                 model=model,
@@ -267,6 +324,53 @@ class OllamaClient:
                 finish_reason="error",
                 latency_ms=latency_ms
             )
+    
+    def test_model(self, model: str) -> Dict[str, Any]:
+        """
+        Quick test to verify a model is working properly.
+        
+        Args:
+            model: Model name to test
+            
+        Returns:
+            Dict with test results including status, response quality, and any issues
+        """
+        test_prompt = "What is 2+2? Reply with just the number."
+        
+        try:
+            response = self.chat(
+                [ChatMessage(role="user", content=test_prompt)],
+                model=model,
+                temperature=0.1,
+                max_tokens=50
+            )
+            
+            if response.finish_reason in ["error", "timeout", "connection_error", "validation_error"]:
+                return {
+                    "status": "error",
+                    "model": model,
+                    "error": response.content,
+                    "latency_ms": response.latency_ms
+                }
+            
+            content = response.content.strip()
+            has_answer = "4" in content
+            
+            return {
+                "status": "ok" if has_answer else "warning",
+                "model": model,
+                "response": content[:100],
+                "latency_ms": response.latency_ms,
+                "warning": None if has_answer else "Model responded but answer quality may be low"
+            }
+            
+        except Exception as e:
+            return {
+                "status": "error",
+                "model": model,
+                "error": str(e),
+                "latency_ms": 0
+            }
     
     def generate_analysis(
         self,
