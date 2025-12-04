@@ -4406,7 +4406,7 @@ elif st.session_state.active_tab == "🤖 AI Agents":
         
         server_options = {
             "Cloudflare Tunnel (ollama.croptech.ai)": "https://ollama.croptech.ai",
-            "Jetson Thor Local Ollama": "http://localhost:11434",
+            "Local Ollama (localhost:11434)": "http://localhost:11434",
             "Custom Server": "custom"
         }
         
@@ -4414,7 +4414,7 @@ elif st.session_state.active_tab == "🤖 AI Agents":
         if current_url == "https://ollama.croptech.ai":
             default_option = "Cloudflare Tunnel (ollama.croptech.ai)"
         elif current_url == "http://localhost:11434":
-            default_option = "Jetson Thor Local Ollama"
+            default_option = "Local Ollama (localhost:11434)"
         else:
             default_option = "Custom Server"
         
