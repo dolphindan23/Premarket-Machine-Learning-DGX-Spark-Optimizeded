@@ -284,46 +284,46 @@ def render_market_header():
     with col2:
         st.markdown("**🏆 Top Gainers**")
         
-        st.caption("S&P 500:")
+        st.markdown("<span style='font-weight: bold; color: #888;'>S&P 500:</span>", unsafe_allow_html=True)
         sp500_gainers = summary.get('sp500_gainers')
         if sp500_gainers is not None and not sp500_gainers.empty:
             for _, row in sp500_gainers.head(2).iterrows():
                 change = row.get('Change %', 0)
                 symbol = row.get('Symbol', 'N/A')
-                st.markdown(f"<span style='color: #00ff88;'>▲ {symbol}: +{change:.2f}%</span>", unsafe_allow_html=True)
+                st.markdown(f"<span style='color: #00ff88; font-weight: bold; font-size: 1.05em;'>▲ {symbol}: +{change:.2f}%</span>", unsafe_allow_html=True)
         else:
             st.caption("Loading...")
         
-        st.caption("NASDAQ:")
+        st.markdown("<span style='font-weight: bold; color: #888;'>NASDAQ:</span>", unsafe_allow_html=True)
         nasdaq_gainers = summary.get('nasdaq_gainers')
         if nasdaq_gainers is not None and not nasdaq_gainers.empty:
             for _, row in nasdaq_gainers.head(2).iterrows():
                 change = row.get('Change %', 0)
                 symbol = row.get('Symbol', 'N/A')
-                st.markdown(f"<span style='color: #00ff88;'>▲ {symbol}: +{change:.2f}%</span>", unsafe_allow_html=True)
+                st.markdown(f"<span style='color: #00ff88; font-weight: bold; font-size: 1.05em;'>▲ {symbol}: +{change:.2f}%</span>", unsafe_allow_html=True)
         else:
             st.caption("Loading...")
     
     with col3:
         st.markdown("**📉 Top Losers**")
         
-        st.caption("S&P 500:")
+        st.markdown("<span style='font-weight: bold; color: #888;'>S&P 500:</span>", unsafe_allow_html=True)
         sp500_losers = summary.get('sp500_losers')
         if sp500_losers is not None and not sp500_losers.empty:
             for _, row in sp500_losers.head(2).iterrows():
                 change = row.get('Change %', 0)
                 symbol = row.get('Symbol', 'N/A')
-                st.markdown(f"<span style='color: #ff4444;'>▼ {symbol}: {change:.2f}%</span>", unsafe_allow_html=True)
+                st.markdown(f"<span style='color: #ff4444; font-weight: bold; font-size: 1.05em;'>▼ {symbol}: {change:.2f}%</span>", unsafe_allow_html=True)
         else:
             st.caption("Loading...")
         
-        st.caption("NASDAQ:")
+        st.markdown("<span style='font-weight: bold; color: #888;'>NASDAQ:</span>", unsafe_allow_html=True)
         nasdaq_losers = summary.get('nasdaq_losers')
         if nasdaq_losers is not None and not nasdaq_losers.empty:
             for _, row in nasdaq_losers.head(2).iterrows():
                 change = row.get('Change %', 0)
                 symbol = row.get('Symbol', 'N/A')
-                st.markdown(f"<span style='color: #ff4444;'>▼ {symbol}: {change:.2f}%</span>", unsafe_allow_html=True)
+                st.markdown(f"<span style='color: #ff4444; font-weight: bold; font-size: 1.05em;'>▼ {symbol}: {change:.2f}%</span>", unsafe_allow_html=True)
         else:
             st.caption("Loading...")
     
@@ -394,7 +394,7 @@ def render_compact_market_bar():
             change_pct = data.get('change_pct', 0)
             color = "#00ff88" if change_pct >= 0 else "#ff4444"
             sign = "+" if change_pct >= 0 else ""
-            index_html += f"<span style='color: {color}; margin-right: 15px;'>{name}: {sign}{change_pct:.1f}%</span>"
+            index_html += f"<span style='color: {color}; font-weight: bold; margin-right: 15px;'>{name}: {sign}{change_pct:.1f}%</span>"
     
     sp500_gainers = summary.get('sp500_gainers')
     sp500_losers = summary.get('sp500_losers')
@@ -408,49 +408,50 @@ def render_compact_market_bar():
     
     if sp500_gainers is not None and not sp500_gainers.empty:
         row = sp500_gainers.iloc[0]
-        sp500_gainer = f"🏆 S&P: {row.get('Symbol', 'N/A')} +{row.get('Change %', 0):.1f}%"
+        sp500_gainer = f"<b>S&P:</b> {row.get('Symbol', 'N/A')} <b>+{row.get('Change %', 0):.1f}%</b>"
     
     if sp500_losers is not None and not sp500_losers.empty:
         row = sp500_losers.iloc[0]
-        sp500_loser = f"📉 S&P: {row.get('Symbol', 'N/A')} {row.get('Change %', 0):.1f}%"
+        sp500_loser = f"<b>S&P:</b> {row.get('Symbol', 'N/A')} <b>{row.get('Change %', 0):.1f}%</b>"
     
     if nasdaq_gainers is not None and not nasdaq_gainers.empty:
         row = nasdaq_gainers.iloc[0]
-        nasdaq_gainer = f"🏆 NASDAQ: {row.get('Symbol', 'N/A')} +{row.get('Change %', 0):.1f}%"
+        nasdaq_gainer = f"<b>NASDAQ:</b> {row.get('Symbol', 'N/A')} <b>+{row.get('Change %', 0):.1f}%</b>"
     else:
-        nasdaq_gainer = "🏆 NASDAQ: Loading..."
+        nasdaq_gainer = "<b>NASDAQ:</b> Loading..."
     
     if nasdaq_losers is not None and not nasdaq_losers.empty:
         row = nasdaq_losers.iloc[0]
-        nasdaq_loser = f"📉 NASDAQ: {row.get('Symbol', 'N/A')} {row.get('Change %', 0):.1f}%"
+        nasdaq_loser = f"<b>NASDAQ:</b> {row.get('Symbol', 'N/A')} <b>{row.get('Change %', 0):.1f}%</b>"
     else:
-        nasdaq_loser = "📉 NASDAQ: Loading..."
+        nasdaq_loser = "<b>NASDAQ:</b> Loading..."
     
     freshness = get_data_freshness_info()
     
     bar_html = f"""
     <div style="
         background: linear-gradient(90deg, #1a1a2e 0%, #16213e 50%, #1a1a2e 100%);
-        padding: 10px 15px;
+        padding: 12px 18px;
         border-radius: 8px;
         margin-bottom: 15px;
         display: flex;
         justify-content: space-between;
         align-items: center;
         flex-wrap: wrap;
-        gap: 8px;
+        gap: 10px;
         border: 1px solid #0f3460;
-        font-size: 0.85em;
+        font-size: 0.95em;
+        font-weight: 500;
     ">
-        <span style="color: {trend_color}; font-weight: bold;">
+        <span style="color: {trend_color}; font-weight: bold; font-size: 1.05em;">
             {trend_emoji} {description} ({score}/100)
         </span>
-        <span>{index_html}</span>
-        <span style="color: #00ff88;">{sp500_gainer}</span>
-        <span style="color: #ff4444;">{sp500_loser}</span>
-        <span style="color: #00ff88;">{nasdaq_gainer}</span>
-        <span style="color: #ff4444;">{nasdaq_loser}</span>
-        <span style="color: #888; font-size: 0.85em;">Kaggle • {freshness}</span>
+        <span style="font-weight: bold;">{index_html}</span>
+        <span style="color: #00ff88; font-weight: bold;">▲ {sp500_gainer}</span>
+        <span style="color: #ff4444; font-weight: bold;">▼ {sp500_loser}</span>
+        <span style="color: #00ff88; font-weight: bold;">▲ {nasdaq_gainer}</span>
+        <span style="color: #ff4444; font-weight: bold;">▼ {nasdaq_loser}</span>
+        <span style="color: #aaa; font-size: 0.85em;">Kaggle | {freshness}</span>
     </div>
     """
     
