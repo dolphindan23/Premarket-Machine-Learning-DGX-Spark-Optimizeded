@@ -641,6 +641,52 @@ with st.sidebar:
         st.caption("PyTorch will be available on DGX Spark")
     
     st.markdown("---")
+    st.markdown("### 🌐 Backend API Status")
+    
+    @st.cache_data(ttl=30)
+    def check_backend_api():
+        """Check if backend APIs are accessible"""
+        import requests
+        results = {}
+        
+        try:
+            response = requests.get("https://ollama.croptech.ai/api/tags", timeout=5)
+            if response.status_code == 200:
+                data = response.json()
+                model_count = len(data.get("models", []))
+                results["ollama"] = {"status": "connected", "models": model_count}
+            else:
+                results["ollama"] = {"status": "error", "code": response.status_code}
+        except:
+            results["ollama"] = {"status": "disconnected"}
+        
+        try:
+            response = requests.get("https://api.croptech.ai/", timeout=5)
+            if response.status_code == 200:
+                results["thor_api"] = {"status": "connected"}
+            else:
+                results["thor_api"] = {"status": "error", "code": response.status_code}
+        except:
+            results["thor_api"] = {"status": "disconnected"}
+        
+        return results
+    
+    api_status = check_backend_api()
+    
+    if api_status.get("ollama", {}).get("status") == "connected":
+        model_count = api_status["ollama"].get("models", 0)
+        st.success(f"🟢 Ollama: Connected ({model_count} models)")
+    else:
+        st.error("🔴 Ollama: Disconnected")
+    
+    if api_status.get("thor_api", {}).get("status") == "connected":
+        st.success("🟢 Thor API: Connected")
+    else:
+        st.error("🔴 Thor API: Disconnected")
+    
+    st.caption("Jetson Thor via Cloudflare Tunnel")
+    
+    st.markdown("---")
     st.markdown("### ⚡ Local Processing")
     st.info("🔒 **100% Local** - Zero Cloud Latency")
     st.caption("✓ ML Training\n✓ Predictions\n✓ Vision Detection")
