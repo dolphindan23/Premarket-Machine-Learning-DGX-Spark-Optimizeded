@@ -4037,7 +4037,7 @@ elif st.session_state.active_tab == "🤖 AI Agents":
     
     if 'ollama_config' not in st.session_state:
         st.session_state.ollama_config = {
-            'server_url': 'http://localhost:11434',
+            'server_url': 'https://ollama.croptech.ai',
             'deep_model': 'llama3.1:8b',
             'quick_model': 'llama3.2:3b',
             'connected': False,
@@ -4290,20 +4290,45 @@ elif st.session_state.active_tab == "🤖 AI Agents":
     with agents_tab3:
         st.subheader("🔧 Ollama Server Configuration")
         st.markdown("""
-        Configure your personal Ollama server for local LLM inference.
-        Running LLMs locally means **no API costs** and **complete data privacy**.
+        Configure your Ollama server for LLM inference.
+        Choose between **Cloudflare Tunnel** (remote via Jetson Thor) or **localhost**.
         """)
         
         st.markdown("---")
         
         st.markdown("### 🌐 Server Connection")
         
-        server_url = st.text_input(
-            "Ollama Server URL",
-            value=st.session_state.ollama_config['server_url'],
-            placeholder="http://localhost:11434 or http://192.168.1.100:11434",
-            help="Enter the URL of your Ollama server. Default is localhost:11434"
+        server_options = {
+            "Cloudflare Tunnel (ollama.croptech.ai)": "https://ollama.croptech.ai",
+            "Local Ollama (localhost:11434)": "http://localhost:11434",
+            "Custom Server": "custom"
+        }
+        
+        current_url = st.session_state.ollama_config['server_url']
+        if current_url == "https://ollama.croptech.ai":
+            default_option = "Cloudflare Tunnel (ollama.croptech.ai)"
+        elif current_url == "http://localhost:11434":
+            default_option = "Local Ollama (localhost:11434)"
+        else:
+            default_option = "Custom Server"
+        
+        server_choice = st.selectbox(
+            "Select Ollama Server",
+            list(server_options.keys()),
+            index=list(server_options.keys()).index(default_option),
+            help="Choose your Ollama server location"
         )
+        
+        if server_options[server_choice] == "custom":
+            server_url = st.text_input(
+                "Custom Server URL",
+                value=st.session_state.ollama_config['server_url'] if default_option == "Custom Server" else "",
+                placeholder="http://192.168.1.100:11434",
+                help="Enter the URL of your custom Ollama server"
+            )
+        else:
+            server_url = server_options[server_choice]
+            st.info(f"Using: **{server_url}**")
         
         if server_url != st.session_state.ollama_config['server_url']:
             st.session_state.ollama_config['server_url'] = server_url
