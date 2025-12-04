@@ -22,6 +22,390 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
+TERMINAL_CSS = """
+<style>
+    /* === TERMINAL THEME: Black & Neon Green === */
+    
+    /* Root variables for easy customization */
+    :root {
+        --neon-green: #00ff41;
+        --neon-cyan: #00ffff;
+        --neon-magenta: #ff00ff;
+        --neon-yellow: #ffff00;
+        --neon-orange: #ff6600;
+        --terminal-black: #0a0a0a;
+        --terminal-dark: #1a1a1a;
+        --terminal-gray: #2a2a2a;
+        --glow-green: 0 0 10px #00ff41, 0 0 20px #00ff4180;
+        --glow-cyan: 0 0 10px #00ffff, 0 0 20px #00ffff80;
+    }
+    
+    /* Main container backgrounds */
+    .stApp {
+        background-color: var(--terminal-black) !important;
+    }
+    
+    .main .block-container {
+        background-color: var(--terminal-black) !important;
+    }
+    
+    /* Sidebar styling */
+    section[data-testid="stSidebar"] {
+        background-color: var(--terminal-dark) !important;
+        border-right: 1px solid var(--neon-green) !important;
+    }
+    
+    section[data-testid="stSidebar"] .stMarkdown {
+        color: var(--neon-green) !important;
+    }
+    
+    /* Headers with neon glow */
+    h1, h2, h3 {
+        color: var(--neon-green) !important;
+        text-shadow: var(--glow-green) !important;
+        font-family: 'Courier New', monospace !important;
+    }
+    
+    h1 {
+        border-bottom: 2px solid var(--neon-green) !important;
+        padding-bottom: 10px !important;
+    }
+    
+    /* All text in terminal green */
+    p, span, label, .stMarkdown {
+        color: var(--neon-green) !important;
+    }
+    
+    /* Input fields - terminal style */
+    .stTextInput input, .stNumberInput input, .stTextArea textarea {
+        background-color: var(--terminal-dark) !important;
+        color: var(--neon-green) !important;
+        border: 1px solid var(--neon-green) !important;
+        border-radius: 0 !important;
+        font-family: 'Courier New', monospace !important;
+    }
+    
+    .stTextInput input:focus, .stNumberInput input:focus, .stTextArea textarea:focus {
+        box-shadow: var(--glow-green) !important;
+        border-color: var(--neon-cyan) !important;
+    }
+    
+    /* Select boxes */
+    .stSelectbox > div > div {
+        background-color: var(--terminal-dark) !important;
+        color: var(--neon-green) !important;
+        border: 1px solid var(--neon-green) !important;
+        border-radius: 0 !important;
+    }
+    
+    /* Buttons - neon glow effect */
+    .stButton > button {
+        background-color: transparent !important;
+        color: var(--neon-green) !important;
+        border: 2px solid var(--neon-green) !important;
+        border-radius: 0 !important;
+        font-family: 'Courier New', monospace !important;
+        font-weight: bold !important;
+        text-transform: uppercase !important;
+        letter-spacing: 2px !important;
+        transition: all 0.3s ease !important;
+    }
+    
+    .stButton > button:hover {
+        background-color: var(--neon-green) !important;
+        color: var(--terminal-black) !important;
+        box-shadow: var(--glow-green) !important;
+    }
+    
+    /* Primary buttons - cyan accent */
+    .stButton > button[kind="primary"] {
+        border-color: var(--neon-cyan) !important;
+        color: var(--neon-cyan) !important;
+    }
+    
+    .stButton > button[kind="primary"]:hover {
+        background-color: var(--neon-cyan) !important;
+        box-shadow: var(--glow-cyan) !important;
+    }
+    
+    /* Download buttons */
+    .stDownloadButton > button {
+        background-color: transparent !important;
+        color: var(--neon-magenta) !important;
+        border: 2px solid var(--neon-magenta) !important;
+        border-radius: 0 !important;
+    }
+    
+    .stDownloadButton > button:hover {
+        background-color: var(--neon-magenta) !important;
+        color: var(--terminal-black) !important;
+        box-shadow: 0 0 10px var(--neon-magenta), 0 0 20px var(--neon-magenta) !important;
+    }
+    
+    /* Metrics - high contrast */
+    [data-testid="stMetricValue"] {
+        color: var(--neon-cyan) !important;
+        text-shadow: var(--glow-cyan) !important;
+        font-family: 'Courier New', monospace !important;
+        font-size: 2rem !important;
+    }
+    
+    [data-testid="stMetricLabel"] {
+        color: var(--neon-green) !important;
+        font-family: 'Courier New', monospace !important;
+        text-transform: uppercase !important;
+    }
+    
+    [data-testid="stMetricDelta"] {
+        font-family: 'Courier New', monospace !important;
+    }
+    
+    /* Positive/negative delta colors */
+    [data-testid="stMetricDelta"] svg {
+        stroke: currentColor !important;
+    }
+    
+    /* Tabs - neon underline */
+    .stTabs [data-baseweb="tab-list"] {
+        background-color: var(--terminal-dark) !important;
+        border-bottom: 1px solid var(--neon-green) !important;
+    }
+    
+    .stTabs [data-baseweb="tab"] {
+        color: var(--neon-green) !important;
+        font-family: 'Courier New', monospace !important;
+        background-color: transparent !important;
+    }
+    
+    .stTabs [aria-selected="true"] {
+        color: var(--neon-cyan) !important;
+        border-bottom: 3px solid var(--neon-cyan) !important;
+        text-shadow: var(--glow-cyan) !important;
+    }
+    
+    /* Expanders */
+    .streamlit-expanderHeader {
+        background-color: var(--terminal-dark) !important;
+        color: var(--neon-green) !important;
+        border: 1px solid var(--neon-green) !important;
+        font-family: 'Courier New', monospace !important;
+    }
+    
+    .streamlit-expanderContent {
+        background-color: var(--terminal-dark) !important;
+        border: 1px solid var(--neon-green) !important;
+        border-top: none !important;
+    }
+    
+    /* DataFrames and tables */
+    .stDataFrame {
+        border: 1px solid var(--neon-green) !important;
+    }
+    
+    .stDataFrame [data-testid="stTable"] {
+        background-color: var(--terminal-dark) !important;
+    }
+    
+    /* Table headers */
+    thead tr th {
+        background-color: var(--terminal-gray) !important;
+        color: var(--neon-cyan) !important;
+        font-family: 'Courier New', monospace !important;
+        border-bottom: 2px solid var(--neon-green) !important;
+    }
+    
+    /* Table cells */
+    tbody tr td {
+        background-color: var(--terminal-dark) !important;
+        color: var(--neon-green) !important;
+        font-family: 'Courier New', monospace !important;
+        border-bottom: 1px solid var(--terminal-gray) !important;
+    }
+    
+    tbody tr:hover td {
+        background-color: var(--terminal-gray) !important;
+    }
+    
+    /* Alerts and messages */
+    .stAlert {
+        background-color: var(--terminal-dark) !important;
+        border-radius: 0 !important;
+        font-family: 'Courier New', monospace !important;
+    }
+    
+    /* Success alert */
+    [data-testid="stAlert"][data-baseweb="notification"]:has([data-testid="stAlertContentSuccess"]) {
+        border-left: 4px solid var(--neon-green) !important;
+    }
+    
+    /* Warning alert */
+    .stWarning {
+        border-left: 4px solid var(--neon-yellow) !important;
+        color: var(--neon-yellow) !important;
+    }
+    
+    /* Error alert */
+    .stError {
+        border-left: 4px solid var(--neon-magenta) !important;
+        color: var(--neon-magenta) !important;
+    }
+    
+    /* Info alert */
+    .stInfo {
+        border-left: 4px solid var(--neon-cyan) !important;
+        color: var(--neon-cyan) !important;
+    }
+    
+    /* Progress bar */
+    .stProgress > div > div {
+        background-color: var(--neon-green) !important;
+        box-shadow: var(--glow-green) !important;
+    }
+    
+    /* Slider */
+    .stSlider [data-baseweb="slider"] [role="slider"] {
+        background-color: var(--neon-green) !important;
+        box-shadow: var(--glow-green) !important;
+    }
+    
+    .stSlider [data-testid="stTickBar"] > div {
+        background-color: var(--neon-green) !important;
+    }
+    
+    /* Checkbox and radio */
+    .stCheckbox label, .stRadio label {
+        color: var(--neon-green) !important;
+        font-family: 'Courier New', monospace !important;
+    }
+    
+    /* File uploader */
+    [data-testid="stFileUploader"] {
+        border: 2px dashed var(--neon-green) !important;
+        background-color: var(--terminal-dark) !important;
+    }
+    
+    [data-testid="stFileUploader"]:hover {
+        border-color: var(--neon-cyan) !important;
+        box-shadow: var(--glow-cyan) !important;
+    }
+    
+    /* Code blocks */
+    .stCodeBlock {
+        background-color: var(--terminal-dark) !important;
+        border: 1px solid var(--neon-green) !important;
+    }
+    
+    code {
+        color: var(--neon-cyan) !important;
+        background-color: var(--terminal-gray) !important;
+        font-family: 'Courier New', monospace !important;
+    }
+    
+    /* Plotly charts - dark theme */
+    .js-plotly-plot .plotly .modebar {
+        background-color: var(--terminal-dark) !important;
+    }
+    
+    /* Spinner */
+    .stSpinner > div {
+        border-top-color: var(--neon-green) !important;
+    }
+    
+    /* Horizontal rule */
+    hr {
+        border-color: var(--neon-green) !important;
+        box-shadow: var(--glow-green) !important;
+    }
+    
+    /* Links */
+    a {
+        color: var(--neon-cyan) !important;
+        text-decoration: none !important;
+    }
+    
+    a:hover {
+        color: var(--neon-magenta) !important;
+        text-shadow: 0 0 10px var(--neon-magenta) !important;
+    }
+    
+    /* Multiselect */
+    .stMultiSelect [data-baseweb="tag"] {
+        background-color: var(--terminal-gray) !important;
+        color: var(--neon-green) !important;
+        border: 1px solid var(--neon-green) !important;
+    }
+    
+    /* Date input */
+    .stDateInput input {
+        background-color: var(--terminal-dark) !important;
+        color: var(--neon-green) !important;
+        border: 1px solid var(--neon-green) !important;
+    }
+    
+    /* Toast notifications */
+    [data-testid="stToast"] {
+        background-color: var(--terminal-dark) !important;
+        border: 1px solid var(--neon-green) !important;
+        color: var(--neon-green) !important;
+    }
+    
+    /* Column dividers */
+    [data-testid="column"] {
+        border-right: 1px solid var(--terminal-gray) !important;
+    }
+    
+    /* Scrollbar styling */
+    ::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+    }
+    
+    ::-webkit-scrollbar-track {
+        background: var(--terminal-dark);
+    }
+    
+    ::-webkit-scrollbar-thumb {
+        background: var(--neon-green);
+        border-radius: 0;
+    }
+    
+    ::-webkit-scrollbar-thumb:hover {
+        background: var(--neon-cyan);
+        box-shadow: var(--glow-cyan);
+    }
+    
+    /* Terminal cursor blink effect for inputs */
+    @keyframes blink {
+        0%, 50% { opacity: 1; }
+        51%, 100% { opacity: 0; }
+    }
+    
+    /* Special styling for navigation buttons */
+    .stButton > button[data-testid*="baseButton"] {
+        font-size: 0.9rem !important;
+    }
+    
+    /* JSON viewer */
+    .stJson {
+        background-color: var(--terminal-dark) !important;
+        border: 1px solid var(--neon-green) !important;
+    }
+    
+    /* Caption text */
+    .stCaption {
+        color: #888 !important;
+        font-family: 'Courier New', monospace !important;
+    }
+    
+    /* Divider */
+    [data-testid="stVerticalBlock"] > [style*="flex-direction: column"] > [data-testid="stVerticalBlock"] {
+        border-left: 1px solid var(--terminal-gray) !important;
+    }
+</style>
+"""
+
+st.markdown(TERMINAL_CSS, unsafe_allow_html=True)
+
 if 'theme' not in st.session_state:
     st.session_state.theme = 'dark'
 
