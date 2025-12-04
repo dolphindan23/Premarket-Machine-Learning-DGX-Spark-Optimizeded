@@ -13,6 +13,15 @@ from typing import Dict, Optional, List
 RECOMMENDED_DEEP_MODEL = "gpt-oss20b:latest"
 RECOMMENDED_QUICK_MODEL = "deepseek-r1:8b"
 
+FALLBACK_MODEL_CHAIN = [
+    "gpt-oss20b:latest",
+    "deepseek-r1:8b", 
+    "llama3.2:3b",
+    "phi3:mini",
+]
+
+EMERGENCY_FALLBACK_MODEL = "llama3.2:3b"
+
 
 @dataclass
 class TradingAgentsConfig:
@@ -31,6 +40,9 @@ class TradingAgentsConfig:
     ollama_base_url: str = "https://ollama.croptech.ai"
     deep_think_model: str = RECOMMENDED_DEEP_MODEL
     quick_think_model: str = RECOMMENDED_QUICK_MODEL
+    fallback_chain: List[str] = field(default_factory=lambda: FALLBACK_MODEL_CHAIN.copy())
+    emergency_fallback: str = EMERGENCY_FALLBACK_MODEL
+    enable_fallback: bool = True
     max_debate_rounds: int = 2
     max_risk_rounds: int = 1
     temperature: float = 0.7
@@ -81,6 +93,9 @@ class TradingAgentsConfig:
             "ollama_base_url": self.ollama_base_url,
             "deep_think_model": self.deep_think_model,
             "quick_think_model": self.quick_think_model,
+            "fallback_chain": self.fallback_chain,
+            "emergency_fallback": self.emergency_fallback,
+            "enable_fallback": self.enable_fallback,
             "max_debate_rounds": self.max_debate_rounds,
             "max_risk_rounds": self.max_risk_rounds,
             "temperature": self.temperature,
@@ -97,6 +112,9 @@ class TradingAgentsConfig:
             ollama_base_url=data.get("ollama_base_url", "https://ollama.croptech.ai"),
             deep_think_model=data.get("deep_think_model", RECOMMENDED_DEEP_MODEL),
             quick_think_model=data.get("quick_think_model", RECOMMENDED_QUICK_MODEL),
+            fallback_chain=data.get("fallback_chain", FALLBACK_MODEL_CHAIN.copy()),
+            emergency_fallback=data.get("emergency_fallback", EMERGENCY_FALLBACK_MODEL),
+            enable_fallback=data.get("enable_fallback", True),
             max_debate_rounds=data.get("max_debate_rounds", 2),
             max_risk_rounds=data.get("max_risk_rounds", 1),
             temperature=data.get("temperature", 0.7),
