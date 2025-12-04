@@ -1001,8 +1001,6 @@ elif st.session_state.active_tab == "📥 Get Data":
         st.subheader("🌐 Fetch Live Stock Data")
         st.markdown("*Get real-time and historical data from Alpha Vantage*")
         
-        st.warning("⚠️ **IMPORTANT**: Free tier limited to **25 requests per day**. Use wisely!")
-        
         from utils.alphavantage_fetcher import AlphaVantageFetcher, AlphaVantageError
         
         try:
@@ -2060,8 +2058,7 @@ elif st.session_state.active_tab == "📊 Technical Charts":
                 else:
                     st.info("💻 CPU Mode (GPU available on DGX Spark)")
             else:
-                st.warning("⚠️ Pattern Detection: Not Available")
-                st.error(f"Dependencies missing: {detector_status.get('error', 'Unknown error')}")
+                st.warning(f"⚠️ Pattern Detection: Not Available ({detector_status.get('error', 'dependencies missing')})")
                 
                 with st.expander("📋 DGX Spark Installation Instructions"):
                     st.markdown("""
@@ -2103,9 +2100,9 @@ elif st.session_state.active_tab == "📊 Technical Charts":
         st.markdown("---")
         
         if 'cleaned_df' not in st.session_state or st.session_state.cleaned_df is None:
-            st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first to use pattern detection on your data.")
+            st.info("📊 Load stock data via **Get Data** tab to use pattern detection.")
         elif not detector_status.get('model_loaded'):
-            st.warning("⚠️ Pattern detection not available. Install ultralytics on DGX Spark.")
+            pass
         else:
             df = st.session_state.cleaned_df
             from utils.data_viz import StockVisualizer
@@ -4449,20 +4446,28 @@ elif st.session_state.active_tab == "🤖 AI Agents":
             )
             st.session_state.ollama_config['quick_model'] = quick_model
         else:
-            st.warning("Connect to Ollama server to see available models")
+            if st.session_state.ollama_config.get('connected', False):
+                st.info("🔍 **No models found on server.** Pull models with: `ollama pull llama3.1:8b`")
+            else:
+                st.caption("💡 Connect to Ollama server above to see available models")
             
-            st.text_input(
+            manual_deep = st.text_input(
                 "Deep Thinking Model",
                 value=st.session_state.ollama_config['deep_model'],
                 key="manual_deep_model",
                 help="Enter model name manually (e.g., llama3.1:8b, qwen2.5:32b)"
             )
-            st.text_input(
+            if manual_deep:
+                st.session_state.ollama_config['deep_model'] = manual_deep
+                
+            manual_quick = st.text_input(
                 "Quick Thinking Model", 
                 value=st.session_state.ollama_config['quick_model'],
                 key="manual_quick_model",
                 help="Enter model name manually (e.g., llama3.2:3b, phi3:mini)"
             )
+            if manual_quick:
+                st.session_state.ollama_config['quick_model'] = manual_quick
         
         st.markdown("---")
         
