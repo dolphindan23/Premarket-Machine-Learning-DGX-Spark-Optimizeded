@@ -4189,61 +4189,50 @@ elif st.session_state.active_tab == "🤖 AI Agents":
             deep_model = st.session_state.ollama_config['deep_model']
             quick_model = st.session_state.ollama_config['quick_model']
             
-            col_t1, col_t2 = st.columns(2)
-            
-            with col_t1:
-                st.markdown(f"**🧠 Deep Model:** `{deep_model}`")
-                deep_placeholder = st.empty()
-                deep_placeholder.info("⏳ Testing...")
-            
-            with col_t2:
-                st.markdown(f"**⚡ Quick Model:** `{quick_model}`")
-                quick_placeholder = st.empty()
-                quick_placeholder.info("⏳ Testing...")
-            
             def test_with_timeout(model_name, timeout_sec=60):
                 try:
                     return client.test_model(model_name)
                 except Exception as e:
                     return {"status": "error", "model": model_name, "error": str(e), "latency_ms": 0}
             
-            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
-                deep_future = executor.submit(test_with_timeout, deep_model, 90)
-                quick_future = executor.submit(test_with_timeout, quick_model, 60)
-                
-                try:
-                    deep_result = deep_future.result(timeout=120)
-                except concurrent.futures.TimeoutError:
-                    deep_result = {"status": "error", "error": "Test timed out after 120s", "latency_ms": 0}
-                except Exception as e:
-                    deep_result = {"status": "error", "error": str(e), "latency_ms": 0}
-                
-                try:
-                    quick_result = quick_future.result(timeout=90)
-                except concurrent.futures.TimeoutError:
-                    quick_result = {"status": "error", "error": "Test timed out after 90s", "latency_ms": 0}
-                except Exception as e:
-                    quick_result = {"status": "error", "error": str(e), "latency_ms": 0}
+            with st.spinner("Testing both models in parallel..."):
+                with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
+                    deep_future = executor.submit(test_with_timeout, deep_model, 90)
+                    quick_future = executor.submit(test_with_timeout, quick_model, 60)
+                    
+                    try:
+                        deep_result = deep_future.result(timeout=120)
+                    except concurrent.futures.TimeoutError:
+                        deep_result = {"status": "error", "error": "Test timed out after 120s", "latency_ms": 0}
+                    except Exception as e:
+                        deep_result = {"status": "error", "error": str(e), "latency_ms": 0}
+                    
+                    try:
+                        quick_result = quick_future.result(timeout=90)
+                    except concurrent.futures.TimeoutError:
+                        quick_result = {"status": "error", "error": "Test timed out after 90s", "latency_ms": 0}
+                    except Exception as e:
+                        quick_result = {"status": "error", "error": str(e), "latency_ms": 0}
+            
+            col_t1, col_t2 = st.columns(2)
             
             with col_t1:
+                st.markdown(f"**🧠 Deep Model:** `{deep_model}`")
                 if deep_result['status'] == 'ok':
-                    deep_placeholder.success(f"✅ Working ({deep_result['latency_ms']:.0f}ms)")
-                    if deep_result.get('response'):
-                        st.caption(f"Response: {deep_result['response'][:50]}")
+                    st.success(f"✅ Working — {deep_result['latency_ms']:.0f}ms")
                 elif deep_result['status'] == 'warning':
-                    deep_placeholder.warning(f"⚠️ {deep_result.get('warning', 'Quality issue')}")
+                    st.warning(f"⚠️ {deep_result.get('warning', 'Quality issue')} — {deep_result['latency_ms']:.0f}ms")
                 else:
-                    deep_placeholder.error(f"❌ {deep_result.get('error', 'Failed')}")
+                    st.error(f"❌ {deep_result.get('error', 'Failed')}")
             
             with col_t2:
+                st.markdown(f"**⚡ Quick Model:** `{quick_model}`")
                 if quick_result['status'] == 'ok':
-                    quick_placeholder.success(f"✅ Working ({quick_result['latency_ms']:.0f}ms)")
-                    if quick_result.get('response'):
-                        st.caption(f"Response: {quick_result['response'][:50]}")
+                    st.success(f"✅ Working — {quick_result['latency_ms']:.0f}ms")
                 elif quick_result['status'] == 'warning':
-                    quick_placeholder.warning(f"⚠️ {quick_result.get('warning', 'Quality issue')}")
+                    st.warning(f"⚠️ {quick_result.get('warning', 'Quality issue')} — {quick_result['latency_ms']:.0f}ms")
                 else:
-                    quick_placeholder.error(f"❌ {quick_result.get('error', 'Failed')}")
+                    st.error(f"❌ {quick_result.get('error', 'Failed')}")
         elif test_models:
             st.warning("Connect to Ollama first using 'Test Connection'")
         
