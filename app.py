@@ -4219,7 +4219,11 @@ elif st.session_state.active_tab == "🤖 AI Agents":
             with col_t1:
                 st.markdown(f"**🧠 Deep Model:** `{deep_model}`")
                 if deep_result['status'] == 'ok':
-                    st.success(f"✅ Working — {deep_result['latency_ms']:.0f}ms")
+                    if deep_result.get('warning'):
+                        st.success(f"✅ Working — {deep_result['latency_ms']:.0f}ms")
+                        st.caption(f"ℹ️ {deep_result['warning']}")
+                    else:
+                        st.success(f"✅ Working — {deep_result['latency_ms']:.0f}ms")
                 elif deep_result['status'] == 'warning':
                     st.warning(f"⚠️ {deep_result.get('warning', 'Quality issue')} — {deep_result['latency_ms']:.0f}ms")
                 else:
@@ -4228,7 +4232,11 @@ elif st.session_state.active_tab == "🤖 AI Agents":
             with col_t2:
                 st.markdown(f"**⚡ Quick Model:** `{quick_model}`")
                 if quick_result['status'] == 'ok':
-                    st.success(f"✅ Working — {quick_result['latency_ms']:.0f}ms")
+                    if quick_result.get('warning'):
+                        st.success(f"✅ Working — {quick_result['latency_ms']:.0f}ms")
+                        st.caption(f"ℹ️ {quick_result['warning']}")
+                    else:
+                        st.success(f"✅ Working — {quick_result['latency_ms']:.0f}ms")
                 elif quick_result['status'] == 'warning':
                     st.warning(f"⚠️ {quick_result.get('warning', 'Quality issue')} — {quick_result['latency_ms']:.0f}ms")
                 else:

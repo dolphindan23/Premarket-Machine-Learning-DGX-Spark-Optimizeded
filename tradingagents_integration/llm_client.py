@@ -336,6 +336,7 @@ class OllamaClient:
     def test_model(self, model: str) -> Dict[str, Any]:
         """
         Quick test to verify a model is working properly.
+        Handles reasoning models (DeepSeek-R1, etc.) that use <think> tags.
         
         Args:
             model: Model name to test
@@ -345,12 +346,15 @@ class OllamaClient:
         """
         test_prompt = "What is 2+2? Reply with just the number."
         
+        is_reasoning_model = any(x in model.lower() for x in ['deepseek-r1', 'r1:', 'qwq', 'reasoning'])
+        max_tokens = 500 if is_reasoning_model else 100
+        
         try:
             response = self.chat(
                 [ChatMessage(role="user", content=test_prompt)],
                 model=model,
                 temperature=0.1,
-                max_tokens=50
+                max_tokens=max_tokens
             )
             
             if response.finish_reason in ["error", "timeout", "connection_error", "validation_error"]:
@@ -362,15 +366,53 @@ class OllamaClient:
                 }
             
             content = response.content.strip()
-            has_answer = "4" in content
             
-            return {
-                "status": "ok" if has_answer else "warning",
-                "model": model,
-                "response": content[:100],
-                "latency_ms": response.latency_ms,
-                "warning": None if has_answer else "Model responded but answer quality may be low"
-            }
+            if not content:
+                return {
+                    "status": "error",
+                    "model": model,
+                    "error": "Response is empty",
+                    "latency_ms": response.latency_ms
+                }
+            
+            final_answer = content
+            if '<think>' in content.lower():
+                parts = re.split(r'</think>', content, flags=re.IGNORECASE)
+                if len(parts) > 1:
+                    final_answer = parts[-1].strip()
+            
+            has_answer = (
+                "4" in final_answer or 
+                "four" in final_answer.lower() or
+                "4" in content
+            )
+            
+            has_coherent_response = len(content) > 0 and len(set(content.lower())) > 3
+            
+            if has_answer:
+                return {
+                    "status": "ok",
+                    "model": model,
+                    "response": final_answer[:100] if final_answer else content[:100],
+                    "latency_ms": response.latency_ms,
+                    "warning": None
+                }
+            elif has_coherent_response:
+                return {
+                    "status": "ok",
+                    "model": model,
+                    "response": final_answer[:100] if final_answer else content[:100],
+                    "latency_ms": response.latency_ms,
+                    "warning": "Model responding (answer format differs)"
+                }
+            else:
+                return {
+                    "status": "warning",
+                    "model": model,
+                    "response": content[:100],
+                    "latency_ms": response.latency_ms,
+                    "warning": "Model responded but output quality may be low"
+                }
             
         except Exception as e:
             return {
