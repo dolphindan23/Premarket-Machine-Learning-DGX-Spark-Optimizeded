@@ -1141,7 +1141,7 @@ elif st.session_state.active_tab == "📥 Get Data":
                                     st.session_state.last_date = df['date'].iloc[-1]
                                     st.session_state.cleaning_report = f"Fetched {len(df)} days of data from Alpha Vantage API"
                                 
-                                    st.success(f"✅ Successfully fetched {len(df)} days of data for {symbol_input.upper()}")
+                                    st.success(f"✅ Successfully fetched {len(df)} days of data for {symbol_input.upper()}. Data cleaned and ready — proceed to **Technical Charts** or **Predictions** tabs!")
                                 
                                     st.markdown("### 📊 Data Preview")
                                     st.dataframe(df.tail(20), use_container_width=True)
@@ -1167,7 +1167,6 @@ elif st.session_state.active_tab == "📥 Get Data":
                                         use_container_width=True
                                     )
                                 
-                                    st.info("✓ Data loaded and ready! Go to 'Technical Charts' or 'Predictions' to continue.")
                                 
                                 except AlphaVantageError as e:
                                     st.error(f"❌ Fetch error: {str(e)}")
@@ -1640,7 +1639,7 @@ elif st.session_state.active_tab == "📥 Get Data":
                                                     'source': 'kaggle_sp500'
                                                 })
                                                 
-                                                st.success(f"✅ Loaded {len(stock_df)} days of {selected_symbol} data!")
+                                                st.success(f"✅ Loaded {len(stock_df)} days of {selected_symbol} data. Ready — proceed to **Technical Charts** or **Predictions** tabs!")
                                                 
                                                 st.markdown("### 📊 Data Preview")
                                                 st.dataframe(stock_df.tail(20), use_container_width=True)
@@ -1727,7 +1726,7 @@ elif st.session_state.active_tab == "📥 Get Data":
                                                     'source': 'kaggle_nasdaq'
                                                 })
                                                 
-                                                st.success(f"✅ Loaded {len(stock_df)} days of {selected_symbol} data!")
+                                                st.success(f"✅ Loaded {len(stock_df)} days of {selected_symbol} data. Ready — proceed to **Technical Charts** or **Predictions** tabs!")
                                                 
                                                 st.markdown("### 📊 Data Preview")
                                                 st.dataframe(stock_df.tail(20), use_container_width=True)
@@ -4170,7 +4169,7 @@ elif st.session_state.active_tab == "🤖 AI Agents":
         
         st.markdown("---")
         
-        col_btn1, col_btn2, col_btn3 = st.columns(3)
+        col_btn1, col_btn2, col_btn3, col_btn4 = st.columns(4)
         
         with col_btn1:
             run_full = st.button("🚀 Run Full Analysis", type="primary", use_container_width=True)
@@ -4178,6 +4177,43 @@ elif st.session_state.active_tab == "🤖 AI Agents":
             run_quick = st.button("⚡ Quick Technical", use_container_width=True)
         with col_btn3:
             test_connection = st.button("🔌 Test Connection", use_container_width=True)
+        with col_btn4:
+            test_models = st.button("🧪 Test Models", use_container_width=True)
+        
+        if test_models and st.session_state.ollama_config.get('connected', False):
+            with st.spinner("Testing models..."):
+                try:
+                    from tradingagents_integration import OllamaClient
+                    client = OllamaClient(base_url=st.session_state.ollama_config['server_url'])
+                    
+                    deep_model = st.session_state.ollama_config['deep_model']
+                    quick_model = st.session_state.ollama_config['quick_model']
+                    
+                    col_t1, col_t2 = st.columns(2)
+                    
+                    with col_t1:
+                        st.markdown(f"**Deep Model:** {deep_model}")
+                        result = client.test_model(deep_model)
+                        if result['status'] == 'ok':
+                            st.success(f"✅ Working ({result['latency_ms']:.0f}ms)")
+                        elif result['status'] == 'warning':
+                            st.warning(f"⚠️ {result.get('warning', 'Quality issue')}")
+                        else:
+                            st.error(f"❌ {result.get('error', 'Failed')}")
+                    
+                    with col_t2:
+                        st.markdown(f"**Quick Model:** {quick_model}")
+                        result = client.test_model(quick_model)
+                        if result['status'] == 'ok':
+                            st.success(f"✅ Working ({result['latency_ms']:.0f}ms)")
+                        elif result['status'] == 'warning':
+                            st.warning(f"⚠️ {result.get('warning', 'Quality issue')}")
+                        else:
+                            st.error(f"❌ {result.get('error', 'Failed')}")
+                except Exception as e:
+                    st.error(f"Test failed: {str(e)}")
+        elif test_models:
+            st.warning("Connect to Ollama first using 'Test Connection'")
         
         if test_connection:
             with st.spinner("Connecting to Ollama..."):
