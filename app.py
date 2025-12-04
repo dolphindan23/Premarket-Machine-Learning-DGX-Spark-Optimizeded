@@ -4180,6 +4180,8 @@ elif st.session_state.active_tab == "🤖 AI Agents":
         with col_btn4:
             test_models = st.button("🧪 Test Models", use_container_width=True)
         
+        warmup_models = st.checkbox("🔥 Warm up models before test (loads models into GPU memory)", value=True, key="warmup_checkbox")
+        
         if test_models and st.session_state.ollama_config.get('connected', False):
             from tradingagents_integration import OllamaClient
             import concurrent.futures
@@ -4189,13 +4191,39 @@ elif st.session_state.active_tab == "🤖 AI Agents":
             deep_model = st.session_state.ollama_config['deep_model']
             quick_model = st.session_state.ollama_config['quick_model']
             
+            deep_warmup_result = None
+            quick_warmup_result = None
+            
+            if warmup_models:
+                with st.spinner("🔥 Loading models into GPU memory..."):
+                    warmup_status = st.empty()
+                    
+                    warmup_status.info(f"Loading {deep_model}...")
+                    deep_warmup_result = client.warmup_model(deep_model, timeout=180)
+                    
+                    if deep_warmup_result['status'] == 'ok':
+                        warmup_status.info(f"✅ {deep_model} loaded. Now loading {quick_model}...")
+                    else:
+                        warmup_status.warning(f"⚠️ {deep_model}: {deep_warmup_result.get('error', 'Failed')}. Trying {quick_model}...")
+                    
+                    quick_warmup_result = client.warmup_model(quick_model, timeout=180)
+                    
+                    if deep_warmup_result['status'] == 'ok' and quick_warmup_result['status'] == 'ok':
+                        warmup_status.success(f"✅ Both models loaded! Deep: {deep_warmup_result['load_time_ms']/1000:.1f}s, Quick: {quick_warmup_result['load_time_ms']/1000:.1f}s")
+                    elif deep_warmup_result['status'] == 'ok':
+                        warmup_status.warning(f"⚠️ Deep model loaded, Quick model failed: {quick_warmup_result.get('error', 'Unknown')}")
+                    elif quick_warmup_result['status'] == 'ok':
+                        warmup_status.warning(f"⚠️ Quick model loaded, Deep model failed: {deep_warmup_result.get('error', 'Unknown')}")
+                    else:
+                        warmup_status.error(f"❌ Both models failed to load")
+            
             def test_with_timeout(model_name, timeout_sec=60):
                 try:
                     return client.test_model(model_name)
                 except Exception as e:
                     return {"status": "error", "model": model_name, "error": str(e), "latency_ms": 0}
             
-            with st.spinner("Testing both models in parallel..."):
+            with st.spinner("🧪 Testing both models..."):
                 with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
                     deep_future = executor.submit(test_with_timeout, deep_model, 90)
                     quick_future = executor.submit(test_with_timeout, quick_model, 60)
