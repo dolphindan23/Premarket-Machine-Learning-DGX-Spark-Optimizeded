@@ -229,11 +229,12 @@ def render_market_header():
     if not summary['data_available']:
         st.info("📊 Market data unavailable. Click 'Refresh' to load data from Kaggle.")
         if st.button("🔄 Refresh Market Data", key="refresh_market_full"):
-            st.cache_data.clear()
             try:
                 from utils.kaggle_fetcher import get_kaggle_fetcher
                 fetcher = get_kaggle_fetcher()
                 fetcher.force_refresh_all()
+                get_market_summary.clear()
+                fetch_all_market_data_kaggle.clear()
             except:
                 pass
             st.rerun()
@@ -332,11 +333,12 @@ def render_market_header():
         st.caption(f"Source: Kaggle")
         st.caption(freshness)
         if st.button("🔄 Refresh", key="refresh_market_header"):
-            st.cache_data.clear()
             try:
                 from utils.kaggle_fetcher import get_kaggle_fetcher
                 fetcher = get_kaggle_fetcher()
                 fetcher.force_refresh_all()
+                get_market_summary.clear()
+                fetch_all_market_data_kaggle.clear()
             except:
                 pass
             st.rerun()
@@ -438,31 +440,45 @@ def render_compact_market_bar():
     
     freshness = get_data_freshness_info()
     
-    bar_html = f"""
-    <div style="
-        background: linear-gradient(90deg, #1a1a2e 0%, #16213e 50%, #1a1a2e 100%);
-        padding: 12px 18px;
-        border-radius: 8px;
-        margin-bottom: 15px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 12px;
-        border: 1px solid #0f3460;
-        font-size: 0.95em;
-        font-weight: 500;
-    ">
-        <span style="color: {trend_color}; font-weight: bold; font-size: 1.05em;">
-            {trend_emoji} {description} ({score}/100)
-        </span>
-        <span style="font-weight: bold;">{index_html}</span>
-        <span>▲ {sp500_gainer}</span>
-        <span>▼ {sp500_loser}</span>
-        <span>▲ {nasdaq_gainer}</span>
-        <span>▼ {nasdaq_loser}</span>
-        <span style="color: #aaa; font-size: 0.85em;">Kaggle | {freshness}</span>
-    </div>
-    """
+    bar_col1, bar_col2 = st.columns([20, 1])
     
-    st.markdown(bar_html, unsafe_allow_html=True)
+    with bar_col1:
+        bar_html = f"""
+        <div style="
+            background: linear-gradient(90deg, #1a1a2e 0%, #16213e 50%, #1a1a2e 100%);
+            padding: 12px 18px;
+            border-radius: 8px;
+            margin-bottom: 5px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            border: 1px solid #0f3460;
+            font-size: 0.95em;
+            font-weight: 500;
+        ">
+            <span style="color: {trend_color}; font-weight: bold; font-size: 1.05em;">
+                {trend_emoji} {description} ({score}/100)
+            </span>
+            <span style="font-weight: bold;">{index_html}</span>
+            <span>▲ {sp500_gainer}</span>
+            <span>▼ {sp500_loser}</span>
+            <span>▲ {nasdaq_gainer}</span>
+            <span>▼ {nasdaq_loser}</span>
+            <span style="color: #aaa; font-size: 0.85em;">Kaggle | {freshness}</span>
+        </div>
+        """
+        st.markdown(bar_html, unsafe_allow_html=True)
+    
+    with bar_col2:
+        if st.button("🔄", key="refresh_market_compact", help="Refresh market data"):
+            try:
+                from utils.kaggle_fetcher import get_kaggle_fetcher
+                fetcher = get_kaggle_fetcher()
+                fetcher.force_refresh_all()
+                get_market_summary.clear()
+                fetch_all_market_data_kaggle.clear()
+            except:
+                pass
+            st.rerun()
