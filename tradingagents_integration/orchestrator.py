@@ -25,6 +25,11 @@ from .agents.researchers import BullResearcher, BearResearcher, run_debate
 from .agents.execution import Trader, RiskManager, TradingDecision
 
 
+class AnalysisCancelled(Exception):
+    """Raised when analysis is cancelled by user"""
+    pass
+
+
 @dataclass
 class AnalysisResult:
     """Complete result of multi-agent analysis"""
@@ -109,7 +114,8 @@ class TradingAgentsOrchestrator:
     def __init__(
         self,
         config: Optional[TradingAgentsConfig] = None,
-        progress_callback: Optional[Callable[[str, float], None]] = None
+        progress_callback: Optional[Callable[[str, float], None]] = None,
+        cancel_check: Optional[Callable[[], bool]] = None
     ):
         """
         Initialize the orchestrator.
@@ -117,9 +123,11 @@ class TradingAgentsOrchestrator:
         Args:
             config: Configuration for the agents
             progress_callback: Optional callback(stage_name, progress_pct) for UI updates
+            cancel_check: Optional callback that returns True if analysis should be cancelled
         """
         self.config = config or DEFAULT_CONFIG
         self.progress_callback = progress_callback
+        self.cancel_check = cancel_check
         
         self.client = OllamaClient(
             base_url=self.config.ollama_base_url,
@@ -128,6 +136,11 @@ class TradingAgentsOrchestrator:
         
         self._init_agents()
         self.history: List[AnalysisResult] = []
+    
+    def _check_cancelled(self):
+        """Check if analysis has been cancelled and raise exception if so"""
+        if self.cancel_check and self.cancel_check():
+            raise AnalysisCancelled("Analysis cancelled by user")
     
     def _init_agents(self):
         """Initialize all agents"""
@@ -188,6 +201,7 @@ class TradingAgentsOrchestrator:
             data['price_data'] = price_data
         
         try:
+            self._check_cancelled()
             self._report_progress("Analyst Team", 0.1)
             
             if run_parallel:
@@ -195,6 +209,7 @@ class TradingAgentsOrchestrator:
             else:
                 analyst_reports = self._run_analysts_sequential(symbol, data)
             
+            self._check_cancelled()
             self._report_progress("Research Debate", 0.4)
             
             debate_results = run_debate(
@@ -205,6 +220,7 @@ class TradingAgentsOrchestrator:
                 max_rounds=self.config.max_debate_rounds
             )
             
+            self._check_cancelled()
             self._report_progress("Trading Decision", 0.7)
             
             current_price = None
@@ -221,6 +237,7 @@ class TradingAgentsOrchestrator:
             }
             trader_report = self.trader.analyze(symbol, trader_data)
             
+            self._check_cancelled()
             self._report_progress("Risk Assessment", 0.85)
             
             decision = TradingDecision(
@@ -259,6 +276,22 @@ class TradingAgentsOrchestrator:
             
             self.history.append(result)
             return result
+        
+        except AnalysisCancelled:
+            total_latency = (time.time() - start_time) * 1000
+            return AnalysisResult(
+                symbol=symbol,
+                timestamp=datetime.now(),
+                analyst_reports=[],
+                bull_reports=[],
+                bear_reports=[],
+                trader_report=None,
+                risk_report=None,
+                final_decision=None,
+                total_latency_ms=total_latency,
+                status="cancelled",
+                error="Analysis cancelled by user"
+            )
             
         except Exception as e:
             total_latency = (time.time() - start_time) * 1000
