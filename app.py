@@ -4292,20 +4292,39 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                     st.session_state.ollama_config['connected'] = False
                     st.error(f"❌ Error: {str(e)}")
         
+        if 'analysis_stop_requested' not in st.session_state:
+            st.session_state.analysis_stop_requested = False
+        if 'analysis_running' not in st.session_state:
+            st.session_state.analysis_running = False
+        
+        if st.session_state.analysis_running:
+            st.warning("🔄 **Analysis in progress...** Click the button below to stop.")
+            if st.button("🛑 EMERGENCY STOP", type="primary", use_container_width=True):
+                st.session_state.analysis_stop_requested = True
+                st.warning("⏹️ Stop requested - waiting for current stage to finish...")
+                st.rerun()
+        
         if run_quick or run_full:
             if not st.session_state.ollama_config['connected']:
                 st.error("⚠️ Please connect to Ollama first using 'Test Connection'")
             else:
+                st.session_state.analysis_running = True
+                st.session_state.analysis_stop_requested = False
+                
                 price_data = None
                 if data_source == "Use Session Data" and has_session_data:
                     price_data = st.session_state.cleaned_df
                 
                 progress_bar = st.progress(0)
                 status_text = st.empty()
+                stop_button_placeholder = st.empty()
                 
                 def update_progress(stage: str, progress: float):
                     progress_bar.progress(progress)
                     status_text.text(f"Stage: {stage}")
+                
+                def check_cancelled():
+                    return st.session_state.get('analysis_stop_requested', False)
                 
                 try:
                     from tradingagents_integration import TradingAgentsOrchestrator, TradingAgentsConfig
@@ -4317,7 +4336,11 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                         max_debate_rounds=2 if run_full else 1
                     )
                     
-                    orchestrator = TradingAgentsOrchestrator(config, progress_callback=update_progress)
+                    orchestrator = TradingAgentsOrchestrator(
+                        config, 
+                        progress_callback=update_progress,
+                        cancel_check=check_cancelled
+                    )
                     
                     if run_quick:
                         status_text.text("Running quick technical analysis...")
@@ -4343,15 +4366,18 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                             st.error(f"Analysis failed: {result.get('error', 'Unknown error')}")
                     
                     else:
-                        with st.spinner("Running full multi-agent analysis (this may take 1-3 minutes)..."):
-                            result = orchestrator.analyze(analysis_symbol, price_data)
+                        status_text.text("Running full multi-agent analysis...")
+                        result = orchestrator.analyze(analysis_symbol, price_data)
                         
                         progress_bar.progress(1.0)
-                        status_text.text("Analysis complete!")
                         
-                        if result.status == "completed":
+                        if result.status == "cancelled":
+                            st.warning("⏹️ Analysis cancelled by user")
+                            status_text.text("Cancelled")
+                        elif result.status == "completed":
                             st.session_state.agent_results = result
                             st.success(f"✅ Full analysis complete for {analysis_symbol}")
+                            status_text.text("Analysis complete!")
                             
                             st.markdown("### 📊 Final Decision")
                             decision = result.final_decision
@@ -4390,6 +4416,9 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                     st.error(f"Module import error: {str(e)}")
                 except Exception as e:
                     st.error(f"Analysis error: {str(e)}")
+                finally:
+                    st.session_state.analysis_running = False
+                    st.session_state.analysis_stop_requested = False
     
     with agents_tab2:
         st.subheader("📊 Detailed Agent Reports")
