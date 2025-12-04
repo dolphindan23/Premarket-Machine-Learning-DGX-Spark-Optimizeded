@@ -8,6 +8,23 @@ import streamlit as st
 from typing import Optional, Dict
 
 
+def is_dev_mode() -> bool:
+    """
+    Check if running in development mode.
+    In dev mode, we may bypass auth for easier testing.
+    """
+    replit_dev = os.getenv('REPLIT_DEV_DOMAIN', '')
+    replit_deployment = os.getenv('REPLIT_DEPLOYMENT', '')
+    
+    if replit_deployment == '1':
+        return False
+    
+    if replit_dev:
+        return True
+    
+    return False
+
+
 def get_replit_user() -> Optional[Dict[str, str]]:
     """
     Get the current Replit user from headers.
@@ -35,13 +52,19 @@ def get_replit_user() -> Optional[Dict[str, str]]:
 
 
 def is_authenticated() -> bool:
-    """Check if user is logged in via Replit."""
+    """Check if user is logged in via Replit or in dev mode."""
+    if is_dev_mode():
+        return True
+    
     user = get_replit_user()
     return user is not None
 
 
 def is_authorized() -> bool:
-    """Check if logged in user is the owner."""
+    """Check if logged in user is the owner or in dev mode."""
+    if is_dev_mode():
+        return True
+    
     user = get_replit_user()
     if not user:
         return False
@@ -112,6 +135,13 @@ def render_login_button():
 def render_user_menu():
     """Render user info in sidebar if logged in."""
     user = get_replit_user()
+    
+    if is_dev_mode() and not user:
+        with st.sidebar:
+            st.markdown("---")
+            st.info("Development Mode - Auth bypassed")
+        return
+    
     if user:
         with st.sidebar:
             st.markdown("---")
@@ -134,7 +164,7 @@ def render_user_menu():
                     align-items: center;
                     justify-content: center;
                     font-size: 1.2rem;
-                ">👤</div>
+                ">U</div>
                 <div>
                     <div style="color: #e0e0e0; font-weight: bold;">{user['name']}</div>
                     <div style="color: #ff00ff; font-size: 0.8rem;">Owner Access</div>

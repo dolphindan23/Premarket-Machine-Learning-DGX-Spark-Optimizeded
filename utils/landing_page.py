@@ -8,9 +8,9 @@ import streamlit as st
 def render_landing_page():
     """Render the marketing landing page."""
     
-    st.markdown("""
+    landing_css = """
     <style>
-        .hero-section {
+        .landing-hero {
             text-align: center;
             padding: 3rem 1rem;
             background: linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 50%, #0a0a0a 100%);
@@ -19,7 +19,7 @@ def render_landing_page():
             border: 1px solid #ff00ff40;
         }
         
-        .hero-title {
+        .landing-hero h1 {
             font-size: 3.5rem;
             font-weight: 800;
             background: linear-gradient(135deg, #ff00ff, #00ffff);
@@ -29,13 +29,13 @@ def render_landing_page():
             margin-bottom: 1rem;
         }
         
-        .hero-subtitle {
+        .landing-hero p {
             font-size: 1.3rem;
             color: #e0e0e0;
             margin-bottom: 1.5rem;
         }
         
-        .badge {
+        .landing-badge {
             display: inline-block;
             background: linear-gradient(135deg, #1a1a1a, #2a2a2a);
             border: 1px solid #ff00ff;
@@ -46,46 +46,7 @@ def render_landing_page():
             margin: 0.25rem;
         }
         
-        .feature-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-            gap: 1.5rem;
-            margin: 2rem 0;
-        }
-        
-        .feature-card {
-            background: linear-gradient(145deg, #1a1a1a, #0a0a0a);
-            border: 1px solid #333;
-            border-radius: 16px;
-            padding: 1.5rem;
-            transition: all 0.3s ease;
-        }
-        
-        .feature-card:hover {
-            border-color: #ff00ff;
-            box-shadow: 0 0 20px #ff00ff20;
-            transform: translateY(-2px);
-        }
-        
-        .feature-icon {
-            font-size: 2.5rem;
-            margin-bottom: 1rem;
-        }
-        
-        .feature-title {
-            color: #ff00ff;
-            font-size: 1.2rem;
-            font-weight: 600;
-            margin-bottom: 0.5rem;
-        }
-        
-        .feature-desc {
-            color: #aaa;
-            font-size: 0.95rem;
-            line-height: 1.5;
-        }
-        
-        .stats-bar {
+        .landing-stats {
             display: flex;
             justify-content: center;
             gap: 3rem;
@@ -96,22 +57,22 @@ def render_landing_page():
             flex-wrap: wrap;
         }
         
-        .stat-item {
+        .landing-stats .stat {
             text-align: center;
         }
         
-        .stat-value {
+        .landing-stats .stat-value {
             font-size: 2rem;
             font-weight: 700;
             color: #00ffff;
         }
         
-        .stat-label {
+        .landing-stats .stat-label {
             color: #888;
             font-size: 0.9rem;
         }
         
-        .tech-stack {
+        .landing-tech {
             text-align: center;
             padding: 2rem;
             background: linear-gradient(135deg, #0a0a0a, #1a1a1a);
@@ -120,21 +81,21 @@ def render_landing_page():
             margin: 2rem 0;
         }
         
-        .tech-title {
+        .landing-tech h3 {
             color: #ff00ff;
             font-size: 1.5rem;
             margin-bottom: 1rem;
         }
         
-        .tech-icons {
+        .landing-tech-icons {
             display: flex;
             justify-content: center;
-            gap: 2rem;
+            gap: 1rem;
             flex-wrap: wrap;
             margin-top: 1rem;
         }
         
-        .tech-item {
+        .landing-tech-item {
             background: #1a1a1a;
             padding: 0.75rem 1.5rem;
             border-radius: 8px;
@@ -143,7 +104,7 @@ def render_landing_page():
             font-size: 0.9rem;
         }
         
-        .cta-section {
+        .landing-cta {
             text-align: center;
             padding: 3rem;
             background: linear-gradient(135deg, #1a0a2e, #0a1a2e);
@@ -152,149 +113,121 @@ def render_landing_page():
             margin: 2rem 0;
         }
         
-        .cta-title {
+        .landing-cta h2 {
             color: #e0e0e0;
             font-size: 1.8rem;
             margin-bottom: 1rem;
         }
         
-        .footer {
+        .landing-footer {
             text-align: center;
             padding: 2rem;
             color: #666;
             font-size: 0.85rem;
         }
     </style>
+    """
+    st.markdown(landing_css, unsafe_allow_html=True)
     
-    <!-- Hero Section -->
-    <div class="hero-section">
-        <h1 class="hero-title">PreMarketML</h1>
-        <p class="hero-subtitle">
+    hero_html = """
+    <div class="landing-hero">
+        <h1>PreMarketML</h1>
+        <p>
             AI-Powered Stock Market Predictions<br>
             Built for NVIDIA DGX Spark GB10
         </p>
         <div>
-            <span class="badge">🧠 LSTM Neural Networks</span>
-            <span class="badge">👁️ YOLOv8 Pattern Detection</span>
-            <span class="badge">⚡ GPU Accelerated</span>
+            <span class="landing-badge">LSTM Neural Networks</span>
+            <span class="landing-badge">YOLOv8 Pattern Detection</span>
+            <span class="landing-badge">GPU Accelerated</span>
         </div>
     </div>
-    """, unsafe_allow_html=True)
+    """
+    st.markdown(hero_html, unsafe_allow_html=True)
     
-    st.markdown("""
-    <!-- Stats Bar -->
-    <div class="stats-bar">
-        <div class="stat-item">
+    stats_html = """
+    <div class="landing-stats">
+        <div class="stat">
             <div class="stat-value">100%</div>
             <div class="stat-label">Local Processing</div>
         </div>
-        <div class="stat-item">
+        <div class="stat">
             <div class="stat-value">0ms</div>
             <div class="stat-label">Cloud Latency</div>
         </div>
-        <div class="stat-item">
+        <div class="stat">
             <div class="stat-value">8+</div>
             <div class="stat-label">Timeframes</div>
         </div>
-        <div class="stat-item">
-            <div class="stat-value">🔒</div>
+        <div class="stat">
+            <div class="stat-value">Private</div>
             <div class="stat-label">Data Privacy</div>
         </div>
     </div>
-    """, unsafe_allow_html=True)
+    """
+    st.markdown(stats_html, unsafe_allow_html=True)
     
-    st.markdown("""
-    <!-- Features Grid -->
-    <div class="feature-grid">
-        <div class="feature-card">
-            <div class="feature-icon">🤖</div>
-            <div class="feature-title">LSTM Neural Networks</div>
-            <div class="feature-desc">
-                Deep learning models trained on your data for accurate price predictions 
-                with Monte Carlo uncertainty quantification.
-            </div>
-        </div>
-        
-        <div class="feature-card">
-            <div class="feature-icon">👁️</div>
-            <div class="feature-title">Chart Pattern Detection</div>
-            <div class="feature-desc">
-                YOLOv8 computer vision identifies head & shoulders, double tops, 
-                triangles, and 15+ chart patterns automatically.
-            </div>
-        </div>
-        
-        <div class="feature-card">
-            <div class="feature-icon">📊</div>
-            <div class="feature-title">Multi-Timeframe Analysis</div>
-            <div class="feature-desc">
-                Analyze patterns across 8 trading horizons from micro (1-min) 
-                to macro (monthly) for comprehensive market views.
-            </div>
-        </div>
-        
-        <div class="feature-card">
-            <div class="feature-icon">💹</div>
-            <div class="feature-title">Options Pricing Engine</div>
-            <div class="feature-desc">
-                Black-Scholes-Merton pricing with Greeks analysis, IV solver, 
-                and multi-leg strategy builder with GPU acceleration.
-            </div>
-        </div>
-        
-        <div class="feature-card">
-            <div class="feature-icon">🤖</div>
-            <div class="feature-title">AI Trading Agents</div>
-            <div class="feature-desc">
-                8 specialized AI agents analyze markets: fundamentals, sentiment, 
-                news, technicals with bull/bear debate framework.
-            </div>
-        </div>
-        
-        <div class="feature-card">
-            <div class="feature-icon">📈</div>
-            <div class="feature-title">Technical Indicators</div>
-            <div class="feature-desc">
-                Full suite: SMA, EMA, MACD, RSI, Bollinger Bands, Stochastic, 
-                and more with interactive Plotly visualizations.
-            </div>
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
+    st.markdown("### Key Features")
     
-    st.markdown("""
-    <!-- Tech Stack -->
-    <div class="tech-stack">
-        <div class="tech-title">⚡ Powered By</div>
-        <div class="tech-icons">
-            <span class="tech-item">🟢 TensorFlow/Keras</span>
-            <span class="tech-item">🔥 PyTorch</span>
-            <span class="tech-item">🎯 YOLOv8</span>
-            <span class="tech-item">📊 Plotly</span>
-            <span class="tech-item">🐼 Pandas</span>
-            <span class="tech-item">⚡ NumPy</span>
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        st.markdown("""
+        **LSTM Neural Networks**  
+        Deep learning models trained on your data for accurate price predictions with Monte Carlo uncertainty quantification.
+        
+        **Chart Pattern Detection**  
+        YOLOv8 computer vision identifies head & shoulders, double tops, triangles, and 15+ chart patterns automatically.
+        
+        **Multi-Timeframe Analysis**  
+        Analyze patterns across 8 trading horizons from micro (1-min) to macro (monthly) for comprehensive market views.
+        """)
+    
+    with col2:
+        st.markdown("""
+        **Options Pricing Engine**  
+        Black-Scholes-Merton pricing with Greeks analysis, IV solver, and multi-leg strategy builder with GPU acceleration.
+        
+        **AI Trading Agents**  
+        8 specialized AI agents analyze markets: fundamentals, sentiment, news, technicals with bull/bear debate framework.
+        
+        **Technical Indicators**  
+        Full suite: SMA, EMA, MACD, RSI, Bollinger Bands, Stochastic, and more with interactive Plotly visualizations.
+        """)
+    
+    tech_html = """
+    <div class="landing-tech">
+        <h3>Powered By</h3>
+        <div class="landing-tech-icons">
+            <span class="landing-tech-item">TensorFlow/Keras</span>
+            <span class="landing-tech-item">PyTorch</span>
+            <span class="landing-tech-item">YOLOv8</span>
+            <span class="landing-tech-item">Plotly</span>
+            <span class="landing-tech-item">Pandas</span>
+            <span class="landing-tech-item">NumPy</span>
         </div>
-        <div style="margin-top: 1.5rem; color: #888;">
+        <p style="margin-top: 1.5rem; color: #888;">
             Optimized for NVIDIA Grace Blackwell Architecture
-        </div>
+        </p>
     </div>
-    """, unsafe_allow_html=True)
+    """
+    st.markdown(tech_html, unsafe_allow_html=True)
     
-    st.markdown("""
-    <!-- CTA Section -->
-    <div class="cta-section">
-        <h2 class="cta-title">🚀 Ready to Trade Smarter?</h2>
+    cta_html = """
+    <div class="landing-cta">
+        <h2>Ready to Trade Smarter?</h2>
         <p style="color: #aaa; margin-bottom: 1.5rem;">
             Login with your Replit account to access the full application.
         </p>
     </div>
-    """, unsafe_allow_html=True)
+    """
+    st.markdown(cta_html, unsafe_allow_html=True)
     
-    st.markdown("""
-    <!-- Footer -->
-    <div class="footer">
-        <p>⚠️ <strong>Disclaimer:</strong> For educational and testing purposes only. 
+    footer_html = """
+    <div class="landing-footer">
+        <p><strong>Disclaimer:</strong> For educational and testing purposes only. 
         Not financial advice. Always consult qualified professionals before trading.</p>
-        <p style="margin-top: 1rem;">© 2024 PreMarketML • Built for DGX Spark GB10</p>
+        <p style="margin-top: 1rem;">2024 PreMarketML - Built for DGX Spark GB10</p>
     </div>
-    """, unsafe_allow_html=True)
+    """
+    st.markdown(footer_html, unsafe_allow_html=True)
