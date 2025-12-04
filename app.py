@@ -519,16 +519,65 @@ def load_prediction_history():
     except Exception as e:
         print(f"⚠️ Could not load from database: {e}")
 
+def get_data_source_label():
+    """Get a friendly label for the current data source"""
+    alpha = st.session_state.alpha_data
+    
+    source = alpha.get('source')
+    if source:
+        source_labels = {
+            'kaggle_sp500': 'Kaggle S&P 500',
+            'kaggle_nasdaq': 'Kaggle NASDAQ',
+            'alpha_vantage': 'Alpha Vantage API',
+            'csv_upload': 'Uploaded CSV'
+        }
+        return source_labels.get(source, source)
+    
+    report = alpha.get('cleaning_report', '')
+    
+    if 'Alpha Vantage' in report:
+        return "Alpha Vantage API"
+    elif 'Kaggle' in report:
+        if 'S&P 500' in report:
+            return "Kaggle S&P 500"
+        elif 'NASDAQ' in report:
+            return "Kaggle NASDAQ"
+        return "Kaggle Dataset"
+    elif st.session_state.get('cleaned_df') is not None:
+        return "Uploaded CSV"
+    return None
+
+def has_valid_data():
+    """Check if valid data is loaded in session state"""
+    alpha = st.session_state.alpha_data
+    if alpha.get('cleaned_df') is not None and len(alpha.get('cleaned_df', [])) > 0:
+        return True
+    if st.session_state.get('cleaned_df') is not None and len(st.session_state.get('cleaned_df', [])) > 0:
+        return True
+    return False
+
 def show_data_indicator():
     """Display banner showing currently loaded symbol and data status"""
     alpha = st.session_state.alpha_data
+    source = get_data_source_label()
     
     if alpha['cleaned_df'] is not None and alpha['symbol']:
-        col1, col2 = st.columns([3, 1])
+        col1, col2 = st.columns([4, 1])
         with col1:
-            st.success(f"📊 **Data Loaded:** {alpha['symbol']} - {alpha['company_name']} | {len(alpha['cleaned_df'])} days | Last: ${alpha['last_close']:.2f} ({alpha['last_date']})")
+            timestamp_str = ""
+            if alpha.get('timestamp'):
+                from datetime import datetime
+                age = datetime.now() - alpha['timestamp']
+                mins = int(age.total_seconds() / 60)
+                if mins < 60:
+                    timestamp_str = f" | Loaded {mins}m ago"
+                else:
+                    hrs = mins // 60
+                    timestamp_str = f" | Loaded {hrs}h ago"
+            
+            st.success(f"✅ **{alpha['symbol']}** - {alpha['company_name']} | {len(alpha['cleaned_df']):,} days | Last: ${alpha['last_close']:.2f} ({alpha['last_date']}) | Source: {source}{timestamp_str}")
         with col2:
-            if st.button("🔄 Clear Data", type="secondary", use_container_width=True, key='clear_data_banner'):
+            if st.button("🗑️ Clear", type="secondary", use_container_width=True, key='clear_data_banner', help="Clear loaded data"):
                 st.session_state.alpha_data.update({
                     'symbol': '',
                     'company_name': '',
@@ -549,9 +598,10 @@ def show_data_indicator():
                     del st.session_state.overview_symbol_input
                 st.rerun()
     elif st.session_state.get('cleaned_df') is not None:
-        st.info("📊 **Data Loaded:** Uploaded CSV | Ready for analysis")
+        df = st.session_state.get('cleaned_df')
+        st.success(f"✅ **CSV Data Loaded** | {len(df):,} rows | Ready for analysis")
     else:
-        st.warning("⚠️ **No Data Loaded** - Please fetch data from 'Live Data Fetch' or upload CSV in 'Data Upload & Cleaning'")
+        st.info("📊 **No data loaded yet** — Use **Get Data** tab to fetch stock data from Alpha Vantage, Kaggle, or upload a CSV file.")
 
 def apply_custom_css():
     if st.session_state.theme == 'dark':
@@ -1082,7 +1132,8 @@ elif st.session_state.active_tab == "📥 Get Data":
                                         'last_close': df['close'].iloc[-1],
                                         'last_date': df['date'].iloc[-1],
                                         'cleaning_report': f"Fetched {len(df)} days of data from Alpha Vantage API",
-                                        'timestamp': datetime.now()
+                                        'timestamp': datetime.now(),
+                                        'source': 'alpha_vantage'
                                     })
                                 
                                     st.session_state.cleaned_df = df
@@ -1342,6 +1393,17 @@ elif st.session_state.active_tab == "📥 Get Data":
                     st.session_state.company_name = result.get('company_name', 'Apple Inc.')
                     st.session_state.last_close = result.get('last_close')
                     st.session_state.last_date = result.get('last_date')
+                    
+                    st.session_state.alpha_data.update({
+                        'symbol': result.get('ticker', 'SAMPLE'),
+                        'company_name': result.get('company_name', 'Sample Data'),
+                        'cleaned_df': result['cleaned_df'],
+                        'last_close': result.get('last_close'),
+                        'last_date': result.get('last_date'),
+                        'cleaning_report': result['report'],
+                        'timestamp': datetime.now(),
+                        'source': 'csv_upload'
+                    })
             
             if df_raw is not None:
                 try:
@@ -1369,6 +1431,17 @@ elif st.session_state.active_tab == "📥 Get Data":
                                 st.session_state.company_name = result.get('company_name', 'Unknown Company')
                                 st.session_state.last_close = result.get('last_close')
                                 st.session_state.last_date = result.get('last_date')
+                                
+                                st.session_state.alpha_data.update({
+                                    'symbol': result.get('ticker', 'CSV'),
+                                    'company_name': result.get('company_name', 'Uploaded CSV'),
+                                    'cleaned_df': result['cleaned_df'],
+                                    'last_close': result.get('last_close'),
+                                    'last_date': result.get('last_date'),
+                                    'cleaning_report': result['report'],
+                                    'timestamp': datetime.now(),
+                                    'source': 'csv_upload'
+                                })
                                 st.success("✓ Data cleaned successfully! Scroll down to see the results.")
                             else:
                                 st.error(f"Error: {result['error']}")
@@ -2408,7 +2481,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                 st.dataframe(metrics_df, width='stretch')
         
         else:
-            st.info("👆 Please load stock data in the 'Get Data' tab first.")
+            st.info("📊 **Ready to train!** Load stock data first using the **Get Data** tab (Alpha Vantage, Kaggle, or CSV upload).")
 
     with pred_tab2:
         st.error("⚠️ **IMPORTANT DISCLAIMER**")
@@ -2707,7 +2780,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                             )
         
         else:
-            st.info("👆 Please load stock data in the 'Get Data' tab first.")
+            st.info("📊 **Ready to predict!** Load stock data first using the **Get Data** tab to generate predictions.")
     
     with pred_tab3:
         load_prediction_history()
@@ -3288,7 +3361,7 @@ elif st.session_state.active_tab == "📈 Market Insights":
                 st.markdown(f"**Current Position:** <span style='color: {bb_color};'>{bb_position}</span>", unsafe_allow_html=True)
                 st.markdown(f"**Band Width:** {bb_width:.2f}% (Volatility indicator)")
         else:
-            st.info("👆 Please load stock data via 'Get Data' tab first.")
+            st.info("📈 **Ready to analyze!** Load stock data via **Get Data** tab to see AI-powered market insights.")
             st.markdown("""
             ### What you'll see here:
             - **Signal Strength Score** - Overall buy/sell signal from 0-100
@@ -3430,7 +3503,7 @@ elif st.session_state.active_tab == "📈 Market Insights":
             else:
                 st.warning("Unable to calculate performance metrics. Please check your data.")
         else:
-            st.info("👆 Please load stock data via 'Get Data' tab first.")
+            st.info("📊 **Ready for performance analysis!** Load stock data via **Get Data** tab to see detailed metrics.")
             st.markdown("""
             ### What you'll see here:
             - **Key Performance Metrics** - Total return, Sharpe ratio, max drawdown
@@ -4096,7 +4169,7 @@ elif st.session_state.active_tab == "🤖 AI Agents":
         has_session_data = 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None
         
         if data_source == "Use Session Data" and not has_session_data:
-            st.warning("⚠️ No data loaded. Go to 'Get Data' tab to load stock data first, or switch to Manual Entry.")
+            st.warning("📊 **No stock data loaded.** Either load data via **Get Data** tab, or switch to **Manual Entry** mode above.")
         
         st.markdown("---")
         
