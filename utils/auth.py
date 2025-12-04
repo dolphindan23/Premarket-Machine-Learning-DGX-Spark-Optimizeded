@@ -83,19 +83,8 @@ def render_login_button():
         """, unsafe_allow_html=True)
         
         login_html = """
-        <script>
-            function replitLogin() {
-                const currentUrl = window.location.href;
-                window.addEventListener("message", (event) => {
-                    if (event.data === "auth_complete") {
-                        window.location.reload();
-                    }
-                });
-                window.open("/__replauthcallback", "_blank", "width=500,height=600");
-            }
-        </script>
-        <div style="text-align: center;">
-            <a href="/__replauthcallback" style="
+        <style>
+            .replit-login-btn {
                 display: inline-block;
                 background: linear-gradient(135deg, #ff00ff, #00ffff);
                 color: black;
@@ -105,8 +94,14 @@ def render_login_button():
                 border-radius: 8px;
                 text-decoration: none;
                 transition: all 0.3s ease;
-            " onmouseover="this.style.transform='scale(1.05)'; this.style.boxShadow='0 0 20px #ff00ff80';"
-               onmouseout="this.style.transform='scale(1)'; this.style.boxShadow='none';">
+            }
+            .replit-login-btn:hover {
+                transform: scale(1.05);
+                box-shadow: 0 0 20px #ff00ff80;
+            }
+        </style>
+        <div style="text-align: center;">
+            <a href="/__replauthcallback" class="replit-login-btn">
                 🚀 Login with Replit
             </a>
         </div>
