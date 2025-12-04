@@ -4181,37 +4181,69 @@ elif st.session_state.active_tab == "🤖 AI Agents":
             test_models = st.button("🧪 Test Models", use_container_width=True)
         
         if test_models and st.session_state.ollama_config.get('connected', False):
-            with st.spinner("Testing models..."):
+            from tradingagents_integration import OllamaClient
+            import concurrent.futures
+            
+            client = OllamaClient(base_url=st.session_state.ollama_config['server_url'])
+            
+            deep_model = st.session_state.ollama_config['deep_model']
+            quick_model = st.session_state.ollama_config['quick_model']
+            
+            col_t1, col_t2 = st.columns(2)
+            
+            with col_t1:
+                st.markdown(f"**🧠 Deep Model:** `{deep_model}`")
+                deep_placeholder = st.empty()
+                deep_placeholder.info("⏳ Testing...")
+            
+            with col_t2:
+                st.markdown(f"**⚡ Quick Model:** `{quick_model}`")
+                quick_placeholder = st.empty()
+                quick_placeholder.info("⏳ Testing...")
+            
+            def test_with_timeout(model_name, timeout_sec=60):
                 try:
-                    from tradingagents_integration import OllamaClient
-                    client = OllamaClient(base_url=st.session_state.ollama_config['server_url'])
-                    
-                    deep_model = st.session_state.ollama_config['deep_model']
-                    quick_model = st.session_state.ollama_config['quick_model']
-                    
-                    col_t1, col_t2 = st.columns(2)
-                    
-                    with col_t1:
-                        st.markdown(f"**Deep Model:** {deep_model}")
-                        result = client.test_model(deep_model)
-                        if result['status'] == 'ok':
-                            st.success(f"✅ Working ({result['latency_ms']:.0f}ms)")
-                        elif result['status'] == 'warning':
-                            st.warning(f"⚠️ {result.get('warning', 'Quality issue')}")
-                        else:
-                            st.error(f"❌ {result.get('error', 'Failed')}")
-                    
-                    with col_t2:
-                        st.markdown(f"**Quick Model:** {quick_model}")
-                        result = client.test_model(quick_model)
-                        if result['status'] == 'ok':
-                            st.success(f"✅ Working ({result['latency_ms']:.0f}ms)")
-                        elif result['status'] == 'warning':
-                            st.warning(f"⚠️ {result.get('warning', 'Quality issue')}")
-                        else:
-                            st.error(f"❌ {result.get('error', 'Failed')}")
+                    return client.test_model(model_name)
                 except Exception as e:
-                    st.error(f"Test failed: {str(e)}")
+                    return {"status": "error", "model": model_name, "error": str(e), "latency_ms": 0}
+            
+            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
+                deep_future = executor.submit(test_with_timeout, deep_model, 90)
+                quick_future = executor.submit(test_with_timeout, quick_model, 60)
+                
+                try:
+                    deep_result = deep_future.result(timeout=120)
+                except concurrent.futures.TimeoutError:
+                    deep_result = {"status": "error", "error": "Test timed out after 120s", "latency_ms": 0}
+                except Exception as e:
+                    deep_result = {"status": "error", "error": str(e), "latency_ms": 0}
+                
+                try:
+                    quick_result = quick_future.result(timeout=90)
+                except concurrent.futures.TimeoutError:
+                    quick_result = {"status": "error", "error": "Test timed out after 90s", "latency_ms": 0}
+                except Exception as e:
+                    quick_result = {"status": "error", "error": str(e), "latency_ms": 0}
+            
+            with col_t1:
+                if deep_result['status'] == 'ok':
+                    deep_placeholder.success(f"✅ Working ({deep_result['latency_ms']:.0f}ms)")
+                    if deep_result.get('response'):
+                        st.caption(f"Response: {deep_result['response'][:50]}")
+                elif deep_result['status'] == 'warning':
+                    deep_placeholder.warning(f"⚠️ {deep_result.get('warning', 'Quality issue')}")
+                else:
+                    deep_placeholder.error(f"❌ {deep_result.get('error', 'Failed')}")
+            
+            with col_t2:
+                if quick_result['status'] == 'ok':
+                    quick_placeholder.success(f"✅ Working ({quick_result['latency_ms']:.0f}ms)")
+                    if quick_result.get('response'):
+                        st.caption(f"Response: {quick_result['response'][:50]}")
+                elif quick_result['status'] == 'warning':
+                    quick_placeholder.warning(f"⚠️ {quick_result.get('warning', 'Quality issue')}")
+                else:
+                    quick_placeholder.error(f"❌ {quick_result.get('error', 'Failed')}")
         elif test_models:
             st.warning("Connect to Ollama first using 'Test Connection'")
         
