@@ -14,9 +14,10 @@ from utils.ml_trainer import ModelTrainer
 from utils.predictor import StockPredictor
 from utils.pattern_detector import PatternDetector
 from utils.prediction_history_db import get_prediction_db
+from utils.app_gate import render_access_gate
 
 st.set_page_config(
-    page_title="Stock Market AI Predictor",
+    page_title="PreMarketML - AI Stock Predictions",
     page_icon="📈",
     layout="wide",
     initial_sidebar_state="expanded"
@@ -401,6 +402,9 @@ TERMINAL_CSS = """
 """
 
 st.markdown(TERMINAL_CSS, unsafe_allow_html=True)
+
+if not render_access_gate():
+    st.stop()
 
 if 'theme' not in st.session_state:
     st.session_state.theme = 'dark'
