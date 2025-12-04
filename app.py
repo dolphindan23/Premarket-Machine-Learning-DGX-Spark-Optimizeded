@@ -4406,18 +4406,15 @@ elif st.session_state.active_tab == "🤖 AI Agents":
         
         server_options = {
             "Cloudflare Tunnel (ollama.croptech.ai)": "https://ollama.croptech.ai",
-            "Jetson Thor Local Ollama (port 11435)": "http://localhost:11435",
-            "Local Ollama (localhost:11434)": "http://localhost:11434",
+            "Jetson Thor Local Ollama": "http://localhost:11434",
             "Custom Server": "custom"
         }
         
         current_url = st.session_state.ollama_config['server_url']
         if current_url == "https://ollama.croptech.ai":
             default_option = "Cloudflare Tunnel (ollama.croptech.ai)"
-        elif current_url == "http://localhost:11435":
-            default_option = "Jetson Thor Local Ollama (port 11435)"
         elif current_url == "http://localhost:11434":
-            default_option = "Local Ollama (localhost:11434)"
+            default_option = "Jetson Thor Local Ollama"
         else:
             default_option = "Custom Server"
         
@@ -4432,7 +4429,7 @@ elif st.session_state.active_tab == "🤖 AI Agents":
             server_url = st.text_input(
                 "Custom Server URL",
                 value=st.session_state.ollama_config['server_url'] if default_option == "Custom Server" else "",
-                placeholder="http://192.168.1.100:11435",
+                placeholder="http://192.168.1.100:11434",
                 help="Enter the URL of your custom Ollama server"
             )
         else:
@@ -4544,10 +4541,10 @@ elif st.session_state.active_tab == "🤖 AI Agents":
             
             **4. Configure firewall (if needed):**
             ```bash
-            sudo ufw allow 11435/tcp
+            sudo ufw allow 11434/tcp
             ```
             
-            **5. Enter your server's IP address above** (e.g., http://192.168.1.100:11435)
+            **5. Enter your server's IP address above** (e.g., http://192.168.1.100:11434)
             """)
 
 elif st.session_state.active_tab == "⚙️ Settings":
