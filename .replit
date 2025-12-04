@@ -9,7 +9,7 @@ deploymentTarget = "autoscale"
 run = ["streamlit", "run", "app.py", "--server.port", "5000"]
 
 [agent]
-integrations = ["python_openai_ai_integrations:1.0.0"]
+integrations = ["python_openai_ai_integrations:1.0.0", "stripe:1.0.0"]
 
 [workflows]
 runButton = "Project"
