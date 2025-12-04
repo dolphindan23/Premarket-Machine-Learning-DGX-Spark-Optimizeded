@@ -24,7 +24,7 @@ class TradingAgentsConfig:
         temperature: LLM temperature for creativity (0.0-1.0)
         request_timeout: Timeout for LLM requests in seconds
     """
-    ollama_base_url: str = "http://localhost:11434"
+    ollama_base_url: str = "https://ollama.croptech.ai"
     deep_think_model: str = "llama3.1:8b"
     quick_think_model: str = "llama3.2:3b"
     max_debate_rounds: int = 2
@@ -90,7 +90,7 @@ class TradingAgentsConfig:
     def from_dict(cls, data: Dict) -> "TradingAgentsConfig":
         """Create config from dictionary"""
         return cls(
-            ollama_base_url=data.get("ollama_base_url", "http://localhost:11434"),
+            ollama_base_url=data.get("ollama_base_url", "https://ollama.croptech.ai"),
             deep_think_model=data.get("deep_think_model", "llama3.1:8b"),
             quick_think_model=data.get("quick_think_model", "llama3.2:3b"),
             max_debate_rounds=data.get("max_debate_rounds", 2),
