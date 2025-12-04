@@ -16,7 +16,7 @@ class TradingAgentsConfig:
     Configuration for the TradingAgents multi-agent system.
     
     Attributes:
-        ollama_base_url: URL to your Ollama server (e.g., http://192.168.1.100:11434)
+        ollama_base_url: URL to your Ollama server (e.g., http://192.168.1.100:11435)
         deep_think_model: Model for complex analysis (e.g., llama3.1:70b, qwen2.5:32b)
         quick_think_model: Model for quick responses (e.g., llama3.2:8b, mistral:7b)
         max_debate_rounds: Number of bull/bear debate rounds
