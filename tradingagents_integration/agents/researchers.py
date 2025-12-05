@@ -81,14 +81,16 @@ Be persuasive but grounded in the data provided.
         if response.finish_reason in ["stop", "length"]:
             set_last_successful_model(model_used)
         
+        cleaned_content = self._clean_response(response.content, symbol)
+        
         report = AgentReport(
             agent_name=self.name,
             agent_type=self.agent_type,
             symbol=symbol,
             timestamp=datetime.now(),
-            analysis=response.content,
-            confidence=self._parse_confidence(response.content),
-            key_points=self._extract_key_points(response.content),
+            analysis=cleaned_content,
+            confidence=self._parse_confidence(cleaned_content),
+            key_points=self._extract_key_points(cleaned_content),
             metrics={'debate_round': data.get('debate_round', 1)},
             recommendation="BUY",
             latency_ms=response.latency_ms,
@@ -185,14 +187,16 @@ Be persuasive but grounded in the data provided.
         if response.finish_reason in ["stop", "length"]:
             set_last_successful_model(model_used)
         
+        cleaned_content = self._clean_response(response.content, symbol)
+        
         report = AgentReport(
             agent_name=self.name,
             agent_type=self.agent_type,
             symbol=symbol,
             timestamp=datetime.now(),
-            analysis=response.content,
-            confidence=self._parse_confidence(response.content),
-            key_points=self._extract_key_points(response.content),
+            analysis=cleaned_content,
+            confidence=self._parse_confidence(cleaned_content),
+            key_points=self._extract_key_points(cleaned_content),
             metrics={'debate_round': data.get('debate_round', 1)},
             recommendation="SELL",
             latency_ms=response.latency_ms,

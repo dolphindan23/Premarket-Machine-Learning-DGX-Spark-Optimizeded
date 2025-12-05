@@ -106,10 +106,14 @@ class BaseAgent(ABC):
         """
         pass
     
+    def clear_history(self):
+        """Clear agent's analysis history to prevent cross-symbol contamination"""
+        self.history = []
+    
     def _build_data_prompt(self, symbol: str, data: Dict) -> str:
         """Build a user prompt from the provided data"""
-        enriched_context = data.pop('enriched_context', None)
-        available_sources = data.pop('available_data_sources', [])
+        enriched_context = data.get('enriched_context', None)
+        available_sources = data.get('available_data_sources', [])
         
         data_str = json.dumps(data, indent=2, default=str)
         
@@ -190,6 +194,25 @@ Be concise but thorough. Focus on actionable insights.
         elif any(word in text_lower for word in ['hold', 'neutral', 'wait']):
             return "HOLD"
         return None
+    
+    def _clean_response(self, text: str, symbol: str) -> str:
+        """
+        Clean LLM response to remove thinking traces and irrelevant content.
+        
+        Handles DeepSeek-R1 style <think>...</think> blocks and other noise.
+        """
+        import re
+        
+        cleaned = re.sub(r'<think>.*?</think>', '', text, flags=re.DOTALL | re.IGNORECASE)
+        cleaned = re.sub(r'<thinking>.*?</thinking>', '', cleaned, flags=re.DOTALL | re.IGNORECASE)
+        cleaned = re.sub(r'\[thinking\].*?\[/thinking\]', '', cleaned, flags=re.DOTALL | re.IGNORECASE)
+        
+        cleaned = re.sub(r'^(Hmm|Let me think|Okay so|Wait|Actually),?\s*', '', cleaned, flags=re.MULTILINE | re.IGNORECASE)
+        
+        cleaned = re.sub(r'\n{3,}', '\n\n', cleaned)
+        cleaned = cleaned.strip()
+        
+        return cleaned
     
     def _chat_with_fallback(
         self,

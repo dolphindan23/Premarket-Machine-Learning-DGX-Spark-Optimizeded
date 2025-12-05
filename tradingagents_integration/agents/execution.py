@@ -105,16 +105,18 @@ Be decisive - the market rewards conviction.
         if response.finish_reason in ["stop", "length"]:
             set_last_successful_model(model_used)
         
-        decision = self._parse_decision(response.content, symbol, current_price)
+        cleaned_content = self._clean_response(response.content, symbol)
+        
+        decision = self._parse_decision(cleaned_content, symbol, current_price)
         
         report = AgentReport(
             agent_name=self.name,
             agent_type=self.agent_type,
             symbol=symbol,
             timestamp=datetime.now(),
-            analysis=response.content,
+            analysis=cleaned_content,
             confidence=decision.confidence,
-            key_points=self._extract_key_points(response.content),
+            key_points=self._extract_key_points(cleaned_content),
             metrics={
                 'action': decision.action,
                 'entry_price': decision.entry_price,
@@ -265,9 +267,12 @@ class RiskManager(BaseAgent):
             decision = decision.to_dict()
         
         prompt = f"""
-Evaluate the following trading decision for {symbol}:
+IMPORTANT: You are evaluating a trade for {symbol} ONLY. Do not discuss any other stocks or companies.
 
-**Proposed Trade**:
+## Trade Under Review: {symbol}
+
+**Proposed Trade Parameters**:
+- Symbol: {symbol}
 - Action: {decision.get('action', 'N/A')}
 - Entry Price: ${decision.get('entry_price', 'N/A')}
 - Stop Loss: ${decision.get('stop_loss', 'N/A')}
@@ -275,19 +280,18 @@ Evaluate the following trading decision for {symbol}:
 - Position Size: {decision.get('position_size_pct', 0)}% of portfolio
 - Trader Confidence: {decision.get('confidence', 0):.0%}
 
-**Risk Assessment Required**:
-1. Risk/Reward ratio analysis
+**Your Risk Assessment for {symbol} Must Include**:
+1. Risk/Reward ratio analysis for this {symbol} trade
 2. Position sizing appropriateness
-3. Stop loss adequacy
-4. Correlation with existing portfolio (if applicable)
-5. Market volatility considerations
+3. Stop loss adequacy relative to {symbol}'s volatility
+4. Market volatility considerations for {symbol}
 
-**Decision**: APPROVE or REJECT this trade
-**Confidence**: 0-100%
-**Risk Notes**: Key concerns or modifications needed
+**Your Decision Format**:
+- **Decision**: APPROVE or REJECT (for {symbol} only)
+- **Confidence**: 0-100%
+- **Risk Notes**: Key concerns or modifications needed for this {symbol} trade
 
-If REJECTING, explain why and suggest modifications.
-If APPROVING, confirm the risk parameters are acceptable.
+Stay focused on {symbol}. Do not mention other stocks.
 """
         
         response, model_used = self.llm_client.generate_analysis_with_fallback(
@@ -300,16 +304,18 @@ If APPROVING, confirm the risk parameters are acceptable.
         if response.finish_reason in ["stop", "length"]:
             set_last_successful_model(model_used)
         
-        approved = self._parse_approval(response.content)
+        cleaned_content = self._clean_response(response.content, symbol)
+        
+        approved = self._parse_approval(cleaned_content)
         
         report = AgentReport(
             agent_name=self.name,
             agent_type=self.agent_type,
             symbol=symbol,
             timestamp=datetime.now(),
-            analysis=response.content,
-            confidence=self._parse_confidence(response.content),
-            key_points=self._extract_key_points(response.content),
+            analysis=cleaned_content,
+            confidence=self._parse_confidence(cleaned_content),
+            key_points=self._extract_key_points(cleaned_content),
             metrics={
                 'approved': approved,
                 'original_action': decision.get('action'),
