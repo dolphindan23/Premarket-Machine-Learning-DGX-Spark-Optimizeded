@@ -324,3 +324,54 @@ class AlphaVantageFetcher:
             'exchange': data.get('Exchange', ''),
             'currency': data.get('Currency', '')
         }
+    
+    def get_top_gainers_losers(self):
+        """
+        Get top gainers, losers, and most actively traded stocks.
+        
+        This endpoint returns market-wide data with a single API call:
+        - Top 20 gainers
+        - Top 20 losers  
+        - Top 20 most actively traded
+        
+        Returns:
+            Dictionary with 'top_gainers', 'top_losers', 'most_actively_traded',
+            'last_updated', and 'metadata' keys
+        """
+        params = {
+            'function': 'TOP_GAINERS_LOSERS'
+        }
+        
+        data = self._make_request(params)
+        
+        if 'top_gainers' not in data:
+            raise AlphaVantageError("No top gainers/losers data available")
+        
+        def parse_stocks(stock_list):
+            """Parse stock list into standardized format"""
+            parsed = []
+            for stock in stock_list:
+                change_pct = stock.get('change_percentage', '0%')
+                if isinstance(change_pct, str):
+                    change_pct = change_pct.replace('%', '').replace('+', '')
+                    try:
+                        change_pct = float(change_pct)
+                    except ValueError:
+                        change_pct = 0.0
+                
+                parsed.append({
+                    'symbol': stock.get('ticker', ''),
+                    'price': float(stock.get('price', 0)),
+                    'change': float(stock.get('change_amount', 0)),
+                    'change_pct': change_pct,
+                    'volume': int(stock.get('volume', 0))
+                })
+            return parsed
+        
+        return {
+            'top_gainers': parse_stocks(data.get('top_gainers', [])),
+            'top_losers': parse_stocks(data.get('top_losers', [])),
+            'most_actively_traded': parse_stocks(data.get('most_actively_traded', [])),
+            'last_updated': data.get('last_updated', ''),
+            'metadata': data.get('metadata', '')
+        }
