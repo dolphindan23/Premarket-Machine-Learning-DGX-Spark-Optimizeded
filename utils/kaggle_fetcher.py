@@ -640,9 +640,13 @@ class KaggleFetcher:
         """
         return _get_cached_date_range(source, self)
     
-    def get_data_freshness(self) -> Dict:
+    def get_data_freshness(self, include_date_ranges: bool = False) -> Dict:
         """
         Get information about data freshness.
+        
+        Args:
+            include_date_ranges: If True, loads CSV files to get actual date ranges (slower).
+                                 If False, only returns metadata-based freshness info (fast).
         
         Returns:
             Dict with last update times and status
@@ -665,9 +669,20 @@ class KaggleFetcher:
         
         now = datetime.now()
         
-        sp100_date_range = self.get_data_date_range('sp100')
-        maang_date_range = self.get_data_date_range('maang')
-        nasdaq_date_range = self.get_data_date_range('nasdaq')
+        def empty_range():
+            return {
+                'min_date': None, 'max_date': None, 'total_days': None,
+                'data_year': None, 'latest_date_str': 'Unknown', 'is_current_year': False
+            }
+        
+        if include_date_ranges:
+            sp100_date_range = self.get_data_date_range('sp100')
+            maang_date_range = self.get_data_date_range('maang')
+            nasdaq_date_range = self.get_data_date_range('nasdaq')
+        else:
+            sp100_date_range = empty_range()
+            maang_date_range = empty_range()
+            nasdaq_date_range = empty_range()
         
         return {
             'sp100': {
@@ -725,6 +740,95 @@ class KaggleFetcher:
             raise KaggleDataError("; ".join(errors))
         
         return True
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def _get_cached_date_range(source: str, _fetcher: 'KaggleFetcher') -> Dict:
+    """
+    Cached helper to get date range from datasets.
+    Caches for 5 minutes to avoid repeated CSV reads during tab switching.
+    The _fetcher parameter is prefixed with underscore to prevent Streamlit from hashing it.
+    """
+    default_result = {
+        'min_date': None,
+        'max_date': None,
+        'total_days': None,
+        'data_year': None,
+        'latest_date_str': 'Unknown',
+        'is_current_year': False
+    }
+    
+    try:
+        if source == 'sp100':
+            stocks_df = _fetcher.load_sp100_stocks()
+            if stocks_df is not None and 'Date' in stocks_df.columns:
+                min_date = stocks_df['Date'].min()
+                max_date = stocks_df['Date'].max()
+                
+                if pd.notna(min_date) and pd.notna(max_date):
+                    return {
+                        'min_date': min_date,
+                        'max_date': max_date,
+                        'total_days': (max_date - min_date).days,
+                        'data_year': max_date.year,
+                        'latest_date_str': max_date.strftime('%Y-%m-%d'),
+                        'is_current_year': max_date.year == datetime.now().year
+                    }
+        elif source == 'maang':
+            path = _fetcher.get_maang_path()
+            if path:
+                sample_file = Path(path) / "APPLE_daily.csv"
+                
+                if sample_file.exists():
+                    df = pd.read_csv(sample_file, parse_dates=['Date'])
+                    if 'Date' in df.columns:
+                        min_date = df['Date'].min()
+                        max_date = df['Date'].max()
+                        
+                        if pd.notna(min_date) and pd.notna(max_date):
+                            return {
+                                'min_date': min_date,
+                                'max_date': max_date,
+                                'total_days': (max_date - min_date).days,
+                                'data_year': max_date.year,
+                                'latest_date_str': max_date.strftime('%Y-%m-%d'),
+                                'is_current_year': max_date.year == datetime.now().year
+                            }
+        elif source == 'nasdaq':
+            path = _fetcher.get_nasdaq_path()
+            if path:
+                preferred_symbols = ['AAPL', 'MSFT', 'GOOGL', 'NVDA', 'AMZN', 'META']
+                sample_file = None
+                for sym in preferred_symbols:
+                    test_file = Path(path) / f"{sym}.csv"
+                    if test_file.exists():
+                        sample_file = test_file
+                        break
+                
+                if sample_file is None:
+                    csv_files = list(Path(path).glob("*.csv"))
+                    if csv_files:
+                        sample_file = csv_files[0]
+                
+                if sample_file and sample_file.exists():
+                    df = pd.read_csv(sample_file, parse_dates=['Date'])
+                    if 'Date' in df.columns:
+                        min_date = df['Date'].min()
+                        max_date = df['Date'].max()
+                        
+                        if pd.notna(min_date) and pd.notna(max_date):
+                            return {
+                                'min_date': min_date,
+                                'max_date': max_date,
+                                'total_days': (max_date - min_date).days,
+                                'data_year': max_date.year,
+                                'latest_date_str': max_date.strftime('%Y-%m-%d'),
+                                'is_current_year': max_date.year == datetime.now().year
+                            }
+    except Exception:
+        pass
+    
+    return default_result
 
 
 @st.cache_resource
