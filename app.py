@@ -527,7 +527,8 @@ def get_data_source_label():
     source = alpha.get('source')
     if source:
         source_labels = {
-            'kaggle_sp500': 'Kaggle S&P 500',
+            'kaggle_sp100': 'Kaggle S&P 100',
+            'kaggle_maang': 'Kaggle MAANG',
             'kaggle_nasdaq': 'Kaggle NASDAQ',
             'alpha_vantage': 'Alpha Vantage API',
             'csv_upload': 'Uploaded CSV'
@@ -539,8 +540,10 @@ def get_data_source_label():
     if 'Alpha Vantage' in report:
         return "Alpha Vantage API"
     elif 'Kaggle' in report:
-        if 'S&P 500' in report:
-            return "Kaggle S&P 500"
+        if 'S&P 100' in report:
+            return "Kaggle S&P 100"
+        if 'MAANG' in report:
+            return "Kaggle MAANG"
         elif 'NASDAQ' in report:
             return "Kaggle NASDAQ"
         return "Kaggle Dataset"
@@ -1572,7 +1575,7 @@ elif st.session_state.active_tab == "📥 Get Data":
     
     with get_data_tab3:
         st.subheader("📊 Kaggle Daily Datasets")
-        st.markdown("*Auto-updated S&P 500 and NASDAQ historical data from Kaggle*")
+        st.markdown("*Auto-updated S&P 100, MAANG, and NASDAQ historical data from Kaggle*")
         
         from utils.kaggle_fetcher import get_kaggle_fetcher, check_kaggle_available, KaggleDataError
         
@@ -1595,39 +1598,55 @@ elif st.session_state.active_tab == "📥 Get Data":
                 fetcher = get_kaggle_fetcher()
                 freshness = fetcher.get_data_freshness()
                 
-                col_fresh1, col_fresh2, col_refresh = st.columns([2, 2, 1])
+                col_fresh1, col_fresh2, col_fresh3, col_refresh = st.columns([1.5, 1.5, 1.5, 1])
                 
                 with col_fresh1:
-                    sp500_info = freshness.get('sp500', {})
-                    sp500_range = sp500_info.get('data_range', {})
-                    sp500_status = "🟢 Fresh" if sp500_info.get('status') == 'fresh' else "🟡 Updating..."
-                    sp500_age = sp500_info.get('age_hours')
-                    age_str = f"{sp500_age:.1f}h ago" if sp500_age else "Not downloaded"
-                    st.markdown(f"**S&P 500 Data:** {sp500_status}")
-                    st.caption(f"Last download: {age_str}")
+                    sp100_info = freshness.get('sp100', {})
+                    sp100_range = sp100_info.get('data_range', {})
+                    sp100_status = "🟢 Fresh" if sp100_info.get('status') == 'fresh' else "🟡 Updating..."
+                    sp100_age = sp100_info.get('age_hours')
+                    age_str = f"{sp100_age:.1f}h ago" if sp100_age else "Not downloaded"
+                    st.markdown(f"**S&P 100:** {sp100_status}")
+                    st.caption(f"Last: {age_str}")
                     
-                    sp500_latest = sp500_range.get('latest_date_str', 'Unknown')
-                    sp500_year = sp500_range.get('data_year')
-                    if sp500_year and not sp500_range.get('is_current_year'):
-                        st.warning(f"⚠️ Data ends: **{sp500_latest}** (not current year)")
-                    elif sp500_latest != 'Unknown':
-                        st.caption(f"📅 Data through: {sp500_latest}")
+                    sp100_latest = sp100_range.get('latest_date_str', 'Unknown')
+                    sp100_year = sp100_range.get('data_year')
+                    if sp100_year and not sp100_range.get('is_current_year'):
+                        st.warning(f"⚠️ Data: **{sp100_latest}**")
+                    elif sp100_latest != 'Unknown':
+                        st.caption(f"📅 {sp100_latest}")
                 
                 with col_fresh2:
+                    maang_info = freshness.get('maang', {})
+                    maang_range = maang_info.get('data_range', {})
+                    maang_status = "🟢 Fresh" if maang_info.get('status') == 'fresh' else "🟡 Updating..."
+                    maang_age = maang_info.get('age_hours')
+                    age_str = f"{maang_age:.1f}h ago" if maang_age else "Not downloaded"
+                    st.markdown(f"**MAANG:** {maang_status}")
+                    st.caption(f"Last: {age_str}")
+                    
+                    maang_latest = maang_range.get('latest_date_str', 'Unknown')
+                    maang_year = maang_range.get('data_year')
+                    if maang_year and not maang_range.get('is_current_year'):
+                        st.warning(f"⚠️ Data: **{maang_latest}**")
+                    elif maang_latest != 'Unknown':
+                        st.caption(f"📅 {maang_latest}")
+                
+                with col_fresh3:
                     nasdaq_info = freshness.get('nasdaq', {})
                     nasdaq_range = nasdaq_info.get('data_range', {})
                     nasdaq_status = "🟢 Fresh" if nasdaq_info.get('status') == 'fresh' else "🟡 Updating..."
                     nasdaq_age = nasdaq_info.get('age_hours')
                     age_str = f"{nasdaq_age:.1f}h ago" if nasdaq_age else "Not downloaded"
-                    st.markdown(f"**NASDAQ Data:** {nasdaq_status}")
-                    st.caption(f"Last download: {age_str}")
+                    st.markdown(f"**NASDAQ:** {nasdaq_status}")
+                    st.caption(f"Last: {age_str}")
                     
                     nasdaq_latest = nasdaq_range.get('latest_date_str', 'Unknown')
                     nasdaq_year = nasdaq_range.get('data_year')
                     if nasdaq_year and not nasdaq_range.get('is_current_year'):
-                        st.warning(f"⚠️ Data ends: **{nasdaq_latest}** (not current year)")
+                        st.warning(f"⚠️ Data: **{nasdaq_latest}**")
                     elif nasdaq_latest != 'Unknown':
-                        st.caption(f"📅 Data through: {nasdaq_latest}")
+                        st.caption(f"📅 {nasdaq_latest}")
                 
                 with col_refresh:
                     if st.button("🔄 Force Refresh", key="kaggle_refresh_btn", use_container_width=True, help="Re-download latest data from Kaggle, bypassing all caches"):
@@ -1643,19 +1662,19 @@ elif st.session_state.active_tab == "📥 Get Data":
                 
                 kaggle_source = st.radio(
                     "Select Dataset",
-                    ["S&P 500 (500 stocks)", "NASDAQ (3,300+ stocks)"],
+                    ["S&P 100 (100 stocks)", "MAANG (5 tech giants)", "NASDAQ (3,300+ stocks)"],
                     horizontal=True,
                     key="kaggle_source_select"
                 )
                 
-                if "S&P 500" in kaggle_source:
-                    st.markdown("### S&P 500 Stocks")
-                    st.markdown("*Daily updated data for all 500 S&P companies*")
+                if "S&P 100" in kaggle_source:
+                    st.markdown("### S&P 100 Stocks")
+                    st.markdown("*Daily updated data for top 100 S&P companies*")
                     
-                    with st.spinner("Loading S&P 500 symbols..."):
+                    with st.spinner("Loading S&P 100 symbols..."):
                         try:
-                            symbols = fetcher.list_sp500_symbols()
-                            companies_df = fetcher.load_sp500_companies()
+                            symbols = fetcher.list_sp100_symbols()
+                            companies_df = fetcher.load_sp100_companies()
                             
                             if symbols:
                                 col_search, col_select = st.columns([1, 2])
@@ -1664,7 +1683,7 @@ elif st.session_state.active_tab == "📥 Get Data":
                                     search_term = st.text_input(
                                         "Search by symbol or name",
                                         placeholder="e.g., AAPL, Apple, Tech",
-                                        key="kaggle_sp500_search"
+                                        key="kaggle_sp100_search"
                                     )
                                 
                                 filtered_symbols = symbols
@@ -1682,7 +1701,7 @@ elif st.session_state.active_tab == "📥 Get Data":
                                         selected_symbol = st.selectbox(
                                             f"Select Stock ({len(filtered_symbols)} available)",
                                             filtered_symbols,
-                                            key="kaggle_sp500_symbol"
+                                            key="kaggle_sp100_symbol"
                                         )
                                     else:
                                         st.warning("No matching stocks found")
@@ -1707,9 +1726,9 @@ elif st.session_state.active_tab == "📥 Get Data":
                                             industry = company_info.get('Industry', company_info.get('GICS Sub-Industry', 'N/A'))
                                             st.markdown(f"**Industry:** {industry}")
                                     
-                                    if st.button("📥 Load Stock Data", type="primary", use_container_width=True, key="kaggle_load_sp500"):
+                                    if st.button("📥 Load Stock Data", type="primary", use_container_width=True, key="kaggle_load_sp100"):
                                         with st.spinner(f"Loading {selected_symbol} data..."):
-                                            stock_df = fetcher.get_sp500_stock(selected_symbol)
+                                            stock_df = fetcher.get_sp100_stock(selected_symbol)
                                             
                                             if stock_df is not None and not stock_df.empty:
                                                 company_name_full = company_info.get('Shortname', selected_symbol) if company_info else selected_symbol
@@ -1719,7 +1738,7 @@ elif st.session_state.active_tab == "📥 Get Data":
                                                 st.session_state.company_name = company_name_full
                                                 st.session_state.last_close = stock_df['close'].iloc[-1] if 'close' in stock_df.columns else None
                                                 st.session_state.last_date = stock_df['date'].iloc[-1] if 'date' in stock_df.columns else None
-                                                st.session_state.cleaning_report = f"Loaded {len(stock_df)} days from Kaggle S&P 500 dataset"
+                                                st.session_state.cleaning_report = f"Loaded {len(stock_df)} days from Kaggle S&P 100 dataset"
                                                 
                                                 st.session_state.alpha_data.update({
                                                     'symbol': selected_symbol,
@@ -1729,7 +1748,7 @@ elif st.session_state.active_tab == "📥 Get Data":
                                                     'last_date': st.session_state.last_date,
                                                     'cleaning_report': st.session_state.cleaning_report,
                                                     'timestamp': datetime.now(),
-                                                    'source': 'kaggle_sp500'
+                                                    'source': 'kaggle_sp100'
                                                 })
                                                 
                                                 st.success(f"✅ Loaded {len(stock_df)} days of {selected_symbol} data. Ready — proceed to **Technical Charts** or **Predictions** tabs!")
@@ -1752,14 +1771,77 @@ elif st.session_state.active_tab == "📥 Get Data":
                                                     if 'volume' in stock_df.columns:
                                                         st.metric("Avg Volume", f"{stock_df['volume'].mean()/1e6:.2f}M")
                                             else:
-                                                st.error(f"No data found for {selected_symbol} in S&P 500 dataset")
-                                                st.info("💡 **Tip:** The S&P 500 dataset may have missing price data. Try switching to **NASDAQ** dataset above for this stock.")
+                                                st.error(f"No data found for {selected_symbol} in S&P 100 dataset")
+                                                st.info("💡 **Tip:** The S&P 100 dataset may have missing price data. Try switching to **NASDAQ** dataset above for this stock.")
                             else:
-                                st.warning("Could not load S&P 500 symbols. Try refreshing the data.")
+                                st.warning("Could not load S&P 100 symbols. Try refreshing the data.")
                         except KaggleDataError as e:
                             st.error(f"Error loading data: {e}")
                 
-                else:
+                elif "MAANG" in kaggle_source:
+                    st.markdown("### MAANG Tech Giants")
+                    st.markdown("*Daily updated data for Meta, Amazon, Apple, Netflix, and Google*")
+                    
+                    maang_companies = fetcher.MAANG_COMPANIES
+                    
+                    selected_maang = st.selectbox(
+                        "Select Company",
+                        list(maang_companies.keys()),
+                        format_func=lambda x: f"{x} - {maang_companies[x]}",
+                        key="kaggle_maang_symbol"
+                    )
+                    
+                    if selected_maang:
+                        st.markdown(f"**Selected:** {maang_companies[selected_maang]} ({selected_maang})")
+                        
+                        if st.button("📥 Load Stock Data", type="primary", use_container_width=True, key="kaggle_load_maang"):
+                            with st.spinner(f"Loading {selected_maang} data..."):
+                                stock_df = fetcher.get_maang_stock(selected_maang)
+                                
+                                if stock_df is not None and not stock_df.empty:
+                                    company_name_full = maang_companies.get(selected_maang, selected_maang)
+                                    
+                                    st.session_state.cleaned_df = stock_df
+                                    st.session_state.ticker = selected_maang
+                                    st.session_state.company_name = company_name_full
+                                    st.session_state.last_close = stock_df['close'].iloc[-1] if 'close' in stock_df.columns else None
+                                    st.session_state.last_date = stock_df['date'].iloc[-1] if 'date' in stock_df.columns else None
+                                    st.session_state.cleaning_report = f"Loaded {len(stock_df)} days from Kaggle MAANG dataset"
+                                    
+                                    st.session_state.alpha_data.update({
+                                        'symbol': selected_maang,
+                                        'company_name': company_name_full,
+                                        'cleaned_df': stock_df,
+                                        'last_close': st.session_state.last_close,
+                                        'last_date': st.session_state.last_date,
+                                        'cleaning_report': st.session_state.cleaning_report,
+                                        'timestamp': datetime.now(),
+                                        'source': 'kaggle_maang'
+                                    })
+                                    
+                                    st.success(f"✅ Loaded {len(stock_df)} days of {company_name_full} data. Ready — proceed to **Technical Charts** or **Predictions** tabs!")
+                                    
+                                    st.markdown("### 📊 Data Preview")
+                                    st.dataframe(stock_df.tail(20), use_container_width=True)
+                                    
+                                    st.markdown("### 📈 Quick Stats")
+                                    cols = st.columns(4)
+                                    with cols[0]:
+                                        st.metric("Total Days", len(stock_df))
+                                    with cols[1]:
+                                        if 'close' in stock_df.columns:
+                                            st.metric("Latest Close", f"${stock_df['close'].iloc[-1]:.2f}")
+                                    with cols[2]:
+                                        if 'close' in stock_df.columns and len(stock_df) > 1:
+                                            change = ((stock_df['close'].iloc[-1] / stock_df['close'].iloc[0]) - 1) * 100
+                                            st.metric("Total Change", f"{change:+.2f}%")
+                                    with cols[3]:
+                                        if 'volume' in stock_df.columns:
+                                            st.metric("Avg Volume", f"{stock_df['volume'].mean()/1e6:.2f}M")
+                                else:
+                                    st.error(f"No data found for {selected_maang}")
+                
+                elif "NASDAQ" in kaggle_source:
                     st.markdown("### NASDAQ Stocks")
                     st.markdown("*Daily updated data for 3,300+ NASDAQ-listed companies*")
                     
@@ -1848,9 +1930,10 @@ elif st.session_state.active_tab == "📥 Get Data":
                 st.markdown("---")
                 with st.expander("ℹ️ About Kaggle Datasets"):
                     st.markdown("""
-                    **Data Sources:**
-                    - **S&P 500**: [andrewmvd/sp-500-stocks](https://www.kaggle.com/datasets/andrewmvd/sp-500-stocks) - Updated daily by dataset maintainer
-                    - **NASDAQ**: [svaningelgem/nasdaq-daily-stock-prices](https://www.kaggle.com/datasets/svaningelgem/nasdaq-daily-stock-prices) - Updated daily by dataset maintainer
+                    **Data Sources (all updated daily):**
+                    - **S&P 100**: [isaaclopgu/s-and-p-100-stocks-index-companies-daily-updated](https://www.kaggle.com/datasets/isaaclopgu/s-and-p-100-stocks-index-companies-daily-updated) - Top 100 S&P companies
+                    - **MAANG**: [nikhil1e9/netflix-stock-price](https://www.kaggle.com/datasets/nikhil1e9/netflix-stock-price) - Meta, Amazon, Apple, Netflix, Google
+                    - **NASDAQ**: [svaningelgem/nasdaq-daily-stock-prices](https://www.kaggle.com/datasets/svaningelgem/nasdaq-daily-stock-prices) - 3,300+ NASDAQ stocks
                     
                     **Features:**
                     - Auto-refresh every 6 hours when app is open
