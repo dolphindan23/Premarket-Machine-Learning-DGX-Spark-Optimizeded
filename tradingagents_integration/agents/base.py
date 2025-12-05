@@ -108,10 +108,27 @@ class BaseAgent(ABC):
     
     def _build_data_prompt(self, symbol: str, data: Dict) -> str:
         """Build a user prompt from the provided data"""
+        enriched_context = data.pop('enriched_context', None)
+        available_sources = data.pop('available_data_sources', [])
+        
         data_str = json.dumps(data, indent=2, default=str)
+        
+        context_section = ""
+        if enriched_context and len(available_sources) > 0:
+            context_section = f"""
+## IMPORTANT: Enriched Analysis Data Available
+The following additional analysis has been performed on this stock using other tools.
+Incorporate these insights into your analysis:
+
+{enriched_context}
+
+---
+
+"""
+        
         return f"""
 Analyze the following data for {symbol}:
-
+{context_section}
 {data_str}
 
 Provide your analysis including:
@@ -119,6 +136,7 @@ Provide your analysis including:
 2. Confidence level (0-100%)
 3. Specific metrics or indicators
 4. Overall assessment
+{f"5. How the enriched data (LSTM predictions, patterns, etc.) informs your analysis" if context_section else ""}
 
 Be concise but thorough. Focus on actionable insights.
 """

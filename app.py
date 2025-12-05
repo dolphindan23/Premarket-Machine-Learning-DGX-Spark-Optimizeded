@@ -15,6 +15,7 @@ from utils.predictor import StockPredictor
 from utils.pattern_detector import PatternDetector
 from utils.prediction_history_db import get_prediction_db
 from utils.app_gate import render_access_gate
+from tradingagents_integration.analysis_context import ContextManager
 
 st.set_page_config(
     page_title="PreMarketML - AI Stock Predictions",
@@ -2274,12 +2275,40 @@ elif st.session_state.active_tab == "📊 Technical Charts":
                                     pattern_names = [d.get('pattern', d.get('label', '')) for d in pattern_detections['detections']]
                                     
                                     st.markdown("**Trading Signal:**")
+                                    implications = ""
                                     if any('Head and shoulders top' in p for p in pattern_names) or any('M_Head' in p for p in pattern_names):
                                         st.warning("⚠️ **Bearish Reversal**")
+                                        implications = "Bearish reversal pattern detected - potential downside"
                                     elif any('Head and shoulders bottom' in p for p in pattern_names) or any('W_Bottom' in p for p in pattern_names):
                                         st.success("✅ **Bullish Reversal**")
+                                        implications = "Bullish reversal pattern detected - potential upside"
                                     elif any('Triangle' in p for p in pattern_names):
                                         st.info("📊 **Continuation Pattern**")
+                                        implications = "Continuation pattern - trend likely to continue"
+                                    
+                                    alpha = st.session_state.alpha_data
+                                    symbol = alpha.get('symbol', '') or st.session_state.get('ticker_symbol', 'Unknown')
+                                    pattern_list = []
+                                    for det in pattern_detections['detections']:
+                                        conf = det.get('confidence', det.get('score', 0))
+                                        conf_val = conf if conf <= 1 else conf / 100
+                                        pattern_list.append({
+                                            'name': det.get('pattern', det.get('label', 'Unknown')),
+                                            'confidence': conf_val
+                                        })
+                                    
+                                    dominant = pattern_list[0]['name'] if pattern_list else None
+                                    avg_conf = sum(p['confidence'] for p in pattern_list) / len(pattern_list) if pattern_list else 0
+                                    
+                                    ContextManager.update_pattern_signals(
+                                        symbol=symbol,
+                                        patterns=pattern_list,
+                                        timeframe=f"{chart_resolution}min" if chart_resolution else "Daily",
+                                        dominant_pattern=dominant,
+                                        implications=implications,
+                                        overall_confidence=avg_conf * 100,
+                                        source="YOLOv8 Local Detection"
+                                    )
                                 else:
                                     st.info("Detection data not available in response")
                         else:
@@ -2687,6 +2716,25 @@ elif st.session_state.active_tab == "🎯 Predictions":
                                 'lookback': st.session_state.get('model_config', {}).get('lookback', 60),
                             }
                             log_prediction(symbol, company_name, predictions, metrics, prediction_settings)
+                            
+                            current_price = latest['close']
+                            predicted_price = latest['predicted_price']
+                            price_change_pct_calc = ((predicted_price - current_price) / current_price) * 100
+                            direction = "UP" if price_change_pct_calc > 0 else "DOWN" if price_change_pct_calc < 0 else "FLAT"
+                            
+                            ContextManager.update_model_insights(
+                                symbol=symbol,
+                                direction=direction,
+                                predicted_change_pct=price_change_pct_calc,
+                                confidence=metrics.get('confidence', 50.0),
+                                horizon_days=prediction_horizon,
+                                model_accuracy=metrics.get('accuracy'),
+                                mc_low=price_min,
+                                mc_high=price_max,
+                                train_loss=st.session_state.get('training_history', {}).get('loss', [None])[-1] if st.session_state.get('training_history') else None,
+                                val_loss=st.session_state.get('training_history', {}).get('val_loss', [None])[-1] if st.session_state.get('training_history') else None,
+                                source=f"LSTM Model ({model_choice})"
+                            )
                             
                             col1, col2, col3, col4, col5 = st.columns(5)
                             
@@ -3356,6 +3404,37 @@ elif st.session_state.active_tab == "📈 Market Insights":
                 
                 st.markdown(f"**Current Position:** <span style='color: {bb_color};'>{bb_position}</span>", unsafe_allow_html=True)
                 st.markdown(f"**Band Width:** {bb_width:.2f}% (Volatility indicator)")
+            
+            rsi_val = latest.get('RSI', 50)
+            rsi_sig = "Overbought" if rsi_val > 70 else "Oversold" if rsi_val < 30 else "Neutral"
+            macd_val = latest.get('MACD', 0)
+            macd_sig_val = latest.get('MACD_signal', 0)
+            macd_sig_text = "Bullish" if (pd.notna(macd_val) and pd.notna(macd_sig_val) and macd_val > macd_sig_val) else "Bearish"
+            
+            sma_20 = latest.get('SMA_20')
+            sma_50 = latest.get('SMA_50')
+            ma_trend = "Bullish" if (pd.notna(sma_20) and pd.notna(sma_50) and sma_20 > sma_50) else "Bearish"
+            
+            volume_col = analyzer._get_column(df, ['Volume', 'volume'])
+            volume_trend = "Above Average" if (volume_col and latest.get(volume_col, 0) > df[volume_col].mean()) else "Below Average"
+            
+            support = bb_lower if pd.notna(bb_lower) else None
+            resistance = bb_upper if pd.notna(bb_upper) else None
+            
+            ContextManager.update_indicator_summary(
+                symbol=symbol,
+                overall_signal=signal_info['signal'],
+                signal_strength=signal_info['score'],
+                rsi=rsi_val if pd.notna(rsi_val) else None,
+                rsi_signal=rsi_sig,
+                macd_signal=macd_sig_text,
+                ma_trend=ma_trend,
+                bb_position=bb_position if 'bb_position' in dir() else None,
+                volume_trend=volume_trend,
+                support=support,
+                resistance=resistance,
+                source="AI Market Analysis"
+            )
         else:
             st.info("📈 **Ready to analyze!** Load stock data via **Get Data** tab to see AI-powered market insights.")
             st.markdown("""
@@ -3496,6 +3575,20 @@ elif st.session_state.active_tab == "📈 Market Insights":
                 
                 metrics_df = pd.DataFrame(list(metrics_summary.items()), columns=['Metric', 'Value'])
                 st.dataframe(metrics_df, hide_index=True, use_container_width=True)
+                
+                ContextManager.update_performance_metrics(
+                    symbol=symbol,
+                    total_return=metrics.get('total_return', 0),
+                    annualized_return=metrics.get('annual_return'),
+                    volatility=metrics.get('annual_volatility'),
+                    sharpe_ratio=metrics.get('sharpe_ratio'),
+                    sortino_ratio=metrics.get('sortino_ratio'),
+                    max_drawdown=metrics.get('max_drawdown'),
+                    win_rate=metrics.get('win_rate'),
+                    best_day=metrics.get('best_day'),
+                    worst_day=metrics.get('worst_day'),
+                    source="Performance Analysis"
+                )
             else:
                 st.warning("Unable to calculate performance metrics. Please check your data.")
         else:
@@ -3720,6 +3813,24 @@ elif st.session_state.active_tab == "💹 Options Lab":
         with col_g3:
             moneyness = "ITM" if (option_type == 'call' and spot_price > strike_price) or (option_type == 'put' and spot_price < strike_price) else "OTM" if (option_type == 'call' and spot_price < strike_price) or (option_type == 'put' and spot_price > strike_price) else "ATM"
             st.metric("Moneyness", moneyness)
+        
+        alpha = st.session_state.alpha_data
+        symbol = alpha.get('symbol', '') or st.session_state.get('ticker_symbol', 'Unknown')
+        if symbol:
+            ContextManager.update_options_lab(
+                symbol=symbol,
+                option_type=option_type.upper(),
+                strike=strike_price,
+                days_to_expiry=days_to_expiry,
+                price=result['price'],
+                iv=volatility,
+                delta=result['delta'],
+                gamma=result['gamma'],
+                theta=result['theta'],
+                vega=result['vega'],
+                moneyness=moneyness,
+                source="Black-Scholes Engine"
+            )
         
         st.markdown("---")
     
@@ -4167,6 +4278,22 @@ elif st.session_state.active_tab == "🤖 AI Agents":
         
         if data_source == "Use Session Data" and not has_session_data:
             st.warning("📊 **No stock data loaded.** Either load data via **Get Data** tab, or switch to **Manual Entry** mode above.")
+        
+        available_sources = ContextManager.get_available_sections(analysis_symbol)
+        if available_sources:
+            source_icons = {
+                'model_insights': '🧠 LSTM Predictions',
+                'pattern_signals': '👁️ Pattern Detection',
+                'options_lab': '📈 Options Greeks',
+                'performance_metrics': '📊 Performance',
+                'indicator_summary': '📉 Indicators',
+                'market_data': '💹 Market Data'
+            }
+            source_labels = [source_icons.get(s, s) for s in available_sources]
+            st.success(f"**🔗 Enriched Data Available:** {' | '.join(source_labels)}")
+            st.caption("These insights will be incorporated into the AI agent analysis automatically.")
+        else:
+            st.info("💡 **Tip:** Run LSTM predictions, pattern detection, or options analysis first to enrich agent insights.")
         
         st.markdown("---")
         
