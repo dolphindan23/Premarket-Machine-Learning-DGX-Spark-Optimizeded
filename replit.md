@@ -40,7 +40,7 @@ Currently, only the repo owner (via `REPL_OWNER` env var) has access. Future exp
 ### Frontend
 The application uses Streamlit for a reactive web interface with dark/light themes. **Navigation has been consolidated to 9 main workspaces** with internal sub-tabs for reduced clutter:
 
-1. **🚀 Quick Start** - Introduction and getting started guide
+1. **🚀 Quick Start** - Simplified getting started guide with Live Market Sentiment Dashboard (treemap visualization)
 2. **📥 Get Data** - Sub-tabs: Fetch Live Data, Upload CSV File, Kaggle Datasets
 3. **📊 Technical Charts** - Sub-tabs: Data Explorer, Pattern Detection
 4. **🎯 Predictions** - Sub-tabs: Train Model, Make Predictions, History, Saved Models
@@ -79,16 +79,29 @@ The `utils/kaggle_fetcher.py` module provides:
 
 **Market Intelligence Header (Alpha Vantage Live Data)**
 The `utils/market_intelligence.py` module uses Alpha Vantage's TOP_GAINERS_LOSERS endpoint for real-time market data:
-- Live top 20 gainers and losers from US stock market
+- Live top 20 gainers and losers from US stock market (NYSE, NASDAQ, and other US exchanges)
 - Market sentiment score (0-100) based on gainer/loser momentum
-- Compact header format: 🏆 SYMBOL +X.X%, 📉 SYMBOL -X.X%
+- Compact header format: 🏆 SYMBOL +X.X%, 📉 SYMBOL -X.X% with CSS color classes (green for gainers, red for losers)
 - 5-minute cache to respect API rate limits (5 calls/min, 25/day free tier)
 - Single API call provides all header data
+- Header displays "US Markets Live" to clarify data source covers all US exchanges (not just S&P 500 or NASDAQ)
 
 Market sentiment calculation:
 - Starts at 50 (neutral), adjusts based on average gains/losses
 - Compares number of gainers vs losers for market breadth
 - Final score clamped 0-100, labeled as Bullish (70+), Neutral (40-60), or Bearish (30-)
+
+**Live Market Sentiment Dashboard (Quick Start Page)**
+The Quick Start tab features an interactive sentiment dashboard inspired by SaloniJhalani/Stock-Market-Live-Sentiment:
+- Simplified 2-column layout: Getting Started steps (left) + Tips for Best Results (right)
+- Three sentiment score cards: Market Sentiment (0-100), Top Gainers count, Top Losers count
+- Interactive Plotly treemap visualization:
+  - Stocks grouped by Gainers/Losers categories
+  - Size based on percentage change magnitude
+  - Color scale: red (negative) → black (neutral) → green (positive)
+  - Hover data shows symbol, change %, and price
+- Three data tabs below treemap: Top Gainers, Top Losers, Most Active
+- Graceful fallback when API key not configured
 
 Note: Replaced Kaggle datasets (daily snapshots) with Alpha Vantage for true real-time intraday data. A unified `st.session_state.alpha_data` bundle stores fetched data for cross-tab persistence.
 
