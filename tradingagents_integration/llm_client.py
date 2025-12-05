@@ -408,6 +408,7 @@ class OllamaClient:
             models_to_try.append(EMERGENCY_FALLBACK_MODEL)
         
         last_error = None
+        validation_errors = []
         
         for model in models_to_try:
             response = self.chat(
@@ -422,9 +423,21 @@ class OllamaClient:
                 return (response, model)
             
             if response.finish_reason == "validation_error":
-                return (response, model)
+                validation_errors.append((model, response.content))
+                continue
             
             last_error = response.content
+        
+        if validation_errors:
+            model_name = validation_errors[-1][0]
+            error_msg = validation_errors[-1][1]
+            final_response = ChatResponse(
+                content=error_msg,
+                model=model_name,
+                finish_reason="validation_error",
+                latency_ms=0
+            )
+            return (final_response, model_name)
         
         final_response = ChatResponse(
             content=f"All models failed. Last error: {last_error}",

@@ -861,6 +861,8 @@ old_to_new_tab_mapping = {
 if st.session_state.active_tab not in tab_options:
     st.session_state.active_tab = old_to_new_tab_mapping.get(st.session_state.active_tab, "📚 Quick Start")
 
+previous_tab = st.session_state.get('_previous_tab', None)
+
 st.session_state.active_tab = st.radio(
     "Navigation",
     tab_options,
@@ -869,6 +871,19 @@ st.session_state.active_tab = st.radio(
     horizontal=True,
     label_visibility='collapsed'
 )
+
+if previous_tab is not None and previous_tab != st.session_state.active_tab:
+    components.html(
+        """
+        <script>
+            window.parent.document.querySelector('.main').scrollTo({top: 0, behavior: 'instant'});
+            window.parent.scrollTo({top: 0, behavior: 'instant'});
+        </script>
+        """,
+        height=0
+    )
+
+st.session_state._previous_tab = st.session_state.active_tab
 
 st.markdown("---")
 
