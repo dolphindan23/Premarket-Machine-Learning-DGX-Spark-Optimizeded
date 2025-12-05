@@ -2,6 +2,7 @@
 DGX Spark GB10 Pattern Detector
 Optimized for Grace Blackwell Superchip Architecture
 Uses local YOLOv8 with CUDA acceleration and mixed precision
+Supports remote inference on Jetson Thor via API
 """
 
 import cv2
@@ -12,6 +13,7 @@ from datetime import datetime
 from pathlib import Path
 from PIL import Image
 import io
+from typing import Optional, Dict, Any
 
 try:
     from ultralytics import YOLO
@@ -21,24 +23,35 @@ except ImportError:
     YOLO_AVAILABLE = False
     print("⚠ YOLOv8 not available - install ultralytics package")
 
+try:
+    from utils.remote_yolo_client import get_remote_yolo_client, RemoteYOLOClient
+    from utils.gpu_credits_db import get_credits_db
+    REMOTE_YOLO_AVAILABLE = True
+except ImportError:
+    REMOTE_YOLO_AVAILABLE = False
+
 
 class PatternDetector:
     """
-    Local pattern detector optimized for NVIDIA DGX Spark GB10
+    Pattern detector optimized for NVIDIA DGX Spark GB10
     Features:
-    - Grace Blackwell GPU acceleration
+    - Grace Blackwell GPU acceleration (local)
     - Mixed precision inference (FP16)
     - CUDA memory optimization
     - Zero-latency local processing
+    - Remote inference on Jetson Thor (paid service)
     """
     
-    def __init__(self, model_path=None, output_dir="annotated_charts"):
+    def __init__(self, model_path=None, output_dir="annotated_charts", 
+                 use_remote: bool = False, remote_client: Optional['RemoteYOLOClient'] = None):
         """
         Initialize DGX Spark pattern detector
         
         Args:
             model_path: Path to YOLOv8 model weights (if None, downloads default)
             output_dir: Directory to save annotated images
+            use_remote: If True, use remote YOLO API on Jetson Thor
+            remote_client: Optional pre-configured RemoteYOLOClient
         """
         self.output_dir = output_dir
         os.makedirs(output_dir, exist_ok=True)
@@ -48,7 +61,11 @@ class PatternDetector:
         self.model_loaded = False
         self.gpu_available = False
         
-        if YOLO_AVAILABLE:
+        self.use_remote = use_remote
+        self.remote_client = remote_client
+        self.remote_available = REMOTE_YOLO_AVAILABLE
+        
+        if YOLO_AVAILABLE and not use_remote:
             self._initialize_model(model_path)
     
     def _initialize_model(self, model_path=None):
@@ -140,10 +157,28 @@ class PatternDetector:
     
     def check_status(self):
         """Check pattern detector status"""
+        if self.use_remote:
+            if not self.remote_available:
+                return {
+                    'success': False,
+                    'error': 'Remote YOLO client not available',
+                    'mode': 'remote',
+                    'gpu_available': False
+                }
+            return {
+                'success': True,
+                'mode': 'remote',
+                'model_loaded': True,
+                'device': 'remote_gpu',
+                'gpu_available': True,
+                'gpu_name': 'Jetson Thor (Remote)'
+            }
+        
         if not YOLO_AVAILABLE:
             return {
                 'success': False,
                 'error': 'YOLOv8 not installed. Run: pip install ultralytics',
+                'mode': 'local',
                 'gpu_available': False
             }
         
@@ -151,28 +186,201 @@ class PatternDetector:
             return {
                 'success': False,
                 'error': 'Model not loaded',
+                'mode': 'local',
                 'gpu_available': self.gpu_available
             }
         
         return {
             'success': True,
+            'mode': 'local',
             'model_loaded': True,
             'device': self.device,
             'gpu_available': self.gpu_available,
             'gpu_name': torch.cuda.get_device_name(0) if self.gpu_available else 'N/A'
         }
     
-    def detect_patterns(self, image_data, filename: str = None):
+    def set_remote_mode(self, enabled: bool, endpoint_url: str = None, 
+                        api_key: str = None, user_id: str = None):
         """
-        Detect patterns using local YOLOv8 on DGX Spark GPU
+        Enable or disable remote inference mode
+        
+        Args:
+            enabled: True to use remote Jetson Thor, False for local
+            endpoint_url: URL of the remote YOLO API
+            api_key: API key for authentication
+            user_id: User ID for credit deduction
+        """
+        self.use_remote = enabled
+        self.user_id = user_id
+        
+        if enabled and self.remote_available:
+            self.remote_client = get_remote_yolo_client(
+                endpoint_url=endpoint_url,
+                api_key=api_key
+            )
+    
+    def detect_patterns_remote(self, image_data, symbol: str = None, 
+                                timeframe: str = None, user_id: str = None) -> Dict[str, Any]:
+        """
+        Detect patterns using remote Jetson Thor YOLO API
         
         Args:
             image_data: bytes or numpy array of image
-            filename: Optional filename for saving
+            symbol: Stock symbol for tracking
+            timeframe: Timeframe for tracking
+            user_id: User ID for credit deduction
             
         Returns:
             dict with success, detections, annotated_image, count, inference_time
         """
+        if not self.remote_available:
+            return {
+                'success': False,
+                'error': 'Remote YOLO client not available'
+            }
+        
+        if not self.remote_client:
+            self.remote_client = get_remote_yolo_client()
+        
+        if not self.remote_client.is_configured:
+            return {
+                'success': False,
+                'error': 'Remote YOLO endpoint not configured. Go to Settings > Remote GPU to configure.'
+            }
+        
+        user_id = user_id or getattr(self, 'user_id', 'default_user')
+        credits_db = get_credits_db()
+        
+        if not credits_db.has_credits(user_id, 1):
+            return {
+                'success': False,
+                'error': 'Insufficient GPU credits. Purchase more credits in Settings > Remote GPU.',
+                'credits_required': True
+            }
+        
+        try:
+            if isinstance(image_data, bytes):
+                nparr = np.frombuffer(image_data, np.uint8)
+                image = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+            elif isinstance(image_data, np.ndarray):
+                image = image_data
+            else:
+                return {'success': False, 'error': 'Unsupported image format'}
+            
+            if image is None:
+                return {'success': False, 'error': 'Failed to decode image'}
+            
+            pil_image = Image.fromarray(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
+            
+            start_time = time.time()
+            result = self.remote_client.detect_patterns(
+                pil_image,
+                confidence_threshold=0.25,
+                timeframe=timeframe or ""
+            )
+            inference_time = time.time() - start_time
+            
+            if not result['success']:
+                if result.get('credits_required'):
+                    return {
+                        'success': False,
+                        'error': 'Insufficient GPU credits on server.',
+                        'credits_required': True
+                    }
+                return {
+                    'success': False,
+                    'error': result.get('error', 'Remote detection failed')
+                }
+            
+            detections = []
+            annotated_image = image.copy()
+            
+            for pattern_result in result.get('patterns', []):
+                pattern_name = pattern_result.pattern_name
+                confidence = pattern_result.confidence
+                bbox = pattern_result.bbox
+                
+                detections.append({
+                    "pattern": pattern_name,
+                    "confidence": round(confidence, 3),
+                    "bbox": [int(x) for x in bbox]
+                })
+                
+                x1, y1, x2, y2 = [int(x) for x in bbox]
+                color = self._get_pattern_color(pattern_name)
+                
+                cv2.rectangle(annotated_image, (x1, y1), (x2, y2), color, 3)
+                
+                label = f"{pattern_name} {confidence:.2f}"
+                font = cv2.FONT_HERSHEY_SIMPLEX
+                font_scale = 0.6
+                thickness = 2
+                
+                (text_width, text_height), baseline = cv2.getTextSize(
+                    label, font, font_scale, thickness
+                )
+                
+                cv2.rectangle(
+                    annotated_image,
+                    (x1, y1 - text_height - 10),
+                    (x1 + text_width, y1),
+                    color, -1
+                )
+                
+                cv2.putText(
+                    annotated_image, label, (x1, y1 - 5),
+                    font, font_scale, (255, 255, 255), thickness
+                )
+            
+            credits_db.deduct_credits(
+                user_id=user_id,
+                amount=1,
+                symbol=symbol,
+                timeframe=timeframe,
+                patterns_found=len(detections),
+                inference_time_ms=int(inference_time * 1000)
+            )
+            
+            return {
+                'success': True,
+                'detections': detections,
+                'annotated_image': annotated_image,
+                'count': len(detections),
+                'inference_time_ms': round(inference_time * 1000, 2),
+                'device': 'remote_gpu',
+                'mode': 'remote',
+                'credits_used': 1
+            }
+            
+        except Exception as e:
+            return {
+                'success': False,
+                'error': f'Remote pattern detection failed: {str(e)}'
+            }
+    
+    def detect_patterns(self, image_data, filename: str = None, 
+                        symbol: str = None, timeframe: str = None, user_id: str = None):
+        """
+        Detect patterns using local YOLOv8 or remote Jetson Thor
+        
+        Args:
+            image_data: bytes or numpy array of image
+            filename: Optional filename for saving
+            symbol: Stock symbol for tracking (remote mode)
+            timeframe: Timeframe for tracking (remote mode)
+            user_id: User ID for credit deduction (remote mode)
+            
+        Returns:
+            dict with success, detections, annotated_image, count, inference_time
+        """
+        if self.use_remote:
+            return self.detect_patterns_remote(
+                image_data, 
+                symbol=symbol, 
+                timeframe=timeframe, 
+                user_id=user_id
+            )
+        
         if not self.model_loaded:
             return {
                 'success': False,
