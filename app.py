@@ -879,14 +879,6 @@ with st.sidebar:
 st.title("🤖 AI Stock Market Prediction Dashboard")
 st.markdown("*Powered by LSTM Neural Networks with Monte Carlo Dropout*")
 
-from utils.market_intelligence import render_compact_market_bar, check_alphavantage_available
-available, _ = check_alphavantage_available()
-if available:
-    try:
-        render_compact_market_bar()
-    except Exception:
-        pass
-
 if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
     ticker = st.session_state.get('ticker', 'Unknown')
     company_name = st.session_state.get('company_name', 'Unknown Company')
