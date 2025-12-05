@@ -1054,7 +1054,7 @@ if st.session_state.active_tab == "📚 Quick Start":
         
         fig = generate_treemap_chart(enriched_stocks_json)
         if fig is not None:
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, use_container_width=True, key="quickstart_market_treemap")
             
             st.markdown("---")
             
