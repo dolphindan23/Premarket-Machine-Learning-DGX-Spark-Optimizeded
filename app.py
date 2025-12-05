@@ -1596,63 +1596,43 @@ elif st.session_state.active_tab == "📥 Get Data":
             
             try:
                 fetcher = get_kaggle_fetcher()
-                freshness = fetcher.get_data_freshness()
+                freshness = fetcher.get_data_freshness(include_date_ranges=False)
                 
                 col_fresh1, col_fresh2, col_fresh3, col_refresh = st.columns([1.5, 1.5, 1.5, 1])
                 
                 with col_fresh1:
                     sp100_info = freshness.get('sp100', {})
-                    sp100_range = sp100_info.get('data_range', {})
                     sp100_status = "🟢 Fresh" if sp100_info.get('status') == 'fresh' else "🟡 Updating..."
                     sp100_age = sp100_info.get('age_hours')
                     age_str = f"{sp100_age:.1f}h ago" if sp100_age else "Not downloaded"
                     st.markdown(f"**S&P 100:** {sp100_status}")
                     st.caption(f"Last: {age_str}")
-                    
-                    sp100_latest = sp100_range.get('latest_date_str', 'Unknown')
-                    sp100_year = sp100_range.get('data_year')
-                    if sp100_year and not sp100_range.get('is_current_year'):
-                        st.warning(f"⚠️ Data: **{sp100_latest}**")
-                    elif sp100_latest != 'Unknown':
-                        st.caption(f"📅 {sp100_latest}")
                 
                 with col_fresh2:
                     maang_info = freshness.get('maang', {})
-                    maang_range = maang_info.get('data_range', {})
                     maang_status = "🟢 Fresh" if maang_info.get('status') == 'fresh' else "🟡 Updating..."
                     maang_age = maang_info.get('age_hours')
                     age_str = f"{maang_age:.1f}h ago" if maang_age else "Not downloaded"
                     st.markdown(f"**MAANG:** {maang_status}")
                     st.caption(f"Last: {age_str}")
-                    
-                    maang_latest = maang_range.get('latest_date_str', 'Unknown')
-                    maang_year = maang_range.get('data_year')
-                    if maang_year and not maang_range.get('is_current_year'):
-                        st.warning(f"⚠️ Data: **{maang_latest}**")
-                    elif maang_latest != 'Unknown':
-                        st.caption(f"📅 {maang_latest}")
                 
                 with col_fresh3:
                     nasdaq_info = freshness.get('nasdaq', {})
-                    nasdaq_range = nasdaq_info.get('data_range', {})
                     nasdaq_status = "🟢 Fresh" if nasdaq_info.get('status') == 'fresh' else "🟡 Updating..."
                     nasdaq_age = nasdaq_info.get('age_hours')
                     age_str = f"{nasdaq_age:.1f}h ago" if nasdaq_age else "Not downloaded"
                     st.markdown(f"**NASDAQ:** {nasdaq_status}")
                     st.caption(f"Last: {age_str}")
-                    
-                    nasdaq_latest = nasdaq_range.get('latest_date_str', 'Unknown')
-                    nasdaq_year = nasdaq_range.get('data_year')
-                    if nasdaq_year and not nasdaq_range.get('is_current_year'):
-                        st.warning(f"⚠️ Data: **{nasdaq_latest}**")
-                    elif nasdaq_latest != 'Unknown':
-                        st.caption(f"📅 {nasdaq_latest}")
                 
                 with col_refresh:
                     if st.button("🔄 Force Refresh", key="kaggle_refresh_btn", use_container_width=True, help="Re-download latest data from Kaggle, bypassing all caches"):
                         with st.spinner("Downloading latest data from Kaggle..."):
                             try:
                                 fetcher.force_refresh_all()
+                                for key in ['kaggle_sp100_date_range', 'kaggle_maang_date_range', 'kaggle_nasdaq_date_range']:
+                                    if key in st.session_state:
+                                        del st.session_state[key]
+                                st.cache_data.clear()
                                 st.success("✅ Data refreshed from Kaggle!")
                                 st.rerun()
                             except KaggleDataError as e:
@@ -1670,6 +1650,17 @@ elif st.session_state.active_tab == "📥 Get Data":
                 if "S&P 100" in kaggle_source:
                     st.markdown("### S&P 100 Stocks")
                     st.markdown("*Daily updated data for top 100 S&P companies*")
+                    
+                    if 'kaggle_sp100_date_range' not in st.session_state:
+                        st.session_state.kaggle_sp100_date_range = fetcher.get_data_date_range('sp100')
+                    date_range = st.session_state.kaggle_sp100_date_range
+                    if date_range.get('latest_date_str') != 'Unknown':
+                        col_date1, col_date2 = st.columns(2)
+                        with col_date1:
+                            st.caption(f"📅 Data through: **{date_range.get('latest_date_str')}**")
+                        with col_date2:
+                            if not date_range.get('is_current_year'):
+                                st.warning(f"⚠️ Dataset may be outdated (ends in {date_range.get('data_year')})")
                     
                     with st.spinner("Loading S&P 100 symbols..."):
                         try:
@@ -1782,6 +1773,17 @@ elif st.session_state.active_tab == "📥 Get Data":
                     st.markdown("### MAANG Tech Giants")
                     st.markdown("*Daily updated data for Meta, Amazon, Apple, Netflix, and Google*")
                     
+                    if 'kaggle_maang_date_range' not in st.session_state:
+                        st.session_state.kaggle_maang_date_range = fetcher.get_data_date_range('maang')
+                    date_range = st.session_state.kaggle_maang_date_range
+                    if date_range.get('latest_date_str') != 'Unknown':
+                        col_date1, col_date2 = st.columns(2)
+                        with col_date1:
+                            st.caption(f"📅 Data through: **{date_range.get('latest_date_str')}**")
+                        with col_date2:
+                            if not date_range.get('is_current_year'):
+                                st.warning(f"⚠️ Dataset may be outdated (ends in {date_range.get('data_year')})")
+                    
                     maang_companies = fetcher.MAANG_COMPANIES
                     
                     selected_maang = st.selectbox(
@@ -1844,6 +1846,17 @@ elif st.session_state.active_tab == "📥 Get Data":
                 elif "NASDAQ" in kaggle_source:
                     st.markdown("### NASDAQ Stocks")
                     st.markdown("*Daily updated data for 3,300+ NASDAQ-listed companies*")
+                    
+                    if 'kaggle_nasdaq_date_range' not in st.session_state:
+                        st.session_state.kaggle_nasdaq_date_range = fetcher.get_data_date_range('nasdaq')
+                    date_range = st.session_state.kaggle_nasdaq_date_range
+                    if date_range.get('latest_date_str') != 'Unknown':
+                        col_date1, col_date2 = st.columns(2)
+                        with col_date1:
+                            st.caption(f"📅 Data through: **{date_range.get('latest_date_str')}**")
+                        with col_date2:
+                            if not date_range.get('is_current_year'):
+                                st.warning(f"⚠️ Dataset may be outdated (ends in {date_range.get('data_year')})")
                     
                     with st.spinner("Loading NASDAQ symbols..."):
                         try:
