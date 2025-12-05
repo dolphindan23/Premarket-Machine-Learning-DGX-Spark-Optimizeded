@@ -18,7 +18,12 @@ All machine learning, including LSTM/GRU model training and YOLOv8 chart pattern
 Access is managed via Replit's built-in authentication, displaying a marketing landing page for unauthenticated users. The `utils/app_gate.py` module controls access, currently limiting full functionality to the repository owner.
 
 ### Data Management
-Live data is fetched via the Alpha Vantage API and Kaggle datasets, with CSV file uploads also supported. `CSVCleaner` provides intelligent column mapping, with optional OpenAI integration. The `KaggleFetcher` module provides daily-updated S&P 500 and NASDAQ data with auto-refresh and smart caching. The `utils/market_intelligence.py` module uses Alpha Vantage for real-time top gainers/losers and market sentiment. Prediction history is stored in a local SQLite database (`prediction_history.db`).
+Live data is fetched via the Alpha Vantage API and Kaggle datasets, with CSV file uploads also supported. `CSVCleaner` provides intelligent column mapping, with optional OpenAI integration. The `KaggleFetcher` module provides daily-updated stock data with auto-refresh and smart caching:
+- **S&P 100 dataset**: Top 100 S&P companies ([isaaclopgu/s-and-p-100-stocks-index-companies-daily-updated](https://www.kaggle.com/datasets/isaaclopgu/s-and-p-100-stocks-index-companies-daily-updated))
+- **MAANG dataset**: Meta, Amazon, Apple, Netflix, Google ([nikhil1e9/netflix-stock-price](https://www.kaggle.com/datasets/nikhil1e9/netflix-stock-price))
+- **NASDAQ dataset**: 3,300+ stocks ([svaningelgem/nasdaq-daily-stock-prices](https://www.kaggle.com/datasets/svaningelgem/nasdaq-daily-stock-prices))
+
+The `utils/market_intelligence.py` module uses Alpha Vantage for real-time top gainers/losers and market sentiment. Prediction history is stored in a local SQLite database (`prediction_history.db`).
 
 ### Features & Analysis
 - **Prediction System**: Includes `CSVCleaner`, `StockVisualizer`, `ModelTrainer` (LSTM/GRU), and `StockPredictor` with Monte Carlo uncertainty quantification.
@@ -61,5 +66,5 @@ Live data is fetched via the Alpha Vantage API and Kaggle datasets, with CSV fil
 -   **Alpha Vantage API**: Real-time and historical stock market data.
 
 ### Data Sources
--   **Kaggle**: S&P 500 and NASDAQ datasets.
+-   **Kaggle**: S&P 100, MAANG, and NASDAQ datasets (all updated daily).
 -   **CSV file uploads**: Manual data import.
