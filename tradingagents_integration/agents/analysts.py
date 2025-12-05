@@ -78,16 +78,18 @@ Provide:
         if response.finish_reason in ["stop", "length"]:
             set_last_successful_model(model_used)
         
+        cleaned_content = self._clean_response(response.content, symbol)
+        
         report = AgentReport(
             agent_name=self.name,
             agent_type=self.agent_type,
             symbol=symbol,
             timestamp=datetime.now(),
-            analysis=response.content,
-            confidence=self._parse_confidence(response.content),
-            key_points=self._extract_key_points(response.content),
+            analysis=cleaned_content,
+            confidence=self._parse_confidence(cleaned_content),
+            key_points=self._extract_key_points(cleaned_content),
             metrics=fundamental_data,
-            recommendation=self._extract_recommendation(response.content),
+            recommendation=self._extract_recommendation(cleaned_content),
             latency_ms=response.latency_ms,
             model_used=model_used
         )
@@ -192,16 +194,18 @@ Based on these technical sentiment indicators, assess:
         if response.finish_reason in ["stop", "length"]:
             set_last_successful_model(model_used)
         
+        cleaned_content = self._clean_response(response.content, symbol)
+        
         report = AgentReport(
             agent_name=self.name,
             agent_type=self.agent_type,
             symbol=symbol,
             timestamp=datetime.now(),
-            analysis=response.content,
-            confidence=self._parse_confidence(response.content),
-            key_points=self._extract_key_points(response.content),
+            analysis=cleaned_content,
+            confidence=self._parse_confidence(cleaned_content),
+            key_points=self._extract_key_points(cleaned_content),
             metrics=sentiment_data,
-            recommendation=self._extract_recommendation(response.content),
+            recommendation=self._extract_recommendation(cleaned_content),
             latency_ms=response.latency_ms,
             model_used=model_used
         )
@@ -322,16 +326,18 @@ Without specific news feeds, focus on:
         if response.finish_reason in ["stop", "length"]:
             set_last_successful_model(model_used)
         
+        cleaned_content = self._clean_response(response.content, symbol)
+        
         report = AgentReport(
             agent_name=self.name,
             agent_type=self.agent_type,
             symbol=symbol,
             timestamp=datetime.now(),
-            analysis=response.content,
-            confidence=self._parse_confidence(response.content),
-            key_points=self._extract_key_points(response.content),
+            analysis=cleaned_content,
+            confidence=self._parse_confidence(cleaned_content),
+            key_points=self._extract_key_points(cleaned_content),
             metrics=context,
-            recommendation=self._extract_recommendation(response.content),
+            recommendation=self._extract_recommendation(cleaned_content),
             latency_ms=response.latency_ms,
             model_used=model_used
         )
@@ -440,16 +446,18 @@ Provide:
         if response.finish_reason in ["stop", "length"]:
             set_last_successful_model(model_used)
         
+        cleaned_content = self._clean_response(response.content, symbol)
+        
         report = AgentReport(
             agent_name=self.name,
             agent_type=self.agent_type,
             symbol=symbol,
             timestamp=datetime.now(),
-            analysis=response.content,
-            confidence=self._parse_confidence(response.content),
-            key_points=self._extract_key_points(response.content),
+            analysis=cleaned_content,
+            confidence=self._parse_confidence(cleaned_content),
+            key_points=self._extract_key_points(cleaned_content),
             metrics=technicals,
-            recommendation=self._extract_recommendation(response.content),
+            recommendation=self._extract_recommendation(cleaned_content),
             latency_ms=response.latency_ms,
             model_used=model_used
         )

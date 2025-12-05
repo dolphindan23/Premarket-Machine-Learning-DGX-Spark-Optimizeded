@@ -175,6 +175,17 @@ class TradingAgentsOrchestrator:
         """List models available on the Ollama server"""
         return self.client.list_models()
     
+    def _clear_all_agent_histories(self):
+        """Clear history from all agents to prevent cross-symbol contamination"""
+        self.fundamentals.clear_history()
+        self.sentiment.clear_history()
+        self.news.clear_history()
+        self.technical.clear_history()
+        self.bull.clear_history()
+        self.bear.clear_history()
+        self.trader.clear_history()
+        self.risk_manager.clear_history()
+    
     def analyze(
         self,
         symbol: str,
@@ -196,6 +207,8 @@ class TradingAgentsOrchestrator:
         """
         start_time = time.time()
         symbol = symbol.upper()
+        
+        self._clear_all_agent_histories()
         
         data = additional_data or {}
         if price_data is not None:
