@@ -354,26 +354,32 @@ def render_compact_market_bar():
     gainers = summary.get('top_gainers', [])
     losers = summary.get('top_losers', [])
     
-    gainer1 = ""
-    gainer2 = ""
-    loser1 = ""
-    loser2 = ""
+    gainer_items = []
+    loser_items = []
     
-    if len(gainers) >= 1:
-        g = gainers[0]
-        gainer1 = f"{g['symbol']} <span style='color:#00ff00;font-weight:900;'>+{g['change_pct']:.1f}%</span>"
-    if len(gainers) >= 2:
-        g = gainers[1]
-        gainer2 = f"{g['symbol']} <span style='color:#00ff00;font-weight:900;'>+{g['change_pct']:.1f}%</span>"
+    for g in gainers[:2]:
+        symbol = g.get('symbol', '??')
+        pct = g.get('change_pct', 0)
+        gainer_items.append(f'<span class="market-gainer">🏆 {symbol} +{pct:.1f}%</span>')
     
-    if len(losers) >= 1:
-        l = losers[0]
-        loser1 = f"{l['symbol']} <span style='color:#ff0000;font-weight:900;'>{l['change_pct']:.1f}%</span>"
-    if len(losers) >= 2:
-        l = losers[1]
-        loser2 = f"{l['symbol']} <span style='color:#ff0000;font-weight:900;'>{l['change_pct']:.1f}%</span>"
+    for l in losers[:2]:
+        symbol = l.get('symbol', '??')
+        pct = l.get('change_pct', 0)
+        loser_items.append(f'<span class="market-loser">📉 {symbol} {pct:.1f}%</span>')
+    
+    gainer_html = " &nbsp;&nbsp; ".join(gainer_items) if gainer_items else ""
+    loser_html = " &nbsp;&nbsp; ".join(loser_items) if loser_items else ""
     
     last_updated = summary.get('last_updated', 'Live')
+    
+    st.markdown("""
+    <style>
+    .market-gainer { color: #00ff88 !important; font-weight: bold !important; }
+    .market-loser { color: #ff4444 !important; font-weight: bold !important; }
+    .market-sentiment { font-weight: bold !important; font-size: 1.05em !important; }
+    .market-source { color: #aaa !important; font-size: 0.85em !important; }
+    </style>
+    """, unsafe_allow_html=True)
     
     bar_col1, bar_col2 = st.columns([20, 1])
     
@@ -388,19 +394,17 @@ def render_compact_market_bar():
             justify-content: space-between;
             align-items: center;
             flex-wrap: wrap;
-            gap: 12px;
+            gap: 15px;
             border: 1px solid #0f3460;
             font-size: 0.95em;
             font-weight: 500;
         ">
-            <span style="color: {trend_color}; font-weight: bold; font-size: 1.05em;">
+            <span class="market-sentiment" style="color: {trend_color};">
                 {trend_emoji} {description} ({score}/100)
             </span>
-            <span>🏆 {gainer1}</span>
-            <span>🏆 {gainer2}</span>
-            <span>📉 {loser1}</span>
-            <span>📉 {loser2}</span>
-            <span style="color: #aaa; font-size: 0.85em;">🟢 Alpha Vantage Live</span>
+            {gainer_html}
+            {loser_html}
+            <span class="market-source">🟢 Alpha Vantage Live</span>
         </div>
         """
         st.markdown(bar_html, unsafe_allow_html=True)
