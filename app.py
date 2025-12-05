@@ -17,6 +17,102 @@ from utils.prediction_history_db import get_prediction_db
 from utils.app_gate import render_access_gate
 from tradingagents_integration.analysis_context import ContextManager
 
+def _normalize_stock_data(stocks: list) -> list:
+    """Normalize stock data to ensure all numeric values are native Python types for JSON serialization."""
+    normalized = []
+    for s in stocks:
+        normalized.append({
+            'symbol': str(s.get('symbol', 'UNK')),
+            'change_pct': float(s.get('change_pct', 0)),
+            'price': float(s.get('price', 0)),
+            'volume': float(s.get('volume', 0)),
+            'category': str(s.get('category', '')),
+            'sector': str(s.get('sector', 'Other')),
+            'industry': str(s.get('industry', 'Other'))
+        })
+    return normalized
+
+@st.cache_data(ttl=300, show_spinner=False)
+def generate_treemap_chart(enriched_stocks_json: str) -> go.Figure:
+    """
+    Generate cached treemap chart for market sentiment.
+    Uses full JSON of normalized stock data as cache key to ensure all field changes invalidate cache.
+    """
+    import json
+    enriched_stocks = json.loads(enriched_stocks_json)
+    
+    treemap_data = []
+    for stock in enriched_stocks:
+        symbol = stock.get('symbol', 'UNK')
+        pct = stock.get('change_pct', 0)
+        price = stock.get('price', 0)
+        sector = stock.get('sector', 'Other')
+        industry = stock.get('industry', 'Other')
+        category = stock.get('category', 'Gainers' if pct >= 0 else 'Losers')
+        
+        if sector == 'Other':
+            display_sector = f"{'Gainers' if pct >= 0 else 'Losers'}"
+            display_industry = symbol
+        else:
+            display_sector = sector
+            display_industry = industry
+        
+        treemap_data.append({
+            'symbol': symbol,
+            'change_pct': pct,
+            'price': price,
+            'sector': display_sector,
+            'industry': display_industry,
+            'real_sector': sector,
+            'real_industry': industry,
+            'size': max(abs(pct), 0.5)
+        })
+    
+    if not treemap_data:
+        return None
+    
+    df_treemap = pd.DataFrame(treemap_data)
+    
+    fig = px.treemap(
+        df_treemap,
+        path=[px.Constant("US Markets"), 'sector', 'industry', 'symbol'],
+        values='size',
+        color='change_pct',
+        color_continuous_scale=['#FF0000', '#000000', '#00FF00'],
+        color_continuous_midpoint=0,
+        hover_data={
+            'price': ':.2f',
+            'change_pct': ':.2f',
+            'real_sector': True,
+            'real_industry': True
+        },
+        title=None
+    )
+    
+    fig.data[0].customdata = df_treemap[['price', 'change_pct', 'real_sector', 'real_industry']].round(3).values
+    fig.data[0].texttemplate = "%{label}<br>%{customdata[1]:.1f}%"
+    
+    fig.update_traces(
+        textposition="middle center",
+        textfont=dict(size=14, color='white'),
+        hovertemplate="<b>%{label}</b><br>Price: $%{customdata[0]:.2f}<br>Change: %{customdata[1]:.2f}%<br>Sector: %{customdata[2]}<extra></extra>"
+    )
+    
+    fig.update_layout(
+        margin=dict(t=30, l=10, r=10, b=10),
+        paper_bgcolor='rgba(0,0,0,0)',
+        plot_bgcolor='rgba(0,0,0,0)',
+        height=500,
+        font_size=16,
+        coloraxis_colorbar=dict(
+            title=dict(text="Change %", font=dict(color='#aaa')),
+            ticksuffix="%",
+            tickfont=dict(color='#aaa')
+        )
+    )
+    
+    return fig
+
 st.set_page_config(
     page_title="PreMarketML - AI Stock Predictions",
     page_icon="📈",
@@ -960,76 +1056,12 @@ if st.session_state.active_tab == "📚 Quick Start":
         
         enriched_stocks = enrich_market_data_with_sectors(all_stocks)
         
-        treemap_data = []
-        for stock in enriched_stocks:
-            symbol = stock.get('symbol', 'UNK')
-            pct = stock.get('change_pct', 0)
-            price = stock.get('price', 0)
-            sector = stock.get('sector', 'Other')
-            industry = stock.get('industry', 'Other')
-            category = stock.get('category', 'Gainers' if pct >= 0 else 'Losers')
-            
-            if sector == 'Other':
-                display_sector = f"{'Gainers' if pct >= 0 else 'Losers'}"
-                display_industry = symbol
-            else:
-                display_sector = sector
-                display_industry = industry
-            
-            treemap_data.append({
-                'symbol': symbol,
-                'change_pct': pct,
-                'price': price,
-                'sector': display_sector,
-                'industry': display_industry,
-                'real_sector': sector,
-                'real_industry': industry,
-                'size': max(abs(pct), 0.5)
-            })
+        import json
+        normalized_stocks = _normalize_stock_data(enriched_stocks)
+        enriched_stocks_json = json.dumps(normalized_stocks, sort_keys=True)
         
-        if treemap_data:
-            import plotly.express as px
-            
-            df_treemap = pd.DataFrame(treemap_data)
-            
-            fig = px.treemap(
-                df_treemap,
-                path=[px.Constant("US Markets"), 'sector', 'industry', 'symbol'],
-                values='size',
-                color='change_pct',
-                color_continuous_scale=['#FF0000', '#000000', '#00FF00'],
-                color_continuous_midpoint=0,
-                hover_data={
-                    'price': ':.2f',
-                    'change_pct': ':.2f',
-                    'real_sector': True,
-                    'real_industry': True
-                },
-                title=None
-            )
-            
-            fig.data[0].customdata = df_treemap[['price', 'change_pct', 'real_sector', 'real_industry']].round(3).values
-            fig.data[0].texttemplate = "%{label}<br>%{customdata[1]:.1f}%"
-            
-            fig.update_traces(
-                textposition="middle center",
-                textfont=dict(size=14, color='white'),
-                hovertemplate="<b>%{label}</b><br>Price: $%{customdata[0]:.2f}<br>Change: %{customdata[1]:.2f}%<br>Sector: %{customdata[2]}<extra></extra>"
-            )
-            
-            fig.update_layout(
-                margin=dict(t=30, l=10, r=10, b=10),
-                paper_bgcolor='rgba(0,0,0,0)',
-                plot_bgcolor='rgba(0,0,0,0)',
-                height=500,
-                font_size=16,
-                coloraxis_colorbar=dict(
-                    title=dict(text="Change %", font=dict(color='#aaa')),
-                    ticksuffix="%",
-                    tickfont=dict(color='#aaa')
-                )
-            )
-            
+        fig = generate_treemap_chart(enriched_stocks_json)
+        if fig is not None:
             st.plotly_chart(fig, use_container_width=True)
             
             st.markdown("---")
