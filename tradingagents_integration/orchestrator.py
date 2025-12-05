@@ -23,6 +23,7 @@ from .agents.analysts import (
 )
 from .agents.researchers import BullResearcher, BearResearcher, run_debate
 from .agents.execution import Trader, RiskManager, TradingDecision
+from .analysis_context import ContextManager
 
 
 class AnalysisCancelled(Exception):
@@ -199,6 +200,11 @@ class TradingAgentsOrchestrator:
         data = additional_data or {}
         if price_data is not None:
             data['price_data'] = price_data
+        
+        enriched_context = ContextManager.get_agent_summary(symbol)
+        available_sources = ContextManager.get_available_sections(symbol)
+        data['enriched_context'] = enriched_context
+        data['available_data_sources'] = available_sources
         
         try:
             self._check_cancelled()
