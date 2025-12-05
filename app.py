@@ -871,127 +871,217 @@ st.markdown("---")
 
 if st.session_state.active_tab == "📚 Quick Start":
     st.header("📚 Quick Start Guide")
-    st.markdown("""
-    Welcome to the **AI Stock Market Prediction Dashboard**! This guide will walk you through 
-    the complete workflow from uploading data to generating predictions.
-    """)
+    
+    from utils.market_intelligence import get_market_summary
+    
+    col_guide, col_tips = st.columns([2, 1])
+    
+    with col_guide:
+        st.markdown("""
+        Welcome to the **AI Stock Market Prediction Dashboard**! Get started in minutes:
+        
+        **Step 1: Get Your Data**  
+        Go to **Get Data** tab → Fetch live data from Alpha Vantage or upload a CSV file
+        
+        **Step 2: Explore Charts**  
+        Go to **Technical Charts** → View candlestick charts with technical indicators (SMA, EMA, MACD, RSI)
+        
+        **Step 3: Train & Predict**  
+        Go to **Predictions** → Train an LSTM neural network → Generate multi-day forecasts
+        
+        **Step 4: Advanced Analysis**  
+        Use **Market Insights** for AI analysis, **Options Lab** for options pricing, or **AI Agents** for multi-agent trading recommendations
+        """)
+        
+        st.info("**🚀 Quick Start:** Get Data → Train Model → View Predictions")
+    
+    with col_tips:
+        st.markdown("### 💡 Tips for Best Results")
+        st.markdown("""
+        **Data:** Use 500+ data points for reliable training
+        
+        **Training:** Start with default settings (60-day sequence, 50 epochs)
+        
+        **Predictions:** Shorter windows (1-7 days) are more accurate
+        
+        **Confidence:** Higher confidence % = more reliable prediction
+        """)
     
     st.markdown("---")
     
-    st.subheader("🎯 Overview")
-    st.markdown("""
-    This application provides a complete pipeline for stock market analysis and prediction:
+    st.subheader("📊 Live Market Sentiment Dashboard")
+    st.markdown("*Real-time sentiment from US Markets (NYSE, NASDAQ, and more)*")
     
-    1. **Upload & Clean** - Import CSV files with intelligent AI-powered data cleaning
-    2. **Explore & Visualize** - Analyze trends with interactive charts and technical indicators
-    3. **Train Models** - Build custom LSTM/GRU neural networks for your data
-    4. **Generate Predictions** - Create multi-day forecasts with uncertainty estimates
-    """)
+    market_data = get_market_summary()
     
-    st.markdown("---")
-    
-    st.subheader("📋 Step 1: Upload & Clean Your Data")
-    st.markdown("""
-    Start by uploading a CSV file containing stock market data. The AI agent will automatically:
-    - Identify the correct columns (Date, Open, High, Low, Close, Volume)
-    - Clean and standardize the data format
-    - Extract ticker symbol and company information
-    - Provide detailed statistics and cleaning reports
-    """)
-    
-    st.image("attached_assets/Screenshot from 2025-11-16 12-32-28_1763325247149.png", 
-             caption="Example: CSV Upload showing raw data, column mapping, cleaned data, and statistics",
-             width='stretch')
-    
-    st.markdown("""
-    **What you see in this example:**
-    - **Raw Data Preview** - Your original CSV file contents
-    - **Column Information** - Automatic detection of data types and formats
-    - **Cleaned Data** - Standardized output ready for analysis
-    - **Cleaning Report** - Summary of transformations applied
-    - **Data Statistics** - Mean, std dev, min/max values for all columns
-    """)
-    
-    st.markdown("---")
-    
-    st.subheader("📊 Step 2: Explore & Visualize")
-    st.markdown("""
-    Once your data is cleaned, navigate to the **Technical Charts** tab to:
-    - View interactive candlestick charts
-    - Add technical indicators (SMA, EMA, MACD, RSI, Bollinger Bands)
-    - Analyze price movements and volume patterns
-    - Identify trends and support/resistance levels
-    """)
-    
-    st.image("attached_assets/Screenshot from 2025-11-16 12-26-15_1763325247149.png",
-             caption="Example: Interactive candlestick chart with SMA and EMA technical indicators for VISA (V)",
-             width='stretch')
-    
-    st.markdown("""
-    **What you see in this example:**
-    - **Stock Information** - Ticker symbol (V), company name (Visa Inc.), last price ($100.05), and date
-    - **Data Metrics** - Total data points (1899), latest price, and total change percentage (809.24%)
-    - **Candlestick Chart** - Historical price movements with green (up) and red (down) candles
-    - **Technical Indicators** - SMA and EMA lines overlaid on the price chart
-    - **Interactive Controls** - Chart type selection and indicator toggles
-    """)
-    
-    st.markdown("---")
-    
-    st.subheader("🎯 Step 3: Train Models & Generate Predictions")
-    st.markdown("""
-    Use the **ML Training** tab to build your neural network, then view results in the **Predictions** tab:
-    - Choose model architecture (LSTM, GRU, or Bidirectional LSTM)
-    - Configure training parameters (epochs, batch size, sequence length)
-    - Generate predictions for 1-30 days ahead
-    - View confidence intervals using Monte Carlo dropout
-    - Compare historical predictions vs actual prices
-    """)
-    
-    st.image("attached_assets/Screenshot from 2025-11-16 12-25-47_1763325247149.png",
-             caption="Example: Prediction results showing price targets, confidence levels, and detailed forecasts",
-             width='stretch')
-    
-    st.markdown("""
-    **What you see in this example:**
-    - **Main Price Target** - Predicted price ($316.77) with confidence interval
-    - **Detailed Metrics** - Current price, predicted price, confidence level (89.8%), and RMSE
-    - **Historical Predictions vs Actual** - Chart comparing model predictions (green line) against real prices (white line) with uncertainty bands
-    - **Prediction Details Table** - Day-by-day breakdown with Open, High, Low, Close predictions and confidence scores
-    """)
-    
-    st.markdown("---")
-    
-    st.subheader("💡 Tips for Best Results")
-    st.markdown("""
-    **Data Quality:**
-    - Use at least 500-1000 data points for reliable training
-    - Ensure your CSV has consistent date formatting
-    - Remove any gaps or missing trading days if possible
-    
-    **Model Training:**
-    - Start with default parameters (60-day sequence, 50 epochs)
-    - LSTM works well for most stocks; try Bidirectional LSTM for complex patterns
-    - More epochs = better training but longer wait time
-    
-    **Making Predictions:**
-    - Shorter prediction windows (1-7 days) are generally more accurate
-    - Pay attention to confidence levels - higher is better
-    - Use predictions as one of many tools, not the only factor
-    
-    **Understanding Uncertainty:**
-    - The shaded bands show prediction uncertainty ranges
-    - Wider bands = less confident prediction
-    - Monte Carlo dropout provides probabilistic estimates
-    """)
-    
-    st.markdown("---")
-    
-    st.info("""
-    **🚀 Quick Start:** Upload CSV → Clean Data → Train Model → View Predictions
-    
-    Need help? Check the sidebar for feature descriptions and important disclaimers.
-    """)
+    if market_data and 'error' not in market_data:
+        gainers = market_data.get('top_gainers', [])
+        losers = market_data.get('top_losers', [])
+        most_active = market_data.get('most_active', [])
+        sentiment_score = market_data.get('sentiment_score', 50)
+        
+        sent_col1, sent_col2, sent_col3 = st.columns(3)
+        
+        with sent_col1:
+            if sentiment_score >= 60:
+                sentiment_label = "Bullish"
+                sentiment_color = "#00ff88"
+            elif sentiment_score <= 40:
+                sentiment_label = "Bearish"
+                sentiment_color = "#ff4444"
+            else:
+                sentiment_label = "Neutral"
+                sentiment_color = "#ffaa00"
+            
+            st.markdown(f"""
+            <div style="background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); padding: 20px; border-radius: 10px; text-align: center; border: 1px solid {sentiment_color};">
+                <h2 style="color: {sentiment_color}; margin: 0;">{sentiment_score}/100</h2>
+                <p style="color: #aaa; margin: 5px 0 0 0;">Market Sentiment: <strong style="color: {sentiment_color};">{sentiment_label}</strong></p>
+            </div>
+            """, unsafe_allow_html=True)
+        
+        with sent_col2:
+            gainer_count = len(gainers)
+            st.markdown(f"""
+            <div style="background: linear-gradient(135deg, #0a2f1f 0%, #0d3d2a 100%); padding: 20px; border-radius: 10px; text-align: center; border: 1px solid #00ff88;">
+                <h2 style="color: #00ff88; margin: 0;">{gainer_count}</h2>
+                <p style="color: #aaa; margin: 5px 0 0 0;">Top Gainers Today</p>
+            </div>
+            """, unsafe_allow_html=True)
+        
+        with sent_col3:
+            loser_count = len(losers)
+            st.markdown(f"""
+            <div style="background: linear-gradient(135deg, #2f0a0a 0%, #3d0d0d 100%); padding: 20px; border-radius: 10px; text-align: center; border: 1px solid #ff4444;">
+                <h2 style="color: #ff4444; margin: 0;">{loser_count}</h2>
+                <p style="color: #aaa; margin: 5px 0 0 0;">Top Losers Today</p>
+            </div>
+            """, unsafe_allow_html=True)
+        
+        st.markdown("<br>", unsafe_allow_html=True)
+        
+        treemap_data = []
+        
+        for g in gainers[:15]:
+            symbol = g.get('symbol', 'UNK')
+            pct = g.get('change_pct', 0)
+            price = g.get('price', 0)
+            volume = g.get('volume', 0)
+            treemap_data.append({
+                'symbol': symbol,
+                'change_pct': pct,
+                'price': price,
+                'volume': volume,
+                'category': 'Gainers',
+                'size': max(abs(pct), 1)
+            })
+        
+        for l in losers[:15]:
+            symbol = l.get('symbol', 'UNK')
+            pct = l.get('change_pct', 0)
+            price = l.get('price', 0)
+            volume = l.get('volume', 0)
+            treemap_data.append({
+                'symbol': symbol,
+                'change_pct': pct,
+                'price': price,
+                'volume': volume,
+                'category': 'Losers',
+                'size': max(abs(pct), 1)
+            })
+        
+        if treemap_data:
+            import plotly.express as px
+            
+            df_treemap = pd.DataFrame(treemap_data)
+            
+            fig = px.treemap(
+                df_treemap,
+                path=['category', 'symbol'],
+                values='size',
+                color='change_pct',
+                color_continuous_scale=['#ff0000', '#330000', '#003300', '#00ff00'],
+                color_continuous_midpoint=0,
+                hover_data={
+                    'symbol': True,
+                    'change_pct': ':.2f',
+                    'price': ':.2f',
+                    'category': False,
+                    'size': False
+                },
+                title=None
+            )
+            
+            fig.data[0].customdata = df_treemap[['change_pct', 'price']].values
+            
+            fig.update_traces(
+                texttemplate="<b>%{label}</b><br>%{customdata[0]:.1f}%",
+                textposition="middle center",
+                textfont=dict(size=14, color='white'),
+                hovertemplate="<b>%{label}</b><br>Change: %{customdata[0]:.2f}%<br>Price: $%{customdata[1]:.2f}<extra></extra>"
+            )
+            
+            fig.update_layout(
+                margin=dict(t=10, l=10, r=10, b=10),
+                paper_bgcolor='rgba(0,0,0,0)',
+                plot_bgcolor='rgba(0,0,0,0)',
+                height=400,
+                coloraxis_colorbar=dict(
+                    title=dict(text="Change %", font=dict(color='#aaa')),
+                    ticksuffix="%",
+                    tickfont=dict(color='#aaa')
+                )
+            )
+            
+            st.plotly_chart(fig, use_container_width=True)
+            
+            st.markdown("---")
+            
+            tab_gainers, tab_losers, tab_active = st.tabs(["🏆 Top Gainers", "📉 Top Losers", "🔥 Most Active"])
+            
+            with tab_gainers:
+                if gainers:
+                    gainer_df = pd.DataFrame([{
+                        'Symbol': g.get('symbol', ''),
+                        'Price': f"${g.get('price', 0):.2f}",
+                        'Change': f"+{g.get('change_pct', 0):.2f}%",
+                        'Volume': f"{g.get('volume', 0):,.0f}"
+                    } for g in gainers[:10]])
+                    st.dataframe(gainer_df, use_container_width=True, hide_index=True)
+            
+            with tab_losers:
+                if losers:
+                    loser_df = pd.DataFrame([{
+                        'Symbol': l.get('symbol', ''),
+                        'Price': f"${l.get('price', 0):.2f}",
+                        'Change': f"{l.get('change_pct', 0):.2f}%",
+                        'Volume': f"{l.get('volume', 0):,.0f}"
+                    } for l in losers[:10]])
+                    st.dataframe(loser_df, use_container_width=True, hide_index=True)
+            
+            with tab_active:
+                if most_active:
+                    active_df = pd.DataFrame([{
+                        'Symbol': a.get('symbol', ''),
+                        'Price': f"${a.get('price', 0):.2f}",
+                        'Change': f"{'+' if a.get('change_pct', 0) >= 0 else ''}{a.get('change_pct', 0):.2f}%",
+                        'Volume': f"{a.get('volume', 0):,.0f}"
+                    } for a in most_active[:10]])
+                    st.dataframe(active_df, use_container_width=True, hide_index=True)
+                else:
+                    st.info("Most active data not available")
+        else:
+            st.warning("No market data available to display treemap")
+    else:
+        st.warning("Market data unavailable. Please configure your Alpha Vantage API key in Settings.")
+        st.markdown("""
+        **To enable the sentiment dashboard:**
+        1. Go to **Settings** tab
+        2. Add your Alpha Vantage API key
+        3. Refresh this page
+        
+        Get a free API key at [alphavantage.co](https://www.alphavantage.co/support/#api-key)
+        """)
 
 elif st.session_state.active_tab == "📥 Get Data":
     st.header("📥 Get Data")
