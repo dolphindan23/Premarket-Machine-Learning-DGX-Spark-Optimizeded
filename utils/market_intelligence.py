@@ -188,32 +188,132 @@ def get_market_summary() -> dict:
     return summary
 
 
-def get_data_freshness_info() -> str:
-    """Get information about when Kaggle data was last updated."""
+def _read_metadata_direct() -> Tuple[Optional[float], bool]:
+    """
+    Read metadata directly from disk to check freshness WITHOUT using cached fetcher.
+    This bypasses all cache layers to get the true data age.
+    
+    Returns:
+        Tuple of (age_hours, is_stale)
+    """
+    import json
+    from pathlib import Path
+    
     try:
-        from utils.kaggle_fetcher import get_kaggle_fetcher, check_kaggle_available
+        meta_path = Path.home() / ".cache" / "stock_predictor_kaggle" / "kaggle_metadata.json"
+        if not meta_path.exists():
+            return None, True
+        
+        with open(meta_path, 'r') as f:
+            metadata = json.load(f)
+        
+        sp500_last = metadata.get('sp500', {}).get('last_download')
+        if not sp500_last:
+            return None, True
+        
+        last_time = datetime.fromisoformat(sp500_last)
+        age_hours = (datetime.now() - last_time).total_seconds() / 3600
+        is_stale = age_hours > 24
+        
+        return age_hours, is_stale
+    except Exception:
+        return None, True
+
+
+def get_data_freshness_info() -> Tuple[str, bool]:
+    """
+    Get information about when Kaggle data was last updated.
+    Reads directly from metadata file to bypass all cache layers.
+    
+    Returns:
+        Tuple of (freshness_string, is_stale)
+    """
+    try:
+        from utils.kaggle_fetcher import check_kaggle_available
         
         available, _ = check_kaggle_available()
         if not available:
-            return "Kaggle not configured"
+            return "Kaggle not configured", True
         
-        fetcher = get_kaggle_fetcher()
-        freshness = fetcher.get_data_freshness()
-        
-        sp500_info = freshness.get('sp500', {})
-        age_hours = sp500_info.get('age_hours')
+        age_hours, is_stale = _read_metadata_direct()
         
         if age_hours is not None:
             if age_hours < 1:
-                return "Data updated recently"
+                return "Updated <1h ago", False
             elif age_hours < 24:
-                return f"Updated {age_hours:.0f}h ago"
+                return f"Updated {age_hours:.0f}h ago", False
             else:
                 days = age_hours / 24
-                return f"Updated {days:.1f}d ago"
-        return "Update pending"
+                return f"⚠️ Data {days:.1f}d old", True
+        return "Never updated", True
     except:
-        return "Unknown"
+        return "Unknown", True
+
+
+def _clear_kagglehub_cache():
+    """Clear the KaggleHub dataset cache to force fresh downloads."""
+    import shutil
+    from pathlib import Path
+    
+    try:
+        kagglehub_cache = Path.home() / ".cache" / "kagglehub" / "datasets"
+        if kagglehub_cache.exists():
+            sp500_cache = kagglehub_cache / "andrewmvd" / "sp-500-stocks"
+            nasdaq_cache = kagglehub_cache / "svaningelgem" / "nasdaq-daily-stock-prices"
+            
+            for cache_dir in [sp500_cache, nasdaq_cache]:
+                if cache_dir.exists():
+                    shutil.rmtree(cache_dir)
+        return True
+    except Exception:
+        return False
+
+
+def force_clear_all_caches():
+    """Force clear all market data caches at every level including KaggleHub disk cache."""
+    try:
+        from utils.kaggle_fetcher import get_kaggle_fetcher, KaggleFetcher
+        
+        _clear_kagglehub_cache()
+        
+        if hasattr(get_kaggle_fetcher, 'clear'):
+            get_kaggle_fetcher.clear()
+        
+        if hasattr(KaggleFetcher.load_sp500_index, 'clear'):
+            KaggleFetcher.load_sp500_index.clear()
+        if hasattr(KaggleFetcher.load_sp500_companies, 'clear'):
+            KaggleFetcher.load_sp500_companies.clear()
+        if hasattr(KaggleFetcher.load_sp500_stocks, 'clear'):
+            KaggleFetcher.load_sp500_stocks.clear()
+        if hasattr(KaggleFetcher.get_nasdaq_top_movers, 'clear'):
+            KaggleFetcher.get_nasdaq_top_movers.clear()
+        
+        get_market_summary.clear()
+        fetch_all_market_data_kaggle.clear()
+        fetch_index_data.clear()
+        fetch_top_movers.clear()
+        fetch_nasdaq_top_movers.clear()
+        
+        fetcher = get_kaggle_fetcher()
+        fetcher.get_sp500_path(force_refresh=True)
+        fetcher.get_nasdaq_path(force_refresh=True)
+        
+        return True
+    except Exception as e:
+        return False
+
+
+def check_and_auto_refresh() -> bool:
+    """
+    Check if data is stale and auto-refresh if needed.
+    Uses direct metadata read to bypass cache layers.
+    Returns True if refresh was performed.
+    """
+    age_hours, is_stale = _read_metadata_direct()
+    
+    if is_stale:
+        return force_clear_all_caches()
+    return False
 
 
 def render_market_header():
@@ -223,20 +323,20 @@ def render_market_header():
         st.info("📊 Configure Kaggle API in Secrets for market intelligence header")
         return
     
+    freshness_text, is_stale = get_data_freshness_info()
+    
+    if is_stale:
+        with st.spinner("🔄 Data is stale, refreshing from Kaggle..."):
+            if force_clear_all_caches():
+                freshness_text, is_stale = get_data_freshness_info()
+    
     with st.spinner("Loading market data..."):
         summary = get_market_summary()
     
     if not summary['data_available']:
         st.info("📊 Market data unavailable. Click 'Refresh' to load data from Kaggle.")
         if st.button("🔄 Refresh Market Data", key="refresh_market_full"):
-            try:
-                from utils.kaggle_fetcher import get_kaggle_fetcher
-                fetcher = get_kaggle_fetcher()
-                fetcher.force_refresh_all()
-                get_market_summary.clear()
-                fetch_all_market_data_kaggle.clear()
-            except:
-                pass
+            force_clear_all_caches()
             st.rerun()
         return
     
@@ -329,18 +429,14 @@ def render_market_header():
             st.caption("Loading...")
     
     with col4:
-        freshness = get_data_freshness_info()
+        freshness_text, is_stale = get_data_freshness_info()
         st.caption(f"Source: Kaggle")
-        st.caption(freshness)
+        if is_stale:
+            st.caption(f"⚠️ {freshness_text}")
+        else:
+            st.caption(freshness_text)
         if st.button("🔄 Refresh", key="refresh_market_header"):
-            try:
-                from utils.kaggle_fetcher import get_kaggle_fetcher
-                fetcher = get_kaggle_fetcher()
-                fetcher.force_refresh_all()
-                get_market_summary.clear()
-                fetch_all_market_data_kaggle.clear()
-            except:
-                pass
+            force_clear_all_caches()
             st.rerun()
     
     st.markdown("---")
@@ -351,6 +447,12 @@ def render_compact_market_bar():
     
     if not ensure_kaggle_credentials():
         return
+    
+    freshness_text, is_stale = get_data_freshness_info()
+    
+    if is_stale:
+        force_clear_all_caches()
+        freshness_text, _ = get_data_freshness_info()
     
     try:
         summary = get_market_summary()
@@ -438,7 +540,8 @@ def render_compact_market_bar():
     else:
         nasdaq_loser = "NASDAQ: --"
     
-    freshness = get_data_freshness_info()
+    freshness_text, is_stale = get_data_freshness_info()
+    freshness_display = f"⚠️ {freshness_text}" if is_stale else freshness_text
     
     bar_col1, bar_col2 = st.columns([20, 1])
     
@@ -466,19 +569,12 @@ def render_compact_market_bar():
             <span>▼ {sp500_loser}</span>
             <span>▲ {nasdaq_gainer}</span>
             <span>▼ {nasdaq_loser}</span>
-            <span style="color: #aaa; font-size: 0.85em;">Kaggle | {freshness}</span>
+            <span style="color: #aaa; font-size: 0.85em;">Kaggle | {freshness_display}</span>
         </div>
         """
         st.markdown(bar_html, unsafe_allow_html=True)
     
     with bar_col2:
         if st.button("🔄", key="refresh_market_compact", help="Refresh market data"):
-            try:
-                from utils.kaggle_fetcher import get_kaggle_fetcher
-                fetcher = get_kaggle_fetcher()
-                fetcher.force_refresh_all()
-                get_market_summary.clear()
-                fetch_all_market_data_kaggle.clear()
-            except:
-                pass
+            force_clear_all_caches()
             st.rerun()
