@@ -1599,26 +1599,42 @@ elif st.session_state.active_tab == "📥 Get Data":
                 
                 with col_fresh1:
                     sp500_info = freshness.get('sp500', {})
+                    sp500_range = sp500_info.get('data_range', {})
                     sp500_status = "🟢 Fresh" if sp500_info.get('status') == 'fresh' else "🟡 Updating..."
                     sp500_age = sp500_info.get('age_hours')
                     age_str = f"{sp500_age:.1f}h ago" if sp500_age else "Not downloaded"
                     st.markdown(f"**S&P 500 Data:** {sp500_status}")
-                    st.caption(f"Last update: {age_str}")
+                    st.caption(f"Last download: {age_str}")
+                    
+                    sp500_latest = sp500_range.get('latest_date_str', 'Unknown')
+                    sp500_year = sp500_range.get('data_year')
+                    if sp500_year and not sp500_range.get('is_current_year'):
+                        st.warning(f"⚠️ Data ends: **{sp500_latest}** (not current year)")
+                    elif sp500_latest != 'Unknown':
+                        st.caption(f"📅 Data through: {sp500_latest}")
                 
                 with col_fresh2:
                     nasdaq_info = freshness.get('nasdaq', {})
+                    nasdaq_range = nasdaq_info.get('data_range', {})
                     nasdaq_status = "🟢 Fresh" if nasdaq_info.get('status') == 'fresh' else "🟡 Updating..."
                     nasdaq_age = nasdaq_info.get('age_hours')
                     age_str = f"{nasdaq_age:.1f}h ago" if nasdaq_age else "Not downloaded"
                     st.markdown(f"**NASDAQ Data:** {nasdaq_status}")
-                    st.caption(f"Last update: {age_str}")
+                    st.caption(f"Last download: {age_str}")
+                    
+                    nasdaq_latest = nasdaq_range.get('latest_date_str', 'Unknown')
+                    nasdaq_year = nasdaq_range.get('data_year')
+                    if nasdaq_year and not nasdaq_range.get('is_current_year'):
+                        st.warning(f"⚠️ Data ends: **{nasdaq_latest}** (not current year)")
+                    elif nasdaq_latest != 'Unknown':
+                        st.caption(f"📅 Data through: {nasdaq_latest}")
                 
                 with col_refresh:
-                    if st.button("🔄 Refresh", key="kaggle_refresh_btn", use_container_width=True):
-                        with st.spinner("Downloading latest data..."):
+                    if st.button("🔄 Force Refresh", key="kaggle_refresh_btn", use_container_width=True, help="Re-download latest data from Kaggle, bypassing all caches"):
+                        with st.spinner("Downloading latest data from Kaggle..."):
                             try:
                                 fetcher.force_refresh_all()
-                                st.success("Data refreshed!")
+                                st.success("✅ Data refreshed from Kaggle!")
                                 st.rerun()
                             except KaggleDataError as e:
                                 st.error(f"Refresh failed: {e}")
@@ -1833,8 +1849,8 @@ elif st.session_state.active_tab == "📥 Get Data":
                 with st.expander("ℹ️ About Kaggle Datasets"):
                     st.markdown("""
                     **Data Sources:**
-                    - **S&P 500**: [andrewmvd/sp-500-stocks](https://www.kaggle.com/datasets/andrewmvd/sp-500-stocks) - Daily updated
-                    - **NASDAQ**: [svaningelgem/nasdaq-daily-stock-prices](https://www.kaggle.com/datasets/svaningelgem/nasdaq-daily-stock-prices) - Daily updated
+                    - **S&P 500**: [andrewmvd/sp-500-stocks](https://www.kaggle.com/datasets/andrewmvd/sp-500-stocks) - Updated daily by dataset maintainer
+                    - **NASDAQ**: [svaningelgem/nasdaq-daily-stock-prices](https://www.kaggle.com/datasets/svaningelgem/nasdaq-daily-stock-prices) - Updated daily by dataset maintainer
                     
                     **Features:**
                     - Auto-refresh every 6 hours when app is open
@@ -1843,9 +1859,14 @@ elif st.session_state.active_tab == "📥 Get Data":
                     - Includes all major indices and stocks
                     
                     **Data Quality:**
-                    - Community-maintained datasets
-                    - Updated daily by Kaggle contributors
+                    - Community-maintained datasets on Kaggle
                     - OHLCV data (Open, High, Low, Close, Volume)
+                    
+                    **⚠️ Data Freshness Note:**
+                    The "Data through" date shown above reflects when the Kaggle dataset maintainer last updated their dataset.
+                    If you see an old date (e.g., 2024), click **Force Refresh** to re-download the latest available data.
+                    If the date doesn't change, the dataset maintainer hasn't published newer data yet - this is outside our control.
+                    For real-time data, use **Alpha Vantage** in the "Fetch Live Data" tab instead.
                     """)
                 
                 from utils.educational_content import get_data_education, render_education_section
