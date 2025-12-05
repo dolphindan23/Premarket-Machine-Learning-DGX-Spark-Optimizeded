@@ -7,7 +7,7 @@ This package contains the specialized agents for market analysis:
 - Execution: Trader and Risk Manager
 """
 
-from .base import BaseAgent, AgentReport
+from .base import BaseAgent, AgentReport, get_last_successful_model, set_last_successful_model
 from .analysts import (
     FundamentalsAnalyst,
     SentimentAnalyst,
@@ -20,6 +20,8 @@ from .execution import Trader, RiskManager, TradingDecision
 __all__ = [
     "BaseAgent",
     "AgentReport",
+    "get_last_successful_model",
+    "set_last_successful_model",
     "FundamentalsAnalyst",
     "SentimentAnalyst", 
     "NewsAnalyst",
