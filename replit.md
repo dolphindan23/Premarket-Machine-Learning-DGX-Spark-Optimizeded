@@ -68,3 +68,17 @@ The `utils/market_intelligence.py` module uses Alpha Vantage for real-time top g
 ### Data Sources
 -   **Kaggle**: S&P 100, MAANG, and NASDAQ datasets (all updated daily).
 -   **CSV file uploads**: Manual data import.
+
+## Performance Optimizations
+
+### Caching Strategy
+- **Treemap Chart Caching**: The Live Market Sentiment treemap uses `@st.cache_data` with normalized JSON keys. The `_normalize_stock_data()` function converts all numeric values to native Python floats before JSON serialization, ensuring cache keys are consistent and invalidate properly when data changes.
+- **Stateful Objects**: `ModelTrainer`, `StockPredictor`, `PatternDetector`, and `StockVisualizer` are NOT cached with `@st.cache_resource` as they contain session-specific mutable state.
+- **Session State Caching**: Date ranges and user preferences are stored in `st.session_state` to persist within a session without repeated computation.
+
+### DGX Spark Optimization
+- **Parallel CSV Processing**: `NASDAQOptimizedProcessor` in `utils/dgx_optimizer.py` uses `ThreadPoolExecutor` for parallel file I/O operations.
+- **Optional GPU Acceleration**: CuPy/cuDF can be enabled for DataFrame operations when running on NVIDIA hardware.
+
+### Tab Navigation
+- **Scroll Reset**: JavaScript injection resets scroll position when switching between tabs for consistent user experience.
