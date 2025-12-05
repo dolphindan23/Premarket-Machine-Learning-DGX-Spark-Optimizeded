@@ -404,7 +404,7 @@ def render_compact_market_bar():
             </span>
             {gainer_html}
             {loser_html}
-            <span class="market-source">🟢 Alpha Vantage Live</span>
+            <span class="market-source">🟢 US Markets Live</span>
         </div>
         """
         st.markdown(bar_html, unsafe_allow_html=True)
