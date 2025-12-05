@@ -91,10 +91,15 @@ class KaggleFetcher:
         except:
             return True
     
-    def _download_dataset(self, dataset_slug: str, dataset_key: str) -> Optional[str]:
+    def _download_dataset(self, dataset_slug: str, dataset_key: str, force_download: bool = False) -> Optional[str]:
         """
         Download dataset using kagglehub.
         Returns path to downloaded files.
+        
+        Args:
+            dataset_slug: Kaggle dataset identifier (e.g., 'username/dataset-name')
+            dataset_key: Internal key for metadata tracking ('sp500' or 'nasdaq')
+            force_download: If True, forces re-download even if cached locally
         """
         if not self.credentials_valid:
             raise KaggleDataError("Kaggle credentials not configured. Add KAGGLE_USERNAME and KAGGLE_KEY secrets.")
@@ -102,10 +107,11 @@ class KaggleFetcher:
         try:
             import kagglehub
             
-            path = kagglehub.dataset_download(dataset_slug)
+            path = kagglehub.dataset_download(dataset_slug, force_download=force_download)
             
             self._metadata[dataset_key]['last_download'] = datetime.now().isoformat()
             self._metadata[dataset_key]['last_check'] = datetime.now().isoformat()
+            self._metadata[dataset_key]['path'] = str(path)
             self._save_metadata()
             
             return path
@@ -117,18 +123,22 @@ class KaggleFetcher:
         Get path to S&P 500 dataset, downloading if needed.
         
         Args:
-            force_refresh: Force re-download even if cached
+            force_refresh: Force re-download even if cached (bypasses kagglehub cache too)
             
         Returns:
             Path to dataset directory
         """
-        if force_refresh or self._needs_refresh('sp500'):
-            return self._download_dataset(self.SP500_DATASET, 'sp500')
+        if force_refresh:
+            return self._download_dataset(self.SP500_DATASET, 'sp500', force_download=True)
+        
+        if self._needs_refresh('sp500'):
+            return self._download_dataset(self.SP500_DATASET, 'sp500', force_download=False)
         
         try:
             import kagglehub
             path = kagglehub.dataset_download(self.SP500_DATASET)
             self._metadata['sp500']['last_check'] = datetime.now().isoformat()
+            self._metadata['sp500']['path'] = str(path)
             self._save_metadata()
             return path
         except Exception as e:
@@ -139,18 +149,22 @@ class KaggleFetcher:
         Get path to NASDAQ dataset, downloading if needed.
         
         Args:
-            force_refresh: Force re-download even if cached
+            force_refresh: Force re-download even if cached (bypasses kagglehub cache too)
             
         Returns:
             Path to dataset directory
         """
-        if force_refresh or self._needs_refresh('nasdaq'):
-            return self._download_dataset(self.NASDAQ_DATASET, 'nasdaq')
+        if force_refresh:
+            return self._download_dataset(self.NASDAQ_DATASET, 'nasdaq', force_download=True)
+        
+        if self._needs_refresh('nasdaq'):
+            return self._download_dataset(self.NASDAQ_DATASET, 'nasdaq', force_download=False)
         
         try:
             import kagglehub
             path = kagglehub.dataset_download(self.NASDAQ_DATASET)
             self._metadata['nasdaq']['last_check'] = datetime.now().isoformat()
+            self._metadata['nasdaq']['path'] = str(path)
             self._save_metadata()
             return path
         except Exception as e:
@@ -520,6 +534,76 @@ class KaggleFetcher:
             'date': latest.get('Date', datetime.now())
         }
     
+    def get_data_date_range(self, source: str = 'sp500') -> Dict:
+        """
+        Get the actual date range of data in the dataset.
+        This shows what dates the data covers, not when it was downloaded.
+        
+        Args:
+            source: 'sp500' or 'nasdaq'
+            
+        Returns:
+            Dict with min_date, max_date, total_days, and data_year
+        """
+        try:
+            if source == 'sp500':
+                stocks_df = self.load_sp500_stocks()
+                if stocks_df is not None and 'Date' in stocks_df.columns:
+                    min_date = stocks_df['Date'].min()
+                    max_date = stocks_df['Date'].max()
+                    
+                    if pd.notna(min_date) and pd.notna(max_date):
+                        return {
+                            'min_date': min_date,
+                            'max_date': max_date,
+                            'total_days': (max_date - min_date).days,
+                            'data_year': max_date.year,
+                            'latest_date_str': max_date.strftime('%Y-%m-%d'),
+                            'is_current_year': max_date.year == datetime.now().year
+                        }
+            elif source == 'nasdaq':
+                path = self.get_nasdaq_path()
+                
+                preferred_symbols = ['AAPL', 'MSFT', 'GOOGL', 'NVDA', 'AMZN', 'META']
+                sample_file = None
+                for sym in preferred_symbols:
+                    test_file = Path(path) / f"{sym}.csv"
+                    if test_file.exists():
+                        sample_file = test_file
+                        break
+                
+                if sample_file is None:
+                    csv_files = list(Path(path).glob("*.csv"))
+                    if csv_files:
+                        sample_file = csv_files[0]
+                
+                if sample_file and sample_file.exists():
+                    df = pd.read_csv(sample_file, parse_dates=['Date'])
+                    if 'Date' in df.columns:
+                        min_date = df['Date'].min()
+                        max_date = df['Date'].max()
+                        
+                        if pd.notna(min_date) and pd.notna(max_date):
+                            return {
+                                'min_date': min_date,
+                                'max_date': max_date,
+                                'total_days': (max_date - min_date).days,
+                                'data_year': max_date.year,
+                                'latest_date_str': max_date.strftime('%Y-%m-%d'),
+                                'is_current_year': max_date.year == datetime.now().year
+                            }
+        except Exception as e:
+            pass
+        
+        return {
+            'min_date': None,
+            'max_date': None,
+            'total_days': None,
+            'data_year': None,
+            'latest_date_str': 'Unknown',
+            'is_current_year': False
+        }
+    
     def get_data_freshness(self) -> Dict:
         """
         Get information about data freshness.
@@ -543,23 +627,39 @@ class KaggleFetcher:
         
         now = datetime.now()
         
+        sp500_date_range = self.get_data_date_range('sp500')
+        nasdaq_date_range = self.get_data_date_range('nasdaq')
+        
         return {
             'sp500': {
                 'last_update': sp500_time,
                 'age_hours': (now - sp500_time).total_seconds() / 3600 if sp500_time else None,
-                'status': 'fresh' if sp500_time and (now - sp500_time).total_seconds() / 3600 < 24 else 'stale'
+                'status': 'fresh' if sp500_time and (now - sp500_time).total_seconds() / 3600 < 24 else 'stale',
+                'data_range': sp500_date_range
             },
             'nasdaq': {
                 'last_update': nasdaq_time,
                 'age_hours': (now - nasdaq_time).total_seconds() / 3600 if nasdaq_time else None,
-                'status': 'fresh' if nasdaq_time and (now - nasdaq_time).total_seconds() / 3600 < 24 else 'stale'
+                'status': 'fresh' if nasdaq_time and (now - nasdaq_time).total_seconds() / 3600 < 24 else 'stale',
+                'data_range': nasdaq_date_range
             },
             'next_refresh_hours': self.REFRESH_INTERVAL_HOURS
         }
     
-    def force_refresh_all(self):
-        """Force refresh all datasets"""
+    def force_refresh_all(self, clear_streamlit_cache: bool = True):
+        """
+        Force refresh all datasets, bypassing all caches.
+        
+        Args:
+            clear_streamlit_cache: If True, clears Streamlit's data cache too
+        """
         errors = []
+        
+        if clear_streamlit_cache:
+            try:
+                st.cache_data.clear()
+            except:
+                pass
         
         try:
             self.get_sp500_path(force_refresh=True)
@@ -573,6 +673,8 @@ class KaggleFetcher:
         
         if errors:
             raise KaggleDataError("; ".join(errors))
+        
+        return True
 
 
 @st.cache_resource
