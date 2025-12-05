@@ -77,19 +77,20 @@ The `utils/kaggle_fetcher.py` module provides:
 - Market intelligence functions for top gainers/losers and index summaries
 - Smart caching using `st.cache_data` and `st.cache_resource`
 
-**Market Intelligence Header**
-The `utils/market_intelligence.py` module now uses Kaggle data to display:
-- S&P 500 index change and market sentiment (0-100 score)
-- Top gainers and losers from both S&P 500 AND NASDAQ datasets
-- Compact header format: 🏆 S&P: SYMBOL, 📉 S&P: SYMBOL, 🏆 NASDAQ: SYMBOL, 📉 NASDAQ: SYMBOL
-- Data freshness indicator showing last update time
+**Market Intelligence Header (Alpha Vantage Live Data)**
+The `utils/market_intelligence.py` module uses Alpha Vantage's TOP_GAINERS_LOSERS endpoint for real-time market data:
+- Live top 20 gainers and losers from US stock market
+- Market sentiment score (0-100) based on gainer/loser momentum
+- Compact header format: 🏆 SYMBOL +X.X%, 📉 SYMBOL -X.X%
+- 5-minute cache to respect API rate limits (5 calls/min, 25/day free tier)
+- Single API call provides all header data
 
 Market sentiment calculation:
-- Starts at 50 (neutral), adjusts based on S&P 500 index movement (+/-5 or 10 points)
-- Further adjusted by average gain/loss of top movers
-- Final score clamped 0-100, labeled as Bullish (65+), Neutral (46-64), or Bearish (35-)
+- Starts at 50 (neutral), adjusts based on average gains/losses
+- Compares number of gainers vs losers for market breadth
+- Final score clamped 0-100, labeled as Bullish (70+), Neutral (40-60), or Bearish (30-)
 
-Note: Yahoo Finance was removed due to persistent curl-cffi impersonation errors on local systems. A unified `st.session_state.alpha_data` bundle stores fetched data for cross-tab persistence.
+Note: Replaced Kaggle datasets (daily snapshots) with Alpha Vantage for true real-time intraday data. A unified `st.session_state.alpha_data` bundle stores fetched data for cross-tab persistence.
 
 **Multi-Agent Market Analysis (NEW)**
 The `tradingagents_integration/` module provides a multi-agent trading analysis system inspired by TauricResearch/TradingAgents. It uses local Ollama LLMs for inference, avoiding OpenAI API costs:

@@ -780,8 +780,9 @@ with st.sidebar:
 st.title("🤖 AI Stock Market Prediction Dashboard")
 st.markdown("*Powered by LSTM Neural Networks with Monte Carlo Dropout*")
 
-from utils.market_intelligence import render_compact_market_bar, ensure_kaggle_credentials
-if ensure_kaggle_credentials():
+from utils.market_intelligence import render_compact_market_bar, check_alphavantage_available
+available, _ = check_alphavantage_available()
+if available:
     try:
         render_compact_market_bar()
     except Exception:
