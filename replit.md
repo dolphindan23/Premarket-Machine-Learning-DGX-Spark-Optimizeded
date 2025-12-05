@@ -9,7 +9,7 @@ Preferred communication style: Simple, everyday language.
 ## System Architecture
 
 ### Frontend
-The application uses Streamlit for a reactive web interface, supporting dark/light themes. Navigation is streamlined into 9 main workspaces, each with internal sub-tabs: Quick Start (with Live Market Sentiment Dashboard), Get Data, Technical Charts, Predictions, Market Insights, Options Lab, AI Agents, Settings, and Support. Each workspace includes educational content and interactive Plotly visualizations, such as candlestick charts with technical indicators (SMA, EMA, MACD, RSI, Bollinger Bands). `st.session_state` manages application state.
+The application uses Streamlit for a reactive web interface, supporting dark/light themes. Navigation is streamlined into 9 main workspaces, each with internal sub-tabs: Quick Start (guide and tips), Get Data, Technical Charts, Predictions, Market Insights, Options Lab, AI Agents, Settings, and Support. Each workspace includes educational content and interactive Plotly visualizations, such as candlestick charts with technical indicators (SMA, EMA, MACD, RSI, Bollinger Bands). `st.session_state` manages application state.
 
 ### Backend - 100% Local Processing
 All machine learning, including LSTM/GRU model training and YOLOv8 chart pattern detection, runs locally on DGX Spark using TensorFlow/Keras and PyTorch. Data preprocessing uses `MinMaxScaler` and a sliding window. The `PatternDetector` class utilizes YOLOv8 for local chart pattern detection with multi-timeframe analysis across 8 trading horizons. Multi-agent market analysis is provided via the `tradingagents_integration/` module, leveraging local Ollama LLMs for inference through an OpenAI-compatible API. The `utils/dgx_optimizer.py` module provides optimized processing for NVIDIA DGX Spark GB10, including `ThreadPoolExecutor` for parallel I/O and optional CuPy/cuDF GPU acceleration.
@@ -72,9 +72,9 @@ The `utils/market_intelligence.py` module uses Alpha Vantage for real-time top g
 ## Performance Optimizations
 
 ### Caching Strategy
-- **Treemap Chart Caching**: The Live Market Sentiment treemap uses `@st.cache_data` with normalized JSON keys. The `_normalize_stock_data()` function converts all numeric values to native Python floats before JSON serialization, ensuring cache keys are consistent and invalidate properly when data changes.
 - **Stateful Objects**: `ModelTrainer`, `StockPredictor`, `PatternDetector`, and `StockVisualizer` are NOT cached with `@st.cache_resource` as they contain session-specific mutable state.
 - **Session State Caching**: Date ranges and user preferences are stored in `st.session_state` to persist within a session without repeated computation.
+- **Note**: The Live Market Sentiment treemap was temporarily removed from Quick Start to resolve a rendering persistence bug where Plotly charts would ghost across tab switches.
 
 ### DGX Spark Optimization
 - **Parallel CSV Processing**: `NASDAQOptimizedProcessor` in `utils/dgx_optimizer.py` uses `ThreadPoolExecutor` for parallel file I/O operations.
