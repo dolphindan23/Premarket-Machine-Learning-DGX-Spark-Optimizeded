@@ -4424,6 +4424,85 @@ elif st.session_state.active_tab == "🤖 AI Agents":
     with agents_tab2:
         st.subheader("📊 Detailed Agent Reports")
         
+        import markdown as md
+        
+        def render_styled_analysis(analysis_text: str, css_class: str):
+            """Render markdown analysis with custom CSS styling"""
+            try:
+                html_content = md.markdown(analysis_text, extensions=['extra', 'nl2br'])
+            except:
+                html_content = analysis_text.replace('\n', '<br>')
+            return f'<div class="agent-report-container {css_class}">{html_content}</div>'
+        
+        st.markdown("""
+        <style>
+        .agent-report-container {
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+            max-width: 100%;
+            overflow-x: hidden;
+            font-size: 0.85em;
+            line-height: 1.6;
+            padding: 12px 15px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+        }
+        .agent-report-container p {
+            margin-bottom: 8px;
+        }
+        .agent-report-container ul, .agent-report-container ol {
+            margin-left: 20px;
+            margin-bottom: 8px;
+        }
+        .agent-report-container li {
+            margin-bottom: 4px;
+        }
+        .agent-report-container strong {
+            font-weight: 600;
+        }
+        .bull-analysis {
+            color: #39FF14 !important;
+            background-color: rgba(57, 255, 20, 0.1);
+            border-left: 4px solid #39FF14;
+        }
+        .bull-analysis, .bull-analysis * {
+            color: #39FF14 !important;
+        }
+        .bear-analysis {
+            color: #FF1493 !important;
+            background-color: rgba(255, 20, 147, 0.1);
+            border-left: 4px solid #FF1493;
+        }
+        .bear-analysis, .bear-analysis * {
+            color: #FF1493 !important;
+        }
+        .trader-analysis {
+            color: #00BFFF !important;
+            background-color: rgba(0, 191, 255, 0.1);
+            border-left: 4px solid #00BFFF;
+        }
+        .trader-analysis, .trader-analysis * {
+            color: #00BFFF !important;
+        }
+        .risk-analysis {
+            color: #FFD700 !important;
+            background-color: rgba(255, 215, 0, 0.1);
+            border-left: 4px solid #FFD700;
+        }
+        .risk-analysis, .risk-analysis * {
+            color: #FFD700 !important;
+        }
+        .analyst-analysis {
+            color: #B8B8B8 !important;
+            background-color: rgba(184, 184, 184, 0.08);
+            border-left: 4px solid #888888;
+        }
+        .analyst-analysis, .analyst-analysis * {
+            color: #B8B8B8 !important;
+        }
+        </style>
+        """, unsafe_allow_html=True)
+        
         if st.session_state.agent_results is None:
             st.info("No analysis results yet. Run an analysis from the 'Run Analysis' tab.")
         else:
@@ -4441,7 +4520,7 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                     st.markdown(f"**Latency:** {report.latency_ms:.0f}ms | **Model:** {report.model_used}")
                     st.markdown("---")
                     st.markdown("**Analysis:**")
-                    st.markdown(report.analysis)
+                    st.markdown(render_styled_analysis(report.analysis, "analyst-analysis"), unsafe_allow_html=True)
                     
                     if report.key_points:
                         st.markdown("**Key Points:**")
@@ -4457,18 +4536,18 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                 st.markdown("#### 🐂 Bull Case")
                 for i, report in enumerate(result.bull_reports):
                     with st.expander(f"Round {i+1} (Confidence: {report.confidence:.0%})", expanded=(i == len(result.bull_reports)-1)):
-                        st.markdown(report.analysis)
+                        st.markdown(render_styled_analysis(report.analysis, "bull-analysis"), unsafe_allow_html=True)
             
             with debate_col2:
                 st.markdown("#### 🐻 Bear Case")
                 for i, report in enumerate(result.bear_reports):
                     with st.expander(f"Round {i+1} (Confidence: {report.confidence:.0%})", expanded=(i == len(result.bear_reports)-1)):
-                        st.markdown(report.analysis)
+                        st.markdown(render_styled_analysis(report.analysis, "bear-analysis"), unsafe_allow_html=True)
             
             st.markdown("---")
             st.markdown("### 💼 Trader Decision")
             if result.trader_report:
-                st.markdown(result.trader_report.analysis)
+                st.markdown(render_styled_analysis(result.trader_report.analysis, "trader-analysis"), unsafe_allow_html=True)
             
             st.markdown("---")
             st.markdown("### 🛡️ Risk Assessment")
@@ -4478,7 +4557,7 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                     st.success("✅ Trade Approved by Risk Manager")
                 else:
                     st.error("❌ Trade Rejected by Risk Manager")
-                st.markdown(result.risk_report.analysis)
+                st.markdown(render_styled_analysis(result.risk_report.analysis, "risk-analysis"), unsafe_allow_html=True)
     
     with agents_tab3:
         st.subheader("🔧 Ollama Server Configuration")
