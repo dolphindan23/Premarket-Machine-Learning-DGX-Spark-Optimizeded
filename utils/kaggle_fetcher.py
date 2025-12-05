@@ -630,6 +630,7 @@ class KaggleFetcher:
         """
         Get the actual date range of data in the dataset.
         This shows what dates the data covers, not when it was downloaded.
+        Uses cached helper to avoid repeated CSV reads.
         
         Args:
             source: 'sp100', 'maang', or 'nasdaq'
@@ -637,83 +638,7 @@ class KaggleFetcher:
         Returns:
             Dict with min_date, max_date, total_days, and data_year
         """
-        try:
-            if source == 'sp100':
-                stocks_df = self.load_sp100_stocks()
-                if stocks_df is not None and 'Date' in stocks_df.columns:
-                    min_date = stocks_df['Date'].min()
-                    max_date = stocks_df['Date'].max()
-                    
-                    if pd.notna(min_date) and pd.notna(max_date):
-                        return {
-                            'min_date': min_date,
-                            'max_date': max_date,
-                            'total_days': (max_date - min_date).days,
-                            'data_year': max_date.year,
-                            'latest_date_str': max_date.strftime('%Y-%m-%d'),
-                            'is_current_year': max_date.year == datetime.now().year
-                        }
-            elif source == 'maang':
-                path = self.get_maang_path()
-                sample_file = Path(path) / "APPLE_daily.csv"
-                
-                if sample_file.exists():
-                    df = pd.read_csv(sample_file, parse_dates=['Date'])
-                    if 'Date' in df.columns:
-                        min_date = df['Date'].min()
-                        max_date = df['Date'].max()
-                        
-                        if pd.notna(min_date) and pd.notna(max_date):
-                            return {
-                                'min_date': min_date,
-                                'max_date': max_date,
-                                'total_days': (max_date - min_date).days,
-                                'data_year': max_date.year,
-                                'latest_date_str': max_date.strftime('%Y-%m-%d'),
-                                'is_current_year': max_date.year == datetime.now().year
-                            }
-            elif source == 'nasdaq':
-                path = self.get_nasdaq_path()
-                
-                preferred_symbols = ['AAPL', 'MSFT', 'GOOGL', 'NVDA', 'AMZN', 'META']
-                sample_file = None
-                for sym in preferred_symbols:
-                    test_file = Path(path) / f"{sym}.csv"
-                    if test_file.exists():
-                        sample_file = test_file
-                        break
-                
-                if sample_file is None:
-                    csv_files = list(Path(path).glob("*.csv"))
-                    if csv_files:
-                        sample_file = csv_files[0]
-                
-                if sample_file and sample_file.exists():
-                    df = pd.read_csv(sample_file, parse_dates=['Date'])
-                    if 'Date' in df.columns:
-                        min_date = df['Date'].min()
-                        max_date = df['Date'].max()
-                        
-                        if pd.notna(min_date) and pd.notna(max_date):
-                            return {
-                                'min_date': min_date,
-                                'max_date': max_date,
-                                'total_days': (max_date - min_date).days,
-                                'data_year': max_date.year,
-                                'latest_date_str': max_date.strftime('%Y-%m-%d'),
-                                'is_current_year': max_date.year == datetime.now().year
-                            }
-        except Exception as e:
-            pass
-        
-        return {
-            'min_date': None,
-            'max_date': None,
-            'total_days': None,
-            'data_year': None,
-            'latest_date_str': 'Unknown',
-            'is_current_year': False
-        }
+        return _get_cached_date_range(source, self)
     
     def get_data_freshness(self) -> Dict:
         """
