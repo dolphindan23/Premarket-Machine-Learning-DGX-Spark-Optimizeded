@@ -910,7 +910,10 @@ if st.session_state.active_tab == "📚 Quick Start":
     st.markdown("---")
     
     st.subheader("📊 Live Market Sentiment Dashboard")
-    st.markdown("*Real-time sentiment from US Markets (NYSE, NASDAQ, and more)*")
+    
+    from utils.sector_fetcher import enrich_market_data_with_sectors
+    
+    st.markdown("*Real-time data from US Markets (NYSE, NASDAQ, and more)*")
     
     market_data = get_market_summary()
     
@@ -918,76 +921,52 @@ if st.session_state.active_tab == "📚 Quick Start":
         gainers = market_data.get('top_gainers', [])
         losers = market_data.get('top_losers', [])
         most_active = market_data.get('most_active', [])
-        sentiment_score = market_data.get('sentiment_score', 50)
         
-        sent_col1, sent_col2, sent_col3 = st.columns(3)
-        
-        with sent_col1:
-            if sentiment_score >= 60:
-                sentiment_label = "Bullish"
-                sentiment_color = "#00ff88"
-            elif sentiment_score <= 40:
-                sentiment_label = "Bearish"
-                sentiment_color = "#ff4444"
-            else:
-                sentiment_label = "Neutral"
-                sentiment_color = "#ffaa00"
-            
-            st.markdown(f"""
-            <div style="background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); padding: 20px; border-radius: 10px; text-align: center; border: 1px solid {sentiment_color};">
-                <h2 style="color: {sentiment_color}; margin: 0;">{sentiment_score}/100</h2>
-                <p style="color: #aaa; margin: 5px 0 0 0;">Market Sentiment: <strong style="color: {sentiment_color};">{sentiment_label}</strong></p>
-            </div>
-            """, unsafe_allow_html=True)
-        
-        with sent_col2:
-            gainer_count = len(gainers)
-            st.markdown(f"""
-            <div style="background: linear-gradient(135deg, #0a2f1f 0%, #0d3d2a 100%); padding: 20px; border-radius: 10px; text-align: center; border: 1px solid #00ff88;">
-                <h2 style="color: #00ff88; margin: 0;">{gainer_count}</h2>
-                <p style="color: #aaa; margin: 5px 0 0 0;">Top Gainers Today</p>
-            </div>
-            """, unsafe_allow_html=True)
-        
-        with sent_col3:
-            loser_count = len(losers)
-            st.markdown(f"""
-            <div style="background: linear-gradient(135deg, #2f0a0a 0%, #3d0d0d 100%); padding: 20px; border-radius: 10px; text-align: center; border: 1px solid #ff4444;">
-                <h2 style="color: #ff4444; margin: 0;">{loser_count}</h2>
-                <p style="color: #aaa; margin: 5px 0 0 0;">Top Losers Today</p>
-            </div>
-            """, unsafe_allow_html=True)
-        
-        st.markdown("<br>", unsafe_allow_html=True)
-        
-        treemap_data = []
-        
-        for g in gainers[:15]:
-            symbol = g.get('symbol', 'UNK')
-            pct = g.get('change_pct', 0)
-            price = g.get('price', 0)
-            volume = g.get('volume', 0)
-            treemap_data.append({
-                'symbol': symbol,
-                'change_pct': pct,
-                'price': price,
-                'volume': volume,
-                'category': 'Gainers',
-                'size': max(abs(pct), 1)
+        all_stocks = []
+        for g in gainers[:20]:
+            all_stocks.append({
+                'symbol': g.get('symbol', 'UNK'),
+                'change_pct': g.get('change_pct', 0),
+                'price': g.get('price', 0),
+                'volume': g.get('volume', 0),
+                'category': 'Gainers'
+            })
+        for l in losers[:20]:
+            all_stocks.append({
+                'symbol': l.get('symbol', 'UNK'),
+                'change_pct': l.get('change_pct', 0),
+                'price': l.get('price', 0),
+                'volume': l.get('volume', 0),
+                'category': 'Losers'
             })
         
-        for l in losers[:15]:
-            symbol = l.get('symbol', 'UNK')
-            pct = l.get('change_pct', 0)
-            price = l.get('price', 0)
-            volume = l.get('volume', 0)
+        enriched_stocks = enrich_market_data_with_sectors(all_stocks)
+        
+        treemap_data = []
+        for stock in enriched_stocks:
+            symbol = stock.get('symbol', 'UNK')
+            pct = stock.get('change_pct', 0)
+            price = stock.get('price', 0)
+            sector = stock.get('sector', 'Other')
+            industry = stock.get('industry', 'Other')
+            category = stock.get('category', 'Gainers' if pct >= 0 else 'Losers')
+            
+            if sector == 'Other':
+                display_sector = f"{'Gainers' if pct >= 0 else 'Losers'}"
+                display_industry = symbol
+            else:
+                display_sector = sector
+                display_industry = industry
+            
             treemap_data.append({
                 'symbol': symbol,
                 'change_pct': pct,
                 'price': price,
-                'volume': volume,
-                'category': 'Losers',
-                'size': max(abs(pct), 1)
+                'sector': display_sector,
+                'industry': display_industry,
+                'real_sector': sector,
+                'real_industry': industry,
+                'size': max(abs(pct), 0.5)
             })
         
         if treemap_data:
@@ -997,35 +976,35 @@ if st.session_state.active_tab == "📚 Quick Start":
             
             fig = px.treemap(
                 df_treemap,
-                path=['category', 'symbol'],
+                path=[px.Constant("US Markets"), 'sector', 'industry', 'symbol'],
                 values='size',
                 color='change_pct',
-                color_continuous_scale=['#ff0000', '#330000', '#003300', '#00ff00'],
+                color_continuous_scale=['#FF0000', '#000000', '#00FF00'],
                 color_continuous_midpoint=0,
                 hover_data={
-                    'symbol': True,
-                    'change_pct': ':.2f',
                     'price': ':.2f',
-                    'category': False,
-                    'size': False
+                    'change_pct': ':.2f',
+                    'real_sector': True,
+                    'real_industry': True
                 },
                 title=None
             )
             
-            fig.data[0].customdata = df_treemap[['change_pct', 'price']].values
+            fig.data[0].customdata = df_treemap[['price', 'change_pct', 'real_sector', 'real_industry']].round(3).values
+            fig.data[0].texttemplate = "%{label}<br>%{customdata[1]:.1f}%"
             
             fig.update_traces(
-                texttemplate="<b>%{label}</b><br>%{customdata[0]:.1f}%",
                 textposition="middle center",
                 textfont=dict(size=14, color='white'),
-                hovertemplate="<b>%{label}</b><br>Change: %{customdata[0]:.2f}%<br>Price: $%{customdata[1]:.2f}<extra></extra>"
+                hovertemplate="<b>%{label}</b><br>Price: $%{customdata[0]:.2f}<br>Change: %{customdata[1]:.2f}%<br>Sector: %{customdata[2]}<extra></extra>"
             )
             
             fig.update_layout(
-                margin=dict(t=10, l=10, r=10, b=10),
+                margin=dict(t=30, l=10, r=10, b=10),
                 paper_bgcolor='rgba(0,0,0,0)',
                 plot_bgcolor='rgba(0,0,0,0)',
-                height=400,
+                height=500,
+                font_size=16,
                 coloraxis_colorbar=dict(
                     title=dict(text="Change %", font=dict(color='#aaa')),
                     ticksuffix="%",
@@ -1041,32 +1020,38 @@ if st.session_state.active_tab == "📚 Quick Start":
             
             with tab_gainers:
                 if gainers:
+                    enriched_gainers = enrich_market_data_with_sectors(gainers[:10])
                     gainer_df = pd.DataFrame([{
                         'Symbol': g.get('symbol', ''),
+                        'Sector': g.get('sector', 'Other'),
                         'Price': f"${g.get('price', 0):.2f}",
                         'Change': f"+{g.get('change_pct', 0):.2f}%",
                         'Volume': f"{g.get('volume', 0):,.0f}"
-                    } for g in gainers[:10]])
+                    } for g in enriched_gainers])
                     st.dataframe(gainer_df, use_container_width=True, hide_index=True)
             
             with tab_losers:
                 if losers:
+                    enriched_losers = enrich_market_data_with_sectors(losers[:10])
                     loser_df = pd.DataFrame([{
                         'Symbol': l.get('symbol', ''),
+                        'Sector': l.get('sector', 'Other'),
                         'Price': f"${l.get('price', 0):.2f}",
                         'Change': f"{l.get('change_pct', 0):.2f}%",
                         'Volume': f"{l.get('volume', 0):,.0f}"
-                    } for l in losers[:10]])
+                    } for l in enriched_losers])
                     st.dataframe(loser_df, use_container_width=True, hide_index=True)
             
             with tab_active:
                 if most_active:
+                    enriched_active = enrich_market_data_with_sectors(most_active[:10])
                     active_df = pd.DataFrame([{
                         'Symbol': a.get('symbol', ''),
+                        'Sector': a.get('sector', 'Other'),
                         'Price': f"${a.get('price', 0):.2f}",
                         'Change': f"{'+' if a.get('change_pct', 0) >= 0 else ''}{a.get('change_pct', 0):.2f}%",
                         'Volume': f"{a.get('volume', 0):,.0f}"
-                    } for a in most_active[:10]])
+                    } for a in enriched_active])
                     st.dataframe(active_df, use_container_width=True, hide_index=True)
                 else:
                     st.info("Most active data not available")

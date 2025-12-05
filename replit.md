@@ -94,14 +94,18 @@ Market sentiment calculation:
 **Live Market Sentiment Dashboard (Quick Start Page)**
 The Quick Start tab features an interactive sentiment dashboard inspired by SaloniJhalani/Stock-Market-Live-Sentiment:
 - Simplified 2-column layout: Getting Started steps (left) + Tips for Best Results (right)
-- Three sentiment score cards: Market Sentiment (0-100), Top Gainers count, Top Losers count
-- Interactive Plotly treemap visualization:
-  - Stocks grouped by Gainers/Losers categories
+- Interactive Plotly treemap visualization with sector hierarchy:
+  - Uses `utils/sector_fetcher.py` with ~350 stock static sector database
+  - Known stocks grouped by: US Markets → Sector → Industry → Symbol
+  - Unknown stocks fall back to: Gainers/Losers → Symbol grouping
   - Size based on percentage change magnitude
-  - Color scale: red (negative) → black (neutral) → green (positive)
-  - Hover data shows symbol, change %, and price
+  - Color scale: red (#FF0000) → black (#000000) → green (#00FF00) - matches original repo
+  - Hover data shows symbol, price, change %, and sector
 - Three data tabs below treemap: Top Gainers, Top Losers, Most Active
+  - Each table includes Symbol, Sector, Price, Change, Volume columns
 - Graceful fallback when API key not configured
+
+Note: Unlike the original repo which used a fixed portfolio of ~30 stocks, this dashboard works with live Alpha Vantage data which can include any US-traded stock. Sector coverage is best for major companies in the database.
 
 Note: Replaced Kaggle datasets (daily snapshots) with Alpha Vantage for true real-time intraday data. A unified `st.session_state.alpha_data` bundle stores fetched data for cross-tab persistence.
 
