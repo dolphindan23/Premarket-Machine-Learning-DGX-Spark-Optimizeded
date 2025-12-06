@@ -1124,7 +1124,7 @@ elif st.session_state.active_tab == "🌍 Market Overview":
                             change_pct = g.get('change_pct', 0)
                             if isinstance(change_pct, str):
                                 change_pct = float(change_pct.replace('%', ''))
-                            st.markdown(f"**{g.get('ticker', 'N/A')}** — ${g.get('price', 0):.2f} (+{change_pct:.1f}%)")
+                            st.markdown(f"**{g.get('symbol', 'N/A')}** — ${g.get('price', 0):.2f} (+{change_pct:.1f}%)")
                     else:
                         st.info("No gainers data available")
                 
@@ -1136,7 +1136,7 @@ elif st.session_state.active_tab == "🌍 Market Overview":
                             change_pct = l.get('change_pct', 0)
                             if isinstance(change_pct, str):
                                 change_pct = float(change_pct.replace('%', ''))
-                            st.markdown(f"**{l.get('ticker', 'N/A')}** — ${l.get('price', 0):.2f} ({change_pct:.1f}%)")
+                            st.markdown(f"**{l.get('symbol', 'N/A')}** — ${l.get('price', 0):.2f} ({change_pct:.1f}%)")
                     else:
                         st.info("No losers data available")
                 
@@ -1151,7 +1151,7 @@ elif st.session_state.active_tab == "🌍 Market Overview":
                             if isinstance(vol, str):
                                 vol = int(vol.replace(',', ''))
                             st.metric(
-                                stock.get('ticker', 'N/A'),
+                                stock.get('symbol', 'N/A'),
                                 f"${stock.get('price', 0):.2f}",
                                 f"Vol: {vol/1e6:.1f}M" if vol > 1e6 else f"Vol: {vol:,}"
                             )
@@ -5507,8 +5507,8 @@ elif st.session_state.active_tab == "📦 Batch Lab":
             with col_opt2:
                 data_source = st.selectbox(
                     "Data Source",
-                    options=["kaggle", "alphavantage"],
-                    format_func=lambda x: "Kaggle Datasets" if x == "kaggle" else "Alpha Vantage API",
+                    options=["kaggle", "alphavantage", "csv"],
+                    format_func=lambda x: {"kaggle": "Kaggle Datasets", "alphavantage": "Alpha Vantage API", "csv": "CSV File Upload"}.get(x, x),
                     help="Where to fetch stock data from"
                 )
                 
@@ -5520,6 +5520,19 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     )
                 else:
                     kaggle_dataset = None
+            
+            if data_source == "csv":
+                st.markdown("#### 📤 Upload CSV File")
+                batch_csv_file = st.file_uploader(
+                    "Upload a CSV file with stock data",
+                    type=["csv"],
+                    help="CSV should have columns: symbol/ticker, date, open, high, low, close, volume"
+                )
+                if batch_csv_file:
+                    st.success(f"File uploaded: {batch_csv_file.name}")
+                    st.session_state['batch_csv_file'] = batch_csv_file
+                else:
+                    st.info("Upload a CSV file containing stock data. The file will be cleaned and processed for batch analysis.")
             
             st.markdown("#### Prediction Settings")
             col_set1, col_set2, col_set3 = st.columns(3)
@@ -5536,16 +5549,49 @@ elif st.session_state.active_tab == "📦 Batch Lab":
             if submitted:
                 if not batch_name:
                     st.error("Please enter a batch name")
-                elif not symbols_input.strip():
+                elif not symbols_input.strip() and data_source != "csv":
                     st.error("Please enter at least one stock symbol")
+                elif data_source == "csv" and 'batch_csv_file' not in st.session_state:
+                    st.error("Please upload a CSV file for batch processing")
                 elif not analysis_types:
                     st.error("Please select at least one analysis type")
                 else:
                     symbols = []
-                    for line in symbols_input.replace(',', '\n').split('\n'):
-                        sym = line.strip().upper()
-                        if sym and len(sym) <= 10:
-                            symbols.append(sym)
+                    csv_file_path = None
+                    
+                    if data_source == "csv" and 'batch_csv_file' in st.session_state:
+                        import os
+                        csv_dir = "batch_uploads"
+                        if not os.path.exists(csv_dir):
+                            os.makedirs(csv_dir)
+                        
+                        csv_file = st.session_state['batch_csv_file']
+                        csv_file_path = os.path.join(csv_dir, f"batch_{int(time.time())}_{csv_file.name}")
+                        with open(csv_file_path, 'wb') as f:
+                            f.write(csv_file.getbuffer())
+                        
+                        try:
+                            csv_df = pd.read_csv(csv_file_path)
+                            symbol_col = None
+                            for col in ['symbol', 'Symbol', 'ticker', 'Ticker', 'SYMBOL', 'TICKER']:
+                                if col in csv_df.columns:
+                                    symbol_col = col
+                                    break
+                            
+                            if symbol_col:
+                                symbols = csv_df[symbol_col].dropna().unique().tolist()
+                                symbols = [str(s).strip().upper() for s in symbols if s]
+                            else:
+                                symbols = symbols_input.replace(',', '\n').split('\n') if symbols_input.strip() else ['CSV_DATA']
+                                symbols = [s.strip().upper() for s in symbols if s.strip()]
+                        except Exception as e:
+                            st.warning(f"Could not parse symbols from CSV: {e}. Using manual input.")
+                            symbols = ['CSV_DATA']
+                    else:
+                        for line in symbols_input.replace(',', '\n').split('\n'):
+                            sym = line.strip().upper()
+                            if sym and len(sym) <= 10:
+                                symbols.append(sym)
                     
                     symbols = list(dict.fromkeys(symbols))
                     
@@ -5555,6 +5601,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         config = {
                             'data_source': data_source,
                             'kaggle_dataset': kaggle_dataset,
+                            'csv_file_path': csv_file_path,
                             'lookback_days': lookback_days,
                             'forecast_days': forecast_days,
                             'epochs': epochs
