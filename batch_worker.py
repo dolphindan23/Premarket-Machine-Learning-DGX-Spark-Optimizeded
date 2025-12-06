@@ -1,0 +1,415 @@
+#!/usr/bin/env python3
+"""
+Batch Worker - Background processor for ML/AI analysis jobs.
+Polls the batch jobs database and executes queued analysis tasks.
+"""
+
+import os
+import sys
+import time
+import json
+import logging
+import argparse
+import traceback
+from datetime import datetime
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from utils.batch_jobs_db import BatchJobRepository, init_database
+
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(levelname)s - %(message)s',
+    handlers=[
+        logging.StreamHandler(sys.stdout)
+    ]
+)
+logger = logging.getLogger(__name__)
+
+
+class BatchWorker:
+    
+    def __init__(self, poll_interval: int = 30):
+        self.poll_interval = poll_interval
+        self.running = True
+        self.predictor = None
+        self.trainer = None
+        self.orchestrator = None
+        
+    def _lazy_load_ml_components(self):
+        if self.trainer is None:
+            try:
+                from utils.ml_trainer import ModelTrainer
+                self.trainer = ModelTrainer()
+                logger.info("Loaded ModelTrainer")
+            except Exception as e:
+                logger.warning(f"Could not load ModelTrainer: {e}")
+                
+        if self.predictor is None:
+            try:
+                from utils.stock_predictor import StockPredictor
+                self.predictor = StockPredictor()
+                logger.info("Loaded StockPredictor")
+            except Exception as e:
+                logger.warning(f"Could not load StockPredictor: {e}")
+    
+    def _lazy_load_agent_components(self):
+        if self.orchestrator is None:
+            try:
+                from tradingagents_integration.orchestrator import TradingAgentsOrchestrator
+                self.orchestrator = TradingAgentsOrchestrator()
+                logger.info("Loaded TradingAgentsOrchestrator")
+            except Exception as e:
+                logger.warning(f"Could not load TradingAgentsOrchestrator: {e}")
+    
+    def _fetch_stock_data(self, symbol: str, config: dict) -> 'pd.DataFrame':
+        import pandas as pd
+        
+        source = config.get('data_source', 'kaggle')
+        
+        if source == 'kaggle':
+            try:
+                from utils.kaggle_fetcher import KaggleFetcher
+                fetcher = KaggleFetcher()
+                
+                dataset = config.get('kaggle_dataset', 'sp100')
+                if dataset == 'sp100':
+                    df = fetcher.get_sp100_stock(symbol)
+                elif dataset == 'nasdaq':
+                    df = fetcher.get_nasdaq_stock(symbol)
+                elif dataset == 'maang':
+                    df = fetcher.get_maang_stock(symbol)
+                else:
+                    df = fetcher.get_sp100_stock(symbol)
+                
+                if df is not None and not df.empty:
+                    return df
+            except Exception as e:
+                logger.warning(f"Kaggle fetch failed for {symbol}: {e}")
+        
+        if source == 'alphavantage' or source == 'kaggle':
+            try:
+                from utils.alphavantage_fetcher import AlphaVantageFetcher
+                fetcher = AlphaVantageFetcher()
+                df = fetcher.get_daily_data(symbol)
+                if df is not None and not df.empty:
+                    return df
+            except Exception as e:
+                logger.warning(f"Alpha Vantage fetch failed for {symbol}: {e}")
+        
+        raise ValueError(f"Could not fetch data for {symbol}")
+    
+    def _run_lstm_prediction(self, symbol: str, df: 'pd.DataFrame', config: dict) -> dict:
+        self._lazy_load_ml_components()
+        
+        if self.trainer is None:
+            raise RuntimeError("ModelTrainer not available")
+        
+        lookback = config.get('lookback_days', 60)
+        forecast_days = config.get('forecast_days', 5)
+        epochs = config.get('epochs', 50)
+        
+        close_col = None
+        for col in ['close', 'Close', 'adj_close', 'Adj Close']:
+            if col in df.columns:
+                close_col = col
+                break
+        
+        if close_col is None:
+            raise ValueError("No close price column found in data")
+        
+        prices = df[close_col].values
+        
+        model, scaler, history = self.trainer.train_lstm(
+            prices,
+            lookback=lookback,
+            epochs=epochs,
+            batch_size=32
+        )
+        
+        if self.predictor is None:
+            from utils.stock_predictor import StockPredictor
+            self.predictor = StockPredictor()
+        
+        predictions = self.predictor.predict(
+            model=model,
+            scaler=scaler,
+            recent_data=prices[-lookback:],
+            days_ahead=forecast_days
+        )
+        
+        last_price = float(prices[-1])
+        pred_prices = [float(p) for p in predictions]
+        
+        return {
+            'symbol': symbol,
+            'task_type': 'lstm_prediction',
+            'timestamp': datetime.now().isoformat(),
+            'current_price': last_price,
+            'predictions': pred_prices,
+            'forecast_days': forecast_days,
+            'lookback_days': lookback,
+            'training_epochs': epochs,
+            'training_loss': float(history.history['loss'][-1]) if history else None,
+            'price_change_pct': ((pred_prices[-1] - last_price) / last_price * 100) if pred_prices else None,
+            'direction': 'bullish' if pred_prices and pred_prices[-1] > last_price else 'bearish',
+            'data_points': len(prices)
+        }
+    
+    def _run_pattern_detection(self, symbol: str, df: 'pd.DataFrame', config: dict) -> dict:
+        try:
+            from utils.pattern_detector import PatternDetector
+            detector = PatternDetector()
+            
+            patterns = detector.detect_patterns(df)
+            
+            return {
+                'symbol': symbol,
+                'task_type': 'pattern_detection',
+                'timestamp': datetime.now().isoformat(),
+                'patterns_found': len(patterns) if patterns else 0,
+                'patterns': patterns[:10] if patterns else [],
+                'data_points': len(df)
+            }
+        except Exception as e:
+            logger.warning(f"Pattern detection not available: {e}")
+            return {
+                'symbol': symbol,
+                'task_type': 'pattern_detection',
+                'timestamp': datetime.now().isoformat(),
+                'patterns_found': 0,
+                'patterns': [],
+                'error': str(e),
+                'note': 'YOLOv8 pattern detection not available'
+            }
+    
+    def _run_agent_analysis(self, symbol: str, df: 'pd.DataFrame', config: dict) -> dict:
+        self._lazy_load_agent_components()
+        
+        if self.orchestrator is None:
+            return {
+                'symbol': symbol,
+                'task_type': 'agent_analysis',
+                'timestamp': datetime.now().isoformat(),
+                'error': 'TradingAgents orchestrator not available',
+                'analysis': None
+            }
+        
+        try:
+            analysis_type = config.get('analysis_type', 'quick')
+            
+            result = self.orchestrator.analyze(
+                symbol=symbol,
+                data=df,
+                analysis_type=analysis_type
+            )
+            
+            return {
+                'symbol': symbol,
+                'task_type': 'agent_analysis',
+                'timestamp': datetime.now().isoformat(),
+                'analysis_type': analysis_type,
+                'result': result
+            }
+        except Exception as e:
+            logger.error(f"Agent analysis failed for {symbol}: {e}")
+            return {
+                'symbol': symbol,
+                'task_type': 'agent_analysis',
+                'timestamp': datetime.now().isoformat(),
+                'error': str(e),
+                'analysis': None
+            }
+    
+    def _run_technical_analysis(self, symbol: str, df: 'pd.DataFrame', config: dict) -> dict:
+        try:
+            from utils.advanced_analysis import StockAnalyzer
+            analyzer = StockAnalyzer()
+            
+            summary = analyzer.generate_summary(df)
+            
+            close_col = None
+            for col in ['close', 'Close', 'adj_close', 'Adj Close']:
+                if col in df.columns:
+                    close_col = col
+                    break
+            
+            import ta
+            
+            rsi = ta.momentum.RSIIndicator(df[close_col]).rsi().iloc[-1] if close_col else None
+            
+            macd = ta.trend.MACD(df[close_col])
+            macd_line = macd.macd().iloc[-1] if close_col else None
+            macd_signal = macd.macd_signal().iloc[-1] if close_col else None
+            
+            sma_20 = df[close_col].rolling(20).mean().iloc[-1] if close_col else None
+            sma_50 = df[close_col].rolling(50).mean().iloc[-1] if close_col else None
+            
+            current_price = float(df[close_col].iloc[-1]) if close_col else None
+            
+            return {
+                'symbol': symbol,
+                'task_type': 'technical_analysis',
+                'timestamp': datetime.now().isoformat(),
+                'current_price': current_price,
+                'indicators': {
+                    'rsi': float(rsi) if rsi else None,
+                    'macd': float(macd_line) if macd_line else None,
+                    'macd_signal': float(macd_signal) if macd_signal else None,
+                    'sma_20': float(sma_20) if sma_20 else None,
+                    'sma_50': float(sma_50) if sma_50 else None,
+                },
+                'summary': summary,
+                'data_points': len(df)
+            }
+        except Exception as e:
+            logger.error(f"Technical analysis failed: {e}")
+            return {
+                'symbol': symbol,
+                'task_type': 'technical_analysis',
+                'timestamp': datetime.now().isoformat(),
+                'error': str(e)
+            }
+    
+    def process_job_item(self, item: dict) -> dict:
+        symbol = item['symbol']
+        task_type = item['task_type']
+        config = json.loads(item.get('config_json', '{}') or '{}')
+        batch_config = json.loads(item.get('batch_config', '{}') or '{}')
+        
+        merged_config = {**batch_config, **config}
+        
+        logger.info(f"Processing {task_type} for {symbol}")
+        
+        df = self._fetch_stock_data(symbol, merged_config)
+        logger.info(f"Fetched {len(df)} data points for {symbol}")
+        
+        if task_type == 'lstm_prediction':
+            return self._run_lstm_prediction(symbol, df, merged_config)
+        elif task_type == 'pattern_detection':
+            return self._run_pattern_detection(symbol, df, merged_config)
+        elif task_type == 'agent_analysis':
+            return self._run_agent_analysis(symbol, df, merged_config)
+        elif task_type == 'technical_analysis':
+            return self._run_technical_analysis(symbol, df, merged_config)
+        else:
+            raise ValueError(f"Unknown task type: {task_type}")
+    
+    def run(self):
+        logger.info(f"Batch worker started. Poll interval: {self.poll_interval}s")
+        init_database()
+        
+        while self.running:
+            try:
+                item = BatchJobRepository.get_next_queued_item()
+                
+                if item:
+                    item_id = item['id']
+                    symbol = item['symbol']
+                    task_type = item['task_type']
+                    
+                    logger.info(f"Starting job: {item_id} ({symbol} - {task_type})")
+                    
+                    if not BatchJobRepository.start_job_item(item_id):
+                        logger.warning(f"Could not start job {item_id} - may have been claimed by another worker")
+                        continue
+                    
+                    try:
+                        result = self.process_job_item(item)
+                        
+                        summary = self._generate_summary(result)
+                        
+                        BatchJobRepository.complete_job_item(
+                            item_id=item_id,
+                            report=result,
+                            summary=summary
+                        )
+                        
+                        logger.info(f"Completed job: {item_id}")
+                        
+                    except Exception as e:
+                        error_msg = f"{type(e).__name__}: {str(e)}"
+                        logger.error(f"Job {item_id} failed: {error_msg}")
+                        logger.error(traceback.format_exc())
+                        
+                        BatchJobRepository.fail_job_item(item_id, error_msg)
+                    
+                    time.sleep(1)
+                else:
+                    logger.debug("No queued jobs. Sleeping...")
+                    time.sleep(self.poll_interval)
+                    
+            except KeyboardInterrupt:
+                logger.info("Shutdown signal received")
+                self.running = False
+            except Exception as e:
+                logger.error(f"Worker error: {e}")
+                logger.error(traceback.format_exc())
+                time.sleep(self.poll_interval)
+        
+        logger.info("Batch worker stopped")
+    
+    def _generate_summary(self, result: dict) -> str:
+        task_type = result.get('task_type', '')
+        symbol = result.get('symbol', 'Unknown')
+        
+        if task_type == 'lstm_prediction':
+            direction = result.get('direction', 'neutral')
+            change_pct = result.get('price_change_pct', 0)
+            return f"{symbol}: {direction.upper()} ({change_pct:+.2f}% predicted)"
+        
+        elif task_type == 'pattern_detection':
+            count = result.get('patterns_found', 0)
+            return f"{symbol}: {count} pattern(s) detected"
+        
+        elif task_type == 'technical_analysis':
+            rsi = result.get('indicators', {}).get('rsi')
+            if rsi:
+                if rsi > 70:
+                    signal = 'OVERBOUGHT'
+                elif rsi < 30:
+                    signal = 'OVERSOLD'
+                else:
+                    signal = 'NEUTRAL'
+                return f"{symbol}: RSI {rsi:.1f} ({signal})"
+            return f"{symbol}: Technical analysis complete"
+        
+        elif task_type == 'agent_analysis':
+            if result.get('error'):
+                return f"{symbol}: Analysis failed - {result.get('error', 'unknown error')[:50]}"
+            return f"{symbol}: AI analysis complete"
+        
+        return f"{symbol}: {task_type} complete"
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Batch ML/AI Analysis Worker')
+    parser.add_argument('--poll-interval', type=int, default=30,
+                        help='Seconds between polling for new jobs (default: 30)')
+    parser.add_argument('--once', action='store_true',
+                        help='Process one job and exit (for testing)')
+    
+    args = parser.parse_args()
+    
+    worker = BatchWorker(poll_interval=args.poll_interval)
+    
+    if args.once:
+        item = BatchJobRepository.get_next_queued_item()
+        if item:
+            BatchJobRepository.start_job_item(item['id'])
+            try:
+                result = worker.process_job_item(item)
+                summary = worker._generate_summary(result)
+                BatchJobRepository.complete_job_item(item['id'], result, summary)
+                print(f"Completed: {summary}")
+            except Exception as e:
+                BatchJobRepository.fail_job_item(item['id'], str(e))
+                print(f"Failed: {e}")
+        else:
+            print("No queued jobs")
+    else:
+        worker.run()
+
+
+if __name__ == '__main__':
+    main()
