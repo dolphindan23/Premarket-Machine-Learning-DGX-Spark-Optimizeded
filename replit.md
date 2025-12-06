@@ -62,6 +62,10 @@ The `utils/market_intelligence.py` module uses Alpha Vantage for real-time top g
 
 ### AI Services
 -   **Ollama**: Local LLM inference for multi-agent market analysis.
+    - **Default Deep Model**: `qwen3:8b` - Reliable, high-quality analysis
+    - **Default Thinking Model**: `phi4-mini-reasoning:3.8b` - Reasoning/chain-of-thought LLM
+    - **Fallback Cascade**: qwen3:8b → phi4-mini-reasoning:3.8b → qwen2.5:7b → gemma3:4b → mistral:7b → llama3.2:latest → phi3:mini
+    - **Emergency Fallback**: llama3.2:latest (lightweight, always loads)
 -   **OpenAI API**: Optional intelligent CSV column mapping (via Replit's AI Integrations).
 
 ### API Services

@@ -10,17 +10,20 @@ from dataclasses import dataclass, field
 from typing import Dict, Optional, List
 
 
-RECOMMENDED_DEEP_MODEL = "gpt-oss20b:latest"
-RECOMMENDED_QUICK_MODEL = "deepseek-r1:8b"
+RECOMMENDED_DEEP_MODEL = "qwen3:8b"
+RECOMMENDED_QUICK_MODEL = "phi4-mini-reasoning:3.8b"
 
 FALLBACK_MODEL_CHAIN = [
-    "gpt-oss20b:latest",
-    "deepseek-r1:8b", 
-    "llama3.2:3b",
+    "qwen3:8b",
+    "phi4-mini-reasoning:3.8b",
+    "qwen2.5:7b",
+    "gemma3:4b",
+    "mistral:7b",
+    "llama3.2:latest",
     "phi3:mini",
 ]
 
-EMERGENCY_FALLBACK_MODEL = "llama3.2:3b"
+EMERGENCY_FALLBACK_MODEL = "llama3.2:latest"
 
 
 @dataclass
@@ -30,8 +33,8 @@ class TradingAgentsConfig:
     
     Attributes:
         ollama_base_url: URL to your Ollama server (e.g., http://192.168.1.100:11434)
-        deep_think_model: Model for complex analysis (default: gpt-oss20b for DGX Spark)
-        quick_think_model: Model for quick responses (default: deepseek-r1:8b)
+        deep_think_model: Model for complex analysis (default: qwen3:8b - reliable, high quality)
+        quick_think_model: Model for quick responses (default: phi4-mini-reasoning:3.8b - thinking LLM)
         max_debate_rounds: Number of bull/bear debate rounds
         max_risk_rounds: Number of risk assessment rounds
         temperature: LLM temperature for creativity (0.0-1.0)
