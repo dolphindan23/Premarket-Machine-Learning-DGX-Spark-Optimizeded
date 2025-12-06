@@ -1487,222 +1487,180 @@ elif st.session_state.active_tab == "📥 Get Data":
         kaggle_available, kaggle_msg = check_kaggle_available()
         
         if not kaggle_available:
-            st.error(f"❌ {kaggle_msg}")
-            st.info("Please add KAGGLE_USERNAME and KAGGLE_KEY to your Replit Secrets")
-            st.markdown("""
-            ### How to get Kaggle API credentials:
-            1. Go to [kaggle.com/settings](https://www.kaggle.com/settings)
-            2. Scroll to API section
-            3. Click "Create New Token"
-            4. Copy the username and key to Replit Secrets
-            """)
-        else:
-            st.success("✅ Kaggle API connected")
+            st.warning(f"⚠️ {kaggle_msg}")
+            st.info("Please add KAGGLE_USERNAME and KAGGLE_KEY to your Replit Secrets (or via Settings tab)")
+            with st.expander("How to get Kaggle API credentials", expanded=True):
+                st.markdown("""
+                1. Go to [kaggle.com/settings](https://www.kaggle.com/settings)
+                2. Scroll to API section
+                3. Click "Create New Token"
+                4. Copy the username and key to Replit Secrets
+                """)
+        
+        st.markdown("---")
+        
+        kaggle_source = st.radio(
+            "Select Dataset",
+            ["S&P 100 (100 stocks)", "MAANG (5 tech giants)", "NASDAQ (3,300+ stocks)"],
+            horizontal=True,
+            key="kaggle_source_select"
+        )
+        
+        if kaggle_available:
+            col_status, col_refresh = st.columns([3, 1])
+            with col_status:
+                st.success("✅ Kaggle API connected")
+            with col_refresh:
+                if st.button("🔄 Force Refresh", key="kaggle_refresh_btn", use_container_width=True, help="Re-download latest data from Kaggle"):
+                    with st.spinner("Downloading latest data from Kaggle..."):
+                        try:
+                            fetcher = get_kaggle_fetcher()
+                            fetcher.force_refresh_all()
+                            for key in ['kaggle_sp100_symbols', 'kaggle_sp100_companies', 'kaggle_nasdaq_symbols',
+                                        'kaggle_sp100_date_range', 'kaggle_maang_date_range', 'kaggle_nasdaq_date_range']:
+                                if key in st.session_state:
+                                    del st.session_state[key]
+                            st.cache_data.clear()
+                            st.success("✅ Data refreshed from Kaggle!")
+                            st.rerun()
+                        except KaggleDataError as e:
+                            st.error(f"Refresh failed: {e}")
             
-            try:
-                fetcher = get_kaggle_fetcher()
-                freshness = fetcher.get_data_freshness(include_date_ranges=False)
+            st.markdown("---")
+            
+            if "S&P 100" in kaggle_source:
+                st.markdown("### S&P 100 Stocks")
+                st.markdown("*Daily updated data for top 100 S&P companies*")
                 
-                col_fresh1, col_fresh2, col_fresh3, col_refresh = st.columns([1.5, 1.5, 1.5, 1])
-                
-                with col_fresh1:
-                    sp100_info = freshness.get('sp100', {})
-                    sp100_status = "🟢 Fresh" if sp100_info.get('status') == 'fresh' else "🟡 Updating..."
-                    sp100_age = sp100_info.get('age_hours')
-                    age_str = f"{sp100_age:.1f}h ago" if sp100_age else "Not downloaded"
-                    st.markdown(f"**S&P 100:** {sp100_status}")
-                    st.caption(f"Last: {age_str}")
-                
-                with col_fresh2:
-                    maang_info = freshness.get('maang', {})
-                    maang_status = "🟢 Fresh" if maang_info.get('status') == 'fresh' else "🟡 Updating..."
-                    maang_age = maang_info.get('age_hours')
-                    age_str = f"{maang_age:.1f}h ago" if maang_age else "Not downloaded"
-                    st.markdown(f"**MAANG:** {maang_status}")
-                    st.caption(f"Last: {age_str}")
-                
-                with col_fresh3:
-                    nasdaq_info = freshness.get('nasdaq', {})
-                    nasdaq_status = "🟢 Fresh" if nasdaq_info.get('status') == 'fresh' else "🟡 Updating..."
-                    nasdaq_age = nasdaq_info.get('age_hours')
-                    age_str = f"{nasdaq_age:.1f}h ago" if nasdaq_age else "Not downloaded"
-                    st.markdown(f"**NASDAQ:** {nasdaq_status}")
-                    st.caption(f"Last: {age_str}")
-                
-                with col_refresh:
-                    if st.button("🔄 Force Refresh", key="kaggle_refresh_btn", use_container_width=True, help="Re-download latest data from Kaggle, bypassing all caches"):
-                        with st.spinner("Downloading latest data from Kaggle..."):
-                            try:
-                                fetcher.force_refresh_all()
-                                for key in ['kaggle_sp100_date_range', 'kaggle_maang_date_range', 'kaggle_nasdaq_date_range']:
-                                    if key in st.session_state:
-                                        del st.session_state[key]
-                                st.cache_data.clear()
-                                st.success("✅ Data refreshed from Kaggle!")
-                                st.rerun()
-                            except KaggleDataError as e:
-                                st.error(f"Refresh failed: {e}")
-                
-                st.markdown("---")
-                
-                kaggle_source = st.radio(
-                    "Select Dataset",
-                    ["S&P 100 (100 stocks)", "MAANG (5 tech giants)", "NASDAQ (3,300+ stocks)"],
-                    horizontal=True,
-                    key="kaggle_source_select"
+                sp100_symbol_input = st.text_input(
+                    "Enter Stock Symbol",
+                    placeholder="e.g., AAPL, MSFT, GOOGL",
+                    key="kaggle_sp100_symbol_input",
+                    help="Enter a stock symbol from the S&P 100 index"
                 )
                 
-                if "S&P 100" in kaggle_source:
-                    st.markdown("### S&P 100 Stocks")
-                    st.markdown("*Daily updated data for top 100 S&P companies*")
-                    
-                    if 'kaggle_sp100_date_range' not in st.session_state:
-                        st.session_state.kaggle_sp100_date_range = fetcher.get_data_date_range('sp100')
-                    date_range = st.session_state.kaggle_sp100_date_range
-                    if date_range.get('latest_date_str') != 'Unknown':
-                        col_date1, col_date2 = st.columns(2)
-                        with col_date1:
-                            st.caption(f"📅 Data through: **{date_range.get('latest_date_str')}**")
-                        with col_date2:
-                            if not date_range.get('is_current_year'):
-                                st.warning(f"⚠️ Dataset may be outdated (ends in {date_range.get('data_year')})")
-                    
-                    with st.spinner("Loading S&P 100 symbols..."):
+                col_load, col_browse = st.columns(2)
+                with col_load:
+                    load_sp100_btn = st.button("📥 Load Stock Data", type="primary", use_container_width=True, key="kaggle_load_sp100")
+                with col_browse:
+                    browse_sp100_btn = st.button("📋 Browse All S&P 100", use_container_width=True, key="kaggle_browse_sp100", help="Load the full list of S&P 100 stocks (may take a moment)")
+                
+                if browse_sp100_btn:
+                    with st.spinner("Loading S&P 100 symbol list..."):
                         try:
+                            fetcher = get_kaggle_fetcher()
                             symbols = fetcher.list_sp100_symbols()
                             companies_df = fetcher.load_sp100_companies()
+                            st.session_state.kaggle_sp100_symbols = symbols
+                            st.session_state.kaggle_sp100_companies = companies_df
+                        except Exception as e:
+                            st.error(f"Failed to load S&P 100 list: {e}")
+                
+                if 'kaggle_sp100_symbols' in st.session_state and st.session_state.kaggle_sp100_symbols:
+                    symbols = st.session_state.kaggle_sp100_symbols
+                    companies_df = st.session_state.get('kaggle_sp100_companies')
+                    
+                    search_term = st.text_input("Filter by symbol or name", placeholder="Type to filter...", key="kaggle_sp100_filter")
+                    
+                    filtered_symbols = symbols
+                    if search_term and companies_df is not None:
+                        search_lower = search_term.lower()
+                        mask = (
+                            companies_df['Symbol'].str.lower().str.contains(search_lower, na=False) |
+                            companies_df.get('Shortname', companies_df.get('Longname', pd.Series(['']))).str.lower().str.contains(search_lower, na=False)
+                        )
+                        filtered_df = companies_df[mask]
+                        filtered_symbols = filtered_df['Symbol'].tolist()
+                    
+                    if filtered_symbols:
+                        selected_symbol = st.selectbox(
+                            f"Select Stock ({len(filtered_symbols)} available)",
+                            filtered_symbols,
+                            key="kaggle_sp100_symbol"
+                        )
+                        if selected_symbol:
+                            st.session_state.kaggle_sp100_symbol_input = selected_symbol
+                    else:
+                        st.warning("No matching stocks found")
+                
+                if load_sp100_btn and sp100_symbol_input:
+                    symbol_to_load = sp100_symbol_input.upper().strip()
+                    with st.spinner(f"Loading {symbol_to_load} from S&P 100 dataset..."):
+                        try:
+                            fetcher = get_kaggle_fetcher()
+                            stock_df = fetcher.get_sp100_stock(symbol_to_load)
                             
-                            if symbols:
-                                col_search, col_select = st.columns([1, 2])
+                            if stock_df is not None and not stock_df.empty:
+                                st.session_state.cleaned_df = stock_df
+                                st.session_state.ticker = symbol_to_load
+                                st.session_state.company_name = symbol_to_load
+                                st.session_state.last_close = stock_df['close'].iloc[-1] if 'close' in stock_df.columns else None
+                                st.session_state.last_date = stock_df['date'].iloc[-1] if 'date' in stock_df.columns else None
+                                st.session_state.cleaning_report = f"Loaded {len(stock_df)} days from Kaggle S&P 100 dataset"
                                 
-                                with col_search:
-                                    search_term = st.text_input(
-                                        "Search by symbol or name",
-                                        placeholder="e.g., AAPL, Apple, Tech",
-                                        key="kaggle_sp100_search"
-                                    )
+                                st.session_state.alpha_data.update({
+                                    'symbol': symbol_to_load,
+                                    'company_name': symbol_to_load,
+                                    'cleaned_df': stock_df,
+                                    'last_close': st.session_state.last_close,
+                                    'last_date': st.session_state.last_date,
+                                    'cleaning_report': st.session_state.cleaning_report,
+                                    'timestamp': datetime.now(),
+                                    'source': 'kaggle_sp100'
+                                })
                                 
-                                filtered_symbols = symbols
-                                if search_term and companies_df is not None:
-                                    search_lower = search_term.lower()
-                                    mask = (
-                                        companies_df['Symbol'].str.lower().str.contains(search_lower, na=False) |
-                                        companies_df.get('Shortname', companies_df.get('Longname', pd.Series(['']))).str.lower().str.contains(search_lower, na=False)
-                                    )
-                                    filtered_df = companies_df[mask]
-                                    filtered_symbols = filtered_df['Symbol'].tolist()
+                                st.success(f"✅ Loaded {len(stock_df)} days of {symbol_to_load} data!")
                                 
-                                with col_select:
-                                    if filtered_symbols:
-                                        selected_symbol = st.selectbox(
-                                            f"Select Stock ({len(filtered_symbols)} available)",
-                                            filtered_symbols,
-                                            key="kaggle_sp100_symbol"
-                                        )
-                                    else:
-                                        st.warning("No matching stocks found")
-                                        selected_symbol = None
+                                st.markdown("### 📊 Data Preview")
+                                st.dataframe(stock_df.tail(10), use_container_width=True)
                                 
-                                if selected_symbol:
-                                    company_info = None
-                                    if companies_df is not None:
-                                        company_row = companies_df[companies_df['Symbol'] == selected_symbol]
-                                        if not company_row.empty:
-                                            company_info = company_row.iloc[0].to_dict()
-                                    
-                                    col_info1, col_info2 = st.columns(2)
-                                    with col_info1:
-                                        company_name = company_info.get('Shortname', company_info.get('Longname', selected_symbol)) if company_info else selected_symbol
-                                        st.markdown(f"**Company:** {company_name}")
-                                        if company_info:
-                                            sector = company_info.get('Sector', company_info.get('GICS Sector', 'N/A'))
-                                            st.markdown(f"**Sector:** {sector}")
-                                    with col_info2:
-                                        if company_info:
-                                            industry = company_info.get('Industry', company_info.get('GICS Sub-Industry', 'N/A'))
-                                            st.markdown(f"**Industry:** {industry}")
-                                    
-                                    if st.button("📥 Load Stock Data", type="primary", use_container_width=True, key="kaggle_load_sp100"):
-                                        with st.spinner(f"Loading {selected_symbol} data..."):
-                                            stock_df = fetcher.get_sp100_stock(selected_symbol)
-                                            
-                                            if stock_df is not None and not stock_df.empty:
-                                                company_name_full = company_info.get('Shortname', selected_symbol) if company_info else selected_symbol
-                                                
-                                                st.session_state.cleaned_df = stock_df
-                                                st.session_state.ticker = selected_symbol
-                                                st.session_state.company_name = company_name_full
-                                                st.session_state.last_close = stock_df['close'].iloc[-1] if 'close' in stock_df.columns else None
-                                                st.session_state.last_date = stock_df['date'].iloc[-1] if 'date' in stock_df.columns else None
-                                                st.session_state.cleaning_report = f"Loaded {len(stock_df)} days from Kaggle S&P 100 dataset"
-                                                
-                                                st.session_state.alpha_data.update({
-                                                    'symbol': selected_symbol,
-                                                    'company_name': company_name_full,
-                                                    'cleaned_df': stock_df,
-                                                    'last_close': st.session_state.last_close,
-                                                    'last_date': st.session_state.last_date,
-                                                    'cleaning_report': st.session_state.cleaning_report,
-                                                    'timestamp': datetime.now(),
-                                                    'source': 'kaggle_sp100'
-                                                })
-                                                
-                                                st.success(f"✅ Loaded {len(stock_df)} days of {selected_symbol} data. Ready — proceed to **Technical Charts** or **Predictions** tabs!")
-                                                
-                                                st.markdown("### 📊 Data Preview")
-                                                st.dataframe(stock_df.tail(20), use_container_width=True)
-                                                
-                                                st.markdown("### 📈 Quick Stats")
-                                                cols = st.columns(4)
-                                                with cols[0]:
-                                                    st.metric("Total Days", len(stock_df))
-                                                with cols[1]:
-                                                    if 'close' in stock_df.columns:
-                                                        st.metric("Latest Close", f"${stock_df['close'].iloc[-1]:.2f}")
-                                                with cols[2]:
-                                                    if 'close' in stock_df.columns and len(stock_df) > 1:
-                                                        change = ((stock_df['close'].iloc[-1] / stock_df['close'].iloc[0]) - 1) * 100
-                                                        st.metric("Total Change", f"{change:+.2f}%")
-                                                with cols[3]:
-                                                    if 'volume' in stock_df.columns:
-                                                        st.metric("Avg Volume", f"{stock_df['volume'].mean()/1e6:.2f}M")
-                                            else:
-                                                st.error(f"No data found for {selected_symbol} in S&P 100 dataset")
-                                                st.info("💡 **Tip:** The S&P 100 dataset may have missing price data. Try switching to **NASDAQ** dataset above for this stock.")
+                                cols = st.columns(4)
+                                with cols[0]:
+                                    st.metric("Total Days", len(stock_df))
+                                with cols[1]:
+                                    if 'close' in stock_df.columns:
+                                        st.metric("Latest Close", f"${stock_df['close'].iloc[-1]:.2f}")
+                                with cols[2]:
+                                    if 'close' in stock_df.columns and len(stock_df) > 1:
+                                        change = ((stock_df['close'].iloc[-1] / stock_df['close'].iloc[0]) - 1) * 100
+                                        st.metric("Total Change", f"{change:+.2f}%")
+                                with cols[3]:
+                                    if 'volume' in stock_df.columns:
+                                        st.metric("Avg Volume", f"{stock_df['volume'].mean()/1e6:.2f}M")
                             else:
-                                st.warning("Could not load S&P 100 symbols. Try refreshing the data.")
+                                st.error(f"No data found for {symbol_to_load} in S&P 100 dataset")
+                                st.info("💡 **Tip:** Try the **NASDAQ** dataset - it has 3,300+ stocks.")
                         except KaggleDataError as e:
                             st.error(f"Error loading data: {e}")
+                elif load_sp100_btn:
+                    st.warning("Please enter a stock symbol first")
+            
+            elif "MAANG" in kaggle_source:
+                st.markdown("### MAANG Tech Giants")
+                st.markdown("*Daily updated data for Meta, Amazon, Apple, Netflix, and Google*")
                 
-                elif "MAANG" in kaggle_source:
-                    st.markdown("### MAANG Tech Giants")
-                    st.markdown("*Daily updated data for Meta, Amazon, Apple, Netflix, and Google*")
+                maang_companies = {
+                    "META": "Meta (Facebook)",
+                    "AMZN": "Amazon",
+                    "AAPL": "Apple",
+                    "NFLX": "Netflix",
+                    "GOOGL": "Google (Alphabet)"
+                }
+                
+                selected_maang = st.selectbox(
+                    "Select Company",
+                    list(maang_companies.keys()),
+                    format_func=lambda x: f"{x} - {maang_companies[x]}",
+                    key="kaggle_maang_symbol"
+                )
+                
+                if selected_maang:
+                    st.markdown(f"**Selected:** {maang_companies[selected_maang]} ({selected_maang})")
                     
-                    if 'kaggle_maang_date_range' not in st.session_state:
-                        st.session_state.kaggle_maang_date_range = fetcher.get_data_date_range('maang')
-                    date_range = st.session_state.kaggle_maang_date_range
-                    if date_range.get('latest_date_str') != 'Unknown':
-                        col_date1, col_date2 = st.columns(2)
-                        with col_date1:
-                            st.caption(f"📅 Data through: **{date_range.get('latest_date_str')}**")
-                        with col_date2:
-                            if not date_range.get('is_current_year'):
-                                st.warning(f"⚠️ Dataset may be outdated (ends in {date_range.get('data_year')})")
-                    
-                    maang_companies = fetcher.MAANG_COMPANIES
-                    
-                    selected_maang = st.selectbox(
-                        "Select Company",
-                        list(maang_companies.keys()),
-                        format_func=lambda x: f"{x} - {maang_companies[x]}",
-                        key="kaggle_maang_symbol"
-                    )
-                    
-                    if selected_maang:
-                        st.markdown(f"**Selected:** {maang_companies[selected_maang]} ({selected_maang})")
-                        
-                        if st.button("📥 Load Stock Data", type="primary", use_container_width=True, key="kaggle_load_maang"):
-                            with st.spinner(f"Loading {selected_maang} data..."):
+                    if st.button("📥 Load Stock Data", type="primary", use_container_width=True, key="kaggle_load_maang"):
+                        with st.spinner(f"Loading {selected_maang} data..."):
+                            try:
+                                fetcher = get_kaggle_fetcher()
                                 stock_df = fetcher.get_maang_stock(selected_maang)
                                 
                                 if stock_df is not None and not stock_df.empty:
@@ -1726,12 +1684,11 @@ elif st.session_state.active_tab == "📥 Get Data":
                                         'source': 'kaggle_maang'
                                     })
                                     
-                                    st.success(f"✅ Loaded {len(stock_df)} days of {company_name_full} data. Ready — proceed to **Technical Charts** or **Predictions** tabs!")
+                                    st.success(f"✅ Loaded {len(stock_df)} days of {company_name_full} data!")
                                     
                                     st.markdown("### 📊 Data Preview")
-                                    st.dataframe(stock_df.tail(20), use_container_width=True)
+                                    st.dataframe(stock_df.tail(10), use_container_width=True)
                                     
-                                    st.markdown("### 📈 Quick Stats")
                                     cols = st.columns(4)
                                     with cols[0]:
                                         st.metric("Total Days", len(stock_df))
@@ -1747,136 +1704,127 @@ elif st.session_state.active_tab == "📥 Get Data":
                                             st.metric("Avg Volume", f"{stock_df['volume'].mean()/1e6:.2f}M")
                                 else:
                                     st.error(f"No data found for {selected_maang}")
+                            except KaggleDataError as e:
+                                st.error(f"Error loading data: {e}")
                 
-                elif "NASDAQ" in kaggle_source:
-                    st.markdown("### NASDAQ Stocks")
-                    st.markdown("*Daily updated data for 3,300+ NASDAQ-listed companies*")
-                    
-                    if 'kaggle_nasdaq_date_range' not in st.session_state:
-                        st.session_state.kaggle_nasdaq_date_range = fetcher.get_data_date_range('nasdaq')
-                    date_range = st.session_state.kaggle_nasdaq_date_range
-                    if date_range.get('latest_date_str') != 'Unknown':
-                        col_date1, col_date2 = st.columns(2)
-                        with col_date1:
-                            st.caption(f"📅 Data through: **{date_range.get('latest_date_str')}**")
-                        with col_date2:
-                            if not date_range.get('is_current_year'):
-                                st.warning(f"⚠️ Dataset may be outdated (ends in {date_range.get('data_year')})")
-                    
-                    with st.spinner("Loading NASDAQ symbols..."):
+            elif "NASDAQ" in kaggle_source:
+                st.markdown("### NASDAQ Stocks")
+                st.markdown("*Daily updated data for 3,300+ NASDAQ-listed companies*")
+                
+                nasdaq_symbol_input = st.text_input(
+                    "Enter Stock Symbol",
+                    placeholder="e.g., AAPL, MSFT, TSLA, NVDA",
+                    key="kaggle_nasdaq_symbol_input",
+                    help="Enter any NASDAQ-listed stock symbol"
+                )
+                
+                col_load, col_browse = st.columns(2)
+                with col_load:
+                    load_nasdaq_btn = st.button("📥 Load Stock Data", type="primary", use_container_width=True, key="kaggle_load_nasdaq")
+                with col_browse:
+                    browse_nasdaq_btn = st.button("📋 Browse All NASDAQ", use_container_width=True, key="kaggle_browse_nasdaq", help="Load the full list of 3,300+ NASDAQ stocks (may take a moment)")
+                
+                if browse_nasdaq_btn:
+                    with st.spinner("Loading NASDAQ symbol list (3,300+ stocks)..."):
                         try:
+                            fetcher = get_kaggle_fetcher()
                             symbols = fetcher.list_nasdaq_symbols()
+                            st.session_state.kaggle_nasdaq_symbols = symbols
+                        except Exception as e:
+                            st.error(f"Failed to load NASDAQ list: {e}")
+                
+                if 'kaggle_nasdaq_symbols' in st.session_state and st.session_state.kaggle_nasdaq_symbols:
+                    symbols = st.session_state.kaggle_nasdaq_symbols
+                    
+                    search_term = st.text_input("Filter by symbol", placeholder="Type to filter...", key="kaggle_nasdaq_filter")
+                    
+                    filtered_symbols = symbols
+                    if search_term:
+                        search_upper = search_term.upper()
+                        filtered_symbols = [s for s in symbols if search_upper in s]
+                    
+                    if filtered_symbols:
+                        selected_symbol = st.selectbox(
+                            f"Select Stock ({len(filtered_symbols)} available)",
+                            filtered_symbols[:500],
+                            key="kaggle_nasdaq_symbol"
+                        )
+                        if len(filtered_symbols) > 500:
+                            st.caption("Showing first 500 matches. Use filter to narrow down.")
+                        if selected_symbol:
+                            st.session_state.kaggle_nasdaq_symbol_input = selected_symbol
+                    else:
+                        st.warning("No matching stocks found")
+                
+                if load_nasdaq_btn and nasdaq_symbol_input:
+                    symbol_to_load = nasdaq_symbol_input.upper().strip()
+                    with st.spinner(f"Loading {symbol_to_load} from NASDAQ dataset..."):
+                        try:
+                            fetcher = get_kaggle_fetcher()
+                            stock_df = fetcher.get_nasdaq_stock(symbol_to_load)
                             
-                            if symbols:
-                                col_search, col_select = st.columns([1, 2])
+                            if stock_df is not None and not stock_df.empty:
+                                st.session_state.cleaned_df = stock_df
+                                st.session_state.ticker = symbol_to_load
+                                st.session_state.company_name = symbol_to_load
+                                st.session_state.last_close = stock_df['close'].iloc[-1] if 'close' in stock_df.columns else None
+                                st.session_state.last_date = stock_df['date'].iloc[-1] if 'date' in stock_df.columns else None
+                                st.session_state.cleaning_report = f"Loaded {len(stock_df)} days from Kaggle NASDAQ dataset"
                                 
-                                with col_search:
-                                    search_term = st.text_input(
-                                        "Search by symbol",
-                                        placeholder="e.g., AAPL, MSFT, GOOGL",
-                                        key="kaggle_nasdaq_search"
-                                    )
+                                st.session_state.alpha_data.update({
+                                    'symbol': symbol_to_load,
+                                    'company_name': symbol_to_load,
+                                    'cleaned_df': stock_df,
+                                    'last_close': st.session_state.last_close,
+                                    'last_date': st.session_state.last_date,
+                                    'cleaning_report': st.session_state.cleaning_report,
+                                    'timestamp': datetime.now(),
+                                    'source': 'kaggle_nasdaq'
+                                })
                                 
-                                filtered_symbols = symbols
-                                if search_term:
-                                    search_upper = search_term.upper()
-                                    filtered_symbols = [s for s in symbols if search_upper in s]
+                                st.success(f"✅ Loaded {len(stock_df)} days of {symbol_to_load} data!")
                                 
-                                with col_select:
-                                    if filtered_symbols:
-                                        selected_symbol = st.selectbox(
-                                            f"Select Stock ({len(filtered_symbols)} available)",
-                                            filtered_symbols[:500],
-                                            key="kaggle_nasdaq_symbol"
-                                        )
-                                        if len(filtered_symbols) > 500:
-                                            st.caption("Showing first 500 matches. Use search to narrow down.")
-                                    else:
-                                        st.warning("No matching stocks found")
-                                        selected_symbol = None
+                                st.markdown("### 📊 Data Preview")
+                                st.dataframe(stock_df.tail(10), use_container_width=True)
                                 
-                                if selected_symbol:
-                                    if st.button("📥 Load Stock Data", type="primary", use_container_width=True, key="kaggle_load_nasdaq"):
-                                        with st.spinner(f"Loading {selected_symbol} data..."):
-                                            stock_df = fetcher.get_nasdaq_stock(selected_symbol)
-                                            
-                                            if stock_df is not None and not stock_df.empty:
-                                                st.session_state.cleaned_df = stock_df
-                                                st.session_state.ticker = selected_symbol
-                                                st.session_state.company_name = selected_symbol
-                                                st.session_state.last_close = stock_df['close'].iloc[-1] if 'close' in stock_df.columns else None
-                                                st.session_state.last_date = stock_df['date'].iloc[-1] if 'date' in stock_df.columns else None
-                                                st.session_state.cleaning_report = f"Loaded {len(stock_df)} days from Kaggle NASDAQ dataset"
-                                                
-                                                st.session_state.alpha_data.update({
-                                                    'symbol': selected_symbol,
-                                                    'company_name': selected_symbol,
-                                                    'cleaned_df': stock_df,
-                                                    'last_close': st.session_state.last_close,
-                                                    'last_date': st.session_state.last_date,
-                                                    'cleaning_report': st.session_state.cleaning_report,
-                                                    'timestamp': datetime.now(),
-                                                    'source': 'kaggle_nasdaq'
-                                                })
-                                                
-                                                st.success(f"✅ Loaded {len(stock_df)} days of {selected_symbol} data. Ready — proceed to **Technical Charts** or **Predictions** tabs!")
-                                                
-                                                st.markdown("### 📊 Data Preview")
-                                                st.dataframe(stock_df.tail(20), use_container_width=True)
-                                                
-                                                st.markdown("### 📈 Quick Stats")
-                                                cols = st.columns(4)
-                                                with cols[0]:
-                                                    st.metric("Total Days", len(stock_df))
-                                                with cols[1]:
-                                                    if 'close' in stock_df.columns:
-                                                        st.metric("Latest Close", f"${stock_df['close'].iloc[-1]:.2f}")
-                                                with cols[2]:
-                                                    if 'close' in stock_df.columns and len(stock_df) > 1:
-                                                        change = ((stock_df['close'].iloc[-1] / stock_df['close'].iloc[0]) - 1) * 100
-                                                        st.metric("Total Change", f"{change:+.2f}%")
-                                                with cols[3]:
-                                                    if 'volume' in stock_df.columns:
-                                                        st.metric("Avg Volume", f"{stock_df['volume'].mean()/1e6:.2f}M")
-                                            else:
-                                                st.error(f"No data found for {selected_symbol}")
+                                cols = st.columns(4)
+                                with cols[0]:
+                                    st.metric("Total Days", len(stock_df))
+                                with cols[1]:
+                                    if 'close' in stock_df.columns:
+                                        st.metric("Latest Close", f"${stock_df['close'].iloc[-1]:.2f}")
+                                with cols[2]:
+                                    if 'close' in stock_df.columns and len(stock_df) > 1:
+                                        change = ((stock_df['close'].iloc[-1] / stock_df['close'].iloc[0]) - 1) * 100
+                                        st.metric("Total Change", f"{change:+.2f}%")
+                                with cols[3]:
+                                    if 'volume' in stock_df.columns:
+                                        st.metric("Avg Volume", f"{stock_df['volume'].mean()/1e6:.2f}M")
                             else:
-                                st.warning("Could not load NASDAQ symbols. Try refreshing the data.")
+                                st.error(f"No data found for {symbol_to_load} in NASDAQ dataset")
                         except KaggleDataError as e:
                             st.error(f"Error loading data: {e}")
-                
-                st.markdown("---")
-                with st.expander("ℹ️ About Kaggle Datasets"):
-                    st.markdown("""
-                    **Data Sources (all updated daily):**
-                    - **S&P 100**: [isaaclopgu/s-and-p-100-stocks-index-companies-daily-updated](https://www.kaggle.com/datasets/isaaclopgu/s-and-p-100-stocks-index-companies-daily-updated) - Top 100 S&P companies
-                    - **MAANG**: [nikhil1e9/netflix-stock-price](https://www.kaggle.com/datasets/nikhil1e9/netflix-stock-price) - Meta, Amazon, Apple, Netflix, Google
-                    - **NASDAQ**: [svaningelgem/nasdaq-daily-stock-prices](https://www.kaggle.com/datasets/svaningelgem/nasdaq-daily-stock-prices) - 3,300+ NASDAQ stocks
-                    
-                    **Features:**
-                    - Auto-refresh every 6 hours when app is open
-                    - Historical data going back 20+ years
-                    - No API rate limits (data is cached locally)
-                    - Includes all major indices and stocks
-                    
-                    **Data Quality:**
-                    - Community-maintained datasets on Kaggle
-                    - OHLCV data (Open, High, Low, Close, Volume)
-                    
-                    **⚠️ Data Freshness Note:**
-                    The "Data through" date shown above reflects when the Kaggle dataset maintainer last updated their dataset.
-                    If you see an old date (e.g., 2024), click **Force Refresh** to re-download the latest available data.
-                    If the date doesn't change, the dataset maintainer hasn't published newer data yet - this is outside our control.
-                    For real-time data, use **Alpha Vantage** in the "Fetch Live Data" tab instead.
-                    """)
-                
-                from utils.educational_content import get_data_education, render_education_section
-                st.markdown("---")
-                render_education_section(get_data_education())
+                elif load_nasdaq_btn:
+                    st.warning("Please enter a stock symbol first")
             
-            except Exception as e:
-                st.error(f"Error initializing Kaggle fetcher: {e}")
-                st.info("Please check your Kaggle credentials and try again.")
+            st.markdown("---")
+            with st.expander("ℹ️ About Kaggle Datasets"):
+                st.markdown("""
+                **Data Sources (all updated daily):**
+                - **S&P 100**: Top 100 S&P companies
+                - **MAANG**: Meta, Amazon, Apple, Netflix, Google
+                - **NASDAQ**: 3,300+ NASDAQ stocks
+                
+                **Features:**
+                - Historical data going back 20+ years
+                - No API rate limits (data is cached locally)
+                
+                **⚠️ Tip:** For real-time data, use **Alpha Vantage** in the "Fetch Live Data" tab.
+                """)
+            
+            from utils.educational_content import get_data_education, render_education_section
+            st.markdown("---")
+            render_education_section(get_data_education())
 
 elif st.session_state.active_tab == "📊 Technical Charts":
     st.header("📊 Technical Charts & Analysis")
