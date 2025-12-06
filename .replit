@@ -23,6 +23,10 @@ author = "agent"
 task = "workflow.run"
 args = "streamlit-app"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "batch-worker"
+
 [[workflows.workflow]]
 name = "streamlit-app"
 author = "agent"
@@ -34,6 +38,17 @@ waitForPort = 5000
 
 [workflows.workflow.metadata]
 outputType = "webview"
+
+[[workflows.workflow]]
+name = "batch-worker"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "python batch_worker.py --poll-interval 30"
+
+[workflows.workflow.metadata]
+outputType = "console"
 
 [[ports]]
 localPort = 5000
