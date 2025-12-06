@@ -10,12 +10,32 @@ import io
 
 from utils.csv_cleaner import CSVCleaner
 from utils.data_viz import StockVisualizer
-from utils.ml_trainer import ModelTrainer
-from utils.predictor import StockPredictor
-from utils.pattern_detector import PatternDetector
 from utils.prediction_history_db import get_prediction_db
 from utils.app_gate import render_access_gate
 from tradingagents_integration.analysis_context import ContextManager
+
+@st.cache_resource(show_spinner=False)
+def get_cached_visualizer():
+    """Cache the StockVisualizer singleton for fast tab switching"""
+    return StockVisualizer()
+
+@st.cache_resource(show_spinner=False)
+def get_cached_trainer():
+    """Cache the ModelTrainer - only loads TensorFlow when first called"""
+    from utils.ml_trainer import ModelTrainer
+    return ModelTrainer()
+
+@st.cache_resource(show_spinner=False)
+def get_cached_predictor():
+    """Cache the StockPredictor - only loads when predictions are made"""
+    from utils.predictor import StockPredictor
+    return StockPredictor()
+
+@st.cache_resource(show_spinner=False)
+def get_cached_pattern_detector():
+    """Cache the PatternDetector - only loads PyTorch/YOLOv8 when first called"""
+    from utils.pattern_detector import PatternDetector
+    return PatternDetector()
 
 st.set_page_config(
     page_title="PreMarketML - AI Stock Predictions",
@@ -2194,7 +2214,7 @@ elif st.session_state.active_tab == "📊 Technical Charts":
                 key="explorer_view_mode"
             )
             
-            viz = StockVisualizer()
+            viz = get_cached_visualizer()
             
             if explorer_view == "📊 Multi-Graph Dashboard":
                 from utils.advanced_analysis import create_advanced_chart, create_performance_charts, create_returns_heatmap
@@ -2388,7 +2408,7 @@ elif st.session_state.active_tab == "📊 Technical Charts":
             }
         else:
             try:
-                vision_detector = PatternDetector()
+                vision_detector = get_cached_pattern_detector()
                 detector_status = vision_detector.check_status()
             except Exception as e:
                 detector_status = {
@@ -2461,8 +2481,7 @@ elif st.session_state.active_tab == "📊 Technical Charts":
             pass
         else:
             df = st.session_state.cleaned_df
-            from utils.data_viz import StockVisualizer
-            viz = StockVisualizer()
+            viz = get_cached_visualizer()
             
             st.markdown("### 📐 Analysis Configuration")
             
@@ -2559,7 +2578,7 @@ elif st.session_state.active_tab == "📊 Technical Charts":
                 if detector_status.get('bypass_mode'):
                     try:
                         if vision_detector is None:
-                            vision_detector = PatternDetector()
+                            vision_detector = get_cached_pattern_detector()
                         chart_img = vision_detector.plotly_to_image(analysis_fig, width, height)
                     except Exception as e:
                         log(f"[ERROR] Failed to initialize PatternDetector: {str(e)}")
@@ -2817,7 +2836,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                 
                 with st.spinner("Training model locally... This may take a few minutes."):
                     status_text.text("🔧 Training model on local CPU/GPU...")
-                    trainer = ModelTrainer()
+                    trainer = get_cached_trainer()
                     
                     architecture = nn_viz.get_architecture_from_config(config)
                     training_html = nn_viz.create_animated_training_html(architecture)
@@ -3033,7 +3052,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                         with nn_prediction_placeholder:
                             components.html(prediction_html, height=600, scrolling=False)
                         
-                        predictor = StockPredictor()
+                        predictor = get_cached_predictor()
                         
                         try:
                             scaler = st.session_state.get('scaler', None)

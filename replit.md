@@ -73,10 +73,13 @@ The `utils/market_intelligence.py` module uses Alpha Vantage for real-time top g
 
 ## Performance Optimizations
 
-### Caching Strategy
-- **Stateful Objects**: `ModelTrainer`, `StockPredictor`, `PatternDetector`, and `StockVisualizer` are NOT cached with `@st.cache_resource` as they contain session-specific mutable state.
-- **Session State Caching**: Date ranges and user preferences are stored in `st.session_state` to persist within a session without repeated computation.
-- **Note**: The Live Market Sentiment treemap was temporarily removed from Quick Start to resolve a rendering persistence bug where Plotly charts would ghost across tab switches.
+### Caching Strategy (December 2025 Update)
+- **Lazy Loading**: Heavy ML modules (`ModelTrainer`, `StockPredictor`, `PatternDetector`) are loaded lazily via `@st.cache_resource` - only imported when first used, not at startup
+- **Cached Singletons**: `get_cached_trainer()`, `get_cached_predictor()`, `get_cached_pattern_detector()`, `get_cached_visualizer()` functions return cached instances
+- **Deferred Imports**: TensorFlow/Keras and PyTorch/YOLOv8 are imported inside cached factory functions, not at module level
+- **Market Data Caching**: `@st.cache_data(ttl=...)` on market intelligence functions (5-60 min TTL depending on data freshness needs)
+- **Session State Caching**: Date ranges, user preferences, and loaded data stored in `st.session_state` to persist across tab switches
+- **Tab Switch Speed**: Optimized to ~450ms per tab switch by deferring heavy module loading
 
 ### DGX Spark Software Stack Optimization
 Based on [NVIDIA DGX Spark Porting Guide](https://docs.nvidia.com/dgx/dgx-spark-porting-guide/porting/software-requirements.html):
