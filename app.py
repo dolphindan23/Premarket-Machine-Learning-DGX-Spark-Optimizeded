@@ -1579,12 +1579,13 @@ elif st.session_state.active_tab == "📥 Get Data":
                             key="kaggle_sp100_symbol"
                         )
                         if selected_symbol:
-                            st.session_state.kaggle_sp100_symbol_input = selected_symbol
+                            st.session_state.kaggle_sp100_selected = selected_symbol
                     else:
                         st.warning("No matching stocks found")
                 
-                if load_sp100_btn and sp100_symbol_input:
-                    symbol_to_load = sp100_symbol_input.upper().strip()
+                symbol_to_use = sp100_symbol_input or st.session_state.get('kaggle_sp100_selected', '')
+                if load_sp100_btn and symbol_to_use:
+                    symbol_to_load = symbol_to_use.upper().strip()
                     with st.spinner(f"Loading {symbol_to_load} from S&P 100 dataset..."):
                         try:
                             fetcher = get_kaggle_fetcher()
@@ -1752,12 +1753,13 @@ elif st.session_state.active_tab == "📥 Get Data":
                         if len(filtered_symbols) > 500:
                             st.caption("Showing first 500 matches. Use filter to narrow down.")
                         if selected_symbol:
-                            st.session_state.kaggle_nasdaq_symbol_input = selected_symbol
+                            st.session_state.kaggle_nasdaq_selected = selected_symbol
                     else:
                         st.warning("No matching stocks found")
                 
-                if load_nasdaq_btn and nasdaq_symbol_input:
-                    symbol_to_load = nasdaq_symbol_input.upper().strip()
+                symbol_to_use = nasdaq_symbol_input or st.session_state.get('kaggle_nasdaq_selected', '')
+                if load_nasdaq_btn and symbol_to_use:
+                    symbol_to_load = symbol_to_use.upper().strip()
                     with st.spinner(f"Loading {symbol_to_load} from NASDAQ dataset..."):
                         try:
                             fetcher = get_kaggle_fetcher()
