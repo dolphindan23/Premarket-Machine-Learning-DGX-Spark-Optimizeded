@@ -698,56 +698,38 @@ with st.sidebar:
     
     st.markdown("---")
     
-    # Dynamic system status based on actual hardware detection
+    # DGX Spark system status - show target platform and current environment
+    st.markdown("### 🚀 DGX Spark GB10")
+    
     try:
         from utils.dgx_optimizer import (
             IS_DGX_SPARK, IS_ARM64, IS_BLACKWELL, IS_HOPPER, IS_AMPERE,
-            GPU_AVAILABLE, GPU_NAME
+            GPU_AVAILABLE, GPU_NAME, ARCH
         )
         
-        st.markdown("### 🚀 System Status")
-        
         if IS_DGX_SPARK:
-            st.success("✅ DGX Spark Detected")
+            # Running on actual DGX Spark hardware
+            st.success("✅ DGX Spark Active")
             st.caption("ARM Grace CPU + Blackwell GPU")
-        elif IS_ARM64:
-            if IS_BLACKWELL:
-                st.success("✅ Blackwell GPU")
-            elif IS_HOPPER:
-                st.success("✅ Hopper GPU")
-            elif IS_AMPERE:
-                st.success("✅ Ampere GPU")
-            else:
-                st.info("💻 ARM64 CPU")
-            st.caption("ARM architecture detected")
+            if GPU_NAME:
+                st.success(f"🎮 {GPU_NAME}")
+        elif IS_ARM64 and IS_BLACKWELL:
+            st.success("✅ Blackwell GPU on ARM")
+            st.caption("DGX Spark compatible")
+        elif GPU_AVAILABLE:
+            # GPU available but not DGX Spark
+            st.info(f"🎮 GPU Mode")
+            if GPU_NAME:
+                st.caption(f"{GPU_NAME}")
+            st.caption("Full features on DGX Spark")
         else:
-            # x86_64 or other architecture
-            if IS_BLACKWELL:
-                st.success("✅ Blackwell GPU")
-                st.caption("x86_64 + Blackwell GPU")
-            elif IS_HOPPER:
-                st.success("✅ Hopper GPU")
-                st.caption("x86_64 + Hopper GPU")
-            elif IS_AMPERE:
-                st.success("✅ Ampere GPU")
-                st.caption("x86_64 + Ampere GPU")
-            elif GPU_AVAILABLE:
-                st.success(f"✅ GPU Available")
-                st.caption("x86_64 + NVIDIA GPU")
-            else:
-                st.info("💻 CPU Mode")
-                st.caption("x86_64 processing")
-        
-        # Show GPU info if available
-        if GPU_AVAILABLE and GPU_NAME:
-            st.success(f"🎮 {GPU_NAME}")
-            st.caption("CUDA-accelerated ML & Vision")
-        elif not GPU_AVAILABLE:
-            st.caption("GPU acceleration not available")
+            # Development/testing mode on x86_64
+            st.info("💻 Development Mode")
+            st.caption(f"Current: {ARCH.upper()}")
+            st.caption("Optimized for DGX Spark")
     except ImportError:
-        st.markdown("### 🚀 System Status")
         st.info("💻 CPU Mode")
-        st.caption("DGX optimizer not loaded")
+        st.caption("Optimized for DGX Spark")
     
     st.markdown("---")
     st.markdown("### 🌐 Backend API Status")
@@ -5034,8 +5016,9 @@ elif st.session_state.active_tab == "⚙️ Settings":
         render_settings_ui()
     
     elif st.session_state.settings_subtab == "🖥️ System Status":
-        st.subheader("🖥️ System Status")
+        st.subheader("🖥️ DGX Spark System Status")
         st.markdown("Monitor your system's hardware acceleration and processing capabilities.")
+        st.markdown("*Note: This app is optimized for NVIDIA DGX Spark GB10 (ARM Grace CPU + Blackwell GPU)*")
         st.markdown("---")
         
         try:
