@@ -367,3 +367,72 @@ class ModelTrainer:
             config = json.load(f)
         
         return model, config
+    
+    def save_to_registry(
+        self,
+        symbol: str,
+        model,
+        config: dict,
+        result: dict,
+        training_time: float = None,
+        source: str = 'interactive',
+        batch_job_id: str = None,
+        name: str = None
+    ) -> str:
+        """
+        Save a trained model to the model registry.
+        
+        Args:
+            symbol: Stock ticker symbol
+            model: The trained model
+            config: Training configuration
+            result: Training result dict from train_model()
+            training_time: Training duration in seconds
+            source: 'interactive' or 'batch'
+            batch_job_id: ID of batch job if applicable
+            name: Optional custom name
+            
+        Returns:
+            model_id: Unique identifier for the saved model
+        """
+        from utils.model_registry import ModelRegistry
+        
+        model_type = config.get('model_type', 'lstm')
+        
+        history = result.get('history', {})
+        test_score = result.get('test_score', [None, None])
+        
+        if isinstance(test_score, (list, tuple)) and len(test_score) >= 2:
+            val_loss = test_score[0]
+            val_mae = test_score[1]
+        else:
+            val_loss = test_score if isinstance(test_score, (int, float)) else None
+            val_mae = None
+        
+        metrics = {
+            'val_loss': val_loss,
+            'val_mae': val_mae,
+            'train_loss': history.get('loss', [None])[-1] if history.get('loss') else None,
+            'train_mae': history.get('mae', [None])[-1] if history.get('mae') else None,
+            'mse': result.get('mse'),
+            'training_samples': result.get('training_samples'),
+            'validation_samples': result.get('validation_samples'),
+            'total_epochs_run': len(history.get('loss', [])) if history.get('loss') else config.get('epochs'),
+        }
+        
+        model_id = ModelRegistry.save_model(
+            symbol=symbol,
+            model_type=model_type,
+            model=model,
+            scaler=self.scaler,
+            config=config,
+            metrics=metrics,
+            history=history,
+            training_time=training_time,
+            gpu_used=self.gpu_available,
+            source=source,
+            batch_job_id=batch_job_id,
+            name=name
+        )
+        
+        return model_id

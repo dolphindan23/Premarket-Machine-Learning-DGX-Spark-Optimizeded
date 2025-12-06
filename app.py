@@ -2850,9 +2850,24 @@ elif st.session_state.active_tab == "🎯 Predictions":
                             fig_val = trainer.plot_training_history(result['history'], 'val_loss')
                             st.plotly_chart(fig_val, width='stretch')
                         
+                        symbol = st.session_state.get('ticker', 'UNKNOWN')
+                        model_id = trainer.save_to_registry(
+                            symbol=symbol,
+                            model=result['model'],
+                            config=config,
+                            result=result,
+                            source='interactive'
+                        )
+                        st.session_state.active_model_id = model_id
+                        
+                        from utils.model_registry import ModelRegistry
+                        ModelRegistry.set_active_model(model_id)
+                        
+                        st.info(f"✅ Model saved to registry (ID: {model_id})")
+                        
                         model_name = f"lstm_model_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
                         trainer.save_model(result['model'], model_name, config)
-                        st.info(f"Model saved as: {model_name}")
+                        st.caption(f"Legacy backup: {model_name}")
                     else:
                         st.error(f"Training failed: {result.get('error', 'Unknown error')}")
             
@@ -3539,48 +3554,140 @@ elif st.session_state.active_tab == "🎯 Predictions":
         st.caption("⚠️ **Disclaimer:** Past predictions do not guarantee future performance. Always do your own research.")
     
     elif st.session_state.predictions_subtab == "💾 Saved Models":
-        if os.path.exists('models') and os.listdir('models'):
-            model_files = [f for f in os.listdir('models') if f.endswith('.h5')]
+        from utils.model_registry import ModelRegistry, init_model_registry
+        init_model_registry()
+        
+        current_symbol = st.session_state.get('ticker', None)
+        
+        col1, col2 = st.columns([2, 1])
+        with col1:
+            view_mode = st.radio(
+                "View Mode",
+                ["All Models", "Current Symbol Only"] if current_symbol else ["All Models"],
+                horizontal=True,
+                label_visibility="collapsed",
+                key="model_view_mode"
+            )
+        
+        with col2:
+            sort_by = st.selectbox(
+                "Sort by",
+                ["created_at", "val_loss", "symbol"],
+                format_func=lambda x: {"created_at": "Date", "val_loss": "Loss", "symbol": "Symbol"}[x],
+                key="model_sort"
+            )
+        
+        st.markdown("---")
+        
+        if view_mode == "Current Symbol Only" and current_symbol:
+            models = ModelRegistry.get_models_for_symbol(current_symbol, limit=50)
+        else:
+            models = ModelRegistry.get_all_models(limit=50, order_by=sort_by)
+        
+        if models:
+            st.subheader(f"📁 {len(models)} Saved Models")
             
-            if model_files:
-                st.subheader(f"📁 {len(model_files)} Saved Models")
+            active_model_id = st.session_state.get('active_model_id')
+            
+            for model_info in models:
+                model_id = model_info['id']
+                is_active = model_info.get('is_active', False) or model_id == active_model_id
                 
-                for model_file in sorted(model_files, reverse=True):
-                    with st.expander(f"📊 {model_file}"):
-                        model_path = os.path.join('models', model_file)
-                        
-                        config_file = model_path.replace('.h5', '_config.json')
-                        if os.path.exists(config_file):
-                            import json
-                            with open(config_file, 'r') as f:
-                                config = json.load(f)
-                            
-                            st.json(config)
-                        
-                        col1, col2 = st.columns(2)
-                        with col1:
-                            if st.button(f"Load {model_file}", key=f"load_{model_file}"):
-                                st.info(f"Loading {model_file}...")
-                        
-                        with col2:
-                            if st.button(f"Delete {model_file}", key=f"delete_{model_file}"):
-                                os.remove(model_path)
-                                if os.path.exists(config_file):
-                                    os.remove(config_file)
-                                st.success(f"Deleted {model_file}")
+                status_icon = "🟢" if is_active else "⚪"
+                model_type_icon = {"lstm": "🧠", "gru": "⚡", "bidirectional_lstm": "🔄", "xgboost": "🌲"}.get(model_info['model_type'], "📊")
+                
+                header = f"{status_icon} {model_type_icon} {model_info['symbol']} - {model_info['model_type'].upper()} ({model_id})"
+                
+                with st.expander(header, expanded=is_active):
+                    col1, col2, col3 = st.columns(3)
+                    
+                    with col1:
+                        st.markdown("**Performance**")
+                        val_loss = model_info.get('val_loss')
+                        val_mae = model_info.get('val_mae')
+                        if val_loss:
+                            st.metric("Validation Loss", f"{val_loss:.6f}")
+                        if val_mae:
+                            st.metric("Validation MAE", f"{val_mae:.6f}")
+                    
+                    with col2:
+                        st.markdown("**Configuration**")
+                        st.caption(f"Lookback: {model_info.get('lookback', 'N/A')} days")
+                        st.caption(f"Epochs: {model_info.get('epochs', 'N/A')}")
+                        st.caption(f"Batch Size: {model_info.get('batch_size', 'N/A')}")
+                        if model_info.get('gpu_used'):
+                            st.caption("🎮 GPU Trained")
+                    
+                    with col3:
+                        st.markdown("**Metadata**")
+                        created = model_info.get('created_at', 'Unknown')
+                        if isinstance(created, str):
+                            created = created[:16]
+                        st.caption(f"Created: {created}")
+                        st.caption(f"Source: {model_info.get('source', 'interactive')}")
+                    
+                    st.markdown("---")
+                    
+                    btn_col1, btn_col2, btn_col3 = st.columns(3)
+                    
+                    with btn_col1:
+                        if not is_active:
+                            if st.button("✅ Set Active", key=f"activate_{model_id}", type="primary"):
+                                try:
+                                    model, scaler, info = ModelRegistry.load_model(model_id)
+                                    st.session_state.trained_model = model
+                                    st.session_state.scaler = scaler
+                                    st.session_state.active_model_id = model_id
+                                    st.session_state.model_config = json.loads(info.get('config_json', '{}'))
+                                    ModelRegistry.set_active_model(model_id)
+                                    st.success(f"Model {model_id} is now active!")
+                                    st.rerun()
+                                except Exception as e:
+                                    st.error(f"Failed to load model: {e}")
+                        else:
+                            st.success("Currently Active")
+                    
+                    with btn_col2:
+                        if st.button("📊 Compare", key=f"compare_{model_id}"):
+                            if 'compare_models' not in st.session_state:
+                                st.session_state.compare_models = []
+                            if model_id not in st.session_state.compare_models:
+                                st.session_state.compare_models.append(model_id)
+                                st.info(f"Added to comparison ({len(st.session_state.compare_models)} models)")
+                    
+                    with btn_col3:
+                        if st.button("🗑️ Delete", key=f"delete_{model_id}"):
+                            if ModelRegistry.delete_model(model_id):
+                                if st.session_state.get('active_model_id') == model_id:
+                                    st.session_state.pop('active_model_id', None)
+                                st.success(f"Model {model_id} deleted")
                                 st.rerun()
-            else:
-                st.info("No saved models found. Train a model in the 'Train Model' tab.")
+            
+            if 'compare_models' in st.session_state and len(st.session_state.compare_models) >= 2:
+                st.markdown("---")
+                st.subheader("📊 Model Comparison")
+                
+                comparison = ModelRegistry.compare_models(st.session_state.compare_models)
+                
+                if comparison:
+                    compare_df = pd.DataFrame(comparison)
+                    display_cols = ['id', 'symbol', 'model_type', 'val_loss', 'val_mae', 'epochs', 'lookback']
+                    available_cols = [c for c in display_cols if c in compare_df.columns]
+                    st.dataframe(compare_df[available_cols], use_container_width=True)
+                    
+                    if st.button("Clear Comparison", key="clear_compare"):
+                        st.session_state.compare_models = []
+                        st.rerun()
         else:
             st.info("No saved models yet. Train your first model in the 'Train Model' tab!")
             
         st.markdown("---")
         st.subheader("💡 Model Management Tips")
         st.markdown("""
-        - Models are automatically saved after training
-        - Each model includes its configuration
-        - Compare different architectures and parameters
-        - Use the best performing model for predictions
+        - **🟢 Active Model**: Used for predictions and AI agents
+        - **Compare Models**: Select multiple models to compare their performance
+        - **Set Active**: Switch between trained models for predictions
+        - Train different architectures (LSTM, GRU, BiLSTM) and compare results
         """)
     
     st.markdown("---")
