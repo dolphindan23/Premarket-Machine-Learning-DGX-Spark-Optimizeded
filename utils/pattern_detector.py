@@ -59,22 +59,29 @@ class PatternDetector:
             if torch.cuda.is_available():
                 self.device = 'cuda'
                 self.gpu_available = True
-                print(f"✓ CUDA GPU detected: {torch.cuda.get_device_name(0)}")
-                print(f"  GPU Memory: {torch.cuda.get_device_properties(0).total_memory / 1e9:.2f} GB")
+                gpu_name = torch.cuda.get_device_name(0)
+                gpu_props = torch.cuda.get_device_properties(0)
+                compute_cap = gpu_props.major, gpu_props.minor
+                print(f"✓ CUDA GPU detected: {gpu_name}")
+                print(f"  GPU Memory: {gpu_props.total_memory / 1e9:.2f} GB")
+                print(f"  Compute Capability: {compute_cap[0]}.{compute_cap[1]}")
                 
-                # ARM/Blackwell optimizations
-                torch.backends.cudnn.benchmark = True
-                print("✓ cuDNN benchmark mode enabled for Grace Blackwell")
+                # Only enable cuDNN benchmark for compatible GPUs
+                if hasattr(torch.backends, 'cudnn') and torch.backends.cudnn.is_available():
+                    torch.backends.cudnn.benchmark = True
+                    print("✓ cuDNN benchmark mode enabled")
                 
-                # Enable TensorFloat-32 (TF32) for faster matmul on Blackwell
-                torch.set_float32_matmul_precision('high')
-                print("✓ TensorFloat-32 matmul enabled (2-3x speedup on Blackwell)")
+                # Enable TensorFloat-32 only on Ampere (8.x) or newer GPUs
+                # Blackwell is compute capability 10.x, Hopper is 9.x, Ampere is 8.x
+                if compute_cap[0] >= 8:
+                    torch.set_float32_matmul_precision('high')
+                    print(f"✓ TensorFloat-32 matmul enabled (Ampere+ GPU detected)")
                 
-                if hasattr(torch.cuda, 'set_per_process_memory_fraction'):
+                if hasattr(torch.cuda, 'empty_cache'):
                     torch.cuda.empty_cache()
-                    print("✓ CUDA cache cleared - utilizing 128GB unified memory")
+                    print("✓ CUDA cache cleared")
             else:
-                print("⚠ CUDA not available, using CPU")
+                print("ℹ CUDA not available, using CPU (pattern detection will be slower)")
             
             # Load model with priority:
             # 1. User-provided custom path

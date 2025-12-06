@@ -5007,6 +5007,7 @@ elif st.session_state.active_tab == "⚙️ Settings":
         try:
             from utils.dgx_optimizer import (
                 GPU_AVAILABLE, CUPY_AVAILABLE, CUDF_AVAILABLE,
+                IS_ARM64, IS_X86_64, ARCH,
                 get_optimal_workers, get_nasdaq_processor
             )
             
@@ -5021,7 +5022,14 @@ elif st.session_state.active_tab == "⚙️ Settings":
                 import os
                 cpu_count = os.cpu_count() or 1
                 st.metric("CPU Cores", f"{cpu_count}")
-                st.caption("Available processor cores")
+                
+                # Show architecture info
+                if IS_ARM64:
+                    st.success(f"Architecture: ARM64")
+                    st.caption("DGX Spark compatible")
+                else:
+                    st.info(f"Architecture: {ARCH}")
+                    st.caption("Standard x86_64 processing")
             
             with col2:
                 st.markdown("### 🎮 GPU Acceleration")
