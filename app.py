@@ -858,6 +858,7 @@ if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
 
 tab_options = [
     "📚 Quick Start",
+    "🌍 Market Overview",
     "📥 Get Data",
     "📊 Technical Charts",
     "🎯 Predictions",
@@ -952,6 +953,312 @@ if st.session_state.active_tab == "📚 Quick Start":
         
         **Confidence:** Higher confidence % = more reliable prediction
         """)
+
+elif st.session_state.active_tab == "🌍 Market Overview":
+    st.header("🌍 Market Overview")
+    st.markdown("*Real-time market trends, top movers, and market health metrics*")
+    
+    from utils.trending_stocks import (
+        get_top_trending, get_trending_score, search_trending_stocks,
+        get_sector_trending_summary, format_market_cap, format_volume
+    )
+    from utils.market_intelligence import (
+        fetch_market_data_alphavantage, fetch_spy_quote, calculate_market_sentiment,
+        check_alphavantage_available
+    )
+    
+    market_overview_options = ["📈 Trending Stocks", "🏆 Winners & Losers", "📊 Market Metrics"]
+    if 'market_overview_subtab' not in st.session_state:
+        st.session_state.market_overview_subtab = "📈 Trending Stocks"
+    
+    current_mo_index = market_overview_options.index(st.session_state.market_overview_subtab) if st.session_state.market_overview_subtab in market_overview_options else 0
+    selected_mo_subtab = st.radio(
+        "Market View",
+        market_overview_options,
+        index=current_mo_index,
+        horizontal=True,
+        label_visibility='collapsed'
+    )
+    if selected_mo_subtab != st.session_state.market_overview_subtab:
+        st.session_state.market_overview_subtab = selected_mo_subtab
+        st.rerun()
+    st.markdown("---")
+    
+    if st.session_state.market_overview_subtab == "📈 Trending Stocks":
+        st.subheader("📈 Trending Stocks")
+        st.markdown("*Most trending stocks on Yahoo Finance (2025 data from Hugging Face dataset)*")
+        
+        col_filter, col_search = st.columns([1, 2])
+        
+        with col_filter:
+            num_stocks = st.selectbox("Show Top", [10, 25, 50, 100], index=1)
+        
+        with col_search:
+            search_query = st.text_input("🔍 Search stock by ticker or name", placeholder="e.g., NVDA or NVIDIA")
+        
+        if search_query:
+            search_results = search_trending_stocks(search_query, limit=20)
+            if search_results is not None and not search_results.empty:
+                st.success(f"Found {len(search_results)} matching stocks")
+                
+                for _, row in search_results.iterrows():
+                    trend_badge = ""
+                    if row['rank'] <= 10:
+                        trend_badge = "🔥 Top 10"
+                    elif row['rank'] <= 25:
+                        trend_badge = "📈 Hot"
+                    elif row['rank'] <= 50:
+                        trend_badge = "⭐ Trending"
+                    
+                    with st.expander(f"**{row['symbol']}** - {row['name']} | Rank #{row['rank']} {trend_badge}"):
+                        col1, col2, col3, col4 = st.columns(4)
+                        with col1:
+                            st.metric("Times Trended", int(row['times_trended']))
+                        with col2:
+                            st.metric("Best Rank", f"#{int(row['best_rank'])}")
+                        with col3:
+                            st.metric("Avg Rank", f"#{row['avg_rank']:.1f}")
+                        with col4:
+                            st.metric("Max Price", f"${row['max_price']:.2f}" if pd.notna(row['max_price']) else "N/A")
+                        
+                        st.caption(f"Max Market Cap: {format_market_cap(row['max_market_cap'])} | Max Volume: {format_volume(row['max_volume'])}")
+            else:
+                st.warning(f"No stocks found matching '{search_query}'")
+        else:
+            trending_df = get_top_trending(limit=num_stocks)
+            
+            if trending_df is not None and not trending_df.empty:
+                st.success(f"Showing top {len(trending_df)} trending stocks")
+                
+                col_a, col_b = st.columns([1, 1])
+                
+                sectors = get_sector_trending_summary()
+                with col_a:
+                    st.markdown("#### 🏷️ Hot Sectors")
+                    for sector, symbols in list(sectors.items())[:5]:
+                        st.markdown(f"**{sector}**: {', '.join(symbols[:4])}")
+                
+                with col_b:
+                    st.markdown("#### 📊 Dataset Info")
+                    st.markdown(f"""
+                    - **Source**: Yahoo Finance Trending (via Hugging Face)
+                    - **Period**: July 2024 - October 2025
+                    - **Total Stocks**: {len(trending_df)} ranked
+                    - **Updated**: Monthly
+                    """)
+                
+                st.markdown("---")
+                st.markdown("#### 📋 Full Trending Rankings")
+                
+                display_df = trending_df[['rank', 'symbol', 'name', 'times_trended', 'best_rank', 'avg_rank', 'max_price', 'max_market_cap']].copy()
+                display_df['max_price'] = display_df['max_price'].apply(lambda x: f"${x:.2f}" if pd.notna(x) else "N/A")
+                display_df['max_market_cap'] = display_df['max_market_cap'].apply(format_market_cap)
+                display_df['avg_rank'] = display_df['avg_rank'].apply(lambda x: f"{x:.1f}")
+                display_df.columns = ['Rank', 'Symbol', 'Company', 'Times Trended', 'Best Rank', 'Avg Rank', 'Max Price', 'Market Cap']
+                
+                st.dataframe(display_df, use_container_width=True, hide_index=True)
+                
+                st.download_button(
+                    "📥 Download Trending Data (CSV)",
+                    trending_df.to_csv(index=False),
+                    file_name="trending_stocks_2025.csv",
+                    mime="text/csv"
+                )
+            else:
+                st.warning("Could not fetch trending stocks data. Please check your internet connection.")
+    
+    elif st.session_state.market_overview_subtab == "🏆 Winners & Losers":
+        st.subheader("🏆 Today's Winners & Losers")
+        st.markdown("*Real-time top gainers, losers, and most active stocks via Alpha Vantage*")
+        
+        api_available, api_status = check_alphavantage_available()
+        
+        if not api_available:
+            st.warning("⚠️ Alpha Vantage API key not configured. Go to **Settings** to add your API key.")
+            st.info("Get a free API key at [alphavantage.co](https://www.alphavantage.co/support/#api-key)")
+        else:
+            market_data = fetch_market_data_alphavantage()
+            spy_data = fetch_spy_quote()
+            
+            if spy_data:
+                col_spy1, col_spy2, col_spy3 = st.columns(3)
+                with col_spy1:
+                    st.metric("S&P 500 (SPY)", f"${spy_data['price']:.2f}", f"{spy_data['change_pct']:+.2f}%")
+                with col_spy2:
+                    st.metric("Change", f"${spy_data['change']:.2f}")
+                with col_spy3:
+                    st.metric("Volume", f"{spy_data['volume']:,}")
+            
+            if market_data:
+                sentiment = calculate_market_sentiment(
+                    market_data.get('top_gainers', []),
+                    market_data.get('top_losers', []),
+                    spy_data
+                )
+                
+                st.markdown("---")
+                
+                col_sentiment, col_updated = st.columns([2, 1])
+                with col_sentiment:
+                    score = sentiment.get('score', 50)
+                    trend = sentiment.get('trend', 'Neutral')
+                    if score >= 65:
+                        st.success(f"📈 Market Sentiment: **{trend}** (Score: {score}/100)")
+                    elif score <= 35:
+                        st.error(f"📉 Market Sentiment: **{trend}** (Score: {score}/100)")
+                    else:
+                        st.info(f"➖ Market Sentiment: **{trend}** (Score: {score}/100)")
+                
+                with col_updated:
+                    st.caption(f"Last updated: {market_data.get('last_updated', 'N/A')}")
+                
+                st.markdown("---")
+                
+                col_gainers, col_losers = st.columns(2)
+                
+                with col_gainers:
+                    st.markdown("### 🚀 Top Gainers")
+                    gainers = market_data.get('top_gainers', [])
+                    if gainers:
+                        for g in gainers[:10]:
+                            change_pct = g.get('change_pct', 0)
+                            if isinstance(change_pct, str):
+                                change_pct = float(change_pct.replace('%', ''))
+                            st.markdown(f"**{g.get('ticker', 'N/A')}** — ${g.get('price', 0):.2f} (+{change_pct:.1f}%)")
+                    else:
+                        st.info("No gainers data available")
+                
+                with col_losers:
+                    st.markdown("### 📉 Top Losers")
+                    losers = market_data.get('top_losers', [])
+                    if losers:
+                        for l in losers[:10]:
+                            change_pct = l.get('change_pct', 0)
+                            if isinstance(change_pct, str):
+                                change_pct = float(change_pct.replace('%', ''))
+                            st.markdown(f"**{l.get('ticker', 'N/A')}** — ${l.get('price', 0):.2f} ({change_pct:.1f}%)")
+                    else:
+                        st.info("No losers data available")
+                
+                st.markdown("---")
+                st.markdown("### 🔥 Most Active")
+                most_active = market_data.get('most_active', [])
+                if most_active:
+                    active_cols = st.columns(5)
+                    for i, stock in enumerate(most_active[:5]):
+                        with active_cols[i]:
+                            vol = stock.get('volume', 0)
+                            if isinstance(vol, str):
+                                vol = int(vol.replace(',', ''))
+                            st.metric(
+                                stock.get('ticker', 'N/A'),
+                                f"${stock.get('price', 0):.2f}",
+                                f"Vol: {vol/1e6:.1f}M" if vol > 1e6 else f"Vol: {vol:,}"
+                            )
+                else:
+                    st.info("No most active data available")
+            else:
+                st.warning("Could not fetch market data. API may be rate-limited (5 calls/min, 25 calls/day).")
+    
+    elif st.session_state.market_overview_subtab == "📊 Market Metrics":
+        st.subheader("📊 Market Metrics & Sector Performance")
+        st.markdown("*Overall market health indicators and sector breakdown*")
+        
+        trending_df = get_top_trending(limit=100)
+        sectors = get_sector_trending_summary()
+        
+        api_available, _ = check_alphavantage_available()
+        spy_data = None
+        if api_available:
+            spy_data = fetch_spy_quote()
+        
+        st.markdown("#### 📈 Major Indices (via SPY)")
+        if spy_data:
+            idx_col1, idx_col2, idx_col3, idx_col4 = st.columns(4)
+            with idx_col1:
+                change_color = "normal" if spy_data['change_pct'] >= 0 else "inverse"
+                st.metric("S&P 500 (SPY)", f"${spy_data['price']:.2f}", f"{spy_data['change_pct']:+.2f}%", delta_color=change_color)
+            with idx_col2:
+                st.metric("Trading Day", spy_data.get('latest_trading_day', 'N/A'))
+            with idx_col3:
+                st.metric("Volume", f"{spy_data['volume']:,}")
+            with idx_col4:
+                if spy_data['change_pct'] > 1:
+                    st.success("🟢 Bullish")
+                elif spy_data['change_pct'] < -1:
+                    st.error("🔴 Bearish")
+                else:
+                    st.info("⚪ Neutral")
+        else:
+            st.info("Configure Alpha Vantage API key in Settings to see live index data.")
+        
+        st.markdown("---")
+        st.markdown("#### 🏷️ Sector Trending Heatmap")
+        st.markdown("*Based on which stocks are trending most frequently in each sector*")
+        
+        if sectors:
+            import plotly.graph_objects as go
+            
+            sector_names = list(sectors.keys())
+            sector_counts = [len(stocks) for stocks in sectors.values()]
+            
+            fig = go.Figure(data=[
+                go.Bar(
+                    x=sector_counts,
+                    y=sector_names,
+                    orientation='h',
+                    marker=dict(
+                        color=sector_counts,
+                        colorscale='Blues',
+                        showscale=True,
+                        colorbar=dict(title="Stock Count")
+                    ),
+                    text=[', '.join(stocks[:3]) for stocks in sectors.values()],
+                    textposition='inside',
+                    insidetextanchor='start'
+                )
+            ])
+            
+            fig.update_layout(
+                title="Trending Stocks by Sector",
+                xaxis_title="Number of Trending Stocks",
+                yaxis_title="Sector",
+                height=400,
+                margin=dict(l=150),
+                template="plotly_dark"
+            )
+            
+            st.plotly_chart(fig, use_container_width=True)
+            
+            st.markdown("---")
+            st.markdown("#### 📊 Sector Details")
+            for sector, stocks in sectors.items():
+                with st.expander(f"**{sector}** ({len(stocks)} trending)"):
+                    for symbol in stocks:
+                        score_info = get_trending_score(symbol)
+                        if score_info:
+                            st.markdown(f"**{symbol}** ({score_info['name']}) — Rank #{score_info['rank']}, Trended {score_info['times_trended']}x {score_info['trend_badge']}")
+                        else:
+                            st.markdown(f"**{symbol}**")
+        else:
+            st.warning("Could not load sector data.")
+        
+        st.markdown("---")
+        st.markdown("#### 📈 Trending Leaders")
+        if trending_df is not None and not trending_df.empty:
+            top_5 = trending_df.head(5)
+            leader_cols = st.columns(5)
+            for i, (_, row) in enumerate(top_5.iterrows()):
+                with leader_cols[i]:
+                    st.metric(
+                        f"#{row['rank']} {row['symbol']}",
+                        f"Trended {int(row['times_trended'])}x",
+                        f"Best: #{int(row['best_rank'])}"
+                    )
+            
+            st.caption("Leaders are stocks that have trended most frequently on Yahoo Finance in 2025.")
+        else:
+            st.warning("Could not load trending leaders data.")
 
 elif st.session_state.active_tab == "📥 Get Data":
     st.header("📥 Get Data")
