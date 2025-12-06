@@ -864,6 +864,7 @@ tab_options = [
     "📈 Market Insights",
     "💹 Options Lab",
     "🤖 AI Agents",
+    "📦 Batch Lab",
     "⚙️ Settings",
     "💡 Support"
 ]
@@ -5135,6 +5136,386 @@ elif st.session_state.active_tab == "⚙️ Settings":
         except Exception as e:
             st.error(f"Could not load system status: {e}")
             st.info("DGX optimizer module may not be available")
+
+elif st.session_state.active_tab == "📦 Batch Lab":
+    st.header("📦 Batch Lab - Portfolio Analysis Queue")
+    st.markdown("*Create batches of stocks to analyze overnight. Come back later to see your results.*")
+    st.markdown("---")
+    
+    from utils.batch_jobs_db import BatchJobRepository, init_database
+    init_database()
+    
+    batch_options = ["📝 Create Batch", "📊 Queue Monitor", "📋 View Reports"]
+    if 'batch_subtab' not in st.session_state:
+        st.session_state.batch_subtab = batch_options[0]
+    batch_index = batch_options.index(st.session_state.batch_subtab) if st.session_state.batch_subtab in batch_options else 0
+    selected_batch = st.radio(
+        "Batch Options",
+        batch_options,
+        index=batch_index,
+        horizontal=True,
+        label_visibility='collapsed'
+    )
+    if selected_batch != st.session_state.batch_subtab:
+        st.session_state.batch_subtab = selected_batch
+        st.rerun()
+    st.markdown("---")
+    
+    if st.session_state.batch_subtab == "📝 Create Batch":
+        st.subheader("Create a New Analysis Batch")
+        
+        with st.form("batch_creation_form"):
+            batch_name = st.text_input(
+                "Batch Name",
+                placeholder="e.g., Tech Stocks Analysis, Q4 Portfolio Review",
+                help="Give your batch a descriptive name"
+            )
+            
+            st.markdown("#### Add Stocks to Analyze")
+            
+            symbols_input = st.text_area(
+                "Enter Stock Symbols (one per line or comma-separated)",
+                placeholder="AAPL\nMSFT\nGOOGL\nAMZN\nNVDA",
+                height=120,
+                help="Enter ticker symbols. You can paste a list from Excel or enter them manually."
+            )
+            
+            st.markdown("#### Analysis Options")
+            col_opt1, col_opt2 = st.columns(2)
+            
+            with col_opt1:
+                analysis_types = st.multiselect(
+                    "Select Analysis Types",
+                    options=[
+                        ("lstm_prediction", "🧠 LSTM Price Prediction"),
+                        ("technical_analysis", "📊 Technical Analysis"),
+                        ("pattern_detection", "👁 Pattern Detection"),
+                        ("agent_analysis", "🤖 AI Agent Analysis")
+                    ],
+                    default=[("lstm_prediction", "🧠 LSTM Price Prediction"), ("technical_analysis", "📊 Technical Analysis")],
+                    format_func=lambda x: x[1],
+                    help="Choose which analysis to run for each stock"
+                )
+            
+            with col_opt2:
+                data_source = st.selectbox(
+                    "Data Source",
+                    options=["kaggle", "alphavantage"],
+                    format_func=lambda x: "Kaggle Datasets" if x == "kaggle" else "Alpha Vantage API",
+                    help="Where to fetch stock data from"
+                )
+                
+                if data_source == "kaggle":
+                    kaggle_dataset = st.selectbox(
+                        "Kaggle Dataset",
+                        options=["sp100", "nasdaq", "maang"],
+                        format_func=lambda x: {"sp100": "S&P 100", "nasdaq": "NASDAQ", "maang": "MAANG"}.get(x, x)
+                    )
+                else:
+                    kaggle_dataset = None
+            
+            st.markdown("#### Prediction Settings")
+            col_set1, col_set2, col_set3 = st.columns(3)
+            
+            with col_set1:
+                lookback_days = st.slider("Lookback Days", 30, 120, 60, help="Historical days for training")
+            with col_set2:
+                forecast_days = st.slider("Forecast Days", 1, 30, 5, help="Days ahead to predict")
+            with col_set3:
+                epochs = st.slider("Training Epochs", 10, 100, 50, help="More epochs = better model but slower")
+            
+            submitted = st.form_submit_button("📦 Create Batch Job", type="primary", use_container_width=True)
+            
+            if submitted:
+                if not batch_name:
+                    st.error("Please enter a batch name")
+                elif not symbols_input.strip():
+                    st.error("Please enter at least one stock symbol")
+                elif not analysis_types:
+                    st.error("Please select at least one analysis type")
+                else:
+                    symbols = []
+                    for line in symbols_input.replace(',', '\n').split('\n'):
+                        sym = line.strip().upper()
+                        if sym and len(sym) <= 10:
+                            symbols.append(sym)
+                    
+                    symbols = list(dict.fromkeys(symbols))
+                    
+                    if not symbols:
+                        st.error("No valid symbols found")
+                    else:
+                        config = {
+                            'data_source': data_source,
+                            'kaggle_dataset': kaggle_dataset,
+                            'lookback_days': lookback_days,
+                            'forecast_days': forecast_days,
+                            'epochs': epochs
+                        }
+                        
+                        try:
+                            batch_id = BatchJobRepository.create_batch(
+                                name=batch_name,
+                                owner=st.session_state.get('user_id'),
+                                config=config
+                            )
+                            
+                            for symbol in symbols:
+                                for task_type, _ in analysis_types:
+                                    BatchJobRepository.add_job_item(
+                                        batch_id=batch_id,
+                                        symbol=symbol,
+                                        task_type=task_type,
+                                        config=config
+                                    )
+                            
+                            BatchJobRepository.queue_batch(batch_id)
+                            
+                            total_jobs = len(symbols) * len(analysis_types)
+                            st.success(f"✅ Created batch '{batch_name}' with {total_jobs} jobs for {len(symbols)} stocks!")
+                            st.info("The batch worker will process these jobs in the background. Check the Queue Monitor to track progress.")
+                            
+                            st.session_state.batch_subtab = "📊 Queue Monitor"
+                            st.rerun()
+                            
+                        except Exception as e:
+                            st.error(f"Failed to create batch: {e}")
+        
+        st.markdown("---")
+        st.markdown("""
+        **How Batch Analysis Works:**
+        1. Add your list of stocks and select analysis types
+        2. The system queues your jobs for background processing
+        3. A worker process runs each analysis (may take minutes to hours depending on size)
+        4. Come back anytime to check progress or view completed reports
+        
+        **Tips:**
+        - For fastest results, limit batches to 10-20 stocks
+        - LSTM predictions take longer than technical analysis
+        - AI Agent analysis requires the Ollama server to be running
+        """)
+    
+    elif st.session_state.batch_subtab == "📊 Queue Monitor":
+        st.subheader("Batch Job Queue Monitor")
+        
+        col_refresh, col_stats = st.columns([1, 3])
+        with col_refresh:
+            if st.button("🔄 Refresh", use_container_width=True):
+                st.rerun()
+        
+        with col_stats:
+            stats = BatchJobRepository.get_queue_stats()
+            stat_cols = st.columns(5)
+            with stat_cols[0]:
+                st.metric("Queued", stats.get('queued', 0))
+            with stat_cols[1]:
+                st.metric("Running", stats.get('running', 0))
+            with stat_cols[2]:
+                st.metric("Completed", stats.get('completed', 0))
+            with stat_cols[3]:
+                st.metric("Failed", stats.get('failed', 0))
+            with stat_cols[4]:
+                st.metric("Active Batches", stats.get('active_batches', 0))
+        
+        st.markdown("---")
+        
+        batches = BatchJobRepository.get_all_batches(limit=20)
+        
+        if not batches:
+            st.info("No batch jobs found. Create one in the 'Create Batch' tab!")
+        else:
+            for batch in batches:
+                status = batch['status']
+                status_emoji = {
+                    'draft': '📝',
+                    'queued': '⏳',
+                    'running': '🔄',
+                    'completed': '✅',
+                    'completed_with_errors': '⚠️',
+                    'cancelled': '❌',
+                    'failed': '💥'
+                }.get(status, '❓')
+                
+                total = batch['total_items'] or 0
+                completed = batch['completed_items'] or 0
+                failed = batch['failed_items'] or 0
+                progress = (completed + failed) / total if total > 0 else 0
+                
+                with st.expander(f"{status_emoji} **{batch['name']}** - {status.upper()} ({completed}/{total} done)", expanded=(status == 'running')):
+                    col_info, col_actions = st.columns([3, 1])
+                    
+                    with col_info:
+                        st.markdown(f"**Batch ID:** `{batch['id']}`")
+                        st.markdown(f"**Created:** {batch['created_at']}")
+                        if batch['started_at']:
+                            st.markdown(f"**Started:** {batch['started_at']}")
+                        if batch['completed_at']:
+                            st.markdown(f"**Completed:** {batch['completed_at']}")
+                        
+                        if total > 0:
+                            st.progress(progress, text=f"{int(progress*100)}% complete")
+                        
+                        if failed > 0:
+                            st.warning(f"{failed} job(s) failed")
+                    
+                    with col_actions:
+                        if status in ['completed', 'completed_with_errors']:
+                            if st.button("📋 View Reports", key=f"view_{batch['id']}", use_container_width=True):
+                                st.session_state.batch_view_id = batch['id']
+                                st.session_state.batch_subtab = "📋 View Reports"
+                                st.rerun()
+                        
+                        if status in ['draft', 'queued']:
+                            if st.button("❌ Cancel", key=f"cancel_{batch['id']}", use_container_width=True):
+                                BatchJobRepository.cancel_batch(batch['id'])
+                                st.rerun()
+                        
+                        if status in ['completed', 'completed_with_errors', 'cancelled', 'failed']:
+                            if st.button("🗑️ Delete", key=f"delete_{batch['id']}", use_container_width=True):
+                                BatchJobRepository.delete_batch(batch['id'])
+                                st.rerun()
+                    
+                    items = BatchJobRepository.get_batch_items(batch['id'])
+                    if items:
+                        st.markdown("**Job Details:**")
+                        item_data = []
+                        for item in items:
+                            item_status = item['status']
+                            item_emoji = {'pending': '⏸️', 'queued': '⏳', 'running': '🔄', 'completed': '✅', 'failed': '❌', 'cancelled': '⏹️'}.get(item_status, '❓')
+                            task_display = {'lstm_prediction': '🧠 LSTM', 'technical_analysis': '📊 Tech', 'pattern_detection': '👁 Pattern', 'agent_analysis': '🤖 AI'}.get(item['task_type'], item['task_type'])
+                            item_data.append({
+                                'Symbol': item['symbol'],
+                                'Task': task_display,
+                                'Status': f"{item_emoji} {item_status}",
+                                'Error': item.get('error_message', '')[:50] if item.get('error_message') else ''
+                            })
+                        st.dataframe(item_data, use_container_width=True, hide_index=True)
+    
+    elif st.session_state.batch_subtab == "📋 View Reports":
+        st.subheader("Analysis Reports")
+        
+        batches = BatchJobRepository.get_all_batches(status='completed', limit=20)
+        batches_with_errors = BatchJobRepository.get_all_batches(status='completed_with_errors', limit=10)
+        all_completed = batches + batches_with_errors
+        
+        if not all_completed:
+            st.info("No completed batches yet. Check the Queue Monitor for progress.")
+        else:
+            batch_options_list = [(b['id'], f"{b['name']} ({b['completed_at'][:10] if b['completed_at'] else 'N/A'})") for b in all_completed]
+            
+            default_idx = 0
+            if 'batch_view_id' in st.session_state:
+                for i, (bid, _) in enumerate(batch_options_list):
+                    if bid == st.session_state.batch_view_id:
+                        default_idx = i
+                        break
+            
+            selected_batch_id = st.selectbox(
+                "Select Batch",
+                options=[b[0] for b in batch_options_list],
+                format_func=lambda x: next((b[1] for b in batch_options_list if b[0] == x), x),
+                index=default_idx
+            )
+            
+            if selected_batch_id:
+                results = BatchJobRepository.get_batch_results(selected_batch_id)
+                batch_info = BatchJobRepository.get_batch(selected_batch_id)
+                
+                if batch_info:
+                    st.markdown(f"**Batch:** {batch_info['name']}")
+                    st.markdown(f"**Total Results:** {len(results)}")
+                
+                if not results:
+                    st.warning("No results found for this batch.")
+                else:
+                    symbols_in_results = list(set(r['symbol'] for r in results))
+                    
+                    for symbol in sorted(symbols_in_results):
+                        symbol_results = [r for r in results if r['symbol'] == symbol]
+                        
+                        with st.expander(f"📊 **{symbol}** - {len(symbol_results)} analysis results", expanded=False):
+                            for result in symbol_results:
+                                task_type = result['task_type']
+                                task_emoji = {'lstm_prediction': '🧠', 'technical_analysis': '📊', 'pattern_detection': '👁', 'agent_analysis': '🤖'}.get(task_type, '📋')
+                                task_name = {'lstm_prediction': 'LSTM Prediction', 'technical_analysis': 'Technical Analysis', 'pattern_detection': 'Pattern Detection', 'agent_analysis': 'AI Agent Analysis'}.get(task_type, task_type)
+                                
+                                st.markdown(f"#### {task_emoji} {task_name}")
+                                st.caption(f"Generated: {result['created_at']}")
+                                
+                                if result.get('summary'):
+                                    st.info(result['summary'])
+                                
+                                try:
+                                    report = json.loads(result.get('report_json', '{}'))
+                                    
+                                    if task_type == 'lstm_prediction':
+                                        col1, col2, col3 = st.columns(3)
+                                        with col1:
+                                            current = report.get('current_price')
+                                            st.metric("Current Price", f"${current:.2f}" if current else "N/A")
+                                        with col2:
+                                            preds = report.get('predictions', [])
+                                            if preds:
+                                                st.metric("Predicted (Last Day)", f"${preds[-1]:.2f}")
+                                        with col3:
+                                            change = report.get('price_change_pct')
+                                            direction = report.get('direction', 'neutral')
+                                            st.metric("Predicted Change", f"{change:+.2f}%" if change else "N/A", delta=direction.upper())
+                                        
+                                        if preds:
+                                            import plotly.graph_objects as go
+                                            fig = go.Figure()
+                                            fig.add_trace(go.Scatter(y=preds, mode='lines+markers', name='Prediction'))
+                                            fig.update_layout(title=f"{symbol} - {report.get('forecast_days', len(preds))} Day Forecast", xaxis_title="Days Ahead", yaxis_title="Price ($)", height=300)
+                                            st.plotly_chart(fig, use_container_width=True)
+                                    
+                                    elif task_type == 'technical_analysis':
+                                        indicators = report.get('indicators', {})
+                                        col1, col2, col3, col4 = st.columns(4)
+                                        with col1:
+                                            rsi = indicators.get('rsi')
+                                            rsi_label = "RSI"
+                                            if rsi:
+                                                if rsi > 70: rsi_label = "RSI (Overbought)"
+                                                elif rsi < 30: rsi_label = "RSI (Oversold)"
+                                            st.metric(rsi_label, f"{rsi:.1f}" if rsi else "N/A")
+                                        with col2:
+                                            macd = indicators.get('macd')
+                                            st.metric("MACD", f"{macd:.4f}" if macd else "N/A")
+                                        with col3:
+                                            sma20 = indicators.get('sma_20')
+                                            st.metric("SMA 20", f"${sma20:.2f}" if sma20 else "N/A")
+                                        with col4:
+                                            sma50 = indicators.get('sma_50')
+                                            st.metric("SMA 50", f"${sma50:.2f}" if sma50 else "N/A")
+                                    
+                                    elif task_type == 'pattern_detection':
+                                        patterns = report.get('patterns', [])
+                                        count = report.get('patterns_found', 0)
+                                        st.markdown(f"**Patterns Found:** {count}")
+                                        if patterns:
+                                            for p in patterns[:5]:
+                                                st.markdown(f"- {p}")
+                                        if report.get('note'):
+                                            st.caption(report['note'])
+                                    
+                                    elif task_type == 'agent_analysis':
+                                        if report.get('error'):
+                                            st.error(report['error'])
+                                        else:
+                                            agent_result = report.get('result', {})
+                                            if isinstance(agent_result, dict):
+                                                st.json(agent_result)
+                                            else:
+                                                st.markdown(str(agent_result))
+                                    
+                                    with st.expander("📄 Raw JSON"):
+                                        st.json(report)
+                                        
+                                except Exception as e:
+                                    st.error(f"Error parsing report: {e}")
+                                
+                                st.markdown("---")
 
 elif st.session_state.active_tab == "💡 Support":
     st.header("💡 Support & Community")
