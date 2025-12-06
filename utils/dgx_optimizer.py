@@ -3,6 +3,14 @@ DGX Spark Optimizer Module
 Optimized parallel processing for NVIDIA DGX Spark GB10.
 
 Based on: https://docs.nvidia.com/dgx/dgx-spark-porting-guide/optimization.html
+         https://docs.nvidia.com/dgx/dgx-spark-porting-guide/porting/software-requirements.html
+
+DGX Spark Software Stack:
+- Ubuntu 24.04 base with Linux v6.11 kernel
+- CUDA 13.0 toolkit with cuDNN and TensorRT-LLM
+- 128GB unified memory (shared CPU/GPU)
+- ARM Grace CPU (aarch64) + Blackwell GPU (compute cap 10.x)
+- RAPIDS stack: cuDF, cuML, cuGraph, XGBoost
 
 Key optimizations:
 - Parallel file I/O using ThreadPoolExecutor (I/O bound tasks)
@@ -10,6 +18,7 @@ Key optimizations:
 - Batch processing with optimal chunk sizes
 - NumPy vectorization for CPU calculations
 - Architecture-aware optimizations for ARM64 Grace CPU
+- Unified memory support for large dataset processing
 """
 
 import os
@@ -28,35 +37,133 @@ ARCH = platform.machine().lower()
 IS_ARM64 = ARCH in ('aarch64', 'arm64')
 IS_X86_64 = ARCH in ('x86_64', 'amd64')
 
-if IS_ARM64:
-    logger.info(f"Running on ARM64 architecture (DGX Spark compatible)")
-elif IS_X86_64:
-    logger.info(f"Running on x86_64 architecture")
-else:
-    logger.info(f"Running on {ARCH} architecture")
-
+# GPU detection flags
 GPU_AVAILABLE = False
 CUPY_AVAILABLE = False
 CUDF_AVAILABLE = False
+CUDA_VERSION = None
+GPU_NAME = None
+GPU_MEMORY_GB = 0
+COMPUTE_CAPABILITY = None
+IS_BLACKWELL = False  # Compute capability 10.x
+IS_HOPPER = False     # Compute capability 9.x
+IS_AMPERE = False     # Compute capability 8.x
+UNIFIED_MEMORY_AVAILABLE = False  # Will be detected dynamically
+UNIFIED_MEMORY_GB = 0  # Will be detected if available
 
+# DGX Spark detection - must verify with GPU info, not just ARM64
+# DGX Spark has ARM Grace CPU + Blackwell GPU (CC 10.x)
+IS_DGX_SPARK = False  # Will be set true only if we detect the full stack
+
+if IS_ARM64:
+    logger.info("Running on ARM64 architecture (DGX Spark compatible CPU)")
+elif IS_X86_64:
+    logger.info("Running on x86_64 architecture")
+else:
+    logger.info(f"Running on {ARCH} architecture")
+
+# Try to detect GPU via PyTorch first (more reliable for DGX Spark)
+try:
+    import torch
+    if torch.cuda.is_available():
+        GPU_AVAILABLE = True
+        GPU_NAME = torch.cuda.get_device_name(0)
+        props = torch.cuda.get_device_properties(0)
+        GPU_MEMORY_GB = props.total_memory / (1024**3)
+        COMPUTE_CAPABILITY = (props.major, props.minor)
+        
+        # Detect GPU generation
+        if props.major >= 10:
+            IS_BLACKWELL = True
+            logger.info(f"Blackwell GPU detected: {GPU_NAME} (CC {props.major}.{props.minor})")
+        elif props.major >= 9:
+            IS_HOPPER = True
+            logger.info(f"Hopper GPU detected: {GPU_NAME} (CC {props.major}.{props.minor})")
+        elif props.major >= 8:
+            IS_AMPERE = True
+            logger.info(f"Ampere GPU detected: {GPU_NAME} (CC {props.major}.{props.minor})")
+        else:
+            logger.info(f"GPU detected: {GPU_NAME} (CC {props.major}.{props.minor})")
+        
+        logger.info(f"GPU Memory: {GPU_MEMORY_GB:.1f}GB")
+        
+        # Try to get CUDA version
+        if hasattr(torch.version, 'cuda'):
+            CUDA_VERSION = torch.version.cuda
+            logger.info(f"CUDA Version: {CUDA_VERSION}")
+        
+        # Detect DGX Spark: ARM64 + Blackwell GPU = DGX Spark
+        # Also check for unified memory capability
+        if IS_ARM64 and IS_BLACKWELL:
+            IS_DGX_SPARK = True
+            # DGX Spark has 128GB unified memory
+            UNIFIED_MEMORY_GB = 128
+            UNIFIED_MEMORY_AVAILABLE = True
+            logger.info("DGX Spark configuration detected (ARM Grace + Blackwell GPU)")
+            logger.info(f"Unified Memory: {UNIFIED_MEMORY_GB}GB available")
+        elif IS_ARM64 and (IS_HOPPER or IS_AMPERE):
+            # Grace Hopper or other ARM+NVIDIA configurations
+            UNIFIED_MEMORY_AVAILABLE = True
+            # Estimate unified memory from GPU memory (typically shared)
+            UNIFIED_MEMORY_GB = int(GPU_MEMORY_GB) if GPU_MEMORY_GB > 0 else 0
+            logger.info(f"ARM64 + NVIDIA GPU detected (unified memory may be available)")
+except ImportError:
+    pass
+except Exception as e:
+    logger.debug(f"PyTorch GPU detection failed: {e}")
+
+# Try CuPy for GPU acceleration
 try:
     import cupy as cp
     CUPY_AVAILABLE = True
-    try:
-        cp.cuda.Device(0).compute_capability
-        GPU_AVAILABLE = True
+    if not GPU_AVAILABLE:
+        try:
+            device = cp.cuda.Device(0)
+            cc = device.compute_capability
+            COMPUTE_CAPABILITY = (int(cc[0]), int(cc[1]))
+            GPU_AVAILABLE = True
+            if COMPUTE_CAPABILITY[0] >= 10:
+                IS_BLACKWELL = True
+            elif COMPUTE_CAPABILITY[0] >= 9:
+                IS_HOPPER = True
+            elif COMPUTE_CAPABILITY[0] >= 8:
+                IS_AMPERE = True
+            logger.info("CuPy GPU acceleration available")
+        except:
+            logger.info("CuPy installed but no GPU detected")
+    else:
         logger.info("CuPy GPU acceleration available")
-    except:
-        logger.info("CuPy installed but no GPU detected")
 except ImportError:
     pass
 
+# Try RAPIDS cuDF for GPU-accelerated DataFrames
 try:
     import cudf
     CUDF_AVAILABLE = True
-    logger.info("cuDF available for GPU-accelerated DataFrames")
+    logger.info("cuDF (RAPIDS) available for GPU-accelerated DataFrames")
 except ImportError:
     pass
+
+
+def get_gpu_info() -> Dict:
+    """Get detailed GPU information for DGX Spark optimization"""
+    return {
+        'available': GPU_AVAILABLE,
+        'name': GPU_NAME,
+        'memory_gb': GPU_MEMORY_GB,
+        'compute_capability': COMPUTE_CAPABILITY,
+        'cuda_version': CUDA_VERSION,
+        'is_blackwell': IS_BLACKWELL,
+        'is_hopper': IS_HOPPER,
+        'is_ampere': IS_AMPERE,
+        'cupy_available': CUPY_AVAILABLE,
+        'cudf_available': CUDF_AVAILABLE,
+        'unified_memory_available': UNIFIED_MEMORY_AVAILABLE,
+        'unified_memory_gb': UNIFIED_MEMORY_GB,
+        'architecture': ARCH,
+        'is_arm64': IS_ARM64,
+        'is_dgx_spark': IS_DGX_SPARK
+    }
 
 
 def get_optimal_workers() -> int:

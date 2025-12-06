@@ -2,17 +2,30 @@
 DGX Spark GB10 Pattern Detector
 Optimized for Grace Blackwell Superchip Architecture
 Uses local YOLOv8 with CUDA acceleration and mixed precision
+
+DGX Spark Software Stack Optimizations:
+- CUDA 13.0 with cuDNN and TensorRT-LLM
+- Blackwell GPU (compute capability 10.x)
+- 128GB unified memory for large model loading
+- Mixed precision (FP16/BF16) inference
+- TensorFloat-32 matmul acceleration
 """
 
 import cv2
 import numpy as np
 import os
 import time
+import platform
 from datetime import datetime
 from pathlib import Path
 from PIL import Image
 import io
 from typing import Optional, Dict, Any
+
+# Architecture detection
+ARCH = platform.machine().lower()
+IS_ARM64 = ARCH in ('aarch64', 'arm64')
+# Note: IS_DGX_SPARK is set dynamically in dgx_optimizer.py based on ARM64 + Blackwell GPU detection
 
 try:
     from ultralytics import YOLO
@@ -62,26 +75,53 @@ class PatternDetector:
                 gpu_name = torch.cuda.get_device_name(0)
                 gpu_props = torch.cuda.get_device_properties(0)
                 compute_cap = gpu_props.major, gpu_props.minor
-                print(f"✓ CUDA GPU detected: {gpu_name}")
+                
+                # Detect GPU generation for optimizations
+                is_blackwell = compute_cap[0] >= 10  # Blackwell: CC 10.x
+                is_hopper = compute_cap[0] == 9      # Hopper: CC 9.x
+                is_ampere = compute_cap[0] == 8      # Ampere: CC 8.x
+                
+                if is_blackwell:
+                    print(f"✓ Blackwell GPU detected: {gpu_name}")
+                elif is_hopper:
+                    print(f"✓ Hopper GPU detected: {gpu_name}")
+                elif is_ampere:
+                    print(f"✓ Ampere GPU detected: {gpu_name}")
+                else:
+                    print(f"✓ CUDA GPU detected: {gpu_name}")
+                    
                 print(f"  GPU Memory: {gpu_props.total_memory / 1e9:.2f} GB")
                 print(f"  Compute Capability: {compute_cap[0]}.{compute_cap[1]}")
+                
+                # DGX Spark unified memory info (only show if ARM64 + Blackwell)
+                if IS_ARM64 and is_blackwell:
+                    print("  DGX Spark: 128GB unified memory available")
                 
                 # Only enable cuDNN benchmark for compatible GPUs
                 if hasattr(torch.backends, 'cudnn') and torch.backends.cudnn.is_available():
                     torch.backends.cudnn.benchmark = True
                     print("✓ cuDNN benchmark mode enabled")
                 
-                # Enable TensorFloat-32 only on Ampere (8.x) or newer GPUs
-                # Blackwell is compute capability 10.x, Hopper is 9.x, Ampere is 8.x
+                # Enable TensorFloat-32 on Ampere+ GPUs (8.x, 9.x, 10.x)
+                # Blackwell has enhanced TF32 performance
                 if compute_cap[0] >= 8:
                     torch.set_float32_matmul_precision('high')
-                    print(f"✓ TensorFloat-32 matmul enabled (Ampere+ GPU detected)")
+                    if is_blackwell:
+                        print("✓ TensorFloat-32 matmul enabled (Blackwell enhanced)")
+                    else:
+                        print("✓ TensorFloat-32 matmul enabled")
+                
+                # Blackwell-specific: Enable BFloat16 for better precision
+                if is_blackwell and hasattr(torch, 'bfloat16'):
+                    print("✓ BFloat16 support available (Blackwell)")
                 
                 if hasattr(torch.cuda, 'empty_cache'):
                     torch.cuda.empty_cache()
                     print("✓ CUDA cache cleared")
             else:
                 print("ℹ CUDA not available, using CPU (pattern detection will be slower)")
+                if IS_ARM64:
+                    print("  Note: ARM CPU will be used for processing")
             
             # Load model with priority:
             # 1. User-provided custom path
