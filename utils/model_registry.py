@@ -153,14 +153,14 @@ class ModelRegistry:
         model_id = str(uuid.uuid4())[:8]
         models_dir = get_models_dir()
         
-        model_path = os.path.join(models_dir, f"{model_id}_model")
         scaler_path = os.path.join(models_dir, f"{model_id}_scaler.pkl")
         history_path = os.path.join(models_dir, f"{model_id}_history.json") if history else None
         
         if model_type == 'xgboost':
-            model.save_model(f"{model_path}.json")
-            model_path = f"{model_path}.json"
+            model_path = os.path.join(models_dir, f"{model_id}_model.json")
+            model.save_model(model_path)
         else:
+            model_path = os.path.join(models_dir, f"{model_id}_model.keras")
             model.save(model_path)
         
         with open(scaler_path, 'wb') as f:
