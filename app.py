@@ -698,42 +698,6 @@ with st.sidebar:
     
     st.markdown("---")
     
-    # DGX Spark system status - show target platform and current environment
-    st.markdown("### 🚀 DGX Spark GB10")
-    
-    try:
-        from utils.dgx_optimizer import (
-            IS_DGX_SPARK, IS_ARM64, IS_BLACKWELL, IS_HOPPER, IS_AMPERE,
-            GPU_AVAILABLE, GPU_NAME, ARCH
-        )
-        
-        if IS_DGX_SPARK:
-            # Running on actual DGX Spark hardware
-            st.success("✅ DGX Spark Active")
-            st.caption("ARM Grace CPU + Blackwell GPU")
-            if GPU_NAME:
-                st.success(f"🎮 {GPU_NAME}")
-        elif IS_ARM64 and IS_BLACKWELL:
-            st.success("✅ Blackwell GPU on ARM")
-            st.caption("DGX Spark compatible")
-        elif GPU_AVAILABLE:
-            # GPU available but not DGX Spark
-            st.info(f"🎮 GPU Mode")
-            if GPU_NAME:
-                st.caption(f"{GPU_NAME}")
-            st.caption("Full features on DGX Spark")
-        else:
-            # Development/testing mode on x86_64
-            st.info("💻 Development Mode")
-            st.caption(f"Current: {ARCH.upper()}")
-            st.caption("Optimized for DGX Spark")
-    except ImportError:
-        st.info("💻 CPU Mode")
-        st.caption("Optimized for DGX Spark")
-    
-    st.markdown("---")
-    st.markdown("### 🌐 Backend API Status")
-    
     @st.cache_data(ttl=30)
     def check_backend_api():
         """Check if backend APIs are accessible"""
@@ -762,60 +726,87 @@ with st.sidebar:
         
         return results
     
+    try:
+        from utils.dgx_optimizer import (
+            IS_DGX_SPARK, IS_ARM64, IS_BLACKWELL, IS_HOPPER, IS_AMPERE,
+            GPU_AVAILABLE, GPU_NAME, ARCH
+        )
+        dgx_available = True
+    except ImportError:
+        dgx_available = False
+        IS_DGX_SPARK = False
+        IS_ARM64 = False
+        IS_BLACKWELL = False
+        GPU_AVAILABLE = False
+        GPU_NAME = None
+        ARCH = "unknown"
+    
     api_status = check_backend_api()
+    ollama_ok = api_status.get("ollama", {}).get("status") == "connected"
+    thor_ok = api_status.get("thor_api", {}).get("status") == "connected"
     
-    if api_status.get("ollama", {}).get("status") == "connected":
-        model_count = api_status["ollama"].get("models", 0)
-        st.success(f"🟢 Ollama: Connected ({model_count} models)")
+    if IS_DGX_SPARK:
+        status_icon = "🚀"
+        status_text = "DGX Spark Active"
+    elif GPU_AVAILABLE:
+        status_icon = "🎮"
+        status_text = "GPU Mode"
     else:
-        st.error("🔴 Ollama: Disconnected")
+        status_icon = "💻"
+        status_text = "CPU Mode"
     
-    if api_status.get("thor_api", {}).get("status") == "connected":
-        st.success("🟢 Thor API: Connected")
-    else:
-        st.error("🔴 Thor API: Disconnected")
+    api_count = sum([ollama_ok, thor_ok])
+    api_text = f"{api_count}/2 APIs"
     
-    st.caption("Jetson Thor via Cloudflare Tunnel")
+    st.markdown(f"### {status_icon} {status_text} | {api_text}")
     
-    st.markdown("---")
-    st.markdown("### ⚡ Local Processing")
-    st.info("🔒 **100% Local** - Zero Cloud Latency")
-    st.caption("✓ ML Training\n✓ Predictions\n✓ Vision Detection")
-    
-    st.markdown("---")
-    st.markdown("### About")
-    st.markdown("""
-    This AI-powered dashboard helps you:
-    - Clean and prepare stock data
-    - Visualize market trends
-    - Train LSTM models
-    - Generate predictions
-    - Analyze trading signals
-    """)
-    
-    st.markdown("---")
-    st.markdown("### Features")
-    st.markdown("""
-    ✓ AI-powered CSV cleaning  
-    ✓ Technical indicators  
-    ✓ AI pattern detection  
-    ✓ LSTM predictions  
-    ✓ Multi-day forecasts  
-    ✓ Monte Carlo uncertainty  
-    """)
+    with st.expander("System Details", expanded=False):
+        st.markdown("**Hardware**")
+        if IS_DGX_SPARK:
+            st.caption("✅ DGX Spark GB10 (ARM Grace + Blackwell)")
+        elif IS_ARM64 and IS_BLACKWELL:
+            st.caption("✅ ARM + Blackwell GPU")
+        elif GPU_AVAILABLE and GPU_NAME:
+            st.caption(f"🎮 {GPU_NAME}")
+        else:
+            st.caption(f"💻 {ARCH.upper()} CPU")
+        
+        st.markdown("**APIs**")
+        if ollama_ok:
+            model_count = api_status["ollama"].get("models", 0)
+            st.caption(f"🟢 Ollama ({model_count} models)")
+        else:
+            st.caption("🔴 Ollama: Disconnected")
+        
+        if thor_ok:
+            st.caption("🟢 Thor API")
+        else:
+            st.caption("🔴 Thor API: Disconnected")
+        
+        st.markdown("**Processing**")
+        st.caption("🔒 100% Local • Zero Latency")
     
     st.markdown("---")
-    st.warning("⚠️ **DISCLAIMER**")
-    st.markdown("""
-    **For Testing & Educational Purposes Only**
     
-    This application is designed for data analysis and testing purposes only. 
-    The creator of this project is **NOT responsible** for any financial decisions, 
-    predictions, or actions taken by users based on information from this site.
+    with st.expander("About & Features", expanded=False):
+        st.markdown("""
+        **AI Stock Predictor** helps you:
+        - Fetch & clean market data
+        - Visualize trends & indicators
+        - Train LSTM neural networks
+        - Generate multi-day forecasts
+        - Detect chart patterns (YOLOv8)
+        - Monte Carlo uncertainty
+        """)
     
-    **Not Financial Advice:** Do not use this tool as the sole basis for investment decisions. 
-    Always consult with qualified financial professionals before making any trading decisions.
-    """)
+    with st.expander("⚠️ Disclaimer", expanded=False):
+        st.markdown("""
+        **For Testing & Educational Purposes Only**
+        
+        Not financial advice. The creator is NOT responsible 
+        for any decisions based on this tool. Consult qualified 
+        professionals before trading.
+        """)
 
 st.title("🤖 AI Stock Market Prediction Dashboard")
 st.markdown("*Powered by LSTM Neural Networks with Monte Carlo Dropout*")
