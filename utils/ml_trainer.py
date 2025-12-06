@@ -9,6 +9,31 @@ import json
 import os
 import xgboost as xgb
 
+def get_xgboost_device():
+    """
+    Get the optimal XGBoost device and tree_method for DGX Spark.
+    
+    On DGX Spark GB10 with CUDA 13.0, use GPU acceleration.
+    Returns: (device, tree_method) tuple
+    """
+    try:
+        from utils.dgx_optimizer import GPU_AVAILABLE, IS_DGX_SPARK
+        if GPU_AVAILABLE:
+            return ('cuda', 'hist')
+        else:
+            return ('cpu', 'hist')
+    except ImportError:
+        pass
+    
+    try:
+        import torch
+        if torch.cuda.is_available():
+            return ('cuda', 'hist')
+    except ImportError:
+        pass
+    
+    return ('cpu', 'hist')
+
 class ModelTrainer:
     """
     ML Model Trainer optimized for NVIDIA DGX Spark GB10
@@ -192,6 +217,95 @@ class ModelTrainer:
                 'model': model,
                 'history': history.history,
                 'test_score': model.evaluate(X_test, y_test, verbose=0)
+            }
+            
+        except Exception as e:
+            return {
+                'success': False,
+                'error': str(e)
+            }
+    
+    def train_xgboost_model(self, df, config, progress_bar=None, status_text=None):
+        """
+        Train an XGBoost model with GPU acceleration on DGX Spark.
+        
+        Uses device='cuda' and tree_method='hist' when GPU is available.
+        This provides significant speedup for gradient boosting on large datasets.
+        
+        Args:
+            df: DataFrame with stock price data
+            config: Training configuration dict
+            progress_bar: Optional Streamlit progress bar
+            status_text: Optional Streamlit status text widget
+            
+        Returns:
+            Dict with model, predictions, and metrics
+        """
+        try:
+            lookback = config.get('lookback', 60)
+            n_estimators = config.get('n_estimators', 100)
+            max_depth = config.get('max_depth', 6)
+            learning_rate = config.get('learning_rate', 0.1)
+            
+            device, tree_method = get_xgboost_device()
+            
+            if status_text:
+                status_text.text(f"Preparing data (lookback={lookback})...")
+            
+            data = df[['close']].values
+            scaled_data = self.scaler.fit_transform(data)
+            
+            X, y = [], []
+            for i in range(lookback, len(scaled_data)):
+                X.append(scaled_data[i-lookback:i, 0])
+                y.append(scaled_data[i, 0])
+            
+            X, y = np.array(X), np.array(y)
+            
+            split = int(0.8 * len(X))
+            X_train, X_test = X[:split], X[split:]
+            y_train, y_test = y[:split], y[split:]
+            
+            if status_text:
+                device_name = "GPU (CUDA)" if device == 'cuda' else "CPU"
+                status_text.text(f"Training XGBoost on {device_name}...")
+            
+            model = xgb.XGBRegressor(
+                n_estimators=n_estimators,
+                max_depth=max_depth,
+                learning_rate=learning_rate,
+                device=device,
+                tree_method=tree_method,
+                objective='reg:squarederror',
+                random_state=42
+            )
+            
+            model.fit(
+                X_train, y_train,
+                eval_set=[(X_test, y_test)],
+                verbose=False
+            )
+            
+            if progress_bar:
+                progress_bar.progress(1.0)
+            
+            y_pred = model.predict(X_test)
+            mse = np.mean((y_test - y_pred) ** 2)
+            mae = np.mean(np.abs(y_test - y_pred))
+            
+            if status_text:
+                status_text.text(f"Training complete! MSE: {mse:.6f}, MAE: {mae:.6f}")
+            
+            return {
+                'success': True,
+                'model': model,
+                'model_type': 'xgboost',
+                'device': device,
+                'predictions': y_pred,
+                'actuals': y_test,
+                'mse': mse,
+                'mae': mae,
+                'test_score': [mse, mae]
             }
             
         except Exception as e:
