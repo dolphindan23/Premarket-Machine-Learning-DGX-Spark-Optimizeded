@@ -76,9 +76,33 @@ The `utils/market_intelligence.py` module uses Alpha Vantage for real-time top g
 - **Session State Caching**: Date ranges and user preferences are stored in `st.session_state` to persist within a session without repeated computation.
 - **Note**: The Live Market Sentiment treemap was temporarily removed from Quick Start to resolve a rendering persistence bug where Plotly charts would ghost across tab switches.
 
-### DGX Spark Optimization
-- **Parallel CSV Processing**: `NASDAQOptimizedProcessor` in `utils/dgx_optimizer.py` uses `ThreadPoolExecutor` for parallel file I/O operations.
-- **Optional GPU Acceleration**: CuPy/cuDF can be enabled for DataFrame operations when running on NVIDIA hardware.
+### DGX Spark Software Stack Optimization
+Based on [NVIDIA DGX Spark Porting Guide](https://docs.nvidia.com/dgx/dgx-spark-porting-guide/porting/software-requirements.html):
+
+**Target Hardware:**
+- **CPU**: ARM Grace CPU (aarch64) with hybrid P-cores (4.175GHz) and E-cores (2.8GHz)
+- **GPU**: Blackwell architecture (compute capability 10.x)
+- **Memory**: 128GB unified memory (shared CPU/GPU pool)
+- **CUDA**: Version 13.0 with cuDNN and TensorRT-LLM
+
+**Implementation in `utils/dgx_optimizer.py`:**
+- **Architecture Detection**: `IS_ARM64`, `IS_DGX_SPARK` flags detect ARM Grace CPU
+- **GPU Generation Detection**: `IS_BLACKWELL`, `IS_HOPPER`, `IS_AMPERE` flags for compute capability
+- **Unified Memory**: 128GB shared memory pool for large dataset processing
+- **Parallel CSV Processing**: `ThreadPoolExecutor` for concurrent file I/O operations
+- **GPU Acceleration**: Optional CuPy/cuDF for RAPIDS-compatible operations
+- **get_gpu_info()**: Returns detailed GPU and system configuration
+
+**Implementation in `utils/pattern_detector.py`:**
+- **TensorFloat-32**: Enabled for Ampere+ GPUs (compute capability 8.x+)
+- **BFloat16**: Available on Blackwell for enhanced precision
+- **cuDNN Benchmark**: Auto-tuning for optimal convolution algorithms
+- **Mixed Precision**: FP16 inference for faster YOLOv8 pattern detection
+
+**RAPIDS Stack Support:**
+- cuDF for GPU-accelerated DataFrames
+- cuML for GPU machine learning
+- XGBoost with `tree_method='gpu_hist'` when CUDA available
 
 ### Tab Navigation
 - **Scroll Reset**: JavaScript injection resets scroll position when switching between tabs for consistent user experience.

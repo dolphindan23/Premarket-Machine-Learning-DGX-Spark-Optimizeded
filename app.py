@@ -698,22 +698,56 @@ with st.sidebar:
     
     st.markdown("---")
     
-    st.markdown("### 🚀 DGX Spark GB10 System")
-    st.success("✅ Grace Blackwell Superchip")
-    st.caption("ARM Grace CPU + Blackwell GPU")
-    
-    # Check GPU availability without initializing full PatternDetector
+    # Dynamic system status based on actual hardware detection
     try:
-        import torch
-        if torch.cuda.is_available():
-            st.success(f"🎮 GPU: {torch.cuda.get_device_name(0)}")
-            st.caption("CUDA-accelerated ML & Vision")
+        from utils.dgx_optimizer import (
+            IS_DGX_SPARK, IS_ARM64, IS_BLACKWELL, IS_HOPPER, IS_AMPERE,
+            GPU_AVAILABLE, GPU_NAME
+        )
+        
+        st.markdown("### 🚀 System Status")
+        
+        if IS_DGX_SPARK:
+            st.success("✅ DGX Spark Detected")
+            st.caption("ARM Grace CPU + Blackwell GPU")
+        elif IS_ARM64:
+            if IS_BLACKWELL:
+                st.success("✅ Blackwell GPU")
+            elif IS_HOPPER:
+                st.success("✅ Hopper GPU")
+            elif IS_AMPERE:
+                st.success("✅ Ampere GPU")
+            else:
+                st.info("💻 ARM64 CPU")
+            st.caption("ARM architecture detected")
         else:
-            st.info("💻 CPU Mode")
-            st.caption("GPU will be available on DGX Spark")
+            # x86_64 or other architecture
+            if IS_BLACKWELL:
+                st.success("✅ Blackwell GPU")
+                st.caption("x86_64 + Blackwell GPU")
+            elif IS_HOPPER:
+                st.success("✅ Hopper GPU")
+                st.caption("x86_64 + Hopper GPU")
+            elif IS_AMPERE:
+                st.success("✅ Ampere GPU")
+                st.caption("x86_64 + Ampere GPU")
+            elif GPU_AVAILABLE:
+                st.success(f"✅ GPU Available")
+                st.caption("x86_64 + NVIDIA GPU")
+            else:
+                st.info("💻 CPU Mode")
+                st.caption("x86_64 processing")
+        
+        # Show GPU info if available
+        if GPU_AVAILABLE and GPU_NAME:
+            st.success(f"🎮 {GPU_NAME}")
+            st.caption("CUDA-accelerated ML & Vision")
+        elif not GPU_AVAILABLE:
+            st.caption("GPU acceleration not available")
     except ImportError:
+        st.markdown("### 🚀 System Status")
         st.info("💻 CPU Mode")
-        st.caption("PyTorch will be available on DGX Spark")
+        st.caption("DGX optimizer not loaded")
     
     st.markdown("---")
     st.markdown("### 🌐 Backend API Status")
@@ -5000,16 +5034,23 @@ elif st.session_state.active_tab == "⚙️ Settings":
         render_settings_ui()
     
     elif st.session_state.settings_subtab == "🖥️ System Status":
-        st.subheader("🖥️ DGX Spark System Status")
+        st.subheader("🖥️ System Status")
         st.markdown("Monitor your system's hardware acceleration and processing capabilities.")
         st.markdown("---")
         
         try:
             from utils.dgx_optimizer import (
                 GPU_AVAILABLE, CUPY_AVAILABLE, CUDF_AVAILABLE,
-                IS_ARM64, IS_X86_64, ARCH,
+                IS_ARM64, IS_X86_64, ARCH, IS_DGX_SPARK,
+                IS_BLACKWELL, IS_HOPPER, IS_AMPERE,
+                GPU_NAME, GPU_MEMORY_GB, CUDA_VERSION, COMPUTE_CAPABILITY,
+                UNIFIED_MEMORY_AVAILABLE, UNIFIED_MEMORY_GB, get_gpu_info,
                 get_optimal_workers, get_nasdaq_processor
             )
+            
+            # DGX Spark banner
+            if IS_DGX_SPARK:
+                st.success("🚀 Running on DGX Spark compatible hardware (ARM Grace CPU)")
             
             col1, col2, col3 = st.columns(3)
             
@@ -5025,28 +5066,52 @@ elif st.session_state.active_tab == "⚙️ Settings":
                 
                 # Show architecture info
                 if IS_ARM64:
-                    st.success(f"Architecture: ARM64")
-                    st.caption("DGX Spark compatible")
+                    st.success("Architecture: ARM64")
+                    st.caption("ARM Grace CPU (DGX Spark)")
                 else:
-                    st.info(f"Architecture: {ARCH}")
+                    st.info(f"Architecture: {ARCH.upper()}")
                     st.caption("Standard x86_64 processing")
+                
+                # Unified memory info (only show if actually detected)
+                if UNIFIED_MEMORY_AVAILABLE and UNIFIED_MEMORY_GB > 0:
+                    st.metric("Unified Memory", f"{UNIFIED_MEMORY_GB} GB")
+                    st.caption("Shared CPU/GPU memory pool")
             
             with col2:
                 st.markdown("### 🎮 GPU Acceleration")
                 if GPU_AVAILABLE:
-                    st.success("GPU Available")
-                    st.caption("CuPy CUDA acceleration active")
+                    # Show GPU generation
+                    if IS_BLACKWELL:
+                        st.success("Blackwell GPU")
+                        st.caption("Compute Capability 10.x")
+                    elif IS_HOPPER:
+                        st.success("Hopper GPU")
+                        st.caption("Compute Capability 9.x")
+                    elif IS_AMPERE:
+                        st.success("Ampere GPU")
+                        st.caption("Compute Capability 8.x")
+                    else:
+                        st.success("GPU Available")
+                    
+                    if GPU_NAME:
+                        st.info(f"GPU: {GPU_NAME}")
+                    if GPU_MEMORY_GB > 0:
+                        st.metric("GPU Memory", f"{GPU_MEMORY_GB:.1f} GB")
+                    if CUDA_VERSION:
+                        st.caption(f"CUDA {CUDA_VERSION}")
                 else:
                     st.warning("GPU Not Available")
                     st.caption("Using CPU-optimized processing")
                 
+                # Show library status
+                st.markdown("**Libraries:**")
                 if CUPY_AVAILABLE:
-                    st.info("CuPy: Installed")
+                    st.caption("CuPy: Installed")
                 else:
                     st.caption("CuPy: Not installed")
                     
                 if CUDF_AVAILABLE:
-                    st.info("cuDF: Installed")
+                    st.caption("cuDF (RAPIDS): Installed")
                 else:
                     st.caption("cuDF: Not installed")
             
@@ -5075,36 +5140,52 @@ elif st.session_state.active_tab == "⚙️ Settings":
             
             st.markdown("---")
             
+            # GPU generation-specific features table
+            gpu_gen = "Blackwell" if IS_BLACKWELL else ("Hopper" if IS_HOPPER else ("Ampere" if IS_AMPERE else "N/A"))
+            tf32_status = "Active" if (IS_BLACKWELL or IS_HOPPER or IS_AMPERE) else "N/A"
+            bf16_status = "Active" if IS_BLACKWELL else ("Available" if IS_HOPPER else "N/A")
+            unified_mem_status = f"Active ({UNIFIED_MEMORY_GB}GB)" if UNIFIED_MEMORY_AVAILABLE else "N/A"
+            
             st.markdown("### 🚀 DGX Spark Optimization Features")
-            st.markdown("""
+            st.markdown(f"""
             This application is optimized for **NVIDIA DGX Spark GB10** with:
             
             | Feature | Description | Status |
             |---------|-------------|--------|
-            | **Parallel File I/O** | ThreadPoolExecutor for concurrent CSV reads | Active |
-            | **NumPy Vectorization** | Efficient array operations for calculations | Active |
-            | **CuPy GPU Acceleration** | CUDA-accelerated array operations | """ + ("Active" if GPU_AVAILABLE else "CPU Fallback") + """ |
-            | **cuDF DataFrames** | GPU-accelerated pandas operations | """ + ("Available" if CUDF_AVAILABLE else "Not Installed") + """ |
-            | **Unified Memory (UMA)** | Shared CPU/GPU memory on DGX Spark | Supported |
+            | **GPU Generation** | {gpu_gen} architecture | {"Active" if GPU_AVAILABLE else "CPU Mode"} |
+            | **TensorFloat-32** | Accelerated FP32 matmul | {tf32_status} |
+            | **BFloat16** | Enhanced precision format | {bf16_status} |
+            | **Unified Memory** | Shared CPU/GPU memory | {unified_mem_status} |
+            | **Parallel File I/O** | ThreadPoolExecutor concurrent reads | Active |
+            | **CuPy Acceleration** | CUDA-accelerated arrays | {"Active" if GPU_AVAILABLE else "CPU Fallback"} |
+            | **cuDF DataFrames** | GPU-accelerated pandas | {"Available" if CUDF_AVAILABLE else "Not Installed"} |
             
-            **Optimization Guide:** [NVIDIA DGX Spark Porting Guide](https://docs.nvidia.com/dgx/dgx-spark-porting-guide/optimization.html)
+            **Documentation:** [NVIDIA DGX Spark Porting Guide](https://docs.nvidia.com/dgx/dgx-spark-porting-guide/optimization.html)
             """)
             
-            with st.expander("📖 About DGX Spark Optimizations"):
+            with st.expander("📖 About DGX Spark Software Stack"):
                 st.markdown("""
+                **DGX Spark Software Stack (per NVIDIA docs):**
+                
+                - **OS:** Ubuntu 24.04 with Linux v6.11 kernel
+                - **CUDA:** Version 13.0 with cuDNN and TensorRT-LLM
+                - **Memory:** 128GB unified memory (shared CPU/GPU)
+                - **CPU:** ARM Grace (aarch64) with hybrid P-cores/E-cores
+                - **GPU:** Blackwell architecture (compute capability 10.x)
+                
+                **RAPIDS Stack:**
+                - cuDF - GPU-accelerated DataFrames
+                - cuML - GPU machine learning
+                - cuGraph - GPU graph analytics
+                - XGBoost - GPU gradient boosting
+                
                 **Why Parallel Processing?**
                 
-                The NASDAQ dataset contains 3,300+ individual stock CSV files. Processing them sequentially 
-                would be slow. Our implementation uses:
+                The NASDAQ dataset contains 3,300+ individual stock CSV files. Our implementation uses:
                 
                 1. **ThreadPoolExecutor** - Reads multiple files concurrently (I/O bound tasks)
                 2. **NumPy argpartition** - O(n) algorithm to find top N gainers/losers
                 3. **CuPy (when available)** - GPU-accelerated sorting for large datasets
-                
-                **DGX Spark Architecture:**
-                - Hybrid CPU with P-cores (performance) and E-cores (efficiency)
-                - Up to 10 cores per cluster (2 clusters)
-                - Unified Memory Architecture (UMA) - GPU shares system memory
                 
                 This design allows processing thousands of files in seconds instead of minutes.
                 """)
