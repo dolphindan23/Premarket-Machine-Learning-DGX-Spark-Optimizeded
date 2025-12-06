@@ -110,3 +110,11 @@ Based on [NVIDIA DGX Spark Porting Guide](https://docs.nvidia.com/dgx/dgx-spark-
 ### Tab Navigation
 - **Scroll Reset**: JavaScript injection resets scroll position when switching between tabs for consistent user experience.
 - **Subtab Persistence**: All subtab selections (Market Overview, Get Data, Technical Charts, Predictions, Market Insights, AI Agents, Settings, Support) persist when navigating between main tabs. Uses session-state-backed radios without widget keys to avoid Streamlit's internal state conflicts.
+
+### Sidebar Optimization (December 2025)
+- **Consolidated Status Display**: Single-line system status showing mode icon + text + API count (e.g., "🚀 DGX Spark Active | 2/2 APIs")
+- **Collapsible Sections**: Three expanders (all collapsed by default):
+  - **System Details**: Hardware info, API connection status, processing mode
+  - **About & Features**: Application capabilities summary
+  - **Disclaimer**: Legal/educational use notice
+- **Reduced Visual Noise**: Eliminated stacked status banners in favor of compact summary with expandable details
