@@ -413,6 +413,27 @@ if 'theme' not in st.session_state:
 if 'active_tab' not in st.session_state:
     st.session_state.active_tab = "📚 How to Use"
 
+if 'get_data_subtab' not in st.session_state:
+    st.session_state.get_data_subtab = "🌐 Fetch Live Data"
+
+if 'fetch_subtab' not in st.session_state:
+    st.session_state.fetch_subtab = "🔍 Search & Fetch"
+
+if 'charts_subtab' not in st.session_state:
+    st.session_state.charts_subtab = "📊 Multi-Graph Dashboard"
+
+if 'predictions_subtab' not in st.session_state:
+    st.session_state.predictions_subtab = "🧠 Train Model"
+
+if 'insights_subtab' not in st.session_state:
+    st.session_state.insights_subtab = "🤖 AI Market Analysis"
+
+if 'agents_subtab' not in st.session_state:
+    st.session_state.agents_subtab = "🤖 Multi-Agent Analysis"
+
+if 'settings_subtab' not in st.session_state:
+    st.session_state.settings_subtab = "🔑 API Keys"
+
 def init_alpha_data():
     """Initialize unified Alpha Vantage data bundle for persistent cross-tab access"""
     if 'alpha_data' not in st.session_state:
@@ -919,9 +940,21 @@ elif st.session_state.active_tab == "📥 Get Data":
     st.header("📥 Get Data")
     show_data_indicator()
     
-    get_data_tab1, get_data_tab2, get_data_tab3 = st.tabs(["🌐 Fetch Live Data", "📤 Upload CSV File", "📊 Kaggle Datasets"])
+    get_data_options = ["🌐 Fetch Live Data", "📤 Upload CSV File", "📊 Kaggle Datasets"]
+    current_index = get_data_options.index(st.session_state.get_data_subtab) if st.session_state.get_data_subtab in get_data_options else 0
+    selected_subtab = st.radio(
+        "Select Data Source",
+        get_data_options,
+        index=current_index,
+        horizontal=True,
+        label_visibility='collapsed'
+    )
+    if selected_subtab != st.session_state.get_data_subtab:
+        st.session_state.get_data_subtab = selected_subtab
+        st.rerun()
+    st.markdown("---")
     
-    with get_data_tab1:
+    if st.session_state.get_data_subtab == "🌐 Fetch Live Data":
         st.subheader("🌐 Fetch Live Stock Data")
         st.markdown("*Get real-time and historical data from Alpha Vantage*")
         
@@ -961,9 +994,21 @@ elif st.session_state.active_tab == "📥 Get Data":
         st.markdown("---")
         
         if fetcher:
-            fetch_tab1, fetch_tab2, fetch_tab3 = st.tabs(["🔍 Search & Fetch", "📈 Real-Time Quote", "🏢 Company Info"])
+            fetch_options = ["🔍 Search & Fetch", "📈 Real-Time Quote", "🏢 Company Info"]
+            fetch_index = fetch_options.index(st.session_state.fetch_subtab) if st.session_state.fetch_subtab in fetch_options else 0
+            selected_fetch = st.radio(
+                "Alpha Vantage Options",
+                fetch_options,
+                index=fetch_index,
+                horizontal=True,
+                label_visibility='collapsed'
+            )
+            if selected_fetch != st.session_state.fetch_subtab:
+                st.session_state.fetch_subtab = selected_fetch
+                st.rerun()
+            st.markdown("")
         
-            with fetch_tab1:
+            if st.session_state.fetch_subtab == "🔍 Search & Fetch":
                 st.markdown("### 🔍 Search for Stocks")
             
                 col_search, col_fetch = st.columns([1, 1])
@@ -1097,7 +1142,7 @@ elif st.session_state.active_tab == "📥 Get Data":
                                 except Exception as e:
                                     st.error(f"❌ Unexpected error: {str(e)}")
         
-            with fetch_tab2:
+            elif st.session_state.fetch_subtab == "📈 Real-Time Quote":
                 st.markdown("### 📈 Real-Time Quote")
             
                 default_quote_symbol = st.session_state.alpha_data['symbol']
@@ -1154,7 +1199,7 @@ elif st.session_state.active_tab == "📥 Get Data":
                             except Exception as e:
                                 st.error(f"❌ Unexpected error: {str(e)}")
         
-            with fetch_tab3:
+            elif st.session_state.fetch_subtab == "🏢 Company Info":
                 st.markdown("### 🏢 Company Overview")
             
                 default_overview_symbol = st.session_state.alpha_data['symbol']
@@ -1273,7 +1318,7 @@ elif st.session_state.active_tab == "📥 Get Data":
             - Visit: https://www.alphavantage.co/premium/
             """)
     
-    with get_data_tab2:
+    elif st.session_state.get_data_subtab == "📤 Upload CSV File":
         st.subheader("📤 Smart CSV Upload & Cleaning")
         st.markdown("Upload any CSV file with stock data. The AI agent will automatically identify and extract the required columns.")
         
@@ -1417,7 +1462,7 @@ elif st.session_state.active_tab == "📥 Get Data":
         st.markdown("---")
         render_education_section(get_data_education())
     
-    with get_data_tab3:
+    elif st.session_state.get_data_subtab == "📊 Kaggle Datasets":
         st.subheader("📊 Kaggle Daily Datasets")
         st.markdown("*Auto-updated S&P 100, MAANG, and NASDAQ historical data from Kaggle*")
         
@@ -1822,12 +1867,21 @@ elif st.session_state.active_tab == "📊 Technical Charts":
     show_data_indicator()
     st.markdown("---")
     
-    charts_tab1, charts_tab2 = st.tabs([
-        "📊 Data Explorer", 
-        "👁 Pattern Detection"
-    ])
+    charts_options = ["📊 Data Explorer", "👁 Pattern Detection"]
+    charts_index = charts_options.index(st.session_state.charts_subtab) if st.session_state.charts_subtab in charts_options else 0
+    selected_charts = st.radio(
+        "Chart Options",
+        charts_options,
+        index=charts_index,
+        horizontal=True,
+        label_visibility='collapsed'
+    )
+    if selected_charts != st.session_state.charts_subtab:
+        st.session_state.charts_subtab = selected_charts
+        st.rerun()
+    st.markdown("---")
     
-    with charts_tab1:
+    if st.session_state.charts_subtab == "📊 Data Explorer":
         if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
             df = st.session_state.cleaned_df
             symbol = st.session_state.alpha_data.get('symbol', 'Stock') if 'alpha_data' in st.session_state else 'Stock'
@@ -2030,7 +2084,7 @@ elif st.session_state.active_tab == "📊 Technical Charts":
         else:
             st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
     
-    with charts_tab2:
+    elif st.session_state.charts_subtab == "👁 Pattern Detection":
         st.subheader("👁️ Pattern Detection")
         st.markdown("*🚀 Local GPU-Accelerated Processing on DGX Spark GB10*")
         
@@ -2383,14 +2437,21 @@ elif st.session_state.active_tab == "🎯 Predictions":
     show_data_indicator()
     st.markdown("---")
     
-    pred_tab1, pred_tab2, pred_tab3, pred_tab4 = st.tabs([
-        "🧠 Train Model", 
-        "🔮 Make Predictions", 
-        "📜 History",
-        "💾 Saved Models"
-    ])
+    pred_options = ["🧠 Train Model", "🔮 Make Predictions", "📜 History", "💾 Saved Models"]
+    pred_index = pred_options.index(st.session_state.predictions_subtab) if st.session_state.predictions_subtab in pred_options else 0
+    selected_pred = st.radio(
+        "Prediction Options",
+        pred_options,
+        index=pred_index,
+        horizontal=True,
+        label_visibility='collapsed'
+    )
+    if selected_pred != st.session_state.predictions_subtab:
+        st.session_state.predictions_subtab = selected_pred
+        st.rerun()
+    st.markdown("---")
     
-    with pred_tab1:
+    if st.session_state.predictions_subtab == "🧠 Train Model":
         if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
             df = st.session_state.cleaned_df
             
@@ -2545,7 +2606,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
         else:
             st.info("📊 **Ready to train!** Load stock data first using the **Get Data** tab (Alpha Vantage, Kaggle, or CSV upload).")
 
-    with pred_tab2:
+    elif st.session_state.predictions_subtab == "🔮 Make Predictions":
         st.error("⚠️ **IMPORTANT DISCLAIMER**")
         st.markdown("""
         **This is NOT financial advice.** Predictions shown here are generated by machine learning models 
@@ -2863,7 +2924,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
         else:
             st.info("📊 **Ready to predict!** Load stock data first using the **Get Data** tab to generate predictions.")
     
-    with pred_tab3:
+    elif st.session_state.predictions_subtab == "📜 History":
         load_prediction_history()
         
         st.markdown("""
@@ -3212,7 +3273,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
         st.markdown("---")
         st.caption("⚠️ **Disclaimer:** Past predictions do not guarantee future performance. Always do your own research.")
     
-    with pred_tab4:
+    elif st.session_state.predictions_subtab == "💾 Saved Models":
         if os.path.exists('models') and os.listdir('models'):
             model_files = [f for f in os.listdir('models') if f.endswith('.h5')]
             
@@ -3266,12 +3327,21 @@ elif st.session_state.active_tab == "📈 Market Insights":
     show_data_indicator()
     st.markdown("---")
     
-    insights_tab1, insights_tab2 = st.tabs([
-        "🤖 AI Analysis", 
-        "📊 Performance"
-    ])
+    insights_options = ["🤖 AI Analysis", "📊 Performance"]
+    insights_index = insights_options.index(st.session_state.insights_subtab) if st.session_state.insights_subtab in insights_options else 0
+    selected_insights = st.radio(
+        "Insights Options",
+        insights_options,
+        index=insights_index,
+        horizontal=True,
+        label_visibility='collapsed'
+    )
+    if selected_insights != st.session_state.insights_subtab:
+        st.session_state.insights_subtab = selected_insights
+        st.rerun()
+    st.markdown("---")
     
-    with insights_tab1:
+    if st.session_state.insights_subtab == "🤖 AI Analysis":
         from utils.advanced_analysis import StockAnalyzer, create_advanced_chart
         
         df = None
@@ -3482,7 +3552,7 @@ elif st.session_state.active_tab == "📈 Market Insights":
             - **Bollinger Bands Analysis** - Volatility and price position analysis
             """)
     
-    with insights_tab2:
+    elif st.session_state.insights_subtab == "📊 Performance":
         from utils.advanced_analysis import StockAnalyzer, create_performance_charts, create_returns_heatmap
         
         df = None
@@ -4265,13 +4335,21 @@ elif st.session_state.active_tab == "🤖 AI Agents":
     if 'agent_results' not in st.session_state:
         st.session_state.agent_results = None
     
-    agents_tab1, agents_tab2, agents_tab3 = st.tabs([
-        "⚡ Run Analysis",
-        "📊 Agent Reports", 
-        "🔧 Ollama Settings"
-    ])
+    agents_options = ["⚡ Run Analysis", "📊 Agent Reports", "🔧 Ollama Settings"]
+    agents_index = agents_options.index(st.session_state.agents_subtab) if st.session_state.agents_subtab in agents_options else 0
+    selected_agents = st.radio(
+        "Agent Options",
+        agents_options,
+        index=agents_index,
+        horizontal=True,
+        label_visibility='collapsed'
+    )
+    if selected_agents != st.session_state.agents_subtab:
+        st.session_state.agents_subtab = selected_agents
+        st.rerun()
+    st.markdown("---")
     
-    with agents_tab1:
+    if st.session_state.agents_subtab == "⚡ Run Analysis":
         st.subheader("⚡ Multi-Agent Stock Analysis")
         
         col_status, col_info = st.columns([1, 2])
@@ -4585,7 +4663,7 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                     st.session_state.analysis_running = False
                     st.session_state.analysis_stop_requested = False
     
-    with agents_tab2:
+    elif st.session_state.agents_subtab == "📊 Agent Reports":
         st.subheader("📊 Detailed Agent Reports")
         
         import markdown as md
@@ -4723,7 +4801,7 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                     st.error("❌ Trade Rejected by Risk Manager")
                 st.markdown(render_styled_analysis(result.risk_report.analysis, "risk-analysis"), unsafe_allow_html=True)
     
-    with agents_tab3:
+    elif st.session_state.agents_subtab == "🔧 Ollama Settings":
         st.subheader("🔧 Ollama Server Configuration")
         st.markdown("""
         Configure your Ollama server for LLM inference.
@@ -4903,16 +4981,25 @@ elif st.session_state.active_tab == "⚙️ Settings":
     st.markdown("Configure API keys and application settings for your local installation.")
     st.markdown("---")
     
-    settings_tab1, settings_tab2 = st.tabs([
-        "🔑 API Keys",
-        "🖥️ System Status"
-    ])
+    settings_options = ["🔑 API Keys", "🖥️ System Status"]
+    settings_index = settings_options.index(st.session_state.settings_subtab) if st.session_state.settings_subtab in settings_options else 0
+    selected_settings = st.radio(
+        "Settings Options",
+        settings_options,
+        index=settings_index,
+        horizontal=True,
+        label_visibility='collapsed'
+    )
+    if selected_settings != st.session_state.settings_subtab:
+        st.session_state.settings_subtab = selected_settings
+        st.rerun()
+    st.markdown("---")
     
-    with settings_tab1:
+    if st.session_state.settings_subtab == "🔑 API Keys":
         from utils.settings_manager import render_settings_ui
         render_settings_ui()
     
-    with settings_tab2:
+    elif st.session_state.settings_subtab == "🖥️ System Status":
         st.subheader("🖥️ DGX Spark System Status")
         st.markdown("Monitor your system's hardware acceleration and processing capabilities.")
         st.markdown("---")
@@ -5022,12 +5109,23 @@ elif st.session_state.active_tab == "💡 Support":
     st.header("💡 Support & Community")
     st.markdown("---")
     
-    support_tab1, support_tab2 = st.tabs([
-        "💝 Support Project", 
-        "👥 Community"
-    ])
+    support_options = ["💝 Support Project", "👥 Community"]
+    if 'support_subtab' not in st.session_state:
+        st.session_state.support_subtab = support_options[0]
+    support_index = support_options.index(st.session_state.support_subtab) if st.session_state.support_subtab in support_options else 0
+    selected_support = st.radio(
+        "Support Options",
+        support_options,
+        index=support_index,
+        horizontal=True,
+        label_visibility='collapsed'
+    )
+    if selected_support != st.session_state.support_subtab:
+        st.session_state.support_subtab = selected_support
+        st.rerun()
+    st.markdown("---")
     
-    with support_tab1:
+    if st.session_state.support_subtab == "💝 Support Project":
         col_bio, col_spacer = st.columns([2, 1])
         
         with col_bio:
@@ -5310,7 +5408,7 @@ elif st.session_state.active_tab == "💡 Support":
         st.markdown("---")
         st.success("Thank you for considering supporting this project! Every contribution helps keep this tool free and open-source. 🙏")
     
-    with support_tab2:
+    elif st.session_state.support_subtab == "👥 Community":
         st.markdown("""
         Connect with other users, share insights, get help, and stay updated on new features!
         """)
