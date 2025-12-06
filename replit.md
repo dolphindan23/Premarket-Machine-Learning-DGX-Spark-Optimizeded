@@ -9,7 +9,7 @@ Preferred communication style: Simple, everyday language.
 ## System Architecture
 
 ### Frontend
-The application uses Streamlit for a reactive web interface, supporting dark/light themes. Navigation is streamlined into 9 main workspaces, each with internal sub-tabs: Quick Start (guide and tips), Get Data, Technical Charts, Predictions, Market Insights, Options Lab, AI Agents, Settings, and Support. Each workspace includes educational content and interactive Plotly visualizations, such as candlestick charts with technical indicators (SMA, EMA, MACD, RSI, Bollinger Bands). `st.session_state` manages application state.
+The application uses Streamlit for a reactive web interface, supporting dark/light themes. Navigation is streamlined into 10 main workspaces, each with internal sub-tabs: Quick Start (guide and tips), Get Data, Technical Charts, Predictions, Market Insights, Options Lab, AI Agents, Batch Lab, Settings, and Support. Each workspace includes educational content and interactive Plotly visualizations, such as candlestick charts with technical indicators (SMA, EMA, MACD, RSI, Bollinger Bands). `st.session_state` manages application state.
 
 ### Backend - 100% Local Processing
 All machine learning, including LSTM/GRU model training and YOLOv8 chart pattern detection, runs locally on DGX Spark using TensorFlow/Keras and PyTorch. Data preprocessing uses `MinMaxScaler` and a sliding window. The `PatternDetector` class utilizes YOLOv8 for local chart pattern detection with multi-timeframe analysis across 8 trading horizons. Multi-agent market analysis is provided via the `tradingagents_integration/` module, leveraging local Ollama LLMs for inference through an OpenAI-compatible API. The `utils/dgx_optimizer.py` module provides optimized processing for NVIDIA DGX Spark GB10, including `ThreadPoolExecutor` for parallel I/O and optional CuPy/cuDF GPU acceleration.
@@ -33,6 +33,7 @@ The `utils/market_intelligence.py` module uses Alpha Vantage for real-time top g
 - **Data Explorer**: Offers multi-graph dashboards, single-chart views with indicators, and raw data tables.
 - **Advanced Analysis**: Includes multi-panel technical charts, performance analysis (Sharpe, Sortino, drawdown), and monthly returns heatmaps.
 - **Settings Manager**: A user-friendly interface for configuring API keys (Alpha Vantage, Kaggle, OpenAI) which are stored in session memory and set as environment variables.
+- **Batch Lab**: Queue-based batch analysis system for processing multiple stocks overnight. Create portfolios, select analysis types (LSTM, Technical, Pattern Detection, AI Agent), and view completed reports. Uses SQLite (`batch_jobs.db`) for persistence and a background worker (`batch_worker.py`) for processing.
 
 ## External Dependencies
 

@@ -13,6 +13,8 @@ import argparse
 import traceback
 from datetime import datetime
 
+import pandas as pd
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from utils.batch_jobs_db import BatchJobRepository, init_database
@@ -47,7 +49,7 @@ class BatchWorker:
                 
         if self.predictor is None:
             try:
-                from utils.stock_predictor import StockPredictor
+                from utils.predictor import StockPredictor
                 self.predictor = StockPredictor()
                 logger.info("Loaded StockPredictor")
             except Exception as e:
@@ -128,18 +130,28 @@ class BatchWorker:
         )
         
         if self.predictor is None:
-            from utils.stock_predictor import StockPredictor
+            from utils.predictor import StockPredictor
             self.predictor = StockPredictor()
         
-        predictions = self.predictor.predict(
+        df_for_predict = pd.DataFrame({'close': prices})
+        predict_config = {'lookback': lookback}
+        
+        result = self.predictor.predict(
             model=model,
+            df=df_for_predict,
+            config=predict_config,
             scaler=scaler,
-            recent_data=prices[-lookback:],
             days_ahead=forecast_days
         )
         
         last_price = float(prices[-1])
-        pred_prices = [float(p) for p in predictions]
+        
+        if isinstance(result, dict) and 'predictions' in result:
+            pred_prices = [float(p) for p in result['predictions'][-forecast_days:]]
+        elif hasattr(result, '__iter__'):
+            pred_prices = [float(p) for p in list(result)[-forecast_days:]]
+        else:
+            pred_prices = []
         
         return {
             'symbol': symbol,
