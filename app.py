@@ -5023,12 +5023,13 @@ elif st.session_state.active_tab == "⚙️ Settings":
         
         try:
             from utils.dgx_optimizer import (
-                GPU_AVAILABLE, CUPY_AVAILABLE, CUDF_AVAILABLE,
+                GPU_AVAILABLE, CUPY_AVAILABLE, CUDF_AVAILABLE, CUML_AVAILABLE,
                 IS_ARM64, IS_X86_64, ARCH, IS_DGX_SPARK,
                 IS_BLACKWELL, IS_HOPPER, IS_AMPERE,
                 GPU_NAME, GPU_MEMORY_GB, CUDA_VERSION, COMPUTE_CAPABILITY,
                 UNIFIED_MEMORY_AVAILABLE, UNIFIED_MEMORY_GB, get_gpu_info,
-                get_optimal_workers, get_nasdaq_processor
+                get_optimal_workers, get_nasdaq_processor, DGX_SPARK_SPECS,
+                get_uma_allocatable_memory
             )
             
             # DGX Spark banner
@@ -5066,7 +5067,8 @@ elif st.session_state.active_tab == "⚙️ Settings":
                     # Show GPU generation
                     if IS_BLACKWELL:
                         st.success("Blackwell GPU")
-                        st.caption("Compute Capability 10.x")
+                        cc_str = f"CC {COMPUTE_CAPABILITY[0]}.{COMPUTE_CAPABILITY[1]}" if COMPUTE_CAPABILITY else "CC 12.x"
+                        st.caption(cc_str)
                     elif IS_HOPPER:
                         st.success("Hopper GPU")
                         st.caption("Compute Capability 9.x")
@@ -5087,16 +5089,21 @@ elif st.session_state.active_tab == "⚙️ Settings":
                     st.caption("Using CPU-optimized processing")
                 
                 # Show library status
-                st.markdown("**Libraries:**")
+                st.markdown("**RAPIDS Libraries:**")
                 if CUPY_AVAILABLE:
-                    st.caption("CuPy: Installed")
+                    st.caption("✅ CuPy: Installed")
                 else:
-                    st.caption("CuPy: Not installed")
+                    st.caption("⬜ CuPy: Not installed")
                     
                 if CUDF_AVAILABLE:
-                    st.caption("cuDF (RAPIDS): Installed")
+                    st.caption("✅ cuDF: Installed")
                 else:
-                    st.caption("cuDF: Not installed")
+                    st.caption("⬜ cuDF: Not installed")
+                
+                if CUML_AVAILABLE:
+                    st.caption("✅ cuML: Installed")
+                else:
+                    st.caption("⬜ cuML: Not installed")
             
             with col3:
                 st.markdown("### 📊 Processing Stats")
@@ -5146,31 +5153,33 @@ elif st.session_state.active_tab == "⚙️ Settings":
             **Documentation:** [NVIDIA DGX Spark Porting Guide](https://docs.nvidia.com/dgx/dgx-spark-porting-guide/optimization.html)
             """)
             
-            with st.expander("📖 About DGX Spark Software Stack"):
-                st.markdown("""
-                **DGX Spark Software Stack (per NVIDIA docs):**
+            with st.expander("📖 About DGX Spark GB10 Hardware"):
+                st.markdown(f"""
+                **DGX Spark GB10 Hardware Specifications:**
                 
-                - **OS:** Ubuntu 24.04 with Linux v6.11 kernel
-                - **CUDA:** Version 13.0 with cuDNN and TensorRT-LLM
-                - **Memory:** 128GB unified memory (shared CPU/GPU)
-                - **CPU:** ARM Grace (aarch64) with hybrid P-cores/E-cores
-                - **GPU:** Blackwell architecture (compute capability 10.x)
+                | Component | Specification |
+                |-----------|--------------|
+                | **CPU** | 20-core ARM Grace (10 P-cores + 10 E-cores) |
+                | **P-Cores** | Cortex-X925 @ {DGX_SPARK_SPECS['p_core_freq_ghz']} GHz (2MB L2, 16MB L3) |
+                | **E-Cores** | Cortex-A725 @ {DGX_SPARK_SPECS['e_core_freq_ghz']} GHz (512KB L2, 8MB L3) |
+                | **GPU** | Blackwell iGPU (CC {DGX_SPARK_SPECS['compute_capability'][0]}.{DGX_SPARK_SPECS['compute_capability'][1]}) |
+                | **Memory** | {DGX_SPARK_SPECS['memory_gb']}GB {DGX_SPARK_SPECS['memory_type']} Unified |
+                | **Bandwidth** | {DGX_SPARK_SPECS['memory_bandwidth_gbs']} GB/s ({DGX_SPARK_SPECS['memory_interface_bits']}-bit) |
+                | **CUDA** | {DGX_SPARK_SPECS['cuda_min_version']}+ with cuDNN {DGX_SPARK_SPECS['cudnn_min_version']}+ |
+                | **OS** | {DGX_SPARK_SPECS['os']} ({DGX_SPARK_SPECS['kernel']}) |
                 
-                **RAPIDS Stack:**
+                **Unified Memory Architecture (UMA):**
+                - CPU and GPU share the same 128GB LPDDR5x memory pool
+                - Zero-copy data sharing eliminates CPU→GPU transfer overhead
+                - Dynamic allocation (no fixed VRAM carve-out)
+                
+                **RAPIDS Stack (v25.10+):**
                 - cuDF - GPU-accelerated DataFrames
                 - cuML - GPU machine learning
                 - cuGraph - GPU graph analytics
                 - XGBoost - GPU gradient boosting
                 
-                **Why Parallel Processing?**
-                
-                The NASDAQ dataset contains 3,300+ individual stock CSV files. Our implementation uses:
-                
-                1. **ThreadPoolExecutor** - Reads multiple files concurrently (I/O bound tasks)
-                2. **NumPy argpartition** - O(n) algorithm to find top N gainers/losers
-                3. **CuPy (when available)** - GPU-accelerated sorting for large datasets
-                
-                This design allows processing thousands of files in seconds instead of minutes.
+                **Documentation:** [NVIDIA DGX Spark Porting Guide](https://docs.nvidia.com/dgx/dgx-spark-porting-guide/)
                 """)
             
         except Exception as e:

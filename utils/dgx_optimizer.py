@@ -5,20 +5,22 @@ Optimized parallel processing for NVIDIA DGX Spark GB10.
 Based on: https://docs.nvidia.com/dgx/dgx-spark-porting-guide/optimization.html
          https://docs.nvidia.com/dgx/dgx-spark-porting-guide/porting/software-requirements.html
 
-DGX Spark Software Stack:
-- Ubuntu 24.04 base with Linux v6.11 kernel
-- CUDA 13.0 toolkit with cuDNN and TensorRT-LLM
-- 128GB unified memory (shared CPU/GPU)
-- ARM Grace CPU (aarch64) + Blackwell GPU (compute cap 10.x)
-- RAPIDS stack: cuDF, cuML, cuGraph, XGBoost
+DGX Spark GB10 Hardware Specifications:
+- CPU: 20-core ARM Grace (10 P-cores @ 4.175GHz + 10 E-cores @ 2.8GHz)
+- GPU: Blackwell architecture iGPU (compute capability 12.1)
+- Memory: 128GB LPDDR5x unified memory (273GB/s bandwidth)
+- OS: Ubuntu 24.04 (DGX OS) with Linux v6.11 kernel
+- CUDA: 13.0 toolkit with cuDNN 9.11+ and TensorRT-LLM
+- RAPIDS stack: cuDF, cuML, cuGraph, XGBoost (v25.10+)
 
 Key optimizations:
 - Parallel file I/O using ThreadPoolExecutor (I/O bound tasks)
 - Optional CuPy/cuDF GPU acceleration for compute-heavy operations
-- Batch processing with optimal chunk sizes
+- Batch processing with optimal chunk sizes for unified memory
 - NumPy vectorization for CPU calculations
 - Architecture-aware optimizations for ARM64 Grace CPU
-- Unified memory support for large dataset processing
+- Unified Memory Architecture (UMA) for zero-copy CPU/GPU data sharing
+- Hybrid core scheduling awareness (P-cores for heavy tasks, E-cores for background)
 """
 
 import os
@@ -41,18 +43,37 @@ IS_X86_64 = ARCH in ('x86_64', 'amd64')
 GPU_AVAILABLE = False
 CUPY_AVAILABLE = False
 CUDF_AVAILABLE = False
+CUML_AVAILABLE = False  # GPU-accelerated scikit-learn
 CUDA_VERSION = None
 GPU_NAME = None
 GPU_MEMORY_GB = 0
 COMPUTE_CAPABILITY = None
-IS_BLACKWELL = False  # Compute capability 10.x
+IS_BLACKWELL = False  # Compute capability 12.x (DGX Spark GB10 is CC 12.1)
 IS_HOPPER = False     # Compute capability 9.x
 IS_AMPERE = False     # Compute capability 8.x
 UNIFIED_MEMORY_AVAILABLE = False  # Will be detected dynamically
 UNIFIED_MEMORY_GB = 0  # Will be detected if available
 
+# DGX Spark GB10 Hardware Constants
+DGX_SPARK_SPECS = {
+    'cpu_cores': 20,
+    'p_cores': 10,  # High-performance cores (Cortex-X925) @ 4.175GHz
+    'e_cores': 10,  # High-efficiency cores (Cortex-A725) @ 2.8GHz
+    'p_core_freq_ghz': 4.175,
+    'e_core_freq_ghz': 2.8,
+    'memory_gb': 128,
+    'memory_type': 'LPDDR5x',
+    'memory_bandwidth_gbs': 273,
+    'memory_interface_bits': 256,
+    'compute_capability': (12, 1),  # CC 12.1 for Blackwell on DGX Spark
+    'cuda_min_version': '13.0',
+    'cudnn_min_version': '9.11',
+    'os': 'Ubuntu 24.04 (DGX OS)',
+    'kernel': 'Linux v6.11',
+}
+
 # DGX Spark detection - must verify with GPU info, not just ARM64
-# DGX Spark has ARM Grace CPU + Blackwell GPU (CC 10.x)
+# DGX Spark has ARM Grace CPU + Blackwell GPU (CC 12.x)
 IS_DGX_SPARK = False  # Will be set true only if we detect the full stack
 
 if IS_ARM64:
@@ -72,8 +93,9 @@ try:
         GPU_MEMORY_GB = props.total_memory / (1024**3)
         COMPUTE_CAPABILITY = (props.major, props.minor)
         
-        # Detect GPU generation
-        if props.major >= 10:
+        # Detect GPU generation based on compute capability
+        # DGX Spark GB10 uses Blackwell iGPU with CC 12.1
+        if props.major >= 12:
             IS_BLACKWELL = True
             logger.info(f"Blackwell GPU detected: {GPU_NAME} (CC {props.major}.{props.minor})")
         elif props.major >= 9:
@@ -122,7 +144,7 @@ try:
             cc = device.compute_capability
             COMPUTE_CAPABILITY = (int(cc[0]), int(cc[1]))
             GPU_AVAILABLE = True
-            if COMPUTE_CAPABILITY[0] >= 10:
+            if COMPUTE_CAPABILITY[0] >= 12:
                 IS_BLACKWELL = True
             elif COMPUTE_CAPABILITY[0] >= 9:
                 IS_HOPPER = True
@@ -144,6 +166,14 @@ try:
 except ImportError:
     pass
 
+# Try RAPIDS cuML for GPU-accelerated machine learning
+try:
+    import cuml
+    CUML_AVAILABLE = True
+    logger.info("cuML (RAPIDS) available for GPU-accelerated ML")
+except ImportError:
+    pass
+
 
 def get_gpu_info() -> Dict:
     """Get detailed GPU information for DGX Spark optimization"""
@@ -158,12 +188,76 @@ def get_gpu_info() -> Dict:
         'is_ampere': IS_AMPERE,
         'cupy_available': CUPY_AVAILABLE,
         'cudf_available': CUDF_AVAILABLE,
+        'cuml_available': CUML_AVAILABLE,
         'unified_memory_available': UNIFIED_MEMORY_AVAILABLE,
         'unified_memory_gb': UNIFIED_MEMORY_GB,
         'architecture': ARCH,
         'is_arm64': IS_ARM64,
-        'is_dgx_spark': IS_DGX_SPARK
+        'is_dgx_spark': IS_DGX_SPARK,
+        'dgx_spark_specs': DGX_SPARK_SPECS if IS_DGX_SPARK else None
     }
+
+
+def get_uma_allocatable_memory() -> Dict:
+    """
+    Get accurate allocatable memory on UMA (Unified Memory Architecture) systems.
+    
+    On DGX Spark and other UMA systems, cudaMemGetInfo may underreport available
+    memory because it doesn't account for memory that can be reclaimed from the
+    OS page cache and swap. This function provides a more accurate estimate.
+    
+    Based on: https://docs.nvidia.com/dgx/dgx-spark-porting-guide/optimization.html
+    
+    Returns:
+        Dict with:
+        - available_memory_gb: Memory available without swapping
+        - available_with_swap_gb: Memory available with swapping
+        - cuda_reported_gb: What cudaMemGetInfo reports (may be lower)
+        - is_uma: Whether this is a UMA system
+    """
+    import os
+    
+    result = {
+        'available_memory_gb': 0,
+        'available_with_swap_gb': 0,
+        'cuda_reported_gb': GPU_MEMORY_GB,
+        'is_uma': IS_DGX_SPARK or (IS_ARM64 and GPU_AVAILABLE)
+    }
+    
+    if not result['is_uma']:
+        # On discrete GPU systems, cudaMemGetInfo is accurate
+        result['available_memory_gb'] = GPU_MEMORY_GB
+        result['available_with_swap_gb'] = GPU_MEMORY_GB
+        return result
+    
+    try:
+        # Read /proc/meminfo for accurate memory info on Linux
+        if os.path.exists('/proc/meminfo'):
+            meminfo = {}
+            with open('/proc/meminfo', 'r') as f:
+                for line in f:
+                    parts = line.split(':')
+                    if len(parts) == 2:
+                        key = parts[0].strip()
+                        value = parts[1].strip().split()[0]  # Get numeric part
+                        meminfo[key] = int(value) / (1024 * 1024)  # Convert kB to GB
+            
+            # MemAvailable accounts for reclaimable memory
+            available_gb = meminfo.get('MemAvailable', 0)
+            free_swap_gb = meminfo.get('SwapFree', 0)
+            
+            result['available_memory_gb'] = round(available_gb, 1)
+            result['available_with_swap_gb'] = round(available_gb + free_swap_gb, 1)
+        else:
+            # Fallback to unified memory value
+            result['available_memory_gb'] = UNIFIED_MEMORY_GB
+            result['available_with_swap_gb'] = UNIFIED_MEMORY_GB
+    except Exception as e:
+        logger.debug(f"Error reading memory info: {e}")
+        result['available_memory_gb'] = UNIFIED_MEMORY_GB
+        result['available_with_swap_gb'] = UNIFIED_MEMORY_GB
+    
+    return result
 
 
 def get_optimal_workers() -> int:
