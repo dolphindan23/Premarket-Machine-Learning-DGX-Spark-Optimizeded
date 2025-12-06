@@ -65,9 +65,51 @@ class BatchWorker:
                 logger.warning(f"Could not load TradingAgentsOrchestrator: {e}")
     
     def _fetch_stock_data(self, symbol: str, config: dict) -> 'pd.DataFrame':
-        import pandas as pd
-        
         source = config.get('data_source', 'kaggle')
+        
+        if source == 'csv':
+            csv_file_path = config.get('csv_file_path')
+            if csv_file_path and os.path.exists(csv_file_path):
+                try:
+                    df = pd.read_csv(csv_file_path)
+                    
+                    symbol_col = None
+                    for col in ['symbol', 'Symbol', 'ticker', 'Ticker', 'SYMBOL', 'TICKER']:
+                        if col in df.columns:
+                            symbol_col = col
+                            break
+                    
+                    if symbol_col and symbol != 'CSV_DATA':
+                        df = df[df[symbol_col].str.upper() == symbol.upper()]
+                    
+                    col_mapping = {}
+                    for std_col, variants in [
+                        ('date', ['date', 'Date', 'DATE', 'timestamp', 'Timestamp']),
+                        ('open', ['open', 'Open', 'OPEN']),
+                        ('high', ['high', 'High', 'HIGH']),
+                        ('low', ['low', 'Low', 'LOW']),
+                        ('close', ['close', 'Close', 'CLOSE', 'adj_close', 'Adj Close']),
+                        ('volume', ['volume', 'Volume', 'VOLUME'])
+                    ]:
+                        for variant in variants:
+                            if variant in df.columns:
+                                col_mapping[variant] = std_col
+                                break
+                    
+                    if col_mapping:
+                        df = df.rename(columns=col_mapping)
+                    
+                    if 'date' in df.columns:
+                        df['date'] = pd.to_datetime(df['date'])
+                        df = df.sort_values('date')
+                    
+                    if not df.empty:
+                        logger.info(f"Loaded {len(df)} rows from CSV for {symbol}")
+                        return df
+                except Exception as e:
+                    logger.warning(f"CSV read failed for {symbol}: {e}")
+            else:
+                logger.warning(f"CSV file not found: {csv_file_path}")
         
         if source == 'kaggle':
             try:
