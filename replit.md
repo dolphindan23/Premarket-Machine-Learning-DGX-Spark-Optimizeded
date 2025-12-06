@@ -118,3 +118,15 @@ Based on [NVIDIA DGX Spark Porting Guide](https://docs.nvidia.com/dgx/dgx-spark-
   - **About & Features**: Application capabilities summary
   - **Disclaimer**: Legal/educational use notice
 - **Reduced Visual Noise**: Eliminated stacked status banners in favor of compact summary with expandable details
+
+### Model Registry System (December 2025)
+- **Model Registry Database**: SQLite-based storage for trained model metadata, configurations, and file paths (`model_registry.db`)
+- **Model Versioning**: Each trained model gets a unique ID and is persisted to `saved_models/` directory
+- **Model Selection**: Users can switch between trained models in the Saved Models subtab
+- **Active Model Tracking**: `is_active` flag indicates which model is used for predictions
+- **Batch Integration**: Models trained via batch jobs are saved to registry with `source='batch'` and linked to `batch_job_id`
+- **Model Comparison**: Compare multiple models side-by-side using validation loss and MAE metrics
+- **Key Files**:
+  - `utils/model_registry.py`: Model registry database and repository class
+  - `saved_models/`: Directory for persisted model artifacts (Keras models, scalers, history)
+  - `model_registry.db`: SQLite database for model metadata

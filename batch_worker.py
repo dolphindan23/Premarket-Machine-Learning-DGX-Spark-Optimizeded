@@ -143,7 +143,7 @@ class BatchWorker:
         
         raise ValueError(f"Could not fetch data for {symbol}")
     
-    def _run_lstm_prediction(self, symbol: str, df: 'pd.DataFrame', config: dict) -> dict:
+    def _run_lstm_prediction(self, symbol: str, df: 'pd.DataFrame', config: dict, batch_id: str = None) -> dict:
         self._lazy_load_ml_components()
         
         if self.trainer is None:
@@ -162,38 +162,65 @@ class BatchWorker:
         if close_col is None:
             raise ValueError("No close price column found in data")
         
-        prices = df[close_col].values
+        if close_col != 'close':
+            df = df.rename(columns={close_col: 'close'})
         
-        model, scaler, history = self.trainer.train_lstm(
-            prices,
-            lookback=lookback,
-            epochs=epochs,
-            batch_size=32
+        train_config = {
+            'model_type': 'lstm',
+            'lookback': lookback,
+            'epochs': epochs,
+            'batch_size': 32,
+            'lstm_units_1': 128,
+            'lstm_units_2': 64,
+            'dropout_rate': 0.2
+        }
+        
+        start_time = time.time()
+        result = self.trainer.train_model(df, train_config)
+        training_time = time.time() - start_time
+        
+        if not result.get('success', False):
+            raise RuntimeError(f"Training failed: {result.get('error', 'Unknown error')}")
+        
+        model = result['model']
+        scaler = self.trainer.scaler
+        history = result.get('history', {})
+        
+        model_id = self.trainer.save_to_registry(
+            symbol=symbol,
+            model=model,
+            config=train_config,
+            result=result,
+            training_time=training_time,
+            source='batch',
+            batch_job_id=batch_id
         )
+        logger.info(f"Saved model to registry: {model_id}")
         
         if self.predictor is None:
             from utils.predictor import StockPredictor
             self.predictor = StockPredictor()
         
-        df_for_predict = pd.DataFrame({'close': prices})
-        predict_config = {'lookback': lookback}
-        
-        result = self.predictor.predict(
+        predict_result = self.predictor.predict(
             model=model,
-            df=df_for_predict,
-            config=predict_config,
+            df=df,
+            config={'lookback': lookback},
             scaler=scaler,
             days_ahead=forecast_days
         )
         
-        last_price = float(prices[-1])
+        last_price = float(df['close'].iloc[-1])
         
-        if isinstance(result, dict) and 'predictions' in result:
-            pred_prices = [float(p) for p in result['predictions'][-forecast_days:]]
-        elif hasattr(result, '__iter__'):
-            pred_prices = [float(p) for p in list(result)[-forecast_days:]]
+        if isinstance(predict_result, dict) and 'predictions' in predict_result:
+            pred_prices = [float(p) for p in predict_result['predictions'][-forecast_days:]]
+        elif hasattr(predict_result, '__iter__'):
+            pred_prices = [float(p) for p in list(predict_result)[-forecast_days:]]
         else:
             pred_prices = []
+        
+        training_loss = None
+        if history and 'loss' in history:
+            training_loss = float(history['loss'][-1])
         
         return {
             'symbol': symbol,
@@ -204,10 +231,12 @@ class BatchWorker:
             'forecast_days': forecast_days,
             'lookback_days': lookback,
             'training_epochs': epochs,
-            'training_loss': float(history.history['loss'][-1]) if history else None,
+            'training_loss': training_loss,
             'price_change_pct': ((pred_prices[-1] - last_price) / last_price * 100) if pred_prices else None,
             'direction': 'bullish' if pred_prices and pred_prices[-1] > last_price else 'bearish',
-            'data_points': len(prices)
+            'data_points': len(df),
+            'model_id': model_id,
+            'training_time_seconds': training_time
         }
     
     def _run_pattern_detection(self, symbol: str, df: 'pd.DataFrame', config: dict) -> dict:
@@ -328,6 +357,7 @@ class BatchWorker:
     def process_job_item(self, item: dict) -> dict:
         symbol = item['symbol']
         task_type = item['task_type']
+        batch_id = item.get('batch_id')
         config = json.loads(item.get('config_json', '{}') or '{}')
         batch_config = json.loads(item.get('batch_config', '{}') or '{}')
         
@@ -339,7 +369,7 @@ class BatchWorker:
         logger.info(f"Fetched {len(df)} data points for {symbol}")
         
         if task_type == 'lstm_prediction':
-            return self._run_lstm_prediction(symbol, df, merged_config)
+            return self._run_lstm_prediction(symbol, df, merged_config, batch_id=batch_id)
         elif task_type == 'pattern_detection':
             return self._run_pattern_detection(symbol, df, merged_config)
         elif task_type == 'agent_analysis':
