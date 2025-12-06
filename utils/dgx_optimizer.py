@@ -9,10 +9,12 @@ Key optimizations:
 - Optional CuPy/cuDF GPU acceleration for compute-heavy operations
 - Batch processing with optimal chunk sizes
 - NumPy vectorization for CPU calculations
+- Architecture-aware optimizations for ARM64 Grace CPU
 """
 
 import os
 import logging
+import platform
 from pathlib import Path
 from typing import List, Dict, Tuple, Optional, Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -20,6 +22,18 @@ import numpy as np
 import pandas as pd
 
 logger = logging.getLogger(__name__)
+
+# Architecture detection for DGX Spark (ARM64 Grace CPU)
+ARCH = platform.machine().lower()
+IS_ARM64 = ARCH in ('aarch64', 'arm64')
+IS_X86_64 = ARCH in ('x86_64', 'amd64')
+
+if IS_ARM64:
+    logger.info(f"Running on ARM64 architecture (DGX Spark compatible)")
+elif IS_X86_64:
+    logger.info(f"Running on x86_64 architecture")
+else:
+    logger.info(f"Running on {ARCH} architecture")
 
 GPU_AVAILABLE = False
 CUPY_AVAILABLE = False
