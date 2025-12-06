@@ -79,11 +79,12 @@ The `utils/market_intelligence.py` module uses Alpha Vantage for real-time top g
 ### DGX Spark Software Stack Optimization
 Based on [NVIDIA DGX Spark Porting Guide](https://docs.nvidia.com/dgx/dgx-spark-porting-guide/porting/software-requirements.html):
 
-**Target Hardware:**
-- **CPU**: ARM Grace CPU (aarch64) with hybrid P-cores (4.175GHz) and E-cores (2.8GHz)
-- **GPU**: Blackwell architecture (compute capability 10.x)
-- **Memory**: 128GB unified memory (shared CPU/GPU pool)
-- **CUDA**: Version 13.0 with cuDNN and TensorRT-LLM
+**Target Hardware (DGX Spark GB10):**
+- **CPU**: 20-core ARM Grace (10 Cortex-X925 P-cores @ 4.175GHz + 10 Cortex-A725 E-cores @ 2.8GHz)
+- **GPU**: Blackwell architecture iGPU (compute capability 12.1)
+- **Memory**: 128GB LPDDR5x unified memory (273GB/s bandwidth, 256-bit interface)
+- **CUDA**: Version 13.0 with cuDNN 9.11+ and TensorRT-LLM
+- **OS**: Ubuntu 24.04 (DGX OS) with Linux v6.11 kernel
 
 **Implementation in `utils/dgx_optimizer.py`:**
 - **Architecture Detection**: `IS_ARM64`, `IS_DGX_SPARK` flags detect ARM Grace CPU
