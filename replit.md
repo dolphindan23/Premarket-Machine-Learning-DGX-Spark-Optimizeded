@@ -82,3 +82,4 @@ The `utils/market_intelligence.py` module uses Alpha Vantage for real-time top g
 
 ### Tab Navigation
 - **Scroll Reset**: JavaScript injection resets scroll position when switching between tabs for consistent user experience.
+- **Subtab Persistence**: All subtab selections (Get Data, Technical Charts, Predictions, Market Insights, AI Agents, Settings, Support) persist when navigating between main tabs. Uses session-state-backed radios without widget keys to avoid Streamlit's internal state conflicts.
