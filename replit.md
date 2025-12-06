@@ -9,7 +9,7 @@ Preferred communication style: Simple, everyday language.
 ## System Architecture
 
 ### Frontend
-The application uses Streamlit for a reactive web interface, supporting dark/light themes. Navigation is streamlined into 10 main workspaces, each with internal sub-tabs: Quick Start (guide and tips), Get Data, Technical Charts, Predictions, Market Insights, Options Lab, AI Agents, Batch Lab, Settings, and Support. Each workspace includes educational content and interactive Plotly visualizations, such as candlestick charts with technical indicators (SMA, EMA, MACD, RSI, Bollinger Bands). `st.session_state` manages application state.
+The application uses Streamlit for a reactive web interface, supporting dark/light themes. Navigation is streamlined into 11 main workspaces, each with internal sub-tabs: Quick Start (guide and tips), Market Overview (trending stocks, winners/losers, market metrics), Get Data, Technical Charts, Predictions, Market Insights, Options Lab, AI Agents, Batch Lab, Settings, and Support. Each workspace includes educational content and interactive Plotly visualizations, such as candlestick charts with technical indicators (SMA, EMA, MACD, RSI, Bollinger Bands). `st.session_state` manages application state.
 
 ### Backend - 100% Local Processing
 All machine learning, including LSTM/GRU model training and YOLOv8 chart pattern detection, runs locally on DGX Spark using TensorFlow/Keras and PyTorch. Data preprocessing uses `MinMaxScaler` and a sliding window. The `PatternDetector` class utilizes YOLOv8 for local chart pattern detection with multi-timeframe analysis across 8 trading horizons. Multi-agent market analysis is provided via the `tradingagents_integration/` module, leveraging local Ollama LLMs for inference through an OpenAI-compatible API. The `utils/dgx_optimizer.py` module provides optimized processing for NVIDIA DGX Spark GB10, including `ThreadPoolExecutor` for parallel I/O and optional CuPy/cuDF GPU acceleration.
@@ -23,9 +23,10 @@ Live data is fetched via the Alpha Vantage API and Kaggle datasets, with CSV fil
 - **MAANG dataset**: Meta, Amazon, Apple, Netflix, Google ([nikhil1e9/netflix-stock-price](https://www.kaggle.com/datasets/nikhil1e9/netflix-stock-price))
 - **NASDAQ dataset**: 3,300+ stocks ([svaningelgem/nasdaq-daily-stock-prices](https://www.kaggle.com/datasets/svaningelgem/nasdaq-daily-stock-prices))
 
-The `utils/market_intelligence.py` module uses Alpha Vantage for real-time top gainers/losers and market sentiment. Prediction history is stored in a local SQLite database (`prediction_history.db`).
+The `utils/market_intelligence.py` module uses Alpha Vantage for real-time top gainers/losers and market sentiment. The `utils/trending_stocks.py` module fetches trending stock data from Hugging Face dataset (ronantakizawa/trending-stocks-yahoo-finance) with 24-hour local caching. Prediction history is stored in a local SQLite database (`prediction_history.db`).
 
 ### Features & Analysis
+- **Market Overview**: Unified market dashboard with trending stocks (Hugging Face dataset), daily winners/losers (Alpha Vantage), sector heatmaps, and market sentiment scoring. Includes stock search and sector breakdown.
 - **Prediction System**: Includes `CSVCleaner`, `StockVisualizer`, `ModelTrainer` (LSTM/GRU), and `StockPredictor` with Monte Carlo uncertainty quantification.
 - **Pattern Detection**: `PatternDetector` uses YOLOv8 for chart pattern detection across multiple timeframes, optimized for DGX Spark.
 - **Market Insights**: AI Market Analysis for signal strength scoring, narrative generation, and technical summaries.
@@ -108,4 +109,4 @@ Based on [NVIDIA DGX Spark Porting Guide](https://docs.nvidia.com/dgx/dgx-spark-
 
 ### Tab Navigation
 - **Scroll Reset**: JavaScript injection resets scroll position when switching between tabs for consistent user experience.
-- **Subtab Persistence**: All subtab selections (Get Data, Technical Charts, Predictions, Market Insights, AI Agents, Settings, Support) persist when navigating between main tabs. Uses session-state-backed radios without widget keys to avoid Streamlit's internal state conflicts.
+- **Subtab Persistence**: All subtab selections (Market Overview, Get Data, Technical Charts, Predictions, Market Insights, AI Agents, Settings, Support) persist when navigating between main tabs. Uses session-state-backed radios without widget keys to avoid Streamlit's internal state conflicts.
