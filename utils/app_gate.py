@@ -1,18 +1,22 @@
 """
-Simple application gate - controls access based on Replit authentication.
-Shows landing page to visitors, app only to authorized owner.
+Simple application gate - controls access based on Replit authentication and Stripe subscription.
+Shows landing page to visitors, subscription page to non-subscribers, app only to authorized users.
 """
 
 import streamlit as st
 from utils.auth import (
     is_authenticated, 
     is_authorized, 
+    is_owner,
     get_replit_user,
     render_login_button,
     render_user_menu,
     render_unauthorized_message
 )
 from utils.landing_page import render_landing_page
+
+
+__all__ = ['check_access', 'render_access_gate', 'is_owner']
 
 
 def check_access() -> dict:

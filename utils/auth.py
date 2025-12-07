@@ -60,8 +60,8 @@ def is_authenticated() -> bool:
     return user is not None
 
 
-def is_authorized() -> bool:
-    """Check if logged in user is the owner or in dev mode."""
+def is_owner() -> bool:
+    """Check if current user is the repository owner."""
     if is_dev_mode():
         return True
     
@@ -70,8 +70,48 @@ def is_authorized() -> bool:
         return False
     
     owner = os.getenv('REPL_OWNER', '')
-    if owner and user['name'] == owner:
+    return owner and user['name'] == owner
+
+
+def is_authorized() -> bool:
+    """
+    Check if logged in user is authorized to access the app.
+    Authorization is granted to:
+    - Repository owner (always)
+    - Users with active Stripe subscription
+    - Development mode
+    
+    Note: Stripe check failures are non-blocking - if Stripe is not configured
+    or fails, only the owner can access. This prevents lockouts due to
+    transient Stripe issues.
+    """
+    if is_dev_mode():
         return True
+    
+    if is_owner():
+        return True
+    
+    user = get_replit_user()
+    if not user:
+        return False
+    
+    try:
+        from utils.stripe_manager import check_user_subscription, get_stripe_manager
+        
+        manager = get_stripe_manager()
+        if not manager.is_configured():
+            return False
+        
+        username = user.get('name', '')
+        if username:
+            sub_status = check_user_subscription(username)
+            if sub_status.get('is_subscribed'):
+                st.session_state['subscription_status'] = sub_status
+                return True
+    except ImportError:
+        pass
+    except Exception as e:
+        print(f"Error checking subscription (non-blocking): {e}")
     
     return False
 
@@ -143,12 +183,15 @@ def render_user_menu():
         return
     
     if user:
+        access_type = "Owner Access" if is_owner() else "Pro Subscriber"
+        access_color = "#ff00ff" if is_owner() else "#00ff88"
+        
         with st.sidebar:
             st.markdown("---")
             st.markdown(f"""
             <div style="
                 background: linear-gradient(135deg, #1a1a1a, #2a2a2a);
-                border: 1px solid #ff00ff;
+                border: 1px solid {access_color};
                 border-radius: 8px;
                 padding: 10px;
                 display: flex;
@@ -167,15 +210,17 @@ def render_user_menu():
                 ">U</div>
                 <div>
                     <div style="color: #e0e0e0; font-weight: bold;">{user['name']}</div>
-                    <div style="color: #ff00ff; font-size: 0.8rem;">Owner Access</div>
+                    <div style="color: {access_color}; font-size: 0.8rem;">{access_type}</div>
                 </div>
             </div>
             """, unsafe_allow_html=True)
 
 
 def render_unauthorized_message():
-    """Show message for authenticated but unauthorized users."""
+    """Show message for authenticated but unauthorized users with subscription option."""
     user = get_replit_user()
+    user_name = user['name'] if user else 'there'
+    
     st.markdown(f"""
     <div style="
         background: linear-gradient(135deg, #1a1a1a, #2a2a2a);
@@ -184,15 +229,20 @@ def render_unauthorized_message():
         padding: 2rem;
         text-align: center;
         margin: 2rem auto;
-        max-width: 600px;
+        max-width: 700px;
     ">
-        <h2 style="color: #ff6600;">⚠️ Access Restricted</h2>
+        <h2 style="color: #ff6600;">🔒 Premium Access Required</h2>
         <p style="color: #e0e0e0;">
-            Hi <strong>{user['name'] if user else 'there'}</strong>! This app is currently in development 
-            and only available to authorized users.
-        </p>
-        <p style="color: #888; font-size: 0.9rem;">
-            Check back soon or contact the owner for access.
+            Hi <strong>{user_name}</strong>! PreMarketML Pro is a premium application 
+            with advanced AI-powered stock market analysis.
         </p>
     </div>
     """, unsafe_allow_html=True)
+    
+    st.markdown("---")
+    
+    try:
+        from utils.stripe_manager import render_subscription_ui
+        render_subscription_ui()
+    except ImportError:
+        st.info("Subscription system is being set up. Please check back later.")

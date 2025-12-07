@@ -5439,7 +5439,7 @@ elif st.session_state.active_tab == "⚙️ Settings":
     st.markdown("Configure API keys and application settings for your local installation.")
     st.markdown("---")
     
-    settings_options = ["🔑 API Keys", "🖥️ System Status"]
+    settings_options = ["🔑 API Keys", "💳 Subscription", "🖥️ System Status"]
     settings_index = settings_options.index(st.session_state.settings_subtab) if st.session_state.settings_subtab in settings_options else 0
     selected_settings = st.radio(
         "Settings Options",
@@ -5456,6 +5456,10 @@ elif st.session_state.active_tab == "⚙️ Settings":
     if st.session_state.settings_subtab == "🔑 API Keys":
         from utils.settings_manager import render_settings_ui
         render_settings_ui()
+    
+    elif st.session_state.settings_subtab == "💳 Subscription":
+        from utils.stripe_manager import render_subscription_ui
+        render_subscription_ui()
     
     elif st.session_state.settings_subtab == "🖥️ System Status":
         st.subheader("🖥️ DGX Spark System Status")

@@ -15,7 +15,13 @@ The application uses Streamlit for a reactive web interface, supporting dark/lig
 All machine learning, including LSTM/GRU model training and YOLOv8 chart pattern detection, runs locally on DGX Spark using TensorFlow/Keras and PyTorch. Data preprocessing uses `MinMaxScaler` and a sliding window. The `PatternDetector` class utilizes YOLOv8 for local chart pattern detection with multi-timeframe analysis across 8 trading horizons. Multi-agent market analysis is provided via the `tradingagents_integration/` module, leveraging local Ollama LLMs for inference through an OpenAI-compatible API. The `utils/dgx_optimizer.py` module provides optimized processing for NVIDIA DGX Spark GB10, including `ThreadPoolExecutor` for parallel I/O and optional CuPy/cuDF GPU acceleration.
 
 ### Authentication & Access Control
-Access is managed via Replit's built-in authentication, displaying a marketing landing page for unauthenticated users. The `utils/app_gate.py` module controls access, currently limiting full functionality to the repository owner.
+Access is managed via Replit's built-in authentication combined with Stripe subscription verification. The `utils/app_gate.py` module controls access:
+- **Repository Owner**: Full access automatically granted
+- **Paid Subscribers**: Access via active Stripe subscription
+- **Unauthenticated Users**: See marketing landing page with login option
+- **Non-subscribers**: See subscription options with Stripe Checkout integration
+
+The `utils/stripe_manager.py` module handles Stripe integration using Replit's connection API for secure credential management. Subscription management is available in Settings > Subscription tab.
 
 ### Data Management
 Live data is fetched via the Alpha Vantage API and Kaggle datasets, with CSV file uploads also supported. `CSVCleaner` provides intelligent column mapping, with optional OpenAI integration. The `KaggleFetcher` module provides daily-updated stock data with auto-refresh and smart caching:
@@ -35,7 +41,10 @@ The `utils/market_intelligence.py` module uses Alpha Vantage for real-time top g
 - **Options Lab**: A unified interface for Black-Scholes-Merton options pricing, Greeks analysis, implied volatility solving, scenario analysis, and multi-leg strategy building, with optional CuPy GPU acceleration.
 - **Data Explorer**: Offers multi-graph dashboards, single-chart views with indicators, and raw data tables.
 - **Advanced Analysis**: Includes multi-panel technical charts, performance analysis (Sharpe, Sortino, drawdown), and monthly returns heatmaps.
-- **Settings Manager**: A user-friendly interface for configuring API keys (Alpha Vantage, Kaggle, OpenAI) which are stored in session memory and set as environment variables.
+- **Settings Manager**: A user-friendly interface with three sections:
+  - **API Keys**: Configure Alpha Vantage, Kaggle, and OpenAI API keys (stored in session memory)
+  - **Subscription**: View and manage Stripe subscription status, access billing portal
+  - **System Status**: Monitor DGX Spark hardware capabilities and GPU acceleration
 - **Batch Lab**: Queue-based batch analysis system for processing multiple stocks overnight. Create portfolios, select analysis types (LSTM, Technical, Pattern Detection, AI Agent), and view completed reports. Uses SQLite (`batch_jobs.db`) for persistence and a background worker (`batch_worker.py`) for processing.
 - **AI Report Export**: Export multi-agent analysis reports to JSON or Markdown format. Includes prediction influence tracking that documents whether ML predictions (LSTM) were used to inform the AI agents' analysis. Export available in AI Agents > Agent Reports section via `utils/ai_report_exporter.py`.
 
