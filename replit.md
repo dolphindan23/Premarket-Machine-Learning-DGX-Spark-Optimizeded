@@ -37,6 +37,7 @@ The `utils/market_intelligence.py` module uses Alpha Vantage for real-time top g
 - **Advanced Analysis**: Includes multi-panel technical charts, performance analysis (Sharpe, Sortino, drawdown), and monthly returns heatmaps.
 - **Settings Manager**: A user-friendly interface for configuring API keys (Alpha Vantage, Kaggle, OpenAI) which are stored in session memory and set as environment variables.
 - **Batch Lab**: Queue-based batch analysis system for processing multiple stocks overnight. Create portfolios, select analysis types (LSTM, Technical, Pattern Detection, AI Agent), and view completed reports. Uses SQLite (`batch_jobs.db`) for persistence and a background worker (`batch_worker.py`) for processing.
+- **AI Report Export**: Export multi-agent analysis reports to JSON or Markdown format. Includes prediction influence tracking that documents whether ML predictions (LSTM) were used to inform the AI agents' analysis. Export available in AI Agents > Agent Reports section via `utils/ai_report_exporter.py`.
 
 ## External Dependencies
 
