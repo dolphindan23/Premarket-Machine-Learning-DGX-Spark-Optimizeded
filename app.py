@@ -5126,12 +5126,16 @@ elif st.session_state.active_tab == "🤖 AI Agents":
             color: #FFD700 !important;
         }
         .analyst-analysis {
-            color: #B8B8B8 !important;
-            background-color: rgba(184, 184, 184, 0.08);
-            border-left: 4px solid #888888;
+            color: #1a1a1a !important;
+            background-color: #f5f5f5;
+            border-left: 4px solid #6366f1;
+            font-size: 0.9em;
         }
         .analyst-analysis, .analyst-analysis * {
-            color: #B8B8B8 !important;
+            color: #1a1a1a !important;
+        }
+        .analyst-analysis strong {
+            color: #4338ca !important;
         }
         </style>
         """, unsafe_allow_html=True)
@@ -5169,12 +5173,16 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                 st.markdown("#### 🐂 Bull Case")
                 for i, report in enumerate(result.bull_reports):
                     with st.expander(f"Round {i+1} (Confidence: {report.confidence:.0%})", expanded=(i == len(result.bull_reports)-1)):
+                        model_name = getattr(report, 'model_used', 'N/A')
+                        st.markdown(f"**Model:** {model_name}")
                         st.markdown(render_styled_analysis(report.analysis, "bull-analysis"), unsafe_allow_html=True)
             
             with debate_col2:
                 st.markdown("#### 🐻 Bear Case")
                 for i, report in enumerate(result.bear_reports):
                     with st.expander(f"Round {i+1} (Confidence: {report.confidence:.0%})", expanded=(i == len(result.bear_reports)-1)):
+                        model_name = getattr(report, 'model_used', 'N/A')
+                        st.markdown(f"**Model:** {model_name}")
                         st.markdown(render_styled_analysis(report.analysis, "bear-analysis"), unsafe_allow_html=True)
             
             st.markdown("---")
