@@ -1,7 +1,9 @@
 """
 Kaggle Data Fetcher with Auto-Refresh
-Fetches daily-updated S&P 500, MAANG, and NASDAQ datasets from Kaggle
+Fetches daily-updated S&P 500, MAANNG, and NASDAQ datasets from Kaggle
 with smart caching and automatic freshness checking.
+
+MAANNG = Meta, Amazon, Apple, NVIDIA, Netflix, Google
 """
 
 import os
@@ -41,18 +43,21 @@ class KaggleFetcher:
     
     Datasets:
     - joebeachcapital/s-and-p500-index-stocks-daily-updated: S&P 500 stocks (daily updated)
-    - nikhil1e9/netflix-stock-price: MAANG stocks - Meta, Amazon, Apple, Netflix, Google (daily updated)
+    - nikhil1e9/netflix-stock-price: MAANNG stocks - Meta, Amazon, Apple, Netflix, Google (daily updated)
+    - isaaclopgu/nvidia-stock-data-daily-updated: NVIDIA stock data (daily updated)
     - svaningelgem/nasdaq-daily-stock-prices: NASDAQ stocks (daily updated)
     """
     
     SP500_DATASET = "joebeachcapital/s-and-p500-index-stocks-daily-updated"
-    MAANG_DATASET = "nikhil1e9/netflix-stock-price"
+    MAANNG_DATASET = "nikhil1e9/netflix-stock-price"
+    NVIDIA_DATASET = "isaaclopgu/nvidia-stock-data-daily-updated"
     NASDAQ_DATASET = "svaningelgem/nasdaq-daily-stock-prices"
     
-    MAANG_COMPANIES = {
+    MAANNG_COMPANIES = {
         'META': 'Meta Platforms',
         'AMZN': 'Amazon',
         'AAPL': 'Apple',
+        'NVDA': 'NVIDIA Corporation',
         'NFLX': 'Netflix',
         'GOOGL': 'Google (Alphabet)'
     }
@@ -77,14 +82,17 @@ class KaggleFetcher:
                     data = json.load(f)
                     if 'sp500' not in data:
                         data['sp500'] = data.pop('sp100', {'last_download': None, 'last_check': None, 'version': None})
-                    if 'maang' not in data:
-                        data['maang'] = {'last_download': None, 'last_check': None, 'version': None}
+                    if 'maanng' not in data:
+                        data['maanng'] = data.pop('maang', {'last_download': None, 'last_check': None, 'version': None})
+                    if 'nvidia' not in data:
+                        data['nvidia'] = {'last_download': None, 'last_check': None, 'version': None}
                     return data
             except:
                 pass
         return {
             'sp500': {'last_download': None, 'last_check': None, 'version': None},
-            'maang': {'last_download': None, 'last_check': None, 'version': None},
+            'maanng': {'last_download': None, 'last_check': None, 'version': None},
+            'nvidia': {'last_download': None, 'last_check': None, 'version': None},
             'nasdaq': {'last_download': None, 'last_check': None, 'version': None}
         }
     
@@ -164,9 +172,9 @@ class KaggleFetcher:
         """Deprecated: Use get_sp500_path instead. Kept for backward compatibility."""
         return self.get_sp500_path(force_refresh)
     
-    def get_maang_path(self, force_refresh: bool = False) -> Optional[str]:
+    def get_maanng_path(self, force_refresh: bool = False) -> Optional[str]:
         """
-        Get path to MAANG dataset (Meta, Amazon, Apple, Netflix, Google).
+        Get path to MAANNG dataset (Meta, Amazon, Apple, Netflix, Google - excludes NVIDIA which has separate dataset).
         
         Args:
             force_refresh: Force re-download even if cached (bypasses kagglehub cache too)
@@ -175,20 +183,50 @@ class KaggleFetcher:
             Path to dataset directory
         """
         if force_refresh:
-            return self._download_dataset(self.MAANG_DATASET, 'maang', force_download=True)
+            return self._download_dataset(self.MAANNG_DATASET, 'maanng', force_download=True)
         
-        if self._needs_refresh('maang'):
-            return self._download_dataset(self.MAANG_DATASET, 'maang', force_download=False)
+        if self._needs_refresh('maanng'):
+            return self._download_dataset(self.MAANNG_DATASET, 'maanng', force_download=False)
         
         try:
             import kagglehub
-            path = kagglehub.dataset_download(self.MAANG_DATASET)
-            self._metadata['maang']['last_check'] = datetime.now().isoformat()
-            self._metadata['maang']['path'] = str(path)
+            path = kagglehub.dataset_download(self.MAANNG_DATASET)
+            self._metadata['maanng']['last_check'] = datetime.now().isoformat()
+            self._metadata['maanng']['path'] = str(path)
             self._save_metadata()
             return path
         except Exception as e:
-            raise KaggleDataError(f"Failed to access MAANG dataset: {str(e)}")
+            raise KaggleDataError(f"Failed to access MAANNG dataset: {str(e)}")
+    
+    def get_maang_path(self, force_refresh: bool = False) -> Optional[str]:
+        """Deprecated: Use get_maanng_path instead. Kept for backward compatibility."""
+        return self.get_maanng_path(force_refresh)
+    
+    def get_nvidia_path(self, force_refresh: bool = False) -> Optional[str]:
+        """
+        Get path to NVIDIA dataset (separate daily-updated dataset).
+        
+        Args:
+            force_refresh: Force re-download even if cached (bypasses kagglehub cache too)
+            
+        Returns:
+            Path to dataset directory
+        """
+        if force_refresh:
+            return self._download_dataset(self.NVIDIA_DATASET, 'nvidia', force_download=True)
+        
+        if self._needs_refresh('nvidia'):
+            return self._download_dataset(self.NVIDIA_DATASET, 'nvidia', force_download=False)
+        
+        try:
+            import kagglehub
+            path = kagglehub.dataset_download(self.NVIDIA_DATASET)
+            self._metadata['nvidia']['last_check'] = datetime.now().isoformat()
+            self._metadata['nvidia']['path'] = str(path)
+            self._save_metadata()
+            return path
+        except Exception as e:
+            raise KaggleDataError(f"Failed to access NVIDIA dataset: {str(e)}")
     
     def get_nasdaq_path(self, force_refresh: bool = False) -> Optional[str]:
         """
@@ -336,19 +374,24 @@ class KaggleFetcher:
         """Deprecated: Use get_sp500_stock instead. Kept for backward compatibility."""
         return self.get_sp500_stock(symbol)
     
-    def get_maang_stock(self, symbol: str) -> Optional[pd.DataFrame]:
+    def get_maanng_stock(self, symbol: str) -> Optional[pd.DataFrame]:
         """
-        Get historical data for a specific MAANG stock.
-        MAANG: Meta, Amazon, Apple, Netflix, Google
+        Get historical data for a specific MAANNG stock.
+        MAANNG: Meta, Amazon, Apple, NVIDIA, Netflix, Google
         
         Args:
-            symbol: Stock ticker symbol (e.g., 'AAPL', 'META', 'AMZN', 'NFLX', 'GOOGL')
+            symbol: Stock ticker symbol (e.g., 'AAPL', 'META', 'AMZN', 'NVDA', 'NFLX', 'GOOGL')
             
         Returns:
             DataFrame with lowercase OHLCV columns: date, open, high, low, close, volume
         """
+        symbol = symbol.upper()
+        
+        if symbol == 'NVDA':
+            return self.get_nvidia_stock()
+        
         try:
-            path = self.get_maang_path()
+            path = self.get_maanng_path()
             
             symbol_file_map = {
                 'META': 'META_daily.csv',
@@ -359,7 +402,7 @@ class KaggleFetcher:
                 'GOOG': 'GOOGLE_daily.csv'
             }
             
-            filename = symbol_file_map.get(symbol.upper())
+            filename = symbol_file_map.get(symbol)
             if not filename:
                 return None
             
@@ -383,8 +426,8 @@ class KaggleFetcher:
                     df['date'] = pd.to_datetime(df['date'])
                     df = df.sort_values('date').reset_index(drop=True)
                 
-                df['symbol'] = symbol.upper()
-                df['company_name'] = self.MAANG_COMPANIES.get(symbol.upper(), symbol.upper())
+                df['symbol'] = symbol
+                df['company_name'] = self.MAANNG_COMPANIES.get(symbol, symbol)
                 
                 numeric_cols = ['open', 'high', 'low', 'close', 'adjusted_close', 'volume']
                 for col in numeric_cols:
@@ -401,9 +444,67 @@ class KaggleFetcher:
         except Exception as e:
             return None
     
+    def get_maang_stock(self, symbol: str) -> Optional[pd.DataFrame]:
+        """Deprecated: Use get_maanng_stock instead. Kept for backward compatibility."""
+        return self.get_maanng_stock(symbol)
+    
+    def get_nvidia_stock(self) -> Optional[pd.DataFrame]:
+        """
+        Get historical data for NVIDIA from the dedicated daily-updated dataset.
+        
+        Returns:
+            DataFrame with lowercase OHLCV columns: date, open, high, low, close, volume
+        """
+        try:
+            path = self.get_nvidia_path()
+            
+            stock_file = Path(path) / "NVIDIA_historical_data.csv"
+            
+            if stock_file.exists():
+                df = pd.read_csv(stock_file)
+                
+                column_mapping = {
+                    'Date': 'date',
+                    'Open': 'open',
+                    'High': 'high',
+                    'Low': 'low',
+                    'Close': 'close',
+                    'Adj Close': 'adjusted_close',
+                    'Volume': 'volume',
+                    'ticker': 'symbol',
+                    'name': 'company_name'
+                }
+                df = df.rename(columns=column_mapping)
+                
+                if 'date' in df.columns:
+                    df['date'] = pd.to_datetime(df['date'])
+                    df = df.sort_values('date').reset_index(drop=True)
+                
+                df['symbol'] = 'NVDA'
+                df['company_name'] = 'NVIDIA Corporation'
+                
+                numeric_cols = ['open', 'high', 'low', 'close', 'adjusted_close', 'volume']
+                for col in numeric_cols:
+                    if col in df.columns:
+                        df[col] = pd.to_numeric(df[col], errors='coerce')
+                
+                df = df.dropna(subset=['close'])
+                
+                if df.empty:
+                    return None
+                
+                return df
+            return None
+        except Exception as e:
+            return None
+    
+    def list_maanng_symbols(self) -> List[str]:
+        """Get list of all MAANNG symbols (Meta, Amazon, Apple, NVIDIA, Netflix, Google)"""
+        return list(self.MAANNG_COMPANIES.keys())
+    
     def list_maang_symbols(self) -> List[str]:
-        """Get list of all MAANG symbols"""
-        return list(self.MAANG_COMPANIES.keys())
+        """Deprecated: Use list_maanng_symbols instead. Kept for backward compatibility."""
+        return self.list_maanng_symbols()
     
     def get_nasdaq_stock(self, symbol: str) -> Optional[pd.DataFrame]:
         """
@@ -462,7 +563,7 @@ class KaggleFetcher:
         
         Args:
             symbol: Stock ticker symbol
-            source: 'sp500', 'maang', 'nasdaq', or 'auto' (tries all)
+            source: 'sp500', 'maanng', 'maang' (deprecated), 'nasdaq', or 'auto' (tries all)
             
         Returns:
             DataFrame with OHLCV data
@@ -471,13 +572,13 @@ class KaggleFetcher:
         
         if source == 'sp500' or source == 'sp100':
             return self.get_sp500_stock(symbol)
-        elif source == 'maang':
-            return self.get_maang_stock(symbol)
+        elif source == 'maanng' or source == 'maang':
+            return self.get_maanng_stock(symbol)
         elif source == 'nasdaq':
             return self.get_nasdaq_stock(symbol)
         else:
-            if symbol in self.MAANG_COMPANIES:
-                data = self.get_maang_stock(symbol)
+            if symbol in self.MAANNG_COMPANIES:
+                data = self.get_maanng_stock(symbol)
                 if data is not None and not data.empty:
                     return data
             
@@ -678,11 +779,13 @@ class KaggleFetcher:
         Uses cached helper to avoid repeated CSV reads.
         
         Args:
-            source: 'sp500', 'maang', or 'nasdaq'
+            source: 'sp500', 'maanng', 'maang' (deprecated), 'nvidia', or 'nasdaq'
             
         Returns:
             Dict with min_date, max_date, total_days, and data_year
         """
+        if source == 'maang':
+            source = 'maanng'
         return _get_cached_date_range(source, self)
     
     def get_data_freshness(self, include_date_ranges: bool = False) -> Dict:
@@ -697,7 +800,8 @@ class KaggleFetcher:
             Dict with last update times and status
         """
         sp500_last = self._metadata.get('sp500', {}).get('last_download')
-        maang_last = self._metadata.get('maang', {}).get('last_download')
+        maanng_last = self._metadata.get('maanng', {}).get('last_download')
+        nvidia_last = self._metadata.get('nvidia', {}).get('last_download')
         nasdaq_last = self._metadata.get('nasdaq', {}).get('last_download')
         
         def parse_time(t):
@@ -709,7 +813,8 @@ class KaggleFetcher:
             return None
         
         sp500_time = parse_time(sp500_last)
-        maang_time = parse_time(maang_last)
+        maanng_time = parse_time(maanng_last)
+        nvidia_time = parse_time(nvidia_last)
         nasdaq_time = parse_time(nasdaq_last)
         
         now = datetime.now()
@@ -722,11 +827,13 @@ class KaggleFetcher:
         
         if include_date_ranges:
             sp500_date_range = self.get_data_date_range('sp500')
-            maang_date_range = self.get_data_date_range('maang')
+            maanng_date_range = self.get_data_date_range('maanng')
+            nvidia_date_range = self.get_data_date_range('nvidia')
             nasdaq_date_range = self.get_data_date_range('nasdaq')
         else:
             sp500_date_range = empty_range()
-            maang_date_range = empty_range()
+            maanng_date_range = empty_range()
+            nvidia_date_range = empty_range()
             nasdaq_date_range = empty_range()
         
         return {
@@ -736,11 +843,17 @@ class KaggleFetcher:
                 'status': 'fresh' if sp500_time and (now - sp500_time).total_seconds() / 3600 < 24 else 'stale',
                 'data_range': sp500_date_range
             },
-            'maang': {
-                'last_update': maang_time,
-                'age_hours': (now - maang_time).total_seconds() / 3600 if maang_time else None,
-                'status': 'fresh' if maang_time and (now - maang_time).total_seconds() / 3600 < 24 else 'stale',
-                'data_range': maang_date_range
+            'maanng': {
+                'last_update': maanng_time,
+                'age_hours': (now - maanng_time).total_seconds() / 3600 if maanng_time else None,
+                'status': 'fresh' if maanng_time and (now - maanng_time).total_seconds() / 3600 < 24 else 'stale',
+                'data_range': maanng_date_range
+            },
+            'nvidia': {
+                'last_update': nvidia_time,
+                'age_hours': (now - nvidia_time).total_seconds() / 3600 if nvidia_time else None,
+                'status': 'fresh' if nvidia_time and (now - nvidia_time).total_seconds() / 3600 < 24 else 'stale',
+                'data_range': nvidia_date_range
             },
             'nasdaq': {
                 'last_update': nasdaq_time,
@@ -772,9 +885,14 @@ class KaggleFetcher:
             errors.append(f"S&P 500: {e}")
         
         try:
-            self.get_maang_path(force_refresh=True)
+            self.get_maanng_path(force_refresh=True)
         except Exception as e:
-            errors.append(f"MAANG: {e}")
+            errors.append(f"MAANNG: {e}")
+        
+        try:
+            self.get_nvidia_path(force_refresh=True)
+        except Exception as e:
+            errors.append(f"NVIDIA: {e}")
         
         try:
             self.get_nasdaq_path(force_refresh=True)
@@ -819,10 +937,30 @@ def _get_cached_date_range(source: str, _fetcher: 'KaggleFetcher') -> Dict:
                         'latest_date_str': max_date.strftime('%Y-%m-%d'),
                         'is_current_year': max_date.year == datetime.now().year
                     }
-        elif source == 'maang':
-            path = _fetcher.get_maang_path()
+        elif source == 'maanng' or source == 'maang':
+            path = _fetcher.get_maanng_path()
             if path:
                 sample_file = Path(path) / "APPLE_daily.csv"
+                
+                if sample_file.exists():
+                    df = pd.read_csv(sample_file, parse_dates=['Date'])
+                    if 'Date' in df.columns:
+                        min_date = df['Date'].min()
+                        max_date = df['Date'].max()
+                        
+                        if pd.notna(min_date) and pd.notna(max_date):
+                            return {
+                                'min_date': min_date,
+                                'max_date': max_date,
+                                'total_days': (max_date - min_date).days,
+                                'data_year': max_date.year,
+                                'latest_date_str': max_date.strftime('%Y-%m-%d'),
+                                'is_current_year': max_date.year == datetime.now().year
+                            }
+        elif source == 'nvidia':
+            path = _fetcher.get_nvidia_path()
+            if path:
+                sample_file = Path(path) / "NVIDIA_historical_data.csv"
                 
                 if sample_file.exists():
                     df = pd.read_csv(sample_file, parse_dates=['Date'])

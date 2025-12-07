@@ -20,7 +20,9 @@ Access is managed via Replit's built-in authentication, displaying a marketing l
 ### Data Management
 Live data is fetched via the Alpha Vantage API and Kaggle datasets, with CSV file uploads also supported. `CSVCleaner` provides intelligent column mapping, with optional OpenAI integration. The `KaggleFetcher` module provides daily-updated stock data with auto-refresh and smart caching:
 - **S&P 500 dataset**: Top 500 S&P companies ([joebeachcapital/s-and-p500-index-stocks-daily-updated](https://www.kaggle.com/datasets/joebeachcapital/s-and-p500-index-stocks-daily-updated))
-- **MAANG dataset**: Meta, Amazon, Apple, Netflix, Google ([nikhil1e9/netflix-stock-price](https://www.kaggle.com/datasets/nikhil1e9/netflix-stock-price))
+- **MAANNG dataset**: Meta, Amazon, Apple, **NVIDIA**, Netflix, Google
+  - Base dataset: [nikhil1e9/netflix-stock-price](https://www.kaggle.com/datasets/nikhil1e9/netflix-stock-price) (Meta, Amazon, Apple, Netflix, Google)
+  - NVIDIA dataset: [isaaclopgu/nvidia-stock-data-daily-updated](https://www.kaggle.com/datasets/isaaclopgu/nvidia-stock-data-daily-updated) (dedicated NVIDIA data from IPO to present)
 - **NASDAQ dataset**: 3,300+ stocks ([svaningelgem/nasdaq-daily-stock-prices](https://www.kaggle.com/datasets/svaningelgem/nasdaq-daily-stock-prices))
 
 The `utils/market_intelligence.py` module uses Alpha Vantage for real-time top gainers/losers and market sentiment. The `utils/trending_stocks.py` module fetches trending stock data from Hugging Face dataset (ronantakizawa/trending-stocks-yahoo-finance) with 24-hour local caching. Prediction history is stored in a local SQLite database (`prediction_history.db`).
@@ -72,7 +74,7 @@ The `utils/market_intelligence.py` module uses Alpha Vantage for real-time top g
 -   **Alpha Vantage API**: Real-time and historical stock market data.
 
 ### Data Sources
--   **Kaggle**: S&P 100, MAANG, and NASDAQ datasets (all updated daily).
+-   **Kaggle**: S&P 500, MAANNG (incl. NVIDIA), and NASDAQ datasets (all updated daily).
 -   **CSV file uploads**: Manual data import.
 
 ## Performance Optimizations

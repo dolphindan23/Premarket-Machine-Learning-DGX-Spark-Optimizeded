@@ -569,7 +569,8 @@ def get_data_source_label():
     if source:
         source_labels = {
             'kaggle_sp500': 'Kaggle S&P 500',
-            'kaggle_maang': 'Kaggle MAANG',
+            'kaggle_maanng': 'Kaggle MAANNG',
+            'kaggle_maang': 'Kaggle MAANNG',
             'kaggle_nasdaq': 'Kaggle NASDAQ',
             'alpha_vantage': 'Alpha Vantage API',
             'csv_upload': 'Uploaded CSV'
@@ -583,8 +584,8 @@ def get_data_source_label():
     elif 'Kaggle' in report:
         if 'S&P 500' in report or 'S&P 100' in report:
             return "Kaggle S&P 500"
-        if 'MAANG' in report:
-            return "Kaggle MAANG"
+        if 'MAANNG' in report or 'MAANG' in report:
+            return "Kaggle MAANNG"
         elif 'NASDAQ' in report:
             return "Kaggle NASDAQ"
         return "Kaggle Dataset"
@@ -1798,7 +1799,7 @@ elif st.session_state.active_tab == "📥 Get Data":
     
     elif st.session_state.get_data_subtab == "📊 Kaggle Datasets":
         st.subheader("📊 Kaggle Daily Datasets")
-        st.markdown("*Auto-updated S&P 500, MAANG, and NASDAQ historical data from Kaggle*")
+        st.markdown("*Auto-updated S&P 500, MAANNG (incl. NVIDIA), and NASDAQ historical data from Kaggle*")
         
         from utils.kaggle_fetcher import get_kaggle_fetcher, check_kaggle_available, KaggleDataError
         
@@ -1819,7 +1820,7 @@ elif st.session_state.active_tab == "📥 Get Data":
         
         kaggle_source = st.radio(
             "Select Dataset",
-            ["S&P 500 (500 stocks)", "MAANG (5 tech giants)", "NASDAQ (3,300+ stocks)"],
+            ["S&P 500 (500 stocks)", "MAANNG (6 tech giants)", "NASDAQ (3,300+ stocks)"],
             horizontal=True,
             key="kaggle_source_select"
         )
@@ -1835,7 +1836,7 @@ elif st.session_state.active_tab == "📥 Get Data":
                             fetcher = get_kaggle_fetcher()
                             fetcher.force_refresh_all()
                             for key in ['kaggle_sp500_symbols', 'kaggle_sp500_companies', 'kaggle_nasdaq_symbols',
-                                        'kaggle_sp500_date_range', 'kaggle_maang_date_range', 'kaggle_nasdaq_date_range']:
+                                        'kaggle_sp500_date_range', 'kaggle_maanng_date_range', 'kaggle_nasdaq_date_range']:
                                 if key in st.session_state:
                                     del st.session_state[key]
                             st.cache_data.clear()
@@ -1954,53 +1955,54 @@ elif st.session_state.active_tab == "📥 Get Data":
                 elif load_sp500_btn:
                     st.warning("Please enter a stock symbol first")
             
-            elif "MAANG" in kaggle_source:
-                st.markdown("### MAANG Tech Giants")
-                st.markdown("*Daily updated data for Meta, Amazon, Apple, Netflix, and Google*")
+            elif "MAANNG" in kaggle_source:
+                st.markdown("### MAANNG Tech Giants")
+                st.markdown("*Daily updated data for Meta, Amazon, Apple, **NVIDIA**, Netflix, and Google*")
                 
-                maang_companies = {
+                maanng_companies = {
                     "META": "Meta (Facebook)",
                     "AMZN": "Amazon",
                     "AAPL": "Apple",
+                    "NVDA": "NVIDIA Corporation",
                     "NFLX": "Netflix",
                     "GOOGL": "Google (Alphabet)"
                 }
                 
-                selected_maang = st.selectbox(
+                selected_maanng = st.selectbox(
                     "Select Company",
-                    list(maang_companies.keys()),
-                    format_func=lambda x: f"{x} - {maang_companies[x]}",
-                    key="kaggle_maang_symbol"
+                    list(maanng_companies.keys()),
+                    format_func=lambda x: f"{x} - {maanng_companies[x]}",
+                    key="kaggle_maanng_symbol"
                 )
                 
-                if selected_maang:
-                    st.markdown(f"**Selected:** {maang_companies[selected_maang]} ({selected_maang})")
+                if selected_maanng:
+                    st.markdown(f"**Selected:** {maanng_companies[selected_maanng]} ({selected_maanng})")
                     
-                    if st.button("📥 Load Stock Data", type="primary", use_container_width=True, key="kaggle_load_maang"):
-                        with st.spinner(f"Loading {selected_maang} data..."):
+                    if st.button("📥 Load Stock Data", type="primary", use_container_width=True, key="kaggle_load_maanng"):
+                        with st.spinner(f"Loading {selected_maanng} data..."):
                             try:
                                 fetcher = get_kaggle_fetcher()
-                                stock_df = fetcher.get_maang_stock(selected_maang)
+                                stock_df = fetcher.get_maanng_stock(selected_maanng)
                                 
                                 if stock_df is not None and not stock_df.empty:
-                                    company_name_full = maang_companies.get(selected_maang, selected_maang)
+                                    company_name_full = maanng_companies.get(selected_maanng, selected_maanng)
                                     
                                     st.session_state.cleaned_df = stock_df
-                                    st.session_state.ticker = selected_maang
+                                    st.session_state.ticker = selected_maanng
                                     st.session_state.company_name = company_name_full
                                     st.session_state.last_close = stock_df['close'].iloc[-1] if 'close' in stock_df.columns else None
                                     st.session_state.last_date = stock_df['date'].iloc[-1] if 'date' in stock_df.columns else None
-                                    st.session_state.cleaning_report = f"Loaded {len(stock_df)} days from Kaggle MAANG dataset"
+                                    st.session_state.cleaning_report = f"Loaded {len(stock_df)} days from Kaggle MAANNG dataset"
                                     
                                     st.session_state.alpha_data.update({
-                                        'symbol': selected_maang,
+                                        'symbol': selected_maanng,
                                         'company_name': company_name_full,
                                         'cleaned_df': stock_df,
                                         'last_close': st.session_state.last_close,
                                         'last_date': st.session_state.last_date,
                                         'cleaning_report': st.session_state.cleaning_report,
                                         'timestamp': datetime.now(),
-                                        'source': 'kaggle_maang'
+                                        'source': 'kaggle_maanng'
                                     })
                                     
                                     st.success(f"✅ Loaded {len(stock_df)} days of {company_name_full} data!")
@@ -2022,7 +2024,7 @@ elif st.session_state.active_tab == "📥 Get Data":
                                         if 'volume' in stock_df.columns:
                                             st.metric("Avg Volume", f"{stock_df['volume'].mean()/1e6:.2f}M")
                                 else:
-                                    st.error(f"No data found for {selected_maang}")
+                                    st.error(f"No data found for {selected_maanng}")
                             except KaggleDataError as e:
                                 st.error(f"Error loading data: {e}")
                 
@@ -2132,7 +2134,7 @@ elif st.session_state.active_tab == "📥 Get Data":
                 st.markdown("""
                 **Data Sources (all updated daily):**
                 - **S&P 500**: Top 500 S&P companies
-                - **MAANG**: Meta, Amazon, Apple, Netflix, Google
+                - **MAANNG**: Meta, Amazon, Apple, **NVIDIA**, Netflix, Google
                 - **NASDAQ**: 3,300+ NASDAQ stocks
                 
                 **Features:**
@@ -5639,8 +5641,8 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                 if data_source == "kaggle":
                     kaggle_dataset = st.selectbox(
                         "Kaggle Dataset",
-                        options=["sp500", "nasdaq", "maang"],
-                        format_func=lambda x: {"sp500": "S&P 500", "nasdaq": "NASDAQ", "maang": "MAANG"}.get(x, x)
+                        options=["sp500", "nasdaq", "maanng"],
+                        format_func=lambda x: {"sp500": "S&P 500", "nasdaq": "NASDAQ", "maanng": "MAANNG"}.get(x, x)
                     )
                 else:
                     kaggle_dataset = None
