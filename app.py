@@ -5200,6 +5200,64 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                 else:
                     st.error("❌ Trade Rejected by Risk Manager")
                 st.markdown(render_styled_analysis(result.risk_report.analysis, "risk-analysis"), unsafe_allow_html=True)
+            
+            st.markdown("---")
+            st.markdown("### 📥 Export Report")
+            
+            from utils.ai_report_exporter import AIReportExporter, PredictionInfluence, create_prediction_influence
+            
+            context = ContextManager.get(result.symbol)
+            predictions_used = context is not None and context.model_insights.is_available()
+            
+            prediction_influence = PredictionInfluence(predictions_used=predictions_used)
+            if predictions_used and context:
+                mi_data = context.model_insights.data
+                prediction_influence.model_type = mi_data.get('model_type', 'LSTM')
+                prediction_influence.predicted_price = mi_data.get('predicted_price')
+                prediction_influence.prediction_confidence = mi_data.get('confidence')
+                prediction_influence.prediction_horizon = mi_data.get('horizon')
+                prediction_influence.prediction_date = mi_data.get('prediction_date')
+                prediction_influence.model_name = mi_data.get('model_name')
+            
+            if predictions_used:
+                st.info("🧠 **ML Predictions Influenced This Analysis** - The AI agents had access to LSTM price predictions when generating their reports.")
+                with st.expander("View Prediction Details"):
+                    st.markdown(prediction_influence.summary())
+            else:
+                st.caption("ℹ️ No ML predictions were used in this analysis.")
+            
+            exportable_report = AIReportExporter.from_analysis_result(
+                result=result,
+                symbol=result.symbol,
+                company_name=st.session_state.get('company_name'),
+                prediction_influence=prediction_influence
+            )
+            
+            col_exp1, col_exp2 = st.columns(2)
+            
+            with col_exp1:
+                json_file = AIReportExporter.to_json_file(exportable_report)
+                json_filename = AIReportExporter.get_filename(exportable_report, 'json')
+                st.download_button(
+                    label="📄 Download JSON",
+                    data=json_file,
+                    file_name=json_filename,
+                    mime="application/json",
+                    use_container_width=True
+                )
+            
+            with col_exp2:
+                md_file = AIReportExporter.to_markdown_file(exportable_report)
+                md_filename = AIReportExporter.get_filename(exportable_report, 'md')
+                st.download_button(
+                    label="📝 Download Markdown",
+                    data=md_file,
+                    file_name=md_filename,
+                    mime="text/markdown",
+                    use_container_width=True
+                )
+            
+            st.caption("💡 **Tip:** The exported file includes a 'Prediction Influence' section that documents whether ML predictions were used.")
     
     elif st.session_state.agents_subtab == "🔧 Ollama Settings":
         st.subheader("🔧 Ollama Server Configuration")
