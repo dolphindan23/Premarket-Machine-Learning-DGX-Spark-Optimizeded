@@ -19,7 +19,7 @@ Access is managed via Replit's built-in authentication, displaying a marketing l
 
 ### Data Management
 Live data is fetched via the Alpha Vantage API and Kaggle datasets, with CSV file uploads also supported. `CSVCleaner` provides intelligent column mapping, with optional OpenAI integration. The `KaggleFetcher` module provides daily-updated stock data with auto-refresh and smart caching:
-- **S&P 100 dataset**: Top 100 S&P companies ([isaaclopgu/s-and-p-100-stocks-index-companies-daily-updated](https://www.kaggle.com/datasets/isaaclopgu/s-and-p-100-stocks-index-companies-daily-updated))
+- **S&P 500 dataset**: Top 500 S&P companies ([joebeachcapital/s-and-p500-index-stocks-daily-updated](https://www.kaggle.com/datasets/joebeachcapital/s-and-p500-index-stocks-daily-updated))
 - **MAANG dataset**: Meta, Amazon, Apple, Netflix, Google ([nikhil1e9/netflix-stock-price](https://www.kaggle.com/datasets/nikhil1e9/netflix-stock-price))
 - **NASDAQ dataset**: 3,300+ stocks ([svaningelgem/nasdaq-daily-stock-prices](https://www.kaggle.com/datasets/svaningelgem/nasdaq-daily-stock-prices))
 

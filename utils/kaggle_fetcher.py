@@ -1,6 +1,6 @@
 """
 Kaggle Data Fetcher with Auto-Refresh
-Fetches daily-updated S&P 100, MAANG, and NASDAQ datasets from Kaggle
+Fetches daily-updated S&P 500, MAANG, and NASDAQ datasets from Kaggle
 with smart caching and automatic freshness checking.
 """
 
@@ -40,12 +40,12 @@ class KaggleFetcher:
     Fetches and caches stock data from Kaggle datasets.
     
     Datasets:
-    - isaaclopgu/s-and-p-100-stocks-index-companies-daily-updated: S&P 100 stocks (daily updated)
+    - joebeachcapital/s-and-p500-index-stocks-daily-updated: S&P 500 stocks (daily updated)
     - nikhil1e9/netflix-stock-price: MAANG stocks - Meta, Amazon, Apple, Netflix, Google (daily updated)
     - svaningelgem/nasdaq-daily-stock-prices: NASDAQ stocks (daily updated)
     """
     
-    SP100_DATASET = "isaaclopgu/s-and-p-100-stocks-index-companies-daily-updated"
+    SP500_DATASET = "joebeachcapital/s-and-p500-index-stocks-daily-updated"
     MAANG_DATASET = "nikhil1e9/netflix-stock-price"
     NASDAQ_DATASET = "svaningelgem/nasdaq-daily-stock-prices"
     
@@ -75,15 +75,15 @@ class KaggleFetcher:
             try:
                 with open(meta_path, 'r') as f:
                     data = json.load(f)
-                    if 'sp100' not in data:
-                        data['sp100'] = data.pop('sp500', {'last_download': None, 'last_check': None, 'version': None})
+                    if 'sp500' not in data:
+                        data['sp500'] = data.pop('sp100', {'last_download': None, 'last_check': None, 'version': None})
                     if 'maang' not in data:
                         data['maang'] = {'last_download': None, 'last_check': None, 'version': None}
                     return data
             except:
                 pass
         return {
-            'sp100': {'last_download': None, 'last_check': None, 'version': None},
+            'sp500': {'last_download': None, 'last_check': None, 'version': None},
             'maang': {'last_download': None, 'last_check': None, 'version': None},
             'nasdaq': {'last_download': None, 'last_check': None, 'version': None}
         }
@@ -134,9 +134,9 @@ class KaggleFetcher:
         except Exception as e:
             raise KaggleDataError(f"Failed to download {dataset_slug}: {str(e)}")
     
-    def get_sp100_path(self, force_refresh: bool = False) -> Optional[str]:
+    def get_sp500_path(self, force_refresh: bool = False) -> Optional[str]:
         """
-        Get path to S&P 100 dataset, downloading if needed.
+        Get path to S&P 500 dataset, downloading if needed.
         
         Args:
             force_refresh: Force re-download even if cached (bypasses kagglehub cache too)
@@ -145,20 +145,24 @@ class KaggleFetcher:
             Path to dataset directory
         """
         if force_refresh:
-            return self._download_dataset(self.SP100_DATASET, 'sp100', force_download=True)
+            return self._download_dataset(self.SP500_DATASET, 'sp500', force_download=True)
         
-        if self._needs_refresh('sp100'):
-            return self._download_dataset(self.SP100_DATASET, 'sp100', force_download=False)
+        if self._needs_refresh('sp500'):
+            return self._download_dataset(self.SP500_DATASET, 'sp500', force_download=False)
         
         try:
             import kagglehub
-            path = kagglehub.dataset_download(self.SP100_DATASET)
-            self._metadata['sp100']['last_check'] = datetime.now().isoformat()
-            self._metadata['sp100']['path'] = str(path)
+            path = kagglehub.dataset_download(self.SP500_DATASET)
+            self._metadata['sp500']['last_check'] = datetime.now().isoformat()
+            self._metadata['sp500']['path'] = str(path)
             self._save_metadata()
             return path
         except Exception as e:
-            raise KaggleDataError(f"Failed to access S&P 100 dataset: {str(e)}")
+            raise KaggleDataError(f"Failed to access S&P 500 dataset: {str(e)}")
+    
+    def get_sp100_path(self, force_refresh: bool = False) -> Optional[str]:
+        """Deprecated: Use get_sp500_path instead. Kept for backward compatibility."""
+        return self.get_sp500_path(force_refresh)
     
     def get_maang_path(self, force_refresh: bool = False) -> Optional[str]:
         """
@@ -213,44 +217,64 @@ class KaggleFetcher:
             raise KaggleDataError(f"Failed to access NASDAQ dataset: {str(e)}")
     
     @st.cache_data(ttl=3600, show_spinner=False)
-    def load_sp100_stocks(_self) -> Optional[pd.DataFrame]:
+    def load_sp500_stocks(_self) -> Optional[pd.DataFrame]:
         """
-        Load all S&P 100 stock prices.
-        The S&P 100 dataset has a single consolidated CSV file.
+        Load all S&P 500 stock prices.
+        The S&P 500 dataset has a single consolidated CSV file.
         Cached for 1 hour.
         """
         try:
-            path = _self.get_sp100_path()
-            stocks_file = Path(path) / "sp100_historical_data.csv"
+            path = _self.get_sp500_path()
+            possible_files = [
+                "sp500_historical_data.csv",
+                "sp500_stocks.csv",
+                "all_stocks.csv",
+                "data.csv"
+            ]
             
-            if stocks_file.exists():
-                df = pd.read_csv(stocks_file, parse_dates=['Date'])
+            for filename in possible_files:
+                stocks_file = Path(path) / filename
+                if stocks_file.exists():
+                    df = pd.read_csv(stocks_file, parse_dates=['Date'])
+                    return df
+            
+            csv_files = list(Path(path).glob("*.csv"))
+            if csv_files:
+                df = pd.read_csv(csv_files[0], parse_dates=['Date'])
                 return df
             return None
         except Exception as e:
-            st.warning(f"Could not load S&P 100 stocks: {e}")
+            st.warning(f"Could not load S&P 500 stocks: {e}")
             return None
     
+    def load_sp100_stocks(self) -> Optional[pd.DataFrame]:
+        """Deprecated: Use load_sp500_stocks instead. Kept for backward compatibility."""
+        return self.load_sp500_stocks()
+    
     @st.cache_data(ttl=3600, show_spinner=False)
-    def load_sp100_companies(_self) -> Optional[pd.DataFrame]:
+    def load_sp500_companies(_self) -> Optional[pd.DataFrame]:
         """
-        Load S&P 100 companies list (extracted from stock data).
+        Load S&P 500 companies list (extracted from stock data).
         Cached for 1 hour.
         """
         try:
-            stocks_df = _self.load_sp100_stocks()
+            stocks_df = _self.load_sp500_stocks()
             if stocks_df is not None and 'ticker' in stocks_df.columns:
                 companies = stocks_df[['ticker', 'name']].drop_duplicates()
                 companies = companies.rename(columns={'ticker': 'Symbol', 'name': 'Shortname'})
                 return companies
             return None
         except Exception as e:
-            st.warning(f"Could not load S&P 100 companies: {e}")
+            st.warning(f"Could not load S&P 500 companies: {e}")
             return None
     
-    def get_sp100_stock(self, symbol: str) -> Optional[pd.DataFrame]:
+    def load_sp100_companies(self) -> Optional[pd.DataFrame]:
+        """Deprecated: Use load_sp500_companies instead. Kept for backward compatibility."""
+        return self.load_sp500_companies()
+    
+    def get_sp500_stock(self, symbol: str) -> Optional[pd.DataFrame]:
         """
-        Get historical data for a specific S&P 100 stock.
+        Get historical data for a specific S&P 500 stock.
         
         Args:
             symbol: Stock ticker symbol (e.g., 'AAPL')
@@ -259,7 +283,7 @@ class KaggleFetcher:
             DataFrame with lowercase OHLCV columns: date, open, high, low, close, volume
             Returns None if data is empty or invalid
         """
-        stocks_df = self.load_sp100_stocks()
+        stocks_df = self.load_sp500_stocks()
         if stocks_df is None:
             return None
         
@@ -294,6 +318,10 @@ class KaggleFetcher:
             return None
         
         return stock_data
+    
+    def get_sp100_stock(self, symbol: str) -> Optional[pd.DataFrame]:
+        """Deprecated: Use get_sp500_stock instead. Kept for backward compatibility."""
+        return self.get_sp500_stock(symbol)
     
     def get_maang_stock(self, symbol: str) -> Optional[pd.DataFrame]:
         """
@@ -421,15 +449,15 @@ class KaggleFetcher:
         
         Args:
             symbol: Stock ticker symbol
-            source: 'sp100', 'maang', 'nasdaq', or 'auto' (tries all)
+            source: 'sp500', 'maang', 'nasdaq', or 'auto' (tries all)
             
         Returns:
             DataFrame with OHLCV data
         """
         symbol = symbol.upper()
         
-        if source == 'sp100':
-            return self.get_sp100_stock(symbol)
+        if source == 'sp500' or source == 'sp100':
+            return self.get_sp500_stock(symbol)
         elif source == 'maang':
             return self.get_maang_stock(symbol)
         elif source == 'nasdaq':
@@ -440,15 +468,15 @@ class KaggleFetcher:
                 if data is not None and not data.empty:
                     return data
             
-            data = self.get_sp100_stock(symbol)
+            data = self.get_sp500_stock(symbol)
             if data is not None and not data.empty:
                 return data
             
             return self.get_nasdaq_stock(symbol)
     
-    def list_sp100_symbols(self) -> List[str]:
-        """Get list of all S&P 100 symbols"""
-        companies = self.load_sp100_companies()
+    def list_sp500_symbols(self) -> List[str]:
+        """Get list of all S&P 500 symbols"""
+        companies = self.load_sp500_companies()
         if companies is not None and 'Symbol' in companies.columns:
             return sorted(companies['Symbol'].unique().tolist())
         return []
@@ -463,9 +491,13 @@ class KaggleFetcher:
         except:
             return []
     
+    def list_sp100_symbols(self) -> List[str]:
+        """Deprecated: Use list_sp500_symbols instead."""
+        return self.list_sp500_symbols()
+    
     def get_top_movers(self, n: int = 5) -> Tuple[Optional[pd.DataFrame], Optional[pd.DataFrame]]:
         """
-        Calculate top gainers and losers from S&P 100 stocks.
+        Calculate top gainers and losers from S&P 500 stocks.
         
         Args:
             n: Number of top movers to return
@@ -473,7 +505,7 @@ class KaggleFetcher:
         Returns:
             Tuple of (gainers_df, losers_df)
         """
-        stocks_df = self.load_sp100_stocks()
+        stocks_df = self.load_sp500_stocks()
         if stocks_df is None:
             return None, None
         
@@ -596,13 +628,13 @@ class KaggleFetcher:
     
     def get_index_summary(self) -> Optional[Dict]:
         """
-        Get S&P 100 index summary for market intelligence.
-        Uses average of all S&P 100 stocks as proxy for index value.
+        Get S&P 500 index summary for market intelligence.
+        Uses average of all S&P 500 stocks as proxy for index value.
         
         Returns:
             Dict with index price, change, change %
         """
-        stocks_df = self.load_sp100_stocks()
+        stocks_df = self.load_sp500_stocks()
         if stocks_df is None or stocks_df.empty:
             return None
         
@@ -619,21 +651,21 @@ class KaggleFetcher:
         change_pct = ((latest_avg / prev_avg) - 1) * 100 if prev_avg != 0 else 0
         
         return {
-            'name': 'S&P 100',
+            'name': 'S&P 500',
             'price': latest_avg,
             'change': change,
             'change_pct': change_pct,
             'date': latest_date
         }
     
-    def get_data_date_range(self, source: str = 'sp100') -> Dict:
+    def get_data_date_range(self, source: str = 'sp500') -> Dict:
         """
         Get the actual date range of data in the dataset.
         This shows what dates the data covers, not when it was downloaded.
         Uses cached helper to avoid repeated CSV reads.
         
         Args:
-            source: 'sp100', 'maang', or 'nasdaq'
+            source: 'sp500', 'maang', or 'nasdaq'
             
         Returns:
             Dict with min_date, max_date, total_days, and data_year
@@ -651,7 +683,7 @@ class KaggleFetcher:
         Returns:
             Dict with last update times and status
         """
-        sp100_last = self._metadata.get('sp100', {}).get('last_download')
+        sp500_last = self._metadata.get('sp500', {}).get('last_download')
         maang_last = self._metadata.get('maang', {}).get('last_download')
         nasdaq_last = self._metadata.get('nasdaq', {}).get('last_download')
         
@@ -663,7 +695,7 @@ class KaggleFetcher:
                     pass
             return None
         
-        sp100_time = parse_time(sp100_last)
+        sp500_time = parse_time(sp500_last)
         maang_time = parse_time(maang_last)
         nasdaq_time = parse_time(nasdaq_last)
         
@@ -676,20 +708,20 @@ class KaggleFetcher:
             }
         
         if include_date_ranges:
-            sp100_date_range = self.get_data_date_range('sp100')
+            sp500_date_range = self.get_data_date_range('sp500')
             maang_date_range = self.get_data_date_range('maang')
             nasdaq_date_range = self.get_data_date_range('nasdaq')
         else:
-            sp100_date_range = empty_range()
+            sp500_date_range = empty_range()
             maang_date_range = empty_range()
             nasdaq_date_range = empty_range()
         
         return {
-            'sp100': {
-                'last_update': sp100_time,
-                'age_hours': (now - sp100_time).total_seconds() / 3600 if sp100_time else None,
-                'status': 'fresh' if sp100_time and (now - sp100_time).total_seconds() / 3600 < 24 else 'stale',
-                'data_range': sp100_date_range
+            'sp500': {
+                'last_update': sp500_time,
+                'age_hours': (now - sp500_time).total_seconds() / 3600 if sp500_time else None,
+                'status': 'fresh' if sp500_time and (now - sp500_time).total_seconds() / 3600 < 24 else 'stale',
+                'data_range': sp500_date_range
             },
             'maang': {
                 'last_update': maang_time,
@@ -722,9 +754,9 @@ class KaggleFetcher:
                 pass
         
         try:
-            self.get_sp100_path(force_refresh=True)
+            self.get_sp500_path(force_refresh=True)
         except Exception as e:
-            errors.append(f"S&P 100: {e}")
+            errors.append(f"S&P 500: {e}")
         
         try:
             self.get_maang_path(force_refresh=True)
@@ -759,8 +791,8 @@ def _get_cached_date_range(source: str, _fetcher: 'KaggleFetcher') -> Dict:
     }
     
     try:
-        if source == 'sp100':
-            stocks_df = _fetcher.load_sp100_stocks()
+        if source == 'sp500' or source == 'sp100':
+            stocks_df = _fetcher.load_sp500_stocks()
             if stocks_df is not None and 'Date' in stocks_df.columns:
                 min_date = stocks_df['Date'].min()
                 max_date = stocks_df['Date'].max()
