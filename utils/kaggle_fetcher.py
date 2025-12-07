@@ -232,15 +232,28 @@ class KaggleFetcher:
                 "data.csv"
             ]
             
+            def normalize_columns(df):
+                """Normalize column names for ticker/symbol variations."""
+                if 'ticker' not in df.columns:
+                    if 'Ticker' in df.columns:
+                        df = df.rename(columns={'Ticker': 'ticker'})
+                    elif 'Symbol' in df.columns:
+                        df = df.rename(columns={'Symbol': 'ticker'})
+                    elif 'symbol' in df.columns:
+                        df = df.rename(columns={'symbol': 'ticker'})
+                return df
+            
             for filename in possible_files:
                 stocks_file = Path(path) / filename
                 if stocks_file.exists():
                     df = pd.read_csv(stocks_file, parse_dates=['Date'])
+                    df = normalize_columns(df)
                     return df
             
             csv_files = list(Path(path).glob("*.csv"))
             if csv_files:
                 df = pd.read_csv(csv_files[0], parse_dates=['Date'])
+                df = normalize_columns(df)
                 return df
             return None
         except Exception as e:
