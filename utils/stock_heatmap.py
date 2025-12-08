@@ -352,15 +352,32 @@ def generate_demo_heatmap_data() -> pd.DataFrame:
 
 
 @st.cache_data(ttl=1800, show_spinner=False)
-def load_sp500_heatmap_data(use_demo_fallback: bool = True) -> Optional[pd.DataFrame]:
+def load_sp500_heatmap_data(use_demo_fallback: bool = True, use_optimized: bool = True) -> Optional[pd.DataFrame]:
     """
     Load S&P 500 data from Kaggle and calculate performance metrics.
     Cached for 30 minutes. Falls back to demo data if Kaggle unavailable.
+    
+    Args:
+        use_demo_fallback: Return demo data if Kaggle unavailable
+        use_optimized: Use DGX Spark optimized loader with parallel processing
     """
     try:
         from utils.kaggle_fetcher import get_kaggle_fetcher
         
         fetcher = get_kaggle_fetcher()
+        
+        if use_optimized:
+            from utils.dgx_optimizer import get_heatmap_loader
+            loader = get_heatmap_loader(use_gpu=True)
+            sp500_path = fetcher.get_sp500_path()
+            
+            if sp500_path:
+                from pathlib import Path
+                df = loader.load_dataset_parallel(Path(sp500_path), 'sp500', top_n=500)
+                if df is not None and not df.empty:
+                    df = _add_sector_info(df)
+                    return df
+        
         all_stocks = fetcher.load_sp500_stocks()
         
         if all_stocks is None or all_stocks.empty:
@@ -406,11 +423,27 @@ def load_sp500_heatmap_data(use_demo_fallback: bool = True) -> Optional[pd.DataF
         return None
 
 
+def _add_sector_info(df: pd.DataFrame) -> pd.DataFrame:
+    """Add sector and industry information to a dataframe with symbols"""
+    if 'sector' not in df.columns:
+        df['sector'] = df['symbol'].apply(lambda x: get_sector_info(x)[0])
+    if 'industry' not in df.columns:
+        df['industry'] = df['symbol'].apply(lambda x: get_sector_info(x)[1])
+    if 'color' not in df.columns:
+        df['color'] = df['change_pct'].apply(performance_to_color)
+    return df
+
+
 @st.cache_data(ttl=1800, show_spinner=False)
-def load_nasdaq_heatmap_data(top_n: int = 100, use_demo_fallback: bool = True) -> Optional[pd.DataFrame]:
+def load_nasdaq_heatmap_data(top_n: int = 100, use_demo_fallback: bool = True, use_optimized: bool = True) -> Optional[pd.DataFrame]:
     """
     Load NASDAQ data from Kaggle and calculate performance metrics.
     Cached for 30 minutes. Falls back to demo data if Kaggle unavailable.
+    
+    Args:
+        top_n: Number of top stocks by market cap to return
+        use_demo_fallback: Return demo data if Kaggle unavailable
+        use_optimized: Use DGX Spark optimized parallel loader
     """
     try:
         from utils.kaggle_fetcher import get_kaggle_fetcher
@@ -425,10 +458,20 @@ def load_nasdaq_heatmap_data(top_n: int = 100, use_demo_fallback: bool = True) -
                 return generate_demo_heatmap_data()
             return None
         
+        if use_optimized:
+            from utils.dgx_optimizer import get_heatmap_loader
+            loader = get_heatmap_loader(use_gpu=True)
+            df = loader.load_dataset_parallel(Path(nasdaq_path), 'nasdaq', top_n=top_n)
+            if df is not None and not df.empty:
+                df = _add_sector_info(df)
+                return df
+        
         csv_files = list(Path(nasdaq_path).glob("*.csv"))
         
         if not csv_files:
             logger.warning("No NASDAQ CSV files found")
+            if use_demo_fallback:
+                return generate_demo_heatmap_data()
             return None
         
         heatmap_data = []
@@ -613,11 +656,23 @@ def get_top_movers(data: pd.DataFrame, n: int = 10) -> Tuple[pd.DataFrame, pd.Da
     return gainers, losers
 
 
+MAANNG_STOCKS = {
+    'META': {'name': 'Meta Platforms', 'sector': 'Technology', 'industry': 'Social Media', 'market_cap': 1290000000000},
+    'AAPL': {'name': 'Apple Inc', 'sector': 'Technology', 'industry': 'Consumer Electronics', 'market_cap': 2850000000000},
+    'AMZN': {'name': 'Amazon', 'sector': 'Consumer Cyclical', 'industry': 'E-Commerce', 'market_cap': 1850000000000},
+    'NFLX': {'name': 'Netflix', 'sector': 'Technology', 'industry': 'Entertainment', 'market_cap': 213000000000},
+    'NVDA': {'name': 'NVIDIA', 'sector': 'Technology', 'industry': 'Semiconductors', 'market_cap': 1220000000000},
+    'GOOGL': {'name': 'Alphabet', 'sector': 'Technology', 'industry': 'Internet', 'market_cap': 1770000000000},
+    'GOOG': {'name': 'Alphabet C', 'sector': 'Technology', 'industry': 'Internet', 'market_cap': 1770000000000},
+}
+
 @st.cache_data(ttl=1800, show_spinner=False)
-def load_maanng_heatmap_data(use_demo_fallback: bool = True) -> Optional[pd.DataFrame]:
+def load_maanng_heatmap_data(use_demo_fallback: bool = True, use_optimized: bool = True) -> Optional[pd.DataFrame]:
     """
     Load MAANNG (Meta, Apple, Amazon, Netflix, NVIDIA, Google) data from Kaggle.
     Cached for 30 minutes. Falls back to demo data if Kaggle unavailable.
+    
+    Uses DGX Spark optimized parallel loader when available.
     """
     try:
         from utils.kaggle_fetcher import get_kaggle_fetcher
@@ -629,15 +684,23 @@ def load_maanng_heatmap_data(use_demo_fallback: bool = True) -> Optional[pd.Data
         if not maanng_path:
             logger.warning("No MAANNG data path available")
             if use_demo_fallback:
-                return generate_demo_heatmap_data()
+                return _generate_maanng_demo_data()
             return None
+        
+        if use_optimized:
+            from utils.dgx_optimizer import get_heatmap_loader
+            loader = get_heatmap_loader(use_gpu=True)
+            df = loader.load_dataset_parallel(Path(maanng_path), 'maanng', top_n=20)
+            if df is not None and not df.empty:
+                df = _add_maanng_info(df)
+                return df
         
         csv_files = list(Path(maanng_path).glob("*.csv"))
         
         if not csv_files:
             logger.warning("No MAANNG CSV files found")
             if use_demo_fallback:
-                return generate_demo_heatmap_data()
+                return _generate_maanng_demo_data()
             return None
         
         heatmap_data = []
@@ -645,29 +708,61 @@ def load_maanng_heatmap_data(use_demo_fallback: bool = True) -> Optional[pd.Data
         for csv_file in csv_files:
             symbol = csv_file.stem.upper()
             
-            if symbol in ['INDEX', 'README', 'METADATA']:
+            if symbol in ['INDEX', 'README', 'METADATA', 'MAANG', 'SUMMARY']:
                 continue
             
             try:
                 df = pd.read_csv(csv_file)
                 
-                if 'Date' in df.columns:
-                    df['date'] = pd.to_datetime(df['Date'])
-                elif 'date' in df.columns:
-                    df['date'] = pd.to_datetime(df['date'])
-                else:
+                df.columns = [c.lower() for c in df.columns]
+                
+                if 'date' in df.columns:
+                    df = df.sort_values('date', ascending=False)
+                
+                close_col = None
+                for col in ['close', 'adj close', 'adj_close', 'price']:
+                    if col in df.columns:
+                        close_col = col
+                        break
+                
+                if not close_col or len(df) < 2:
                     continue
                 
-                metrics = calculate_daily_performance(df, symbol)
-                if metrics:
-                    heatmap_data.append(metrics)
+                latest_close = float(df[close_col].iloc[0])
+                prev_close = float(df[close_col].iloc[1])
+                
+                if prev_close <= 0 or latest_close <= 0:
+                    continue
+                
+                change_pct = ((latest_close - prev_close) / prev_close) * 100
+                
+                stock_info = MAANNG_STOCKS.get(symbol, {
+                    'name': symbol,
+                    'sector': 'Technology',
+                    'industry': 'Technology',
+                    'market_cap': latest_close * 1000000
+                })
+                
+                volume = int(df['volume'].iloc[0]) if 'volume' in df.columns else 10000000
+                
+                heatmap_data.append({
+                    'symbol': symbol,
+                    'price': latest_close,
+                    'change_pct': round(change_pct, 2),
+                    'sector': stock_info['sector'],
+                    'industry': stock_info['industry'],
+                    'volume': volume,
+                    'market_cap': stock_info['market_cap'],
+                    'color': performance_to_color(change_pct)
+                })
                     
             except Exception as e:
+                logger.debug(f"Error processing MAANNG file {csv_file}: {e}")
                 continue
         
         if not heatmap_data:
             if use_demo_fallback:
-                return generate_demo_heatmap_data()
+                return _generate_maanng_demo_data()
             return None
         
         df = pd.DataFrame(heatmap_data)
@@ -678,5 +773,47 @@ def load_maanng_heatmap_data(use_demo_fallback: bool = True) -> Optional[pd.Data
     except Exception as e:
         logger.error(f"Error loading MAANNG heatmap data: {e}")
         if use_demo_fallback:
-            return generate_demo_heatmap_data()
+            return _generate_maanng_demo_data()
         return None
+
+
+def _generate_maanng_demo_data() -> pd.DataFrame:
+    """Generate demo data specifically for MAANNG stocks"""
+    demo_stocks = [
+        ('META', 505.60, 1.78, 'Technology', 'Social Media', 1290000000000),
+        ('AAPL', 185.50, 1.25, 'Technology', 'Consumer Electronics', 2850000000000),
+        ('AMZN', 178.30, 2.15, 'Consumer Cyclical', 'E-Commerce', 1850000000000),
+        ('NFLX', 485.70, 1.55, 'Technology', 'Entertainment', 213000000000),
+        ('NVDA', 495.80, 3.45, 'Technology', 'Semiconductors', 1220000000000),
+        ('GOOGL', 141.20, -0.42, 'Technology', 'Internet', 1770000000000),
+    ]
+    
+    data = []
+    for symbol, price, change, sector, industry, mcap in demo_stocks:
+        data.append({
+            'symbol': symbol,
+            'price': price,
+            'change_pct': change,
+            'sector': sector,
+            'industry': industry,
+            'volume': int(mcap / price / 100),
+            'market_cap': mcap,
+            'color': performance_to_color(change)
+        })
+    
+    return pd.DataFrame(data)
+
+
+def _add_maanng_info(df: pd.DataFrame) -> pd.DataFrame:
+    """Add MAANNG-specific sector and industry information"""
+    if 'sector' not in df.columns:
+        df['sector'] = df['symbol'].apply(lambda x: MAANNG_STOCKS.get(x, {}).get('sector', 'Technology'))
+    if 'industry' not in df.columns:
+        df['industry'] = df['symbol'].apply(lambda x: MAANNG_STOCKS.get(x, {}).get('industry', 'Technology'))
+    if 'color' not in df.columns:
+        df['color'] = df['change_pct'].apply(performance_to_color)
+    for symbol, info in MAANNG_STOCKS.items():
+        mask = df['symbol'] == symbol
+        if mask.any():
+            df.loc[mask, 'market_cap'] = info['market_cap']
+    return df

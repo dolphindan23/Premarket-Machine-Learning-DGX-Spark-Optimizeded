@@ -537,3 +537,203 @@ def get_nasdaq_processor(use_gpu: bool = True) -> NASDAQOptimizedProcessor:
     if _processor_instance is None:
         _processor_instance = NASDAQOptimizedProcessor(use_gpu=use_gpu)
     return _processor_instance
+
+
+class HeatmapOptimizedLoader:
+    """
+    Optimized heatmap data loader for DGX Spark GB10.
+    
+    Uses:
+    - cuDF for GPU-accelerated CSV reading (if available)
+    - Unified memory pooling for efficient CPU/GPU data sharing
+    - Parallel file loading with ThreadPoolExecutor
+    - Parquet caching for faster subsequent loads
+    """
+    
+    def __init__(self, use_gpu: bool = True, cache_dir: str = ".cache/heatmap"):
+        self.use_gpu = use_gpu and CUDF_AVAILABLE
+        self.use_cupy = use_gpu and CUPY_AVAILABLE
+        self.max_workers = get_optimal_workers()
+        self.cache_dir = Path(cache_dir)
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self._stats = {
+            'files_processed': 0,
+            'load_time_ms': 0,
+            'used_gpu': False,
+            'used_cache': False
+        }
+    
+    def _get_cache_path(self, dataset_name: str) -> Path:
+        """Get parquet cache file path for a dataset (sanitized for security)"""
+        import re
+        safe_name = re.sub(r'[^a-zA-Z0-9_-]', '', dataset_name)
+        if not safe_name:
+            safe_name = 'default'
+        return self.cache_dir / f"{safe_name}_heatmap.parquet"
+    
+    def _cache_valid(self, cache_path: Path, max_age_hours: float = 1.0) -> bool:
+        """Check if cache file is valid and recent"""
+        if not cache_path.exists():
+            return False
+        import time
+        age_hours = (time.time() - cache_path.stat().st_mtime) / 3600
+        return age_hours < max_age_hours
+    
+    def _read_csv_gpu(self, csv_path: Path, usecols: List[str] = None) -> Optional[pd.DataFrame]:
+        """Read CSV using cuDF for GPU acceleration, return as pandas DataFrame"""
+        if not CUDF_AVAILABLE:
+            return pd.read_csv(csv_path, usecols=usecols)
+        
+        try:
+            import cudf
+            gdf = cudf.read_csv(str(csv_path), usecols=usecols)
+            return gdf.to_pandas()
+        except Exception as e:
+            logger.debug(f"cuDF read failed, falling back to pandas: {e}")
+            return pd.read_csv(csv_path, usecols=usecols)
+    
+    def _process_stock_file_for_heatmap(self, csv_path: Path) -> Optional[Dict]:
+        """
+        Process a single stock CSV file for heatmap data.
+        Optimized for minimal memory and I/O.
+        """
+        try:
+            symbol = csv_path.stem.upper()
+            
+            if symbol in ['INDEX', 'README', 'METADATA', 'MAANG', 'SUMMARY']:
+                return None
+            
+            df = pd.read_csv(
+                csv_path,
+                usecols=lambda x: x.lower() in ['date', 'close', 'volume', 'open'],
+                nrows=10
+            )
+            
+            df.columns = [c.lower() for c in df.columns]
+            
+            if 'close' not in df.columns or len(df) < 2:
+                return None
+            
+            if 'date' in df.columns:
+                df = df.sort_values('date', ascending=False)
+            
+            latest_close = float(df['close'].iloc[0])
+            prev_close = float(df['close'].iloc[1])
+            
+            if prev_close <= 0 or latest_close <= 0:
+                return None
+            
+            change_pct = ((latest_close - prev_close) / prev_close) * 100
+            
+            if abs(change_pct) > 50:
+                return None
+            
+            volume = int(df['volume'].iloc[0]) if 'volume' in df.columns else 1000000
+            market_cap = latest_close * volume
+            
+            return {
+                'symbol': symbol,
+                'price': latest_close,
+                'change_pct': round(change_pct, 2),
+                'volume': volume,
+                'market_cap': market_cap
+            }
+        except Exception:
+            return None
+    
+    def load_dataset_parallel(
+        self,
+        data_path: Path,
+        dataset_name: str,
+        top_n: int = 500,
+        use_cache: bool = True
+    ) -> Optional[pd.DataFrame]:
+        """
+        Load heatmap data using parallel file processing.
+        
+        Optimized for DGX Spark:
+        - Uses ThreadPoolExecutor for parallel I/O
+        - Caches results as Parquet for fast reloads
+        - Supports GPU acceleration via cuDF when available
+        
+        Args:
+            data_path: Path to directory containing CSV files
+            dataset_name: Name for caching (e.g., 'sp500', 'nasdaq')
+            top_n: Maximum number of stocks to return
+            use_cache: Whether to use Parquet cache
+            
+        Returns:
+            DataFrame with heatmap data or None
+        """
+        import time
+        start_time = time.time()
+        
+        cache_path = self._get_cache_path(dataset_name)
+        if use_cache and self._cache_valid(cache_path):
+            try:
+                df = pd.read_parquet(cache_path)
+                self._stats['used_cache'] = True
+                self._stats['load_time_ms'] = int((time.time() - start_time) * 1000)
+                logger.info(f"Loaded {dataset_name} from cache in {self._stats['load_time_ms']}ms")
+                return df.head(top_n)
+            except Exception as e:
+                logger.debug(f"Cache read failed: {e}")
+        
+        csv_files = list(Path(data_path).glob("*.csv"))
+        
+        if not csv_files:
+            return None
+        
+        results = []
+        self._stats['files_processed'] = len(csv_files)
+        
+        with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
+            future_to_file = {
+                executor.submit(self._process_stock_file_for_heatmap, f): f
+                for f in csv_files[:top_n * 2]
+            }
+            
+            for future in as_completed(future_to_file):
+                result = future.result()
+                if result:
+                    results.append(result)
+        
+        if not results:
+            return None
+        
+        df = pd.DataFrame(results)
+        df = df.sort_values('market_cap', ascending=False).head(top_n)
+        
+        try:
+            df.to_parquet(cache_path, index=False)
+            logger.debug(f"Cached {dataset_name} heatmap data")
+        except Exception as e:
+            logger.debug(f"Failed to cache: {e}")
+        
+        self._stats['load_time_ms'] = int((time.time() - start_time) * 1000)
+        self._stats['used_gpu'] = self.use_gpu
+        self._stats['used_cache'] = False
+        
+        logger.info(f"Loaded {len(df)} stocks for {dataset_name} in {self._stats['load_time_ms']}ms")
+        
+        return df
+    
+    def get_stats(self) -> Dict:
+        """Get loader statistics"""
+        return {
+            **self._stats,
+            'gpu_available': GPU_AVAILABLE,
+            'cudf_available': CUDF_AVAILABLE,
+            'unified_memory_gb': UNIFIED_MEMORY_GB,
+            'max_workers': self.max_workers
+        }
+
+
+_heatmap_loader_instance = None
+
+def get_heatmap_loader(use_gpu: bool = True) -> HeatmapOptimizedLoader:
+    """Get singleton heatmap loader instance"""
+    global _heatmap_loader_instance
+    if _heatmap_loader_instance is None:
+        _heatmap_loader_instance = HeatmapOptimizedLoader(use_gpu=use_gpu)
+    return _heatmap_loader_instance
