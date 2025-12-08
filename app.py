@@ -986,7 +986,7 @@ elif st.session_state.active_tab == "🌍 Market Overview":
         check_alphavantage_available
     )
     
-    market_overview_options = ["📈 Trending Stocks", "🏆 Winners & Losers", "📊 Market Metrics"]
+    market_overview_options = ["📈 Trending Stocks", "🗺️ Stock Heatmap", "🏆 Winners & Losers", "📊 Market Metrics"]
     if 'market_overview_subtab' not in st.session_state:
         st.session_state.market_overview_subtab = "📈 Trending Stocks"
     
@@ -1085,6 +1085,139 @@ elif st.session_state.active_tab == "🌍 Market Overview":
                 )
             else:
                 st.warning("Could not fetch trending stocks data. Please check your internet connection.")
+    
+    elif st.session_state.market_overview_subtab == "🗺️ Stock Heatmap":
+        st.subheader("🗺️ Interactive Stock Heatmap")
+        st.markdown("*Visual treemap of stock performance - Demo data shown, live data available when Kaggle configured*")
+        
+        from utils.stock_heatmap import (
+            load_sp500_heatmap_data, load_nasdaq_heatmap_data,
+            create_stock_heatmap, create_sector_summary, get_top_movers,
+            generate_demo_heatmap_data
+        )
+        
+        col_dataset, col_color, col_size = st.columns([1, 1, 1])
+        
+        with col_dataset:
+            heatmap_dataset = st.selectbox(
+                "Dataset",
+                ["S&P 500 (Demo)", "S&P 500 (Live)", "NASDAQ (Live)"],
+                index=0,
+                help="Demo loads instantly; Live requires Kaggle data"
+            )
+        
+        with col_color:
+            color_mode = st.selectbox(
+                "Color By",
+                ["Daily Performance", "Sector"],
+                index=0,
+                help="Color tiles by daily change or sector"
+            )
+        
+        with col_size:
+            size_mode = st.selectbox(
+                "Size By",
+                ["Market Cap", "Volume"],
+                index=0,
+                help="Size tiles by market cap or trading volume"
+            )
+        
+        is_demo_data = False
+        if heatmap_dataset == "S&P 500 (Demo)":
+            heatmap_data = generate_demo_heatmap_data()
+            chart_title = "S&P 500 Stock Heatmap (Demo Data)"
+            is_demo_data = True
+        elif heatmap_dataset == "S&P 500 (Live)":
+            with st.spinner("Loading live S&P 500 data from Kaggle..."):
+                heatmap_data = load_sp500_heatmap_data(use_demo_fallback=True)
+            chart_title = "S&P 500 Stock Heatmap"
+            if heatmap_data is not None and len(heatmap_data) == 40:
+                is_demo_data = True
+                chart_title = "S&P 500 Stock Heatmap (Demo - Kaggle unavailable)"
+        else:
+            with st.spinner("Loading live NASDAQ data from Kaggle..."):
+                heatmap_data = load_nasdaq_heatmap_data(top_n=100, use_demo_fallback=True)
+            chart_title = "NASDAQ Top 100 Stock Heatmap"
+            if heatmap_data is not None and len(heatmap_data) == 40:
+                is_demo_data = True
+                chart_title = "NASDAQ Stock Heatmap (Demo - Kaggle unavailable)"
+        
+        if heatmap_data is not None and not heatmap_data.empty:
+            if is_demo_data:
+                st.info(f"📊 Showing demo data ({len(heatmap_data)} stocks). Configure Kaggle in Get Data tab for live data.")
+            else:
+                st.success(f"Loaded {len(heatmap_data)} stocks")
+            
+            color_by = "performance" if color_mode == "Daily Performance" else "sector"
+            size_by = "market_cap" if size_mode == "Market Cap" else "volume"
+            
+            fig = create_stock_heatmap(
+                heatmap_data,
+                title=chart_title,
+                color_by=color_by,
+                size_by=size_by
+            )
+            
+            st.plotly_chart(fig, use_container_width=True)
+            
+            st.markdown("---")
+            st.markdown("#### 📊 Sector Performance Summary")
+            
+            sector_summary = create_sector_summary(heatmap_data)
+            if not sector_summary.empty:
+                col_summary, col_movers = st.columns([1, 1])
+                
+                with col_summary:
+                    st.dataframe(
+                        sector_summary.style.applymap(
+                            lambda x: 'color: green' if isinstance(x, (int, float)) and x > 0 else ('color: red' if isinstance(x, (int, float)) and x < 0 else ''),
+                            subset=['Avg Change %']
+                        ),
+                        use_container_width=True,
+                        hide_index=True
+                    )
+                
+                with col_movers:
+                    gainers, losers = get_top_movers(heatmap_data, n=5)
+                    
+                    st.markdown("**🚀 Top Gainers**")
+                    for _, row in gainers.iterrows():
+                        st.markdown(f"**{row['symbol']}** ${row['price']:.2f} ({row['change_pct']:+.2f}%)")
+                    
+                    st.markdown("**📉 Top Losers**")
+                    for _, row in losers.iterrows():
+                        st.markdown(f"**{row['symbol']}** ${row['price']:.2f} ({row['change_pct']:+.2f}%)")
+            
+            with st.expander("ℹ️ About the Heatmap"):
+                st.markdown("""
+                **How to Read the Heatmap:**
+                - **Tile Size**: Represents market cap or volume (larger = bigger company)
+                - **Tile Color**: Green = positive performance, Red = negative performance
+                - **Hierarchy**: Market → Sector → Industry → Stock
+                - **Hover**: View detailed stock information
+                - **Click**: Drill down into sectors/industries
+                
+                **Data Source**: Kaggle daily-updated datasets
+                - S&P 500: joebeachcapital/s-and-p500-index-stocks-daily-updated
+                - NASDAQ: svaningelgem/nasdaq-daily-stock-prices
+                
+                **Color Scale**:
+                - 🟢 Dark Green: >3% gain
+                - 🟢 Green: 1-3% gain  
+                - 🟢 Light Green: 0-1% gain
+                - ⚪ Gray: No change
+                - 🔴 Light Red: 0-1% loss
+                - 🔴 Red: 1-3% loss
+                - 🔴 Dark Red: >3% loss
+                """)
+        else:
+            st.warning("⚠️ Could not load stock data. Please ensure Kaggle datasets are available.")
+            st.info("""
+            **Troubleshooting:**
+            1. Go to **Get Data** tab and ensure Kaggle datasets are configured
+            2. Try refreshing the data in the Get Data tab
+            3. Check your internet connection
+            """)
     
     elif st.session_state.market_overview_subtab == "🏆 Winners & Losers":
         st.subheader("🏆 Today's Winners & Losers")

@@ -22,7 +22,8 @@ Live market data is sourced from Alpha Vantage and Kaggle datasets (S&P 500, MAA
 
 ### Features & Analysis
 Key features include:
-- **Market Overview**: Dashboard with trending stocks, gainers/losers, sector heatmaps, and sentiment.
+- **Market Overview**: Dashboard with trending stocks, gainers/losers, interactive stock heatmap, and sentiment.
+  - **Stock Heatmap** (`utils/stock_heatmap.py`): Interactive Plotly treemap visualization of stock performance. Features sector/industry grouping, performance-based coloring (green=gains, red=losses), market cap sizing, and drill-down navigation. Supports S&P 500 and NASDAQ data from Kaggle with demo data fallback for instant loading.
 - **Prediction System**: Utilizes LSTM/GRU models with Monte Carlo uncertainty quantification.
 - **Pattern Detection**: YOLOv8-based chart pattern detection across multiple timeframes.
 - **Market Insights**: AI-driven analysis, narrative generation, and technical summaries.
