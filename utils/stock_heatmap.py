@@ -206,18 +206,18 @@ SP500_SECTORS = {
 }
 
 SECTOR_COLORS = {
-    'Technology': '#4285F4',
-    'Financial': '#34A853',
-    'Healthcare': '#EA4335',
-    'Consumer Cyclical': '#FBBC04',
-    'Consumer Defensive': '#FF6D01',
-    'Industrials': '#46BDC6',
-    'Energy': '#7B68EE',
-    'Communication Services': '#9B59B6',
-    'Basic Materials': '#795548',
-    'Utilities': '#607D8B',
-    'Real Estate': '#E91E63',
-    'Unknown': '#9E9E9E',
+    'Technology': '#00D4FF',
+    'Financial': '#00FF7F',
+    'Healthcare': '#FF4757',
+    'Consumer Cyclical': '#FFD700',
+    'Consumer Defensive': '#FF8C00',
+    'Industrials': '#00FFFF',
+    'Energy': '#9D4EDD',
+    'Communication Services': '#FF00FF',
+    'Basic Materials': '#CD853F',
+    'Utilities': '#87CEEB',
+    'Real Estate': '#FF1493',
+    'Unknown': '#C0C0C0',
 }
 
 
@@ -227,21 +227,21 @@ def get_sector_info(symbol: str) -> Tuple[str, str]:
 
 
 def performance_to_color(value: float) -> str:
-    """Convert performance percentage to color."""
+    """Convert performance percentage to color - using bright, vivid colors."""
     if value > 3:
-        return '#006400'
+        return '#00FF00'
     elif value > 1:
-        return '#228B22'
+        return '#32CD32'
     elif value > 0:
-        return '#90EE90'
+        return '#7CFC00'
     elif value == 0:
-        return '#808080'
+        return '#A0A0A0'
     elif value > -1:
-        return '#FFB6C1'
+        return '#FF6B6B'
     elif value > -3:
-        return '#DC143C'
+        return '#FF0000'
     else:
-        return '#8B0000'
+        return '#CC0000'
 
 
 def calculate_daily_performance(df: pd.DataFrame, symbol: str) -> Dict:
@@ -540,7 +540,7 @@ def create_stock_heatmap(
             values='size_value',
             color='change_pct',
             hover_data=['price', 'change_pct', 'sector', 'industry'],
-            color_continuous_scale=['#8B0000', '#DC143C', '#FFB6C1', '#808080', '#90EE90', '#228B22', '#006400'],
+            color_continuous_scale=['#CC0000', '#FF0000', '#FF6B6B', '#A0A0A0', '#7CFC00', '#32CD32', '#00FF00'],
             color_continuous_midpoint=0,
             title=title
         )
@@ -571,7 +571,7 @@ def create_stock_heatmap(
     )
     
     fig.update_layout(
-        height=700,
+        height=800,
         margin=dict(t=50, l=10, r=10, b=10),
         paper_bgcolor='rgba(0,0,0,0)',
         plot_bgcolor='rgba(0,0,0,0)',
@@ -611,3 +611,72 @@ def get_top_movers(data: pd.DataFrame, n: int = 10) -> Tuple[pd.DataFrame, pd.Da
     losers = losers.sort_values('change_pct', ascending=True)
     
     return gainers, losers
+
+
+@st.cache_data(ttl=1800, show_spinner=False)
+def load_maanng_heatmap_data(use_demo_fallback: bool = True) -> Optional[pd.DataFrame]:
+    """
+    Load MAANNG (Meta, Apple, Amazon, Netflix, NVIDIA, Google) data from Kaggle.
+    Cached for 30 minutes. Falls back to demo data if Kaggle unavailable.
+    """
+    try:
+        from utils.kaggle_fetcher import get_kaggle_fetcher
+        from pathlib import Path
+        
+        fetcher = get_kaggle_fetcher()
+        maanng_path = fetcher.get_maanng_path()
+        
+        if not maanng_path:
+            logger.warning("No MAANNG data path available")
+            if use_demo_fallback:
+                return generate_demo_heatmap_data()
+            return None
+        
+        csv_files = list(Path(maanng_path).glob("*.csv"))
+        
+        if not csv_files:
+            logger.warning("No MAANNG CSV files found")
+            if use_demo_fallback:
+                return generate_demo_heatmap_data()
+            return None
+        
+        heatmap_data = []
+        
+        for csv_file in csv_files:
+            symbol = csv_file.stem.upper()
+            
+            if symbol in ['INDEX', 'README', 'METADATA']:
+                continue
+            
+            try:
+                df = pd.read_csv(csv_file)
+                
+                if 'Date' in df.columns:
+                    df['date'] = pd.to_datetime(df['Date'])
+                elif 'date' in df.columns:
+                    df['date'] = pd.to_datetime(df['date'])
+                else:
+                    continue
+                
+                metrics = calculate_daily_performance(df, symbol)
+                if metrics:
+                    heatmap_data.append(metrics)
+                    
+            except Exception as e:
+                continue
+        
+        if not heatmap_data:
+            if use_demo_fallback:
+                return generate_demo_heatmap_data()
+            return None
+        
+        df = pd.DataFrame(heatmap_data)
+        df = df.sort_values('market_cap', ascending=False)
+        
+        return df
+        
+    except Exception as e:
+        logger.error(f"Error loading MAANNG heatmap data: {e}")
+        if use_demo_fallback:
+            return generate_demo_heatmap_data()
+        return None

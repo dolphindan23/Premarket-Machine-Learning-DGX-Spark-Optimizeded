@@ -1088,10 +1088,10 @@ elif st.session_state.active_tab == "🌍 Market Overview":
     
     elif st.session_state.market_overview_subtab == "🗺️ Stock Heatmap":
         st.subheader("🗺️ Interactive Stock Heatmap")
-        st.markdown("*Visual treemap of stock performance - Demo data shown, live data available when Kaggle configured*")
+        st.markdown("*Visual treemap of stock performance - Select a Kaggle dataset or use Demo data*")
         
         from utils.stock_heatmap import (
-            load_sp500_heatmap_data, load_nasdaq_heatmap_data,
+            load_sp500_heatmap_data, load_nasdaq_heatmap_data, load_maanng_heatmap_data,
             create_stock_heatmap, create_sector_summary, get_top_movers,
             generate_demo_heatmap_data
         )
@@ -1100,47 +1100,54 @@ elif st.session_state.active_tab == "🌍 Market Overview":
         
         with col_dataset:
             heatmap_dataset = st.selectbox(
-                "Dataset",
-                ["S&P 500 (Demo)", "S&P 500 (Live)", "NASDAQ (Live)"],
+                "📁 Kaggle Dataset",
+                ["Demo Data (Instant)", "S&P 500", "NASDAQ Top 100", "MAANNG (Tech Giants)"],
                 index=0,
-                help="Demo loads instantly; Live requires Kaggle data"
+                help="Demo: 40 stocks instant load | S&P 500: ~500 stocks | NASDAQ: Top 100 by market cap | MAANNG: Meta, Apple, Amazon, Netflix, NVIDIA, Google"
             )
         
         with col_color:
             color_mode = st.selectbox(
-                "Color By",
+                "🎨 Color By",
                 ["Daily Performance", "Sector"],
                 index=0,
-                help="Color tiles by daily change or sector"
+                help="Performance: Red=Loss, Green=Gain | Sector: Color by industry"
             )
         
         with col_size:
             size_mode = st.selectbox(
-                "Size By",
+                "📏 Size By",
                 ["Market Cap", "Volume"],
                 index=0,
                 help="Size tiles by market cap or trading volume"
             )
         
         is_demo_data = False
-        if heatmap_dataset == "S&P 500 (Demo)":
+        if heatmap_dataset == "Demo Data (Instant)":
             heatmap_data = generate_demo_heatmap_data()
-            chart_title = "S&P 500 Stock Heatmap (Demo Data)"
+            chart_title = "Stock Market Heatmap (Demo Data)"
             is_demo_data = True
-        elif heatmap_dataset == "S&P 500 (Live)":
-            with st.spinner("Loading live S&P 500 data from Kaggle..."):
+        elif heatmap_dataset == "S&P 500":
+            with st.spinner("Loading S&P 500 data from Kaggle..."):
                 heatmap_data = load_sp500_heatmap_data(use_demo_fallback=True)
             chart_title = "S&P 500 Stock Heatmap"
             if heatmap_data is not None and len(heatmap_data) == 40:
                 is_demo_data = True
-                chart_title = "S&P 500 Stock Heatmap (Demo - Kaggle unavailable)"
-        else:
-            with st.spinner("Loading live NASDAQ data from Kaggle..."):
+                chart_title = "S&P 500 Stock Heatmap (Demo - configure Kaggle in Get Data)"
+        elif heatmap_dataset == "NASDAQ Top 100":
+            with st.spinner("Loading NASDAQ data from Kaggle..."):
                 heatmap_data = load_nasdaq_heatmap_data(top_n=100, use_demo_fallback=True)
             chart_title = "NASDAQ Top 100 Stock Heatmap"
             if heatmap_data is not None and len(heatmap_data) == 40:
                 is_demo_data = True
-                chart_title = "NASDAQ Stock Heatmap (Demo - Kaggle unavailable)"
+                chart_title = "NASDAQ Stock Heatmap (Demo - configure Kaggle in Get Data)"
+        else:
+            with st.spinner("Loading MAANNG data from Kaggle..."):
+                heatmap_data = load_maanng_heatmap_data(use_demo_fallback=True)
+            chart_title = "MAANNG Tech Giants Heatmap"
+            if heatmap_data is not None and len(heatmap_data) == 40:
+                is_demo_data = True
+                chart_title = "MAANNG Heatmap (Demo - configure Kaggle in Get Data)"
         
         if heatmap_data is not None and not heatmap_data.empty:
             if is_demo_data:
