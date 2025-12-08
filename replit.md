@@ -15,13 +15,35 @@ The application uses Streamlit for a reactive web interface, supporting dark/lig
 All machine learning, including LSTM/GRU model training and YOLOv8 chart pattern detection, runs locally on DGX Spark using TensorFlow/Keras and PyTorch. Data preprocessing uses `MinMaxScaler` and a sliding window. The `PatternDetector` class utilizes YOLOv8 for local chart pattern detection with multi-timeframe analysis across 8 trading horizons. Multi-agent market analysis is provided via the `tradingagents_integration/` module, leveraging local Ollama LLMs for inference through an OpenAI-compatible API. The `utils/dgx_optimizer.py` module provides optimized processing for NVIDIA DGX Spark GB10, including `ThreadPoolExecutor` for parallel I/O and optional CuPy/cuDF GPU acceleration.
 
 ### Authentication & Access Control
-Access is managed via Replit's built-in authentication combined with Stripe subscription verification. The `utils/app_gate.py` module controls access:
-- **Repository Owner**: Full access automatically granted
-- **Paid Subscribers**: Access via active Stripe subscription
-- **Unauthenticated Users**: See marketing landing page with login option
-- **Non-subscribers**: See subscription options with Stripe Checkout integration
+Access is managed via Replit's built-in authentication combined with tiered access levels. The `utils/access_control.py` module provides:
 
-The `utils/stripe_manager.py` module handles Stripe integration using Replit's connection API for secure credential management. Subscription management is available in Settings > Subscription tab.
+**Access Levels:**
+- **Admin**: Full access, no limits. Configured via email allowlist (`danquevas@gmail.com`, `danielac95@gmail.com`)
+- **Paid**: Full access with high limits, priority job processing
+- **Free**: Limited access - can explore Market Overview, Get Data, Technical Charts, Settings, Support
+- **None**: Unauthenticated - sees landing page with login option
+
+**Admin Dashboard (Settings > Admin Dashboard):**
+- Subscriber statistics from Stripe (active subscribers, MRR)
+- User activity metrics (24h/7d/30d active users)
+- Access level breakdown
+- Feature usage charts and daily activity trends
+
+**Free Tier Limits:**
+- Restricted tabs: Predictions, Market Insights, Options Lab, AI Agents, Batch Lab
+- Upgrade prompts with subscription options
+- Designed to minimize server resource usage while allowing feature exploration
+
+**Stripe Integration:**
+The `utils/stripe_manager.py` module handles Stripe subscriptions:
+- Customer lookup by email, customer metadata, or subscription metadata
+- Stores `replit_username` in customer/subscription metadata for reliable identification
+- Subscription management in Settings > Subscription tab
+
+**Batch Job Priority Queue:**
+- Admin jobs: priority 100 (processed first)
+- Paid user jobs: priority 50
+- Free user jobs: priority 0 (not allowed for Batch Lab)
 
 ### Data Management
 Live data is fetched via the Alpha Vantage API and Kaggle datasets, with CSV file uploads also supported. `CSVCleaner` provides intelligent column mapping, with optional OpenAI integration. The `KaggleFetcher` module provides daily-updated stock data with auto-refresh and smart caching:

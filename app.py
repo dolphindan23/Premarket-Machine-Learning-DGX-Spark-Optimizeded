@@ -2722,6 +2722,13 @@ elif st.session_state.active_tab == "🎯 Predictions":
     show_data_indicator()
     st.markdown("---")
     
+    try:
+        from utils.access_control import render_tab_gate
+        if not render_tab_gate("Predictions"):
+            st.stop()
+    except ImportError:
+        pass
+    
     pred_options = ["🧠 Train Model", "🔮 Make Predictions", "📜 History", "💾 Saved Models"]
     pred_index = pred_options.index(st.session_state.predictions_subtab) if st.session_state.predictions_subtab in pred_options else 0
     selected_pred = st.radio(
@@ -3719,6 +3726,13 @@ elif st.session_state.active_tab == "📈 Market Insights":
     show_data_indicator()
     st.markdown("---")
     
+    try:
+        from utils.access_control import render_tab_gate
+        if not render_tab_gate("Market Insights"):
+            st.stop()
+    except ImportError:
+        pass
+    
     insights_options = ["🤖 AI Analysis", "📊 Performance"]
     insights_index = insights_options.index(st.session_state.insights_subtab) if st.session_state.insights_subtab in insights_options else 0
     selected_insights = st.radio(
@@ -4108,6 +4122,13 @@ elif st.session_state.active_tab == "📈 Market Insights":
 elif st.session_state.active_tab == "💹 Options Lab":
     st.header("📉 Options Trading Dashboard")
     st.markdown("*Black-Scholes Options Pricing with GPU Acceleration*")
+    
+    try:
+        from utils.access_control import render_tab_gate
+        if not render_tab_gate("Options Lab"):
+            st.stop()
+    except ImportError:
+        pass
     
     from options import OptionsService
     from options.core import OptionSpec
@@ -4713,6 +4734,13 @@ elif st.session_state.active_tab == "🤖 AI Agents":
     No API costs, complete privacy, and full control over your models.
     """)
     st.markdown("---")
+    
+    try:
+        from utils.access_control import render_tab_gate
+        if not render_tab_gate("AI Agents"):
+            st.stop()
+    except ImportError:
+        pass
     
     if 'ollama_config' not in st.session_state:
         from tradingagents_integration.config import RECOMMENDED_DEEP_MODEL, RECOMMENDED_QUICK_MODEL
@@ -5439,7 +5467,17 @@ elif st.session_state.active_tab == "⚙️ Settings":
     st.markdown("Configure API keys and application settings for your local installation.")
     st.markdown("---")
     
-    settings_options = ["🔑 API Keys", "💳 Subscription", "🖥️ System Status"]
+    try:
+        from utils.access_control import get_user_access_level, AccessLevel
+        access_level = get_user_access_level()
+        is_admin = access_level == AccessLevel.ADMIN
+    except:
+        is_admin = False
+    
+    if is_admin:
+        settings_options = ["🔑 API Keys", "💳 Subscription", "🖥️ System Status", "📊 Admin Dashboard"]
+    else:
+        settings_options = ["🔑 API Keys", "💳 Subscription", "🖥️ System Status"]
     settings_index = settings_options.index(st.session_state.settings_subtab) if st.session_state.settings_subtab in settings_options else 0
     selected_settings = st.radio(
         "Settings Options",
@@ -5631,11 +5669,157 @@ elif st.session_state.active_tab == "⚙️ Settings":
         except Exception as e:
             st.error(f"Could not load system status: {e}")
             st.info("DGX optimizer module may not be available")
+    
+    elif st.session_state.settings_subtab == "📊 Admin Dashboard":
+        st.subheader("📊 Admin Dashboard")
+        st.markdown("Monitor subscriber statistics, user activity, and application usage.")
+        st.markdown("---")
+        
+        try:
+            from utils.access_control import (
+                get_user_stats, get_stripe_subscriber_stats, 
+                ADMIN_EMAILS, AccessLevel
+            )
+            
+            st.markdown("### 💰 Subscription Metrics")
+            stripe_stats = get_stripe_subscriber_stats()
+            
+            col1, col2, col3, col4 = st.columns(4)
+            
+            with col1:
+                if stripe_stats.get('configured'):
+                    st.metric("Active Subscribers", stripe_stats.get('active_subscribers', 0))
+                else:
+                    st.metric("Active Subscribers", "N/A")
+                    st.caption("Stripe not configured")
+            
+            with col2:
+                if stripe_stats.get('configured'):
+                    st.metric("Total Subscriptions", stripe_stats.get('total_subscribers', 0))
+                else:
+                    st.metric("Total Subscriptions", "N/A")
+            
+            with col3:
+                if stripe_stats.get('configured'):
+                    mrr = stripe_stats.get('mrr', 0)
+                    st.metric("Monthly Revenue", f"${mrr:.2f}")
+                else:
+                    st.metric("Monthly Revenue", "N/A")
+            
+            with col4:
+                if stripe_stats.get('configured'):
+                    st.success("✅ Stripe Connected")
+                else:
+                    st.warning("⚠️ Stripe Setup Needed")
+            
+            st.markdown("---")
+            
+            st.markdown("### 👥 User Activity")
+            user_stats = get_user_stats()
+            
+            col1, col2, col3 = st.columns(3)
+            
+            with col1:
+                st.metric("Active Users (24h)", user_stats.get('active_users_24h', 0))
+            
+            with col2:
+                st.metric("Active Users (7d)", user_stats.get('active_users_7d', 0))
+            
+            with col3:
+                st.metric("Active Users (30d)", user_stats.get('active_users_30d', 0))
+            
+            access_breakdown = user_stats.get('access_breakdown', {})
+            if access_breakdown:
+                st.markdown("#### Access Level Breakdown (Last 30 Days)")
+                breakdown_col1, breakdown_col2, breakdown_col3, breakdown_col4 = st.columns(4)
+                
+                with breakdown_col1:
+                    st.metric("Admins", access_breakdown.get('admin', 0))
+                
+                with breakdown_col2:
+                    st.metric("Paid Users", access_breakdown.get('paid', 0))
+                
+                with breakdown_col3:
+                    st.metric("Free Users", access_breakdown.get('free', 0))
+                
+                with breakdown_col4:
+                    total = sum(access_breakdown.values())
+                    st.metric("Total Unique", total)
+            
+            st.markdown("---")
+            
+            st.markdown("### 📈 Feature Usage (Last 7 Days)")
+            top_features = user_stats.get('top_features', [])
+            
+            if top_features:
+                import pandas as pd
+                feature_df = pd.DataFrame(top_features, columns=['Feature', 'Usage Count'])
+                
+                col1, col2 = st.columns([2, 1])
+                
+                with col1:
+                    import plotly.express as px
+                    fig = px.bar(
+                        feature_df, 
+                        x='Feature', 
+                        y='Usage Count',
+                        title="Top Features by Usage"
+                    )
+                    fig.update_layout(
+                        xaxis_tickangle=-45,
+                        height=300,
+                        margin=dict(l=20, r=20, t=40, b=100)
+                    )
+                    st.plotly_chart(fig, use_container_width=True)
+                
+                with col2:
+                    st.dataframe(feature_df, hide_index=True, height=300)
+            else:
+                st.info("No usage data yet. Feature tracking begins when users interact with the app.")
+            
+            daily_usage = user_stats.get('daily_usage', [])
+            if daily_usage:
+                st.markdown("### 📅 Daily Activity (Last 30 Days)")
+                import pandas as pd
+                import plotly.express as px
+                
+                daily_df = pd.DataFrame(daily_usage, columns=['Date', 'Actions'])
+                
+                fig = px.line(
+                    daily_df, 
+                    x='Date', 
+                    y='Actions',
+                    title="Daily Feature Usage"
+                )
+                fig.update_layout(height=250)
+                st.plotly_chart(fig, use_container_width=True)
+            
+            st.markdown("---")
+            
+            with st.expander("🔐 Admin Configuration"):
+                st.markdown("**Admin Email Addresses:**")
+                for email in ADMIN_EMAILS:
+                    st.code(email)
+                
+                st.info("Admin emails are configured in `utils/access_control.py`. "
+                       "Admins have full access to all features without usage limits.")
+        
+        except Exception as e:
+            st.error(f"Could not load admin dashboard: {e}")
+            import traceback
+            st.code(traceback.format_exc())
 
 elif st.session_state.active_tab == "📦 Batch Lab":
     st.header("📦 Batch Lab - Portfolio Analysis Queue")
     st.markdown("*Create batches of stocks to analyze overnight. Come back later to see your results.*")
     st.markdown("---")
+    
+    try:
+        from utils.access_control import render_tab_gate
+        if not render_tab_gate("Batch Lab"):
+            st.stop()
+    except ImportError:
+        pass
     
     from utils.batch_jobs_db import BatchJobRepository, init_database
     init_database()
@@ -5796,6 +5980,18 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         }
                         
                         try:
+                            try:
+                                from utils.access_control import get_user_access_level, AccessLevel
+                                access_level = get_user_access_level()
+                                if access_level == AccessLevel.ADMIN:
+                                    job_priority = 100
+                                elif access_level == AccessLevel.PAID:
+                                    job_priority = 50
+                                else:
+                                    job_priority = 0
+                            except:
+                                job_priority = 0
+                            
                             batch_id = BatchJobRepository.create_batch(
                                 name=batch_name,
                                 owner=st.session_state.get('user_id'),
@@ -5808,7 +6004,8 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                         batch_id=batch_id,
                                         symbol=symbol,
                                         task_type=task_type,
-                                        config=config
+                                        config=config,
+                                        priority=job_priority
                                     )
                             
                             BatchJobRepository.queue_batch(batch_id)

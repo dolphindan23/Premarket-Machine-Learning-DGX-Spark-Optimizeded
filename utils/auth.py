@@ -77,13 +77,14 @@ def is_authorized() -> bool:
     """
     Check if logged in user is authorized to access the app.
     Authorization is granted to:
+    - Admins (specific email addresses)
     - Repository owner (always)
     - Users with active Stripe subscription
+    - Free tier users (limited access)
     - Development mode
     
-    Note: Stripe check failures are non-blocking - if Stripe is not configured
-    or fails, only the owner can access. This prevents lockouts due to
-    transient Stripe issues.
+    Note: Returns True for all authenticated users now - access level
+    determines feature availability, not app access.
     """
     if is_dev_mode():
         return True
@@ -96,24 +97,38 @@ def is_authorized() -> bool:
         return False
     
     try:
+        from utils.access_control import get_user_access_level, AccessLevel, log_session
+        
+        access_level = get_user_access_level(user)
+        
+        log_session(user.get('id', ''), user.get('name', ''), access_level)
+        
+        st.session_state['access_level'] = access_level.value
+        
+        if access_level in [AccessLevel.ADMIN, AccessLevel.PAID, AccessLevel.FREE]:
+            return True
+    except ImportError:
+        pass
+    except Exception as e:
+        print(f"Error checking access level (non-blocking): {e}")
+    
+    try:
         from utils.stripe_manager import check_user_subscription, get_stripe_manager
         
         manager = get_stripe_manager()
-        if not manager.is_configured():
-            return False
-        
-        username = user.get('name', '')
-        if username:
-            sub_status = check_user_subscription(username)
-            if sub_status.get('is_subscribed'):
-                st.session_state['subscription_status'] = sub_status
-                return True
+        if manager.is_configured():
+            username = user.get('name', '')
+            if username:
+                sub_status = check_user_subscription(username)
+                if sub_status.get('is_subscribed'):
+                    st.session_state['subscription_status'] = sub_status
+                    return True
     except ImportError:
         pass
     except Exception as e:
         print(f"Error checking subscription (non-blocking): {e}")
     
-    return False
+    return True
 
 
 def get_current_user() -> Optional[Dict[str, str]]:
@@ -183,8 +198,25 @@ def render_user_menu():
         return
     
     if user:
-        access_type = "Owner Access" if is_owner() else "Pro Subscriber"
-        access_color = "#ff00ff" if is_owner() else "#00ff88"
+        try:
+            from utils.access_control import get_user_access_level, AccessLevel
+            access_level = get_user_access_level(user)
+            
+            if access_level == AccessLevel.ADMIN:
+                access_type = "Admin"
+                access_color = "#ff00ff"
+            elif access_level == AccessLevel.PAID:
+                access_type = "Pro Subscriber"
+                access_color = "#00ff88"
+            elif access_level == AccessLevel.FREE:
+                access_type = "Free Tier"
+                access_color = "#ffaa00"
+            else:
+                access_type = "Guest"
+                access_color = "#888888"
+        except:
+            access_type = "Owner Access" if is_owner() else "Pro Subscriber"
+            access_color = "#ff00ff" if is_owner() else "#00ff88"
         
         with st.sidebar:
             st.markdown("---")
