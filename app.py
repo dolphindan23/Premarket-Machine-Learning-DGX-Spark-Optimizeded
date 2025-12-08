@@ -807,6 +807,12 @@ with st.sidebar:
         st.markdown("**Processing**")
         st.caption("🔒 100% Local • Zero Latency")
     
+    try:
+        from utils.remote_compute_client import render_remote_compute_status, get_remote_compute_client
+        render_remote_compute_status()
+    except ImportError:
+        pass
+    
     st.markdown("---")
     
     with st.expander("About & Features", expanded=False):
