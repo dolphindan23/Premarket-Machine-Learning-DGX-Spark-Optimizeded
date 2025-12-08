@@ -496,6 +496,27 @@ def render_feature_gate(feature: str, feature_display_name: str = None) -> bool:
     return True
 
 
+def require_paid_access(feature_name: str = None, show_message: bool = True) -> bool:
+    """
+    Simple check that requires paid or admin access.
+    Returns True if user has access, False otherwise.
+    Use this to gate premium features and downloads.
+    """
+    import streamlit as st
+    
+    access_level = get_user_access_level()
+    
+    if access_level in [AccessLevel.ADMIN, AccessLevel.PAID]:
+        return True
+    
+    if show_message:
+        feature_text = f"**{feature_name}**" if feature_name else "This feature"
+        st.warning(f"{feature_text} requires a Pro subscription.")
+        st.info("Upgrade to Pro for full access to predictions, AI analysis, exports, and more.")
+    
+    return False
+
+
 def render_tab_gate(tab_name: str) -> bool:
     """
     Check if user can access a tab. Returns True if allowed, False if restricted.
