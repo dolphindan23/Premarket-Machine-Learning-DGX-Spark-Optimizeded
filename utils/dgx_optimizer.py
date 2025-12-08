@@ -539,6 +539,61 @@ def get_nasdaq_processor(use_gpu: bool = True) -> NASDAQOptimizedProcessor:
     return _processor_instance
 
 
+# Major stock market caps (in billions USD) for proper treemap sizing
+# Updated Dec 2024 - used when actual market cap not available in data
+MARKET_CAP_ESTIMATES = {
+    # Mega caps (>$500B)
+    'AAPL': 2850, 'MSFT': 2800, 'GOOGL': 1770, 'GOOG': 1770, 'AMZN': 1850,
+    'NVDA': 1220, 'META': 1290, 'BRK.A': 780, 'BRK.B': 780, 'TSM': 550,
+    'LLY': 580, 'V': 520, 'JPM': 490, 'UNH': 480, 'XOM': 450,
+    'WMT': 430, 'MA': 400, 'JNJ': 380, 'PG': 370, 'HD': 350,
+    'AVGO': 340, 'CVX': 290, 'MRK': 280, 'COST': 270, 'ABBV': 260,
+    'ORCL': 250, 'KO': 250, 'PEP': 230, 'BAC': 230, 'CRM': 220,
+    'ADBE': 210, 'NFLX': 213, 'TMO': 200, 'AMD': 195, 'CSCO': 190,
+    'ACN': 185, 'MCD': 180, 'ABT': 175, 'DHR': 170, 'INTC': 165,
+    'DIS': 160, 'VZ': 155, 'NKE': 150, 'TXN': 148, 'CMCSA': 145,
+    'WFC': 140, 'PM': 138, 'NEE': 135, 'BMY': 130, 'UPS': 125,
+    'RTX': 120, 'QCOM': 118, 'T': 115, 'HON': 112, 'IBM': 110,
+    'AMGN': 108, 'GE': 105, 'CAT': 102, 'LOW': 100, 'SPGI': 98,
+    'INTU': 95, 'BA': 92, 'DE': 90, 'GS': 88, 'ISRG': 85,
+    'ELV': 82, 'BLK': 80, 'AXP': 78, 'PLD': 75, 'MDLZ': 72,
+    'SBUX': 70, 'GILD': 68, 'ADI': 65, 'REGN': 62, 'VRTX': 60,
+    # Large caps ($50B-$200B)
+    'TJX': 95, 'MMC': 90, 'SYK': 88, 'LRCX': 85, 'CVS': 80,
+    'SCHW': 78, 'C': 75, 'PGR': 72, 'ZTS': 70, 'PANW': 68,
+    'MO': 65, 'TMUS': 180, 'SO': 75, 'DUK': 72, 'CL': 68,
+    'ICE': 65, 'CB': 90, 'AON': 62, 'CME': 60, 'ITW': 58,
+    'SHW': 55, 'EOG': 52, 'SNPS': 50, 'CDNS': 48, 'FI': 45,
+    'PNC': 60, 'USB': 55, 'TFC': 45, 'ADP': 95, 'MCO': 58,
+    'NSC': 52, 'EMR': 50, 'FCX': 48, 'APD': 55, 'ETN': 85,
+    'PSA': 45, 'WM': 70, 'RSG': 42, 'ORLY': 52, 'AZO': 48,
+    'ROST': 40, 'PCAR': 42, 'F': 45, 'GM': 42, 'KMB': 38,
+    'EW': 35, 'HUM': 32, 'CNC': 30, 'DXCM': 28, 'IDXX': 32,
+}
+
+
+def get_estimated_market_cap(symbol: str, price: float, volume: int) -> float:
+    """
+    Get estimated market cap for a stock symbol.
+    
+    Uses known market cap values for major stocks, falls back to
+    price × volume × multiplier for unknown stocks.
+    
+    Returns market cap in USD (not billions).
+    """
+    symbol = symbol.upper()
+    
+    # Use known market cap if available (convert billions to USD)
+    if symbol in MARKET_CAP_ESTIMATES:
+        return MARKET_CAP_ESTIMATES[symbol] * 1_000_000_000
+    
+    # Fallback: estimate based on price and volume with realistic multiplier
+    # Average shares outstanding is roughly 500M-2B for large caps
+    # Use volume × 50 as rough estimate of shares outstanding
+    estimated_shares = max(volume * 50, 100_000_000)  # Minimum 100M shares
+    return price * estimated_shares
+
+
 class HeatmapOptimizedLoader:
     """
     Optimized heatmap data loader for DGX Spark GB10.
@@ -629,7 +684,9 @@ class HeatmapOptimizedLoader:
                 return None
             
             volume = int(df['volume'].iloc[0]) if 'volume' in df.columns else 1000000
-            market_cap = latest_close * volume
+            
+            # Use proper market cap estimation instead of price × volume
+            market_cap = get_estimated_market_cap(symbol, latest_close, volume)
             
             return {
                 'symbol': symbol,
