@@ -68,6 +68,15 @@ class RemoteComputeClient:
         self._available = health.get("status") == "healthy"
         return self._available
     
+    def _check_access(self, feature_name: str) -> bool:
+        """Check if current user has access to use remote compute features."""
+        try:
+            from utils.access_control import get_user_access_level, AccessLevel
+            access_level = get_user_access_level()
+            return access_level in [AccessLevel.ADMIN, AccessLevel.PAID]
+        except ImportError:
+            return True
+    
     def train_model(
         self,
         data: List[Dict[str, Any]],
@@ -85,6 +94,9 @@ class RemoteComputeClient:
         
         Returns model config, weights, and scaler params for local use.
         """
+        if not self._check_access("train_model"):
+            raise RuntimeError("Remote training requires a Pro subscription")
+        
         if not self.is_available():
             raise RuntimeError("Remote compute server not available")
         
@@ -127,6 +139,9 @@ class RemoteComputeClient:
         monte_carlo_runs: int = 100
     ) -> Dict[str, Any]:
         """Generate predictions using trained model on remote server."""
+        if not self._check_access("predict"):
+            raise RuntimeError("Remote predictions require a Pro subscription")
+        
         if not self.is_available():
             raise RuntimeError("Remote compute server not available")
         
@@ -162,6 +177,9 @@ class RemoteComputeClient:
         confidence_threshold: float = 0.5
     ) -> Dict[str, Any]:
         """Detect chart patterns using YOLOv8 on remote server."""
+        if not self._check_access("pattern_detection"):
+            raise RuntimeError("Remote pattern detection requires a Pro subscription")
+        
         if not self.is_available():
             raise RuntimeError("Remote compute server not available")
         
@@ -207,6 +225,9 @@ class RemoteComputeClient:
         max_tokens: int = 2048
     ) -> Dict[str, Any]:
         """Send chat request to Ollama on remote server."""
+        if not self._check_access("ollama_chat"):
+            raise RuntimeError("Remote AI analysis requires a Pro subscription")
+        
         if not self.is_available():
             raise RuntimeError("Remote compute server not available")
         

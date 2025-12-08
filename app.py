@@ -12,6 +12,7 @@ from utils.csv_cleaner import CSVCleaner
 from utils.data_viz import StockVisualizer
 from utils.prediction_history_db import get_prediction_db
 from utils.app_gate import render_access_gate
+from utils.access_control import render_feature_gate, require_paid_access
 from tradingagents_integration.analysis_context import ContextManager
 
 @st.cache_resource(show_spinner=False)
@@ -2834,6 +2835,8 @@ elif st.session_state.active_tab == "🎯 Predictions":
             st.markdown("---")
             
             if st.button("🚀 Start Training", type="primary", width='stretch', key='start_training_btn'):
+                if not render_feature_gate('lstm_predictions', 'LSTM Training'):
+                    st.stop()
                 config = {
                     'model_type': selected_model_type,
                     'lstm_units_1': lstm_units_1,
@@ -3039,6 +3042,8 @@ elif st.session_state.active_tab == "🎯 Predictions":
             )
             
             if st.button("🔮 Generate Predictions", type="primary", width='stretch', key='generate_predictions_btn'):
+                if not render_feature_gate('lstm_predictions', 'LSTM Predictions'):
+                    st.stop()
                 has_local_model = 'trained_model' in st.session_state
                 
                 if not has_local_model:
@@ -3227,12 +3232,15 @@ elif st.session_state.active_tab == "🎯 Predictions":
                             st.dataframe(predictions.tail(20), width='stretch')
                             
                             csv = predictions.to_csv(index=False)
-                            st.download_button(
-                                label="💾 Download Predictions",
-                                data=csv,
-                                file_name=f"predictions_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
-                                mime="text/csv"
-                            )
+                            if require_paid_access('Download Predictions', show_message=False):
+                                st.download_button(
+                                    label="💾 Download Predictions",
+                                    data=csv,
+                                    file_name=f"predictions_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
+                                    mime="text/csv"
+                                )
+                            else:
+                                st.info("🔒 Upgrade to Pro to download prediction data")
         
         else:
             st.info("📊 **Ready to predict!** Load stock data first using the **Get Data** tab to generate predictions.")
@@ -3542,24 +3550,30 @@ elif st.session_state.active_tab == "🎯 Predictions":
                 
                 with col1:
                     csv_data = df_export.to_csv(index=False)
-                    st.download_button(
-                        label="📄 Download as CSV",
-                        data=csv_data,
-                        file_name=f"prediction_history_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
-                        mime="text/csv",
-                        use_container_width=True
-                    )
+                    if require_paid_access('Export Predictions', show_message=False):
+                        st.download_button(
+                            label="📄 Download as CSV",
+                            data=csv_data,
+                            file_name=f"prediction_history_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
+                            mime="text/csv",
+                            use_container_width=True
+                        )
+                    else:
+                        st.info("🔒 Upgrade to Pro to export prediction history")
                 
                 with col2:
                     import json
                     json_data = json.dumps(filtered_history, indent=2, default=str)
-                    st.download_button(
-                        label="📋 Download as JSON",
-                        data=json_data,
-                        file_name=f"prediction_history_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json",
-                        mime="application/json",
-                        use_container_width=True
-                    )
+                    if require_paid_access('Export Predictions', show_message=False):
+                        st.download_button(
+                            label="📋 Download as JSON",
+                            data=json_data,
+                            file_name=f"prediction_history_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json",
+                            mime="application/json",
+                            use_container_width=True
+                        )
+                    else:
+                        st.info("🔒 Upgrade to Pro to export prediction history")
                 
                 st.markdown("---")
                 st.markdown("### 📊 Statistics Summary")
@@ -4976,6 +4990,8 @@ elif st.session_state.active_tab == "🤖 AI Agents":
         if run_quick or run_full:
             if not st.session_state.ollama_config['connected']:
                 st.error("⚠️ Please connect to Ollama first using 'Test Connection'")
+            elif not render_feature_gate('ai_agent_calls', 'AI Agent Analysis'):
+                pass
             else:
                 st.session_state.analysis_running = True
                 st.session_state.analysis_stop_requested = False
@@ -5272,24 +5288,30 @@ elif st.session_state.active_tab == "🤖 AI Agents":
             with col_exp1:
                 json_file = AIReportExporter.to_json_file(exportable_report)
                 json_filename = AIReportExporter.get_filename(exportable_report, 'json')
-                st.download_button(
-                    label="📄 Download JSON",
-                    data=json_file,
-                    file_name=json_filename,
-                    mime="application/json",
-                    use_container_width=True
-                )
+                if require_paid_access('Export AI Reports', show_message=False):
+                    st.download_button(
+                        label="📄 Download JSON",
+                        data=json_file,
+                        file_name=json_filename,
+                        mime="application/json",
+                        use_container_width=True
+                    )
+                else:
+                    st.info("🔒 Upgrade to Pro to export AI reports")
             
             with col_exp2:
                 md_file = AIReportExporter.to_markdown_file(exportable_report)
                 md_filename = AIReportExporter.get_filename(exportable_report, 'md')
-                st.download_button(
-                    label="📝 Download Markdown",
-                    data=md_file,
-                    file_name=md_filename,
-                    mime="text/markdown",
-                    use_container_width=True
-                )
+                if require_paid_access('Export AI Reports', show_message=False):
+                    st.download_button(
+                        label="📝 Download Markdown",
+                        data=md_file,
+                        file_name=md_filename,
+                        mime="text/markdown",
+                        use_container_width=True
+                    )
+                else:
+                    st.info("🔒 Upgrade to Pro to export AI reports")
             
             st.caption("💡 **Tip:** The exported file includes a 'Prediction Influence' section that documents whether ML predictions were used.")
     
