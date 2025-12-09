@@ -823,6 +823,36 @@ with st.sidebar:
     except ImportError:
         pass
     
+    try:
+        from utils.auth import get_replit_user
+        from utils.token_manager import get_token_manager, get_low_balance_warning, format_token_balance
+        
+        sidebar_user = get_replit_user()
+        if sidebar_user:
+            token_manager = get_token_manager()
+            user_id = sidebar_user.get('id', '')
+            username = sidebar_user.get('name', '')
+            
+            if user_id:
+                wallet = token_manager.get_or_create_wallet(user_id, username)
+                balance = wallet.get('balance', 0)
+                
+                st.markdown("---")
+                st.markdown(f"### 🪙 {format_token_balance(balance)}")
+                
+                warning = get_low_balance_warning(balance)
+                if warning:
+                    if balance <= 0:
+                        st.error(warning)
+                    elif balance < 10:
+                        st.warning(warning)
+                    else:
+                        st.info(warning)
+    except ImportError:
+        pass
+    except Exception as e:
+        pass
+    
     st.markdown("---")
     
     with st.expander("About & Features", expanded=False):
@@ -2625,6 +2655,33 @@ elif st.session_state.active_tab == "📊 Technical Charts":
             st.caption("⚡ Local DGX Spark GPU-accelerated detection (zero latency)")
             
             if run_analysis:
+                try:
+                    from utils.auth import get_replit_user
+                    from utils.token_manager import get_token_manager, OperationType, TOKEN_COSTS
+                    
+                    pattern_user = get_replit_user()
+                    if pattern_user:
+                        pattern_user_id = pattern_user.get('id', '')
+                        if pattern_user_id:
+                            token_manager = get_token_manager()
+                            op_type = OperationType.PATTERN_DETECTION
+                            token_cost = TOKEN_COSTS.get(op_type, 15)
+                            
+                            has_tokens, required, balance = token_manager.has_sufficient_tokens(pattern_user_id, op_type)
+                            if not has_tokens:
+                                st.error(f"Insufficient tokens. Pattern detection requires {required} tokens, but you have {balance}. Please purchase more tokens in Settings > Tokens.")
+                                st.stop()
+                            
+                            success, msg, _ = token_manager.deduct_tokens(pattern_user_id, op_type, "Chart pattern detection")
+                            if not success:
+                                st.error(msg)
+                                st.stop()
+                            st.info(f"Deducted {token_cost} tokens for pattern detection")
+                except ImportError:
+                    pass
+                except Exception as e:
+                    pass
+                
                 st.markdown("---")
                 st.markdown("### 🖥️ Analysis Console")
                 
@@ -2949,6 +3006,40 @@ elif st.session_state.active_tab == "🎯 Predictions":
             if st.button("🚀 Start Training", type="primary", width='stretch', key='start_training_btn'):
                 if not render_feature_gate('lstm_predictions', 'LSTM Training'):
                     st.stop()
+                
+                try:
+                    from utils.auth import get_replit_user
+                    from utils.token_manager import get_token_manager, OperationType, TOKEN_COSTS
+                    
+                    train_user = get_replit_user()
+                    if train_user:
+                        train_user_id = train_user.get('id', '')
+                        if train_user_id:
+                            token_manager = get_token_manager()
+                            
+                            op_type_map = {
+                                'lstm': OperationType.LSTM_TRAINING,
+                                'gru': OperationType.GRU_TRAINING,
+                                'bidirectional_lstm': OperationType.BILSTM_TRAINING,
+                            }
+                            op_type = op_type_map.get(selected_model_type, OperationType.LSTM_TRAINING)
+                            token_cost = TOKEN_COSTS.get(op_type, 40)
+                            
+                            has_tokens, required, balance = token_manager.has_sufficient_tokens(train_user_id, op_type)
+                            if not has_tokens:
+                                st.error(f"Insufficient tokens. This operation requires {required} tokens, but you have {balance}. Please purchase more tokens in Settings > Tokens.")
+                                st.stop()
+                            
+                            success, msg, _ = token_manager.deduct_tokens(train_user_id, op_type, f"Model training: {selected_model_type}")
+                            if not success:
+                                st.error(msg)
+                                st.stop()
+                            st.info(f"Deducted {token_cost} tokens for {selected_model_type.upper()} training")
+                except ImportError:
+                    pass
+                except Exception as e:
+                    pass
+                
                 config = {
                     'model_type': selected_model_type,
                     'lstm_units_1': lstm_units_1,
@@ -5611,9 +5702,9 @@ elif st.session_state.active_tab == "⚙️ Settings":
         is_admin = False
     
     if is_admin:
-        settings_options = ["🔑 API Keys", "💳 Subscription", "🖥️ System Status", "📊 Admin Dashboard"]
+        settings_options = ["🔑 API Keys", "🪙 Tokens", "💳 Subscription", "🖥️ System Status", "📊 Admin Dashboard"]
     else:
-        settings_options = ["🔑 API Keys", "💳 Subscription", "🖥️ System Status"]
+        settings_options = ["🔑 API Keys", "🪙 Tokens", "💳 Subscription", "🖥️ System Status"]
     settings_index = settings_options.index(st.session_state.settings_subtab) if st.session_state.settings_subtab in settings_options else 0
     selected_settings = st.radio(
         "Settings Options",
@@ -5630,6 +5721,10 @@ elif st.session_state.active_tab == "⚙️ Settings":
     if st.session_state.settings_subtab == "🔑 API Keys":
         from utils.settings_manager import render_settings_ui
         render_settings_ui()
+    
+    elif st.session_state.settings_subtab == "🪙 Tokens":
+        from utils.stripe_manager import render_token_purchase_ui
+        render_token_purchase_ui()
     
     elif st.session_state.settings_subtab == "💳 Subscription":
         from utils.stripe_manager import render_subscription_ui
