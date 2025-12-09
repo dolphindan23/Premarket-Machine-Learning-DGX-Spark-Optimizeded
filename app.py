@@ -11,8 +11,8 @@ import io
 from utils.csv_cleaner import CSVCleaner
 from utils.data_viz import StockVisualizer
 from utils.prediction_history_db import get_prediction_db
-# Authorization gates disabled - app is open to all visitors
-from utils.access_control import render_feature_gate, require_paid_access
+# Authorization gates removed - app is open to all visitors, tokens required for operations only
+from utils.access_control import require_paid_access
 from tradingagents_integration.analysis_context import ContextManager
 
 @st.cache_resource(show_spinner=False)
@@ -2721,139 +2721,137 @@ elif st.session_state.active_tab == "📊 Technical Charts":
                             has_tokens, required, balance = token_manager.has_sufficient_tokens(pattern_user_id, op_type)
                             if not has_tokens:
                                 st.error(f"Insufficient tokens. Pattern detection requires {required} tokens, but you have {balance}. Please purchase more tokens in Settings > Tokens.")
-                                st.stop()
-                            
-                            success, msg, _ = token_manager.deduct_tokens(pattern_user_id, op_type, "Chart pattern detection")
-                            if not success:
-                                st.error(msg)
-                                st.stop()
-                            st.info(f"Deducted {token_cost} tokens for pattern detection")
-                            token_check_passed = True
+                            else:
+                                success, msg, _ = token_manager.deduct_tokens(pattern_user_id, op_type, "Chart pattern detection")
+                                if not success:
+                                    st.error(msg)
+                                else:
+                                    st.info(f"Deducted {token_cost} tokens for pattern detection")
+                                    token_check_passed = True
                         else:
                             st.error("User authentication required for pattern detection. Please sign in.")
-                            st.stop()
                     else:
                         st.error("Please sign in to use pattern detection features.")
-                        st.stop()
                 except ImportError:
                     st.error("Token system not available. Please contact support.")
-                    st.stop()
                 except Exception as e:
                     st.error(f"Token verification failed: {str(e)}")
-                    st.stop()
                 
-                st.markdown("---")
-                st.markdown("### 🖥️ Analysis Console")
-                
-                console_output = st.empty()
-                log_messages = []
-                
-                def log(msg):
-                    log_messages.append(msg)
-                    console_output.code("\n".join(log_messages), language="bash")
-                
-                log("=" * 60)
-                log("DGX SPARK LOCAL PATTERN DETECTION")
-                log("=" * 60)
-                log(f"[INFO] Analysis Region: {analysis_range} ({len(df_analyze)} days)")
-                log(f"[INFO] Chart Resolution: {width}x{height}")
-                log(f"[INFO] Technical Indicators: {len(indicators)} active")
-                log(f"[INFO] Processing Device: {detector_status.get('device', 'cpu').upper()}")
-                log("[INFO] Generating high-resolution chart visualization...")
-                
-                analysis_fig = viz.create_candlestick(df_analyze, indicators)
-                
-                if detector_status.get('bypass_mode'):
-                    try:
-                        if vision_detector is None:
-                            vision_detector = get_cached_pattern_detector()
-                        chart_img = vision_detector.plotly_to_image(analysis_fig, width, height)
-                    except Exception as e:
-                        log(f"[ERROR] Failed to initialize PatternDetector: {str(e)}")
-                        st.error(f"❌ Pattern detection failed: {str(e)}")
-                        st.info("Make sure ultralytics and torch are installed: `pip install .[dgx]`")
-                        chart_img = None
+                if not token_check_passed:
+                    st.info("Pattern detection cancelled. Please resolve the above issue to continue.")
                 else:
-                    chart_img = vision_detector.plotly_to_image(analysis_fig, width, height)
-                
-                if chart_img is None:
-                    log("[ERROR] Chart conversion failed - check kaleido installation")
-                    st.error("❌ Failed to convert chart to image")
-                else:
-                    log("[SUCCESS] Chart visualization complete")
-                    log("")
-                    log("[LOCAL GPU] Running YOLOv8 pattern detection...")
-                    log("-" * 60)
-                    
-                    pattern_detections = None
-                    
-                    if remote_available and use_remote_compute():
-                        log("[INFO] Using remote GPU via Cloudflare Tunnel (Jetson Thor)...")
-                        log("[INFO] Sending chart to remote YOLOv8 endpoint...")
-                        try:
-                            from io import BytesIO
-                            import base64
-                            buffer = BytesIO()
-                            chart_img.save(buffer, format='PNG')
-                            buffer.seek(0)
-                            
-                            remote_result = remote_client.detect_patterns(
-                                chart_image=buffer.getvalue(),
-                                timeframe=analysis_range,
-                                confidence_threshold=0.5
-                            )
-                            
-                            if remote_result.get('status') == 'success':
-                                patterns_data = remote_result.get('patterns', {})
-                                detections = patterns_data.get('detections', [])
-                                
-                                formatted_detections = []
-                                for det in detections:
-                                    formatted_detections.append({
-                                        'pattern': det.get('class', det.get('pattern', 'Unknown')),
-                                        'label': det.get('class', det.get('pattern', 'Unknown')),
-                                        'confidence': det.get('confidence', 0),
-                                        'score': det.get('confidence', 0),
-                                        'bbox': det.get('bbox', [])
-                                    })
-                                
-                                pattern_detections = {
-                                    'success': True,
-                                    'count': patterns_data.get('patterns_found', len(formatted_detections)),
-                                    'detections': formatted_detections,
-                                    'inference_time_ms': 0,
-                                    'source': 'remote_jetson_thor',
-                                    'annotated_image': chart_img
-                                }
-                                log(f"[SUCCESS] Remote detection complete: {pattern_detections['count']} pattern(s)")
-                            else:
-                                log(f"[WARNING] Remote detection failed, falling back to local...")
-                                pattern_detections = None
-                        except Exception as e:
-                            log(f"[WARNING] Remote compute error: {str(e)}, falling back to local...")
-                            pattern_detections = None
-                    
-                    if pattern_detections is None:
-                        log("[INFO] Initializing Blackwell GPU accelerated inference...")
-                        log("[INFO] Loading YOLOv8 stock pattern detection model...")
-                        log("[INFO] Running detection on local hardware...")
-                        
-                        pattern_detections = vision_detector.detect_patterns(chart_img, "chart.png")
-                    
-                    if pattern_detections.get('success', False):
-                        inference_time = pattern_detections.get('inference_time_ms', 0)
-                        log(f"[SUCCESS] Pattern detection complete: {pattern_detections.get('count', 0)} pattern(s) detected")
-                        log(f"[PERFORMANCE] Inference time: {inference_time:.2f}ms on {detector_status.get('device', 'cpu').upper()}")
-                    else:
-                        log(f"[ERROR] Pattern detection failed: {pattern_detections.get('error', 'Unknown error')}")
-                    
-                    log("")
-                    log("=" * 60)
-                    log("ANALYSIS COMPLETE")
-                    log("=" * 60)
-                    
                     st.markdown("---")
-                    st.markdown("### 📊 Detected Patterns")
+                    st.markdown("### 🖥️ Analysis Console")
+                    
+                    console_output = st.empty()
+                    log_messages = []
+                    
+                    def log(msg):
+                        log_messages.append(msg)
+                        console_output.code("\n".join(log_messages), language="bash")
+                    
+                    log("=" * 60)
+                    log("DGX SPARK LOCAL PATTERN DETECTION")
+                    log("=" * 60)
+                    log(f"[INFO] Analysis Region: {analysis_range} ({len(df_analyze)} days)")
+                    log(f"[INFO] Chart Resolution: {width}x{height}")
+                    log(f"[INFO] Technical Indicators: {len(indicators)} active")
+                    log(f"[INFO] Processing Device: {detector_status.get('device', 'cpu').upper()}")
+                    log("[INFO] Generating high-resolution chart visualization...")
+                    
+                    analysis_fig = viz.create_candlestick(df_analyze, indicators)
+                    
+                    if detector_status.get('bypass_mode'):
+                        try:
+                            if vision_detector is None:
+                                vision_detector = get_cached_pattern_detector()
+                            chart_img = vision_detector.plotly_to_image(analysis_fig, width, height)
+                        except Exception as e:
+                            log(f"[ERROR] Failed to initialize PatternDetector: {str(e)}")
+                            st.error(f"❌ Pattern detection failed: {str(e)}")
+                            st.info("Make sure ultralytics and torch are installed: `pip install .[dgx]`")
+                            chart_img = None
+                    else:
+                        chart_img = vision_detector.plotly_to_image(analysis_fig, width, height)
+                    
+                    if chart_img is None:
+                        log("[ERROR] Chart conversion failed - check kaleido installation")
+                        st.error("❌ Failed to convert chart to image")
+                    else:
+                        log("[SUCCESS] Chart visualization complete")
+                        log("")
+                        log("[LOCAL GPU] Running YOLOv8 pattern detection...")
+                        log("-" * 60)
+                        
+                        pattern_detections = None
+                        
+                        if remote_available and use_remote_compute():
+                            log("[INFO] Using remote GPU via Cloudflare Tunnel (Jetson Thor)...")
+                            log("[INFO] Sending chart to remote YOLOv8 endpoint...")
+                            try:
+                                from io import BytesIO
+                                import base64
+                                buffer = BytesIO()
+                                chart_img.save(buffer, format='PNG')
+                                buffer.seek(0)
+                                
+                                remote_result = remote_client.detect_patterns(
+                                    chart_image=buffer.getvalue(),
+                                    timeframe=analysis_range,
+                                    confidence_threshold=0.5
+                                )
+                                
+                                if remote_result.get('status') == 'success':
+                                    patterns_data = remote_result.get('patterns', {})
+                                    detections = patterns_data.get('detections', [])
+                                    
+                                    formatted_detections = []
+                                    for det in detections:
+                                        formatted_detections.append({
+                                            'pattern': det.get('class', det.get('pattern', 'Unknown')),
+                                            'label': det.get('class', det.get('pattern', 'Unknown')),
+                                            'confidence': det.get('confidence', 0),
+                                            'score': det.get('confidence', 0),
+                                            'bbox': det.get('bbox', [])
+                                        })
+                                    
+                                    pattern_detections = {
+                                        'success': True,
+                                        'count': patterns_data.get('patterns_found', len(formatted_detections)),
+                                        'detections': formatted_detections,
+                                        'inference_time_ms': 0,
+                                        'source': 'remote_jetson_thor',
+                                        'annotated_image': chart_img
+                                    }
+                                    log(f"[SUCCESS] Remote detection complete: {pattern_detections['count']} pattern(s)")
+                                else:
+                                    log(f"[WARNING] Remote detection failed, falling back to local...")
+                                    pattern_detections = None
+                            except Exception as e:
+                                log(f"[WARNING] Remote compute error: {str(e)}, falling back to local...")
+                                pattern_detections = None
+                        
+                        if pattern_detections is None:
+                            log("[INFO] Initializing Blackwell GPU accelerated inference...")
+                            log("[INFO] Loading YOLOv8 stock pattern detection model...")
+                            log("[INFO] Running detection on local hardware...")
+                            
+                            pattern_detections = vision_detector.detect_patterns(chart_img, "chart.png")
+                        
+                        if pattern_detections.get('success', False):
+                            inference_time = pattern_detections.get('inference_time_ms', 0)
+                            log(f"[SUCCESS] Pattern detection complete: {pattern_detections.get('count', 0)} pattern(s) detected")
+                            log(f"[PERFORMANCE] Inference time: {inference_time:.2f}ms on {detector_status.get('device', 'cpu').upper()}")
+                        else:
+                            log(f"[ERROR] Pattern detection failed: {pattern_detections.get('error', 'Unknown error')}")
+                        
+                        log("")
+                        log("=" * 60)
+                        log("ANALYSIS COMPLETE")
+                        log("=" * 60)
+                        
+                        st.markdown("---")
+                        st.markdown("### 📊 Detected Patterns")
                     
                     if pattern_detections.get('success', False):
                         pattern_count = pattern_detections.get('count', 0)
@@ -2958,13 +2956,6 @@ elif st.session_state.active_tab == "🎯 Predictions":
     show_data_indicator()
     st.markdown("---")
     
-    try:
-        from utils.access_control import render_tab_gate
-        if not render_tab_gate("Predictions"):
-            st.stop()
-    except ImportError:
-        pass
-    
     pred_options = ["🧠 Train Model", "🔮 Make Predictions", "📜 History", "💾 Saved Models"]
     pred_index = pred_options.index(st.session_state.predictions_subtab) if st.session_state.predictions_subtab in pred_options else 0
     selected_pred = st.radio(
@@ -3064,9 +3055,6 @@ elif st.session_state.active_tab == "🎯 Predictions":
             st.markdown("---")
             
             if st.button("🚀 Start Training", type="primary", width='stretch', key='start_training_btn'):
-                if not render_feature_gate('lstm_predictions', 'LSTM Training'):
-                    st.stop()
-                
                 token_check_passed = False
                 try:
                     from utils.auth import get_replit_user
@@ -3089,96 +3077,95 @@ elif st.session_state.active_tab == "🎯 Predictions":
                             has_tokens, required, balance = token_manager.has_sufficient_tokens(train_user_id, op_type)
                             if not has_tokens:
                                 st.error(f"Insufficient tokens. This operation requires {required} tokens, but you have {balance}. Please purchase more tokens in Settings > Tokens.")
-                                st.stop()
-                            
-                            success, msg, _ = token_manager.deduct_tokens(train_user_id, op_type, f"Model training: {selected_model_type}")
-                            if not success:
-                                st.error(msg)
-                                st.stop()
-                            st.info(f"Deducted {token_cost} tokens for {selected_model_type.upper()} training")
-                            token_check_passed = True
+                            else:
+                                success, msg, _ = token_manager.deduct_tokens(train_user_id, op_type, f"Model training: {selected_model_type}")
+                                if not success:
+                                    st.error(msg)
+                                else:
+                                    st.info(f"Deducted {token_cost} tokens for {selected_model_type.upper()} training")
+                                    token_check_passed = True
                         else:
                             st.error("User authentication required for model training. Please sign in.")
-                            st.stop()
                     else:
                         st.error("Please sign in to use model training features.")
-                        st.stop()
                 except ImportError:
                     st.error("Token system not available. Please contact support.")
-                    st.stop()
                 except Exception as e:
                     st.error(f"Token verification failed: {str(e)}")
-                    st.stop()
                 
-                config = {
-                    'model_type': selected_model_type,
-                    'lstm_units_1': lstm_units_1,
-                    'lstm_units_2': lstm_units_2,
-                    'dropout_rate': dropout_rate,
-                    'epochs': epochs,
-                    'batch_size': batch_size,
-                    'lookback': lookback
-                }
+                if not token_check_passed:
+                    st.info("Model training cancelled. Please resolve the above issue to continue.")
                 
-                progress_bar = st.progress(0)
-                status_text = st.empty()
-                nn_animation_placeholder = st.empty()
-                
-                with st.spinner("Training model locally... This may take a few minutes."):
-                    status_text.text("🔧 Training model on local CPU/GPU...")
-                    trainer = get_cached_trainer()
+                if token_check_passed:
+                    config = {
+                        'model_type': selected_model_type,
+                        'lstm_units_1': lstm_units_1,
+                        'lstm_units_2': lstm_units_2,
+                        'dropout_rate': dropout_rate,
+                        'epochs': epochs,
+                        'batch_size': batch_size,
+                        'lookback': lookback
+                    }
                     
-                    architecture = nn_viz.get_architecture_from_config(config)
-                    training_html = nn_viz.create_animated_training_html(architecture)
+                    progress_bar = st.progress(0)
+                    status_text = st.empty()
+                    nn_animation_placeholder = st.empty()
                     
-                    try:
-                        with nn_animation_placeholder.container():
-                            components.html(training_html, height=600, scrolling=False)
+                    with st.spinner("Training model locally... This may take a few minutes."):
+                        status_text.text("🔧 Training model on local CPU/GPU...")
+                        trainer = get_cached_trainer()
                         
-                        result = trainer.train_model(df, config, progress_bar, status_text)
-                    finally:
-                        nn_animation_placeholder.empty()
-                    
-                    if result.get('success', False):
-                        st.session_state.trained_model = result['model']
-                        st.session_state.training_history = result['history']
-                        st.session_state.model_config = config
-                        st.session_state.scaler = trainer.scaler
-                        st.session_state.training_backend = 'local'
+                        architecture = nn_viz.get_architecture_from_config(config)
+                        training_html = nn_viz.create_animated_training_html(architecture)
                         
-                        st.success("✓ Model trained successfully!")
+                        try:
+                            with nn_animation_placeholder.container():
+                                components.html(training_html, height=600, scrolling=False)
+                            
+                            result = trainer.train_model(df, config, progress_bar, status_text)
+                        finally:
+                            nn_animation_placeholder.empty()
                         
-                        col1, col2 = st.columns(2)
-                        with col1:
-                            st.subheader("Training Loss")
-                            fig_loss = trainer.plot_training_history(result['history'], 'loss')
-                            st.plotly_chart(fig_loss, width='stretch')
-                        
-                        with col2:
-                            st.subheader("Validation Loss")
-                            fig_val = trainer.plot_training_history(result['history'], 'val_loss')
-                            st.plotly_chart(fig_val, width='stretch')
-                        
-                        symbol = st.session_state.get('ticker', 'UNKNOWN')
-                        model_id = trainer.save_to_registry(
-                            symbol=symbol,
-                            model=result['model'],
-                            config=config,
-                            result=result,
-                            source='interactive'
-                        )
-                        st.session_state.active_model_id = model_id
-                        
-                        from utils.model_registry import ModelRegistry
-                        ModelRegistry.set_active_model(model_id)
-                        
-                        st.info(f"✅ Model saved to registry (ID: {model_id})")
-                        
-                        model_name = f"lstm_model_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
-                        trainer.save_model(result['model'], model_name, config)
-                        st.caption(f"Legacy backup: {model_name}")
-                    else:
-                        st.error(f"Training failed: {result.get('error', 'Unknown error')}")
+                        if result.get('success', False):
+                            st.session_state.trained_model = result['model']
+                            st.session_state.training_history = result['history']
+                            st.session_state.model_config = config
+                            st.session_state.scaler = trainer.scaler
+                            st.session_state.training_backend = 'local'
+                            
+                            st.success("✓ Model trained successfully!")
+                            
+                            col1, col2 = st.columns(2)
+                            with col1:
+                                st.subheader("Training Loss")
+                                fig_loss = trainer.plot_training_history(result['history'], 'loss')
+                                st.plotly_chart(fig_loss, width='stretch')
+                            
+                            with col2:
+                                st.subheader("Validation Loss")
+                                fig_val = trainer.plot_training_history(result['history'], 'val_loss')
+                                st.plotly_chart(fig_val, width='stretch')
+                            
+                            symbol = st.session_state.get('ticker', 'UNKNOWN')
+                            model_id = trainer.save_to_registry(
+                                symbol=symbol,
+                                model=result['model'],
+                                config=config,
+                                result=result,
+                                source='interactive'
+                            )
+                            st.session_state.active_model_id = model_id
+                            
+                            from utils.model_registry import ModelRegistry
+                            ModelRegistry.set_active_model(model_id)
+                            
+                            st.info(f"✅ Model saved to registry (ID: {model_id})")
+                            
+                            model_name = f"lstm_model_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+                            trainer.save_model(result['model'], model_name, config)
+                            st.caption(f"Legacy backup: {model_name}")
+                        else:
+                            st.error(f"Training failed: {result.get('error', 'Unknown error')}")
             
             if 'training_history' in st.session_state:
                 st.markdown("---")
@@ -3299,9 +3286,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
             )
             
             if st.button("🔮 Generate Predictions", type="primary", width='stretch', key='generate_predictions_btn'):
-                if not render_feature_gate('lstm_predictions', 'LSTM Predictions'):
-                    st.stop()
-                
+                token_check_passed = False
                 try:
                     from utils.auth import get_replit_user
                     from utils.token_manager import get_token_manager, OperationType, TOKEN_COSTS
@@ -3317,29 +3302,25 @@ elif st.session_state.active_tab == "🎯 Predictions":
                             has_tokens, required, balance = token_manager.has_sufficient_tokens(pred_user_id, op_type)
                             if not has_tokens:
                                 st.error(f"Insufficient tokens. Predictions require {required} tokens, but you have {balance}. Please purchase more tokens in Settings > Tokens.")
-                                st.stop()
-                            
-                            success, msg, _ = token_manager.deduct_tokens(pred_user_id, op_type, "Stock prediction generation")
-                            if not success:
-                                st.error(msg)
-                                st.stop()
-                            st.info(f"Deducted {token_cost} tokens for prediction")
+                            else:
+                                success, msg, _ = token_manager.deduct_tokens(pred_user_id, op_type, "Stock prediction generation")
+                                if not success:
+                                    st.error(msg)
+                                else:
+                                    st.info(f"Deducted {token_cost} tokens for prediction")
+                                    token_check_passed = True
                         else:
                             st.error("User authentication required. Please sign in.")
-                            st.stop()
                     else:
                         st.error("Please sign in to use prediction features.")
-                        st.stop()
                 except ImportError:
                     st.error("Token system not available. Please contact support.")
-                    st.stop()
                 except Exception as e:
                     st.error(f"Token verification failed: {str(e)}")
-                    st.stop()
                 
-                has_local_model = 'trained_model' in st.session_state
-                
-                if not has_local_model:
+                if not token_check_passed:
+                    st.info("Prediction cancelled. Please resolve the above issue to continue.")
+                elif 'trained_model' not in st.session_state:
                     st.error("❌ No trained model available. Please train a model first in the Train Model tab.")
                 else:
                     lookback = st.session_state.get('model_config', {}).get('lookback', 60)
@@ -3973,6 +3954,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                     with btn_col1:
                         if not is_active:
                             if st.button("✅ Set Active", key=f"activate_{model_id}", type="primary"):
+                                token_check_passed = False
                                 try:
                                     from utils.auth import get_replit_user
                                     from utils.token_manager import get_token_manager, OperationType, TOKEN_COSTS
@@ -3988,31 +3970,33 @@ elif st.session_state.active_tab == "🎯 Predictions":
                                             has_tokens, required, balance = token_manager.has_sufficient_tokens(load_user_id, op_type)
                                             if not has_tokens:
                                                 st.error(f"Insufficient tokens. Loading a model requires {required} tokens, but you have {balance}.")
-                                                st.stop()
-                                            
-                                            success, msg, _ = token_manager.deduct_tokens(load_user_id, op_type, f"Load saved model: {model_id}")
-                                            if not success:
-                                                st.error(msg)
-                                                st.stop()
+                                            else:
+                                                success, msg, _ = token_manager.deduct_tokens(load_user_id, op_type, f"Load saved model: {model_id}")
+                                                if not success:
+                                                    st.error(msg)
+                                                else:
+                                                    token_check_passed = True
                                         else:
                                             st.error("User authentication required.")
-                                            st.stop()
                                     else:
                                         st.error("Please sign in to load models.")
-                                        st.stop()
-                                    
-                                    model, scaler, info = ModelRegistry.load_model(model_id)
-                                    st.session_state.trained_model = model
-                                    st.session_state.scaler = scaler
-                                    st.session_state.active_model_id = model_id
-                                    st.session_state.model_config = json.loads(info.get('config_json', '{}'))
-                                    ModelRegistry.set_active_model(model_id)
-                                    st.success(f"Model {model_id} is now active!")
-                                    st.rerun()
                                 except ImportError:
                                     st.error("Token system not available.")
                                 except Exception as e:
-                                    st.error(f"Failed to load model: {e}")
+                                    st.error(f"Token verification failed: {e}")
+                                
+                                if token_check_passed:
+                                    try:
+                                        model, scaler, info = ModelRegistry.load_model(model_id)
+                                        st.session_state.trained_model = model
+                                        st.session_state.scaler = scaler
+                                        st.session_state.active_model_id = model_id
+                                        st.session_state.model_config = json.loads(info.get('config_json', '{}'))
+                                        ModelRegistry.set_active_model(model_id)
+                                        st.success(f"Model {model_id} is now active!")
+                                        st.rerun()
+                                    except Exception as e:
+                                        st.error(f"Failed to load model: {e}")
                         else:
                             st.success("Currently Active")
                     
@@ -4067,13 +4051,6 @@ elif st.session_state.active_tab == "📈 Market Insights":
     st.header("📈 Market Insights & Analysis")
     show_data_indicator()
     st.markdown("---")
-    
-    try:
-        from utils.access_control import render_tab_gate
-        if not render_tab_gate("Market Insights"):
-            st.stop()
-    except ImportError:
-        pass
     
     insights_options = ["🤖 AI Analysis", "📊 Performance"]
     insights_index = insights_options.index(st.session_state.insights_subtab) if st.session_state.insights_subtab in insights_options else 0
@@ -4464,13 +4441,6 @@ elif st.session_state.active_tab == "📈 Market Insights":
 elif st.session_state.active_tab == "💹 Options Lab":
     st.header("📉 Options Trading Dashboard")
     st.markdown("*Black-Scholes Options Pricing with GPU Acceleration*")
-    
-    try:
-        from utils.access_control import render_tab_gate
-        if not render_tab_gate("Options Lab"):
-            st.stop()
-    except ImportError:
-        pass
     
     from options import OptionsService
     from options.core import OptionSpec
@@ -5077,13 +5047,6 @@ elif st.session_state.active_tab == "🤖 AI Agents":
     """)
     st.markdown("---")
     
-    try:
-        from utils.access_control import render_tab_gate
-        if not render_tab_gate("AI Agents"):
-            st.stop()
-    except ImportError:
-        pass
-    
     from utils.admin_dashboard import is_admin
     user_is_admin = is_admin()
     
@@ -5340,8 +5303,6 @@ elif st.session_state.active_tab == "🤖 AI Agents":
         if run_quick or run_full:
             if not st.session_state.ollama_config['connected']:
                 st.error("⚠️ Please connect to Ollama first using 'Test Connection'")
-            elif not render_feature_gate('ai_agent_calls', 'AI Agent Analysis'):
-                pass
             else:
                 st.session_state.analysis_running = True
                 st.session_state.analysis_stop_requested = False
@@ -6146,13 +6107,6 @@ elif st.session_state.active_tab == "📦 Batch Lab":
     st.header("📦 Batch Lab - Portfolio Analysis Queue")
     st.markdown("*Create batches of stocks to analyze overnight. Come back later to see your results.*")
     st.markdown("---")
-    
-    try:
-        from utils.access_control import render_tab_gate
-        if not render_tab_gate("Batch Lab"):
-            st.stop()
-    except ImportError:
-        pass
     
     from utils.batch_jobs_db import BatchJobRepository, init_database
     init_database()
