@@ -885,6 +885,7 @@ tab_options = [
     "💹 Options Lab",
     "🤖 AI Agents",
     "📦 Batch Lab",
+    "📄 Full Report",
     "⚙️ Settings",
     "💡 Support"
 ]
@@ -2225,8 +2226,10 @@ elif st.session_state.active_tab == "📊 Technical Charts":
             viz = get_cached_visualizer()
             
             if explorer_view == "📊 Multi-Graph Dashboard":
-                from utils.advanced_analysis import create_advanced_chart, create_performance_charts, create_returns_heatmap
+                from utils.advanced_analysis import create_advanced_chart, create_performance_charts, create_returns_heatmap, StockAnalyzer
                 from plotly.subplots import make_subplots
+                
+                dashboard_analyzer = StockAnalyzer()
                 
                 st.subheader(f"📊 {symbol} Multi-Graph Dashboard")
                 
@@ -2240,6 +2243,35 @@ elif st.session_state.active_tab == "📊 Technical Charts":
                     )
                     range_map = {"Last 30 Days": 30, "Last 60 Days": 60, "Last 90 Days": 90, "Last 180 Days": 180, "All Data": len(df)}
                     df_display = df.tail(range_map[dash_range])
+                
+                st.subheader("📊 Key Statistics")
+                
+                metrics = dashboard_analyzer.calculate_performance_metrics(df_display)
+                
+                if metrics:
+                    stat_col1, stat_col2, stat_col3, stat_col4 = st.columns(4)
+                    
+                    with stat_col1:
+                        st.markdown("**Returns**")
+                        st.write(f"Total: {metrics.get('total_return', 0):.2f}%")
+                        st.write(f"Annual: {metrics.get('annual_return', 0):.2f}%")
+                    
+                    with stat_col2:
+                        st.markdown("**Risk**")
+                        st.write(f"Volatility: {metrics.get('annual_volatility', 0):.2f}%")
+                        st.write(f"Max DD: {metrics.get('max_drawdown', 0):.2f}%")
+                    
+                    with stat_col3:
+                        st.markdown("**Risk-Adjusted**")
+                        st.write(f"Sharpe: {metrics.get('sharpe_ratio', 0):.2f}")
+                        st.write(f"Sortino: {metrics.get('sortino_ratio', 0):.2f}")
+                    
+                    with stat_col4:
+                        st.markdown("**Trading Stats**")
+                        st.write(f"Win Rate: {metrics.get('win_rate', 0):.1f}%")
+                        st.write(f"Days: {metrics.get('total_days', 0)}")
+                
+                st.markdown("---")
                 
                 advanced_fig = create_advanced_chart(df_display, symbol)
                 if advanced_fig:
@@ -2273,35 +2305,6 @@ elif st.session_state.active_tab == "📊 Technical Charts":
                         st.plotly_chart(heatmap_fig, use_container_width=True, key="explorer_heatmap_chart")
                     else:
                         st.info("Monthly heatmap requires date-indexed data")
-                
-                st.markdown("---")
-                
-                st.subheader("📊 Key Statistics")
-                
-                metrics = analyzer.calculate_performance_metrics(df_display)
-                
-                if metrics:
-                    stat_col1, stat_col2, stat_col3, stat_col4 = st.columns(4)
-                    
-                    with stat_col1:
-                        st.markdown("**Returns**")
-                        st.write(f"Total: {metrics.get('total_return', 0):.2f}%")
-                        st.write(f"Annual: {metrics.get('annual_return', 0):.2f}%")
-                    
-                    with stat_col2:
-                        st.markdown("**Risk**")
-                        st.write(f"Volatility: {metrics.get('annual_volatility', 0):.2f}%")
-                        st.write(f"Max DD: {metrics.get('max_drawdown', 0):.2f}%")
-                    
-                    with stat_col3:
-                        st.markdown("**Risk-Adjusted**")
-                        st.write(f"Sharpe: {metrics.get('sharpe_ratio', 0):.2f}")
-                        st.write(f"Sortino: {metrics.get('sortino_ratio', 0):.2f}")
-                    
-                    with stat_col4:
-                        st.markdown("**Trading Stats**")
-                        st.write(f"Win Rate: {metrics.get('win_rate', 0):.1f}%")
-                        st.write(f"Days: {metrics.get('total_days', 0)}")
             
             elif explorer_view == "📈 Single Chart View":
                 if 'chart_type' not in st.session_state:
@@ -2379,7 +2382,15 @@ elif st.session_state.active_tab == "📊 Technical Charts":
     
     elif st.session_state.charts_subtab == "👁 Pattern Detection":
         st.subheader("👁️ Pattern Detection")
-        st.markdown("*🚀 Local GPU-Accelerated Processing on DGX Spark GB10*")
+        
+        from utils.remote_compute_client import get_remote_compute_client, use_remote_compute
+        remote_client = get_remote_compute_client()
+        remote_available = remote_client.is_available()
+        
+        if remote_available:
+            st.markdown("*🌐 Remote GPU Processing via Jetson Thor (Cloudflare Tunnel)*")
+        else:
+            st.markdown("*🚀 Local GPU-Accelerated Processing on DGX Spark GB10*")
         
         if 'force_enable_vision' not in st.session_state:
             st.session_state.force_enable_vision = False
@@ -2605,11 +2616,60 @@ elif st.session_state.active_tab == "📊 Technical Charts":
                     log("[LOCAL GPU] Running YOLOv8 pattern detection...")
                     log("-" * 60)
                     
-                    log("[INFO] Initializing Blackwell GPU accelerated inference...")
-                    log("[INFO] Loading YOLOv8 stock pattern detection model...")
-                    log("[INFO] Running detection on local hardware...")
+                    pattern_detections = None
                     
-                    pattern_detections = vision_detector.detect_patterns(chart_img, "chart.png")
+                    if remote_available and use_remote_compute():
+                        log("[INFO] Using remote GPU via Cloudflare Tunnel (Jetson Thor)...")
+                        log("[INFO] Sending chart to remote YOLOv8 endpoint...")
+                        try:
+                            from io import BytesIO
+                            import base64
+                            buffer = BytesIO()
+                            chart_img.save(buffer, format='PNG')
+                            buffer.seek(0)
+                            
+                            remote_result = remote_client.detect_patterns(
+                                chart_image=buffer.getvalue(),
+                                timeframe=analysis_range,
+                                confidence_threshold=0.5
+                            )
+                            
+                            if remote_result.get('status') == 'success':
+                                patterns_data = remote_result.get('patterns', {})
+                                detections = patterns_data.get('detections', [])
+                                
+                                formatted_detections = []
+                                for det in detections:
+                                    formatted_detections.append({
+                                        'pattern': det.get('class', det.get('pattern', 'Unknown')),
+                                        'label': det.get('class', det.get('pattern', 'Unknown')),
+                                        'confidence': det.get('confidence', 0),
+                                        'score': det.get('confidence', 0),
+                                        'bbox': det.get('bbox', [])
+                                    })
+                                
+                                pattern_detections = {
+                                    'success': True,
+                                    'count': patterns_data.get('patterns_found', len(formatted_detections)),
+                                    'detections': formatted_detections,
+                                    'inference_time_ms': 0,
+                                    'source': 'remote_jetson_thor',
+                                    'annotated_image': chart_img
+                                }
+                                log(f"[SUCCESS] Remote detection complete: {pattern_detections['count']} pattern(s)")
+                            else:
+                                log(f"[WARNING] Remote detection failed, falling back to local...")
+                                pattern_detections = None
+                        except Exception as e:
+                            log(f"[WARNING] Remote compute error: {str(e)}, falling back to local...")
+                            pattern_detections = None
+                    
+                    if pattern_detections is None:
+                        log("[INFO] Initializing Blackwell GPU accelerated inference...")
+                        log("[INFO] Loading YOLOv8 stock pattern detection model...")
+                        log("[INFO] Running detection on local hardware...")
+                        
+                        pattern_detections = vision_detector.detect_patterns(chart_img, "chart.png")
                     
                     if pattern_detections.get('success', False):
                         inference_time = pattern_detections.get('inference_time_ms', 0)
@@ -6310,6 +6370,151 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                     st.error(f"Error parsing report: {e}")
                                 
                                 st.markdown("---")
+
+elif st.session_state.active_tab == "📄 Full Report":
+    st.header("📄 Full Report - Stock Analysis Summary")
+    show_data_indicator()
+    st.markdown("---")
+    
+    st.markdown("""
+    Generate a comprehensive, investor-friendly report summarizing all your stock analysis.
+    This report combines data from all sources into a clear, jargon-free document.
+    """)
+    
+    if 'cleaned_df' not in st.session_state or st.session_state.cleaned_df is None:
+        st.info("📊 Please load stock data in the **Get Data** tab first to generate a report.")
+    else:
+        df = st.session_state.cleaned_df
+        alpha_data = st.session_state.get('alpha_data', {})
+        symbol = alpha_data.get('symbol', 'STOCK')
+        
+        st.subheader(f"📊 Report for {symbol}")
+        
+        st.markdown("### Select Report Sections")
+        
+        col1, col2 = st.columns(2)
+        
+        with col1:
+            include_overview = st.checkbox("Stock Overview & Price Data", value=True, key="report_overview")
+            include_performance = st.checkbox("Performance Metrics", value=True, key="report_performance")
+            include_models = st.checkbox("AI Models Used", value=True, key="report_models")
+        
+        with col2:
+            include_predictions = st.checkbox("Price Predictions", value=True, key="report_predictions")
+            include_patterns = st.checkbox("Chart Pattern Analysis", value=True, key="report_patterns")
+            include_ai = st.checkbox("AI Agent Insights", value=True, key="report_ai")
+        
+        st.markdown("---")
+        
+        if st.button("📄 Generate Report", type="primary", key="generate_report_btn"):
+            from utils.report_builder import ReportBuilder
+            from utils.context_manager import ContextManager
+            
+            with st.spinner("Building your report..."):
+                builder = ReportBuilder()
+                
+                model_data = []
+                if include_models:
+                    try:
+                        from utils.model_registry import ModelRegistry
+                        model_data = ModelRegistry.get_models_for_symbol(symbol, limit=5)
+                    except Exception:
+                        pass
+                
+                pattern_data = None
+                if include_patterns:
+                    try:
+                        ctx = ContextManager.get_context(symbol)
+                        if ctx and 'pattern_signals' in ctx:
+                            pattern_data = ctx['pattern_signals']
+                    except Exception:
+                        pass
+                
+                agent_data = None
+                if include_ai:
+                    try:
+                        ctx = ContextManager.get_context(symbol)
+                        if ctx and 'agent_analyses' in ctx:
+                            agent_data = ctx['agent_analyses']
+                    except Exception:
+                        pass
+                
+                predictions_data = None
+                if include_predictions:
+                    try:
+                        if 'monte_carlo_predictions' in st.session_state:
+                            mc = st.session_state.monte_carlo_predictions
+                            predictions_data = [{
+                                'direction': 'bullish' if mc.get('final_prediction', 0) > mc.get('starting_price', 0) else 'bearish',
+                                'price_change_pct': ((mc.get('final_prediction', 0) - mc.get('starting_price', 0)) / mc.get('starting_price', 1)) * 100 if mc.get('starting_price') else 0,
+                                'confidence': mc.get('confidence', 0)
+                            }]
+                    except Exception:
+                        pass
+                
+                report = builder.build_report(
+                    symbol=symbol,
+                    df=df,
+                    alpha_data=alpha_data,
+                    model_data=model_data if include_models else None,
+                    predictions=predictions_data if include_predictions else None,
+                    pattern_data=pattern_data if include_patterns else None,
+                    agent_data=agent_data if include_ai else None
+                )
+                
+                st.session_state['generated_report'] = report
+                st.session_state['report_builder'] = builder
+                st.success("✅ Report generated successfully!")
+        
+        if 'generated_report' in st.session_state and 'report_builder' in st.session_state:
+            builder = st.session_state['report_builder']
+            report = st.session_state['generated_report']
+            
+            st.markdown("---")
+            st.subheader("📋 Report Preview")
+            
+            summary = builder.generate_plain_language_summary()
+            st.markdown(summary)
+            
+            st.markdown("---")
+            st.subheader("📥 Download Report")
+            
+            col_dl1, col_dl2, col_dl3 = st.columns(3)
+            
+            with col_dl1:
+                st.download_button(
+                    label="📝 Download as Markdown",
+                    data=summary,
+                    file_name=f"{report['meta']['symbol']}_report_{datetime.now().strftime('%Y%m%d')}.md",
+                    mime="text/markdown",
+                    key="download_md_report"
+                )
+            
+            with col_dl2:
+                html_content = builder.to_html()
+                st.download_button(
+                    label="🌐 Download as HTML",
+                    data=html_content,
+                    file_name=f"{report['meta']['symbol']}_report_{datetime.now().strftime('%Y%m%d')}.html",
+                    mime="text/html",
+                    key="download_html_report"
+                )
+            
+            with col_dl3:
+                pdf_bytes = builder.to_pdf_bytes()
+                if pdf_bytes:
+                    st.download_button(
+                        label="📄 Download as PDF",
+                        data=pdf_bytes,
+                        file_name=f"{report['meta']['symbol']}_report_{datetime.now().strftime('%Y%m%d')}.pdf",
+                        mime="application/pdf",
+                        key="download_pdf_report"
+                    )
+                else:
+                    st.info("PDF export requires weasyprint library")
+            
+            with st.expander("📊 Raw Report Data (JSON)"):
+                st.json(report)
 
 elif st.session_state.active_tab == "💡 Support":
     st.header("💡 Support & Community")

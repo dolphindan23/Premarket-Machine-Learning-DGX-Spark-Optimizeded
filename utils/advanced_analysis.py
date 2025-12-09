@@ -475,6 +475,21 @@ def create_advanced_chart(data, symbol="Stock"):
         plot_bgcolor='rgba(0,0,0,0.1)'
     )
     
+    fig.update_yaxes(tickprefix="$", tickformat=",.2f", row=1, col=1)
+    
+    if has_volume:
+        fig.update_yaxes(
+            tickformat=".2s",
+            row=2, col=1
+        )
+    
+    macd_row = 3 if has_volume else 2
+    rsi_row = 4 if has_volume else 3
+    
+    fig.update_yaxes(tickformat=".4f", row=macd_row, col=1)
+    
+    fig.update_yaxes(ticksuffix="%", range=[0, 100], row=rsi_row, col=1)
+    
     return fig
 
 
@@ -510,7 +525,8 @@ def create_performance_charts(data, symbol="Stock"):
         template='plotly_dark',
         height=300,
         paper_bgcolor='rgba(0,0,0,0)',
-        plot_bgcolor='rgba(0,0,0,0.1)'
+        plot_bgcolor='rgba(0,0,0,0.1)',
+        yaxis=dict(ticksuffix='%', tickformat='.1f')
     )
     
     drawdown_fig = go.Figure()
@@ -531,7 +547,8 @@ def create_performance_charts(data, symbol="Stock"):
         template='plotly_dark',
         height=300,
         paper_bgcolor='rgba(0,0,0,0)',
-        plot_bgcolor='rgba(0,0,0,0.1)'
+        plot_bgcolor='rgba(0,0,0,0.1)',
+        yaxis=dict(ticksuffix='%', tickformat='.1f')
     )
     
     volatility_fig = make_subplots(rows=2, cols=1, shared_xaxes=True,
@@ -570,6 +587,7 @@ def create_performance_charts(data, symbol="Stock"):
         plot_bgcolor='rgba(0,0,0,0.1)',
         showlegend=True
     )
+    volatility_fig.update_yaxes(ticksuffix='%', tickformat='.1f', row=1, col=1)
     
     return cumulative_fig, drawdown_fig, volatility_fig
 
