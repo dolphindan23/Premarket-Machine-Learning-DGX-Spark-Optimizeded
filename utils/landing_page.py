@@ -380,53 +380,158 @@ def render_landing_page():
         </div>
         """, unsafe_allow_html=True)
     
-    st.markdown("### Early Beta Access")
+    st.markdown("### Choose Your Plan")
+    
+    pricing_css = """
+    <style>
+        .pricing-grid {
+            display: flex;
+            justify-content: center;
+            gap: 2rem;
+            flex-wrap: wrap;
+            padding: 1rem;
+        }
+        .pricing-card-wrapper {
+            flex: 1;
+            max-width: 400px;
+            min-width: 300px;
+        }
+        .pricing-card.featured {
+            border-color: #00ff88;
+            transform: scale(1.02);
+        }
+        .pricing-card.coming-soon {
+            border-color: #666;
+            opacity: 0.85;
+        }
+        .coming-soon-overlay {
+            background: linear-gradient(135deg, #ff6600, #ff00ff);
+            color: white;
+            padding: 4px 12px;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            font-weight: bold;
+            display: inline-block;
+            margin-bottom: 0.5rem;
+        }
+        .local-install-notice {
+            background: linear-gradient(135deg, #1a2a1a, #0a1a0a);
+            border: 1px solid #00ff88;
+            border-radius: 8px;
+            padding: 1rem;
+            margin-top: 1rem;
+            text-align: left;
+        }
+        .local-install-notice h4 {
+            color: #00ff88;
+            margin: 0 0 0.5rem 0;
+            font-size: 0.9rem;
+        }
+        .local-install-notice p {
+            color: #b0b0b0;
+            font-size: 0.85rem;
+            margin: 0;
+        }
+    </style>
+    """
+    st.markdown(pricing_css, unsafe_allow_html=True)
     
     pricing_html = """
-    <div class="pricing-section">
-        <div class="pricing-card">
-            <div class="pricing-badge">BETA</div>
-            <div class="pricing-title">Early Adopter Access</div>
-            <div class="pricing-subtitle">Get full access to all tools during beta</div>
-            <div class="pricing-price">
-                <span class="pricing-amount">$29</span>
-                <span class="pricing-period">/month</span>
+    <div class="pricing-grid">
+        <div class="pricing-card-wrapper">
+            <div class="pricing-card featured">
+                <div class="pricing-badge">BETA</div>
+                <div class="pricing-title">Local Pro</div>
+                <div class="pricing-subtitle">Run on your own GPU hardware</div>
+                <div class="pricing-price">
+                    <span class="pricing-amount">$29</span>
+                    <span class="pricing-period">/month</span>
+                </div>
+                <div class="pricing-original">Regular price: $79/month</div>
+                <div class="pricing-features">
+                    <div class="pricing-feature">
+                        <span class="pricing-check">✓</span>
+                        <span>Unlimited LSTM/GRU/XGBoost Predictions</span>
+                    </div>
+                    <div class="pricing-feature">
+                        <span class="pricing-check">✓</span>
+                        <span>YOLOv8 Chart Pattern Detection</span>
+                    </div>
+                    <div class="pricing-feature">
+                        <span class="pricing-check">✓</span>
+                        <span>8 AI Agent Multi-Analysis (Ollama)</span>
+                    </div>
+                    <div class="pricing-feature">
+                        <span class="pricing-check">✓</span>
+                        <span>Options Pricing & Greeks Lab</span>
+                    </div>
+                    <div class="pricing-feature">
+                        <span class="pricing-check">✓</span>
+                        <span>Batch Portfolio Processing</span>
+                    </div>
+                    <div class="pricing-feature">
+                        <span class="pricing-check">✓</span>
+                        <span>Full Dataset Access (S&P 500, NASDAQ, MAANG)</span>
+                    </div>
+                    <div class="pricing-feature">
+                        <span class="pricing-check">✓</span>
+                        <span>Priority Support & Feature Requests</span>
+                    </div>
+                </div>
+                <div class="local-install-notice">
+                    <h4>Local Installation Required</h4>
+                    <p>Download and run on your own hardware (NVIDIA GPU recommended). 
+                    After signup, you'll get setup instructions for DGX Spark, gaming PCs, or any CUDA-capable system.</p>
+                </div>
+                <p class="pricing-note">
+                    Lock in this price forever. Cancel anytime.
+                </p>
             </div>
-            <div class="pricing-original">Regular price: $79/month</div>
-            <div class="pricing-features">
-                <div class="pricing-feature">
-                    <span class="pricing-check">✓</span>
-                    <span>Unlimited LSTM Price Predictions</span>
+        </div>
+        <div class="pricing-card-wrapper">
+            <div class="pricing-card coming-soon">
+                <div class="coming-soon-overlay">COMING SOON</div>
+                <div class="pricing-title">Cloud Compute</div>
+                <div class="pricing-subtitle">We handle all the computing</div>
+                <div class="pricing-price">
+                    <span class="pricing-amount">$299</span>
+                    <span class="pricing-period">/month</span>
                 </div>
-                <div class="pricing-feature">
-                    <span class="pricing-check">✓</span>
-                    <span>YOLOv8 Chart Pattern Detection</span>
+                <div class="pricing-original">No hardware required</div>
+                <div class="pricing-features">
+                    <div class="pricing-feature">
+                        <span class="pricing-check">✓</span>
+                        <span>Everything in Local Pro</span>
+                    </div>
+                    <div class="pricing-feature">
+                        <span class="pricing-check">✓</span>
+                        <span>Cloud-hosted GPU compute</span>
+                    </div>
+                    <div class="pricing-feature">
+                        <span class="pricing-check">✓</span>
+                        <span>No local installation needed</span>
+                    </div>
+                    <div class="pricing-feature">
+                        <span class="pricing-check">✓</span>
+                        <span>Run from any browser</span>
+                    </div>
+                    <div class="pricing-feature">
+                        <span class="pricing-check">✓</span>
+                        <span>Dedicated GPU resources</span>
+                    </div>
+                    <div class="pricing-feature">
+                        <span class="pricing-check">✓</span>
+                        <span>Automatic updates & maintenance</span>
+                    </div>
+                    <div class="pricing-feature">
+                        <span class="pricing-check">✓</span>
+                        <span>White-glove onboarding</span>
+                    </div>
                 </div>
-                <div class="pricing-feature">
-                    <span class="pricing-check">✓</span>
-                    <span>8 AI Agent Multi-Analysis</span>
-                </div>
-                <div class="pricing-feature">
-                    <span class="pricing-check">✓</span>
-                    <span>Options Pricing & Greeks Lab</span>
-                </div>
-                <div class="pricing-feature">
-                    <span class="pricing-check">✓</span>
-                    <span>Batch Portfolio Processing</span>
-                </div>
-                <div class="pricing-feature">
-                    <span class="pricing-check">✓</span>
-                    <span>Full Dataset Access (S&P 500, NASDAQ, MAANG)</span>
-                </div>
-                <div class="pricing-feature">
-                    <span class="pricing-check">✓</span>
-                    <span>Priority Support & Feature Requests</span>
-                </div>
+                <p class="pricing-note" style="color: #ff6600;">
+                    Join the waitlist to be notified when available.
+                </p>
             </div>
-            <p class="pricing-note">
-                Lock in this price forever. Cancel anytime.<br>
-                Limited spots available during beta.
-            </p>
         </div>
     </div>
     """
@@ -436,7 +541,7 @@ def render_landing_page():
     <div class="landing-cta">
         <h2>Ready to Transform Your Trading?</h2>
         <p style="color: #b0b0b0; margin-bottom: 1.5rem;">
-            Sign in to start your beta access. First 14 days free, then $29/month.
+            Sign in to get started with Local Pro. 14-day free trial, then $29/month.
         </p>
     </div>
     """
