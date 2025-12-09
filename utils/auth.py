@@ -76,18 +76,11 @@ def is_owner() -> bool:
 def is_authorized() -> bool:
     """
     Check if logged in user is authorized to access the app.
-    Authorization is granted to:
-    - Admins (specific usernames/emails)
-    - Repository owner (always)
-    - Users with active Stripe subscription
-    - Development mode
     
-    FREE tier users must pay to access the app.
+    SIMPLIFIED: All authenticated users can access the app.
+    Feature-level restrictions are handled by the token system.
     """
     if is_dev_mode():
-        return True
-    
-    if is_owner():
         return True
     
     user = get_replit_user()
@@ -95,42 +88,15 @@ def is_authorized() -> bool:
         return False
     
     try:
-        from utils.access_control import get_user_access_level, AccessLevel, log_session
+        from utils.access_control import get_user_access_level, log_session
         
         access_level = get_user_access_level(user)
-        
         log_session(user.get('id', ''), user.get('name', ''), access_level)
-        
         st.session_state['access_level'] = access_level.value
-        
-        if access_level == AccessLevel.ADMIN:
-            return True
-        
-        if access_level == AccessLevel.PAID:
-            return True
-        
-    except ImportError:
-        pass
-    except Exception as e:
-        print(f"Error checking access level (non-blocking): {e}")
+    except Exception:
+        st.session_state['access_level'] = 'free'
     
-    try:
-        from utils.stripe_manager import check_user_subscription, get_stripe_manager
-        
-        manager = get_stripe_manager()
-        if manager.is_configured():
-            username = user.get('name', '')
-            if username:
-                sub_status = check_user_subscription(username)
-                if sub_status.get('is_subscribed'):
-                    st.session_state['subscription_status'] = sub_status
-                    return True
-    except ImportError:
-        pass
-    except Exception as e:
-        print(f"Error checking subscription (non-blocking): {e}")
-    
-    return False
+    return True
 
 
 def get_current_user() -> Optional[Dict[str, str]]:
