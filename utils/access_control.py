@@ -455,26 +455,264 @@ def get_stripe_subscriber_stats() -> Dict[str, Any]:
 
 def render_feature_gate(feature: str, feature_display_name: str = None) -> bool:
     """
-    Render a feature gate - returns True if user can proceed, False if blocked.
-    
-    DISABLED: All features are now open to all users.
+    Render a feature gate using the token credit system.
+    Returns True if user can proceed (has tokens or is admin), False if blocked.
+    Shows token balance and upgrade options for users who need more credits.
     """
-    return True
+    import streamlit as st
+    from utils.auth import get_replit_user, is_dev_mode
+    
+    if is_dev_mode():
+        return True
+    
+    user = get_replit_user()
+    
+    if not user:
+        st.info("Sign in to use this feature and get 10 free tokens to try it out!")
+        _render_signin_prompt()
+        return False
+    
+    user_id = user.get('id', '')
+    username = user.get('name', '')
+    access_level = get_user_access_level(user)
+    
+    if access_level == AccessLevel.ADMIN:
+        return True
+    
+    try:
+        from utils.token_manager import (
+            get_token_manager, OperationType, TOKEN_COSTS, 
+            format_token_balance, get_low_balance_warning
+        )
+        
+        feature_to_operation = {
+            'lstm_predictions': OperationType.LSTM_TRAINING,
+            'lstm_training': OperationType.LSTM_TRAINING,
+            'pattern_detection': OperationType.PATTERN_DETECTION,
+            'ai_agent_calls': OperationType.AI_AGENT_CALL,
+            'batch_analysis': OperationType.BATCH_ANALYSIS,
+            'full_report': OperationType.FULL_REPORT,
+            'quick_prediction': OperationType.QUICK_PREDICTION,
+        }
+        
+        operation = feature_to_operation.get(feature)
+        if not operation:
+            return True
+        
+        manager = get_token_manager()
+        wallet = manager.get_or_create_wallet(user_id, username)
+        balance = wallet.get('balance', 0)
+        required = TOKEN_COSTS.get(operation, 0)
+        
+        if balance >= required:
+            warning = get_low_balance_warning(balance)
+            if warning:
+                st.warning(f"⚡ {warning}")
+            return True
+        
+        display_name = feature_display_name or feature.replace('_', ' ').title()
+        st.warning(f"**{display_name}** requires {required} tokens. You have {balance} tokens.")
+        _render_token_upgrade_prompt(balance, required)
+        return False
+        
+    except Exception as e:
+        print(f"Token gate error: {e}")
+        return True
 
 
-def require_paid_access(feature_name: str = None, show_message: bool = True) -> bool:
+def require_paid_access(feature_name: str = None, show_message: bool = True, 
+                         min_tokens: int = 10) -> bool:
     """
-    Simple check that requires paid or admin access.
+    Check if user has sufficient tokens or subscription for premium features.
+    Returns True if user has access (admin, subscriber, or has enough tokens).
     
-    DISABLED: All features are now open to all users.
+    Args:
+        feature_name: Display name for the feature
+        show_message: Whether to show upgrade prompts
+        min_tokens: Minimum token balance required (default 10)
     """
-    return True
+    import streamlit as st
+    from utils.auth import get_replit_user, is_dev_mode
+    
+    if is_dev_mode():
+        return True
+    
+    user = get_replit_user()
+    if not user:
+        if show_message:
+            st.info("Sign in to access this feature and get 10 free tokens!")
+            _render_signin_prompt()
+        return False
+    
+    access_level = get_user_access_level(user)
+    
+    if access_level in [AccessLevel.ADMIN, AccessLevel.PAID]:
+        return True
+    
+    try:
+        from utils.token_manager import get_token_manager
+        manager = get_token_manager()
+        user_id = user.get('id', '')
+        username = user.get('name', '')
+        wallet = manager.get_or_create_wallet(user_id, username)
+        balance = wallet.get('balance', 0)
+        
+        if balance >= min_tokens:
+            return True
+        
+        if show_message:
+            feature_text = f"**{feature_name}**" if feature_name else "This feature"
+            st.warning(f"{feature_text} requires at least {min_tokens} tokens. You have {balance} tokens.")
+            _render_token_upgrade_prompt(balance, min_tokens)
+        
+        return False
+        
+    except Exception:
+        return True
 
 
 def render_tab_gate(tab_name: str) -> bool:
     """
-    Check if user can access a tab. Returns True if allowed, False if restricted.
-    
-    DISABLED: All tabs are now open to all users.
+    Check if user can access a tab. 
+    Free tabs are always accessible. Premium tabs require tokens or subscription.
     """
-    return True
+    import streamlit as st
+    from utils.auth import get_replit_user, is_dev_mode
+    
+    FREE_TABS = [
+        'Quick Start',
+        'Market Overview', 
+        'Get Data',
+        'Technical Charts',
+        'Settings',
+        'Support',
+        '📚 How to Use',
+        '📊 Multi-Graph Dashboard',
+        '🌐 Fetch Live Data',
+        '🔍 Search & Fetch',
+    ]
+    
+    for free_tab in FREE_TABS:
+        if free_tab.lower() in tab_name.lower() or tab_name.lower() in free_tab.lower():
+            return True
+    
+    if is_dev_mode():
+        return True
+    
+    user = get_replit_user()
+    if not user:
+        st.info(f"Sign in to access **{tab_name}** and get 10 free tokens!")
+        _render_signin_prompt()
+        return False
+    
+    user_id = user.get('id', '')
+    username = user.get('name', '')
+    access_level = get_user_access_level(user)
+    
+    if access_level in [AccessLevel.ADMIN, AccessLevel.PAID]:
+        return True
+    
+    try:
+        from utils.token_manager import get_token_manager
+        manager = get_token_manager()
+        wallet = manager.get_or_create_wallet(user_id, username)
+        balance = wallet.get('balance', 0)
+        
+        MIN_TOKENS_FOR_PREMIUM_TABS = 5
+        
+        if balance >= MIN_TOKENS_FOR_PREMIUM_TABS:
+            return True
+        
+        st.warning(f"**{tab_name}** requires at least {MIN_TOKENS_FOR_PREMIUM_TABS} tokens. You have {balance} tokens.")
+        _render_token_upgrade_prompt(balance, MIN_TOKENS_FOR_PREMIUM_TABS)
+        return False
+        
+    except Exception:
+        return True
+
+
+def _render_signin_prompt():
+    """Render a sign-in prompt for unauthenticated users"""
+    import streamlit as st
+    
+    st.markdown("""
+    <div style="
+        background: linear-gradient(135deg, #1a1a2e, #0a1a3e);
+        border: 1px solid #00ffff;
+        border-radius: 12px;
+        padding: 1.5rem;
+        text-align: center;
+        margin: 1rem 0;
+    ">
+        <h4 style="color: #00ffff; margin-bottom: 0.5rem;">🚀 Get Started Free</h4>
+        <p style="color: #e0e0e0; margin-bottom: 1rem;">
+            Sign in with your Replit account to get <strong>10 free tokens</strong> and try our AI prediction tools!
+        </p>
+        <a href="/__replauth" style="
+            display: inline-block;
+            background: linear-gradient(135deg, #ff00ff, #00ffff);
+            color: black;
+            padding: 0.75rem 1.5rem;
+            font-weight: bold;
+            border-radius: 8px;
+            text-decoration: none;
+        ">Sign In with Replit</a>
+    </div>
+    """, unsafe_allow_html=True)
+
+
+def _render_token_upgrade_prompt(current_balance: int, required: int):
+    """Render upgrade options for users who need more tokens"""
+    import streamlit as st
+    
+    st.markdown("""
+    <div style="
+        background: linear-gradient(135deg, #1a1a2e, #0a1a3e);
+        border: 1px solid #00ff88;
+        border-radius: 12px;
+        padding: 1.5rem;
+        margin: 1rem 0;
+    ">
+        <h4 style="color: #00ff88; margin-bottom: 1rem;">💎 Get More Tokens</h4>
+        <div style="display: flex; gap: 1rem; flex-wrap: wrap; justify-content: center;">
+            <div style="
+                background: rgba(0, 255, 136, 0.1);
+                border: 1px solid #00ff88;
+                border-radius: 8px;
+                padding: 1rem;
+                text-align: center;
+                min-width: 140px;
+            ">
+                <div style="color: #00ff88; font-size: 1.2rem; font-weight: bold;">100 Tokens</div>
+                <div style="color: #e0e0e0;">$5</div>
+                <div style="color: #888; font-size: 0.8rem;">Great to try</div>
+            </div>
+            <div style="
+                background: rgba(0, 255, 255, 0.1);
+                border: 2px solid #00ffff;
+                border-radius: 8px;
+                padding: 1rem;
+                text-align: center;
+                min-width: 140px;
+            ">
+                <div style="color: #00ffff; font-size: 1.2rem; font-weight: bold;">500 Tokens</div>
+                <div style="color: #e0e0e0;">$20 <span style="color: #00ff88;">+50 bonus</span></div>
+                <div style="color: #888; font-size: 0.8rem;">Most popular</div>
+            </div>
+            <div style="
+                background: rgba(255, 0, 255, 0.1);
+                border: 1px solid #ff00ff;
+                border-radius: 8px;
+                padding: 1rem;
+                text-align: center;
+                min-width: 140px;
+            ">
+                <div style="color: #ff00ff; font-size: 1.2rem; font-weight: bold;">Pro Monthly</div>
+                <div style="color: #e0e0e0;">$29/mo</div>
+                <div style="color: #888; font-size: 0.8rem;">Unlimited access</div>
+            </div>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
+    
+    st.info("Visit the **Settings** tab to purchase tokens or subscribe to Pro.")
