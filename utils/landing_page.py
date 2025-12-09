@@ -146,6 +146,89 @@ def render_landing_page():
             margin: 1rem 0;
             border-radius: 8px;
         }
+        .pricing-section {
+            text-align: center;
+            padding: 2.5rem;
+            margin: 2rem 0;
+        }
+        .pricing-card {
+            background: linear-gradient(135deg, #1a1a2e, #0a1a3e);
+            border: 2px solid #00ff88;
+            border-radius: 20px;
+            padding: 2.5rem;
+            max-width: 450px;
+            margin: 0 auto;
+            position: relative;
+            overflow: hidden;
+        }
+        .pricing-badge {
+            position: absolute;
+            top: 20px;
+            right: -35px;
+            background: linear-gradient(135deg, #ff00ff, #ff6600);
+            color: white;
+            padding: 8px 50px;
+            font-size: 0.8rem;
+            font-weight: bold;
+            transform: rotate(45deg);
+        }
+        .pricing-title {
+            color: #00ff88;
+            font-size: 1.5rem;
+            font-weight: 700;
+            margin-bottom: 0.5rem;
+        }
+        .pricing-subtitle {
+            color: #888;
+            font-size: 0.95rem;
+            margin-bottom: 1.5rem;
+        }
+        .pricing-price {
+            display: flex;
+            align-items: baseline;
+            justify-content: center;
+            gap: 0.5rem;
+            margin-bottom: 0.5rem;
+        }
+        .pricing-amount {
+            font-size: 3.5rem;
+            font-weight: 800;
+            color: #ffffff;
+        }
+        .pricing-period {
+            color: #888;
+            font-size: 1.1rem;
+        }
+        .pricing-original {
+            color: #666;
+            text-decoration: line-through;
+            font-size: 1.2rem;
+            margin-bottom: 1.5rem;
+        }
+        .pricing-features {
+            text-align: left;
+            margin: 1.5rem 0;
+        }
+        .pricing-feature {
+            color: #e0e0e0;
+            padding: 0.5rem 0;
+            border-bottom: 1px solid #333;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+        .pricing-feature:last-child {
+            border-bottom: none;
+        }
+        .pricing-check {
+            color: #00ff88;
+            font-size: 1.2rem;
+        }
+        .pricing-note {
+            color: #888;
+            font-size: 0.85rem;
+            margin-top: 1.5rem;
+        }
         .landing-tech {
             text-align: center;
             padding: 2rem;
@@ -297,11 +380,63 @@ def render_landing_page():
         </div>
         """, unsafe_allow_html=True)
     
+    st.markdown("### Early Beta Access")
+    
+    pricing_html = """
+    <div class="pricing-section">
+        <div class="pricing-card">
+            <div class="pricing-badge">BETA</div>
+            <div class="pricing-title">Early Adopter Access</div>
+            <div class="pricing-subtitle">Get full access to all tools during beta</div>
+            <div class="pricing-price">
+                <span class="pricing-amount">$29</span>
+                <span class="pricing-period">/month</span>
+            </div>
+            <div class="pricing-original">Regular price: $79/month</div>
+            <div class="pricing-features">
+                <div class="pricing-feature">
+                    <span class="pricing-check">✓</span>
+                    <span>Unlimited LSTM Price Predictions</span>
+                </div>
+                <div class="pricing-feature">
+                    <span class="pricing-check">✓</span>
+                    <span>YOLOv8 Chart Pattern Detection</span>
+                </div>
+                <div class="pricing-feature">
+                    <span class="pricing-check">✓</span>
+                    <span>8 AI Agent Multi-Analysis</span>
+                </div>
+                <div class="pricing-feature">
+                    <span class="pricing-check">✓</span>
+                    <span>Options Pricing & Greeks Lab</span>
+                </div>
+                <div class="pricing-feature">
+                    <span class="pricing-check">✓</span>
+                    <span>Batch Portfolio Processing</span>
+                </div>
+                <div class="pricing-feature">
+                    <span class="pricing-check">✓</span>
+                    <span>Full Dataset Access (S&P 500, NASDAQ, MAANG)</span>
+                </div>
+                <div class="pricing-feature">
+                    <span class="pricing-check">✓</span>
+                    <span>Priority Support & Feature Requests</span>
+                </div>
+            </div>
+            <p class="pricing-note">
+                Lock in this price forever. Cancel anytime.<br>
+                Limited spots available during beta.
+            </p>
+        </div>
+    </div>
+    """
+    st.markdown(pricing_html, unsafe_allow_html=True)
+    
     cta_html = """
     <div class="landing-cta">
         <h2>Ready to Transform Your Trading?</h2>
         <p style="color: #b0b0b0; margin-bottom: 1.5rem;">
-            Sign in with your Google or GitHub account to access powerful AI-driven market analysis tools.
+            Sign in to start your beta access. First 14 days free, then $29/month.
         </p>
     </div>
     """
