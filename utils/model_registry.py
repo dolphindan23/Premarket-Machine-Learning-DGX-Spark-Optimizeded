@@ -159,6 +159,14 @@ class ModelRegistry:
         if model_type == 'xgboost':
             model_path = os.path.join(models_dir, f"{model_id}_model.json")
             model.save_model(model_path)
+        elif model_type == 'random_forest':
+            model_path = os.path.join(models_dir, f"{model_id}_model.pkl")
+            with open(model_path, 'wb') as f:
+                pickle.dump(model, f)
+        elif model_type == 'ensemble':
+            model_path = os.path.join(models_dir, f"{model_id}_model.pkl")
+            with open(model_path, 'wb') as f:
+                pickle.dump(model, f)
         else:
             model_path = os.path.join(models_dir, f"{model_id}_model.keras")
             model.save(model_path)
@@ -249,6 +257,9 @@ class ModelRegistry:
             import xgboost as xgb
             model = xgb.XGBRegressor()
             model.load_model(model_path)
+        elif model_type in ['random_forest', 'ensemble']:
+            with open(model_path, 'rb') as f:
+                model = pickle.load(f)
         else:
             from tensorflow import keras
             model = keras.models.load_model(model_path)

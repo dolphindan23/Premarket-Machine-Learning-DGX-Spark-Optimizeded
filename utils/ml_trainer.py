@@ -4,6 +4,7 @@ import tensorflow as tf
 from tensorflow import keras
 from tensorflow.keras import layers
 from sklearn.preprocessing import MinMaxScaler
+from sklearn.ensemble import RandomForestRegressor
 import plotly.graph_objects as go
 import json
 import os
@@ -314,6 +315,135 @@ class ModelTrainer:
                 'error': str(e)
             }
     
+    def train_random_forest_model(self, df, config, progress_bar=None, status_text=None):
+        """
+        Train a Random Forest model for stock prediction.
+        
+        Args:
+            df: DataFrame with stock price data
+            config: Training configuration dict
+            progress_bar: Optional Streamlit progress bar
+            status_text: Optional Streamlit status text widget
+            
+        Returns:
+            Dict with model, predictions, and metrics
+        """
+        try:
+            lookback = config.get('lookback', 60)
+            n_estimators = config.get('n_estimators', 100)
+            max_depth = config.get('max_depth', 10)
+            
+            if status_text:
+                status_text.text(f"Preparing data (lookback={lookback})...")
+            
+            data = df[['close']].values
+            scaled_data = self.scaler.fit_transform(data)
+            
+            X, y = [], []
+            for i in range(lookback, len(scaled_data)):
+                X.append(scaled_data[i-lookback:i, 0])
+                y.append(scaled_data[i, 0])
+            
+            X, y = np.array(X), np.array(y)
+            
+            split = int(0.8 * len(X))
+            X_train, X_test = X[:split], X[split:]
+            y_train, y_test = y[:split], y[split:]
+            
+            if status_text:
+                status_text.text(f"Training Random Forest with {n_estimators} trees...")
+            
+            model = RandomForestRegressor(
+                n_estimators=n_estimators,
+                max_depth=max_depth,
+                n_jobs=-1,
+                random_state=42
+            )
+            
+            model.fit(X_train, y_train)
+            
+            if progress_bar:
+                progress_bar.progress(1.0)
+            
+            y_pred = model.predict(X_test)
+            mse = np.mean((y_test - y_pred) ** 2)
+            mae = np.mean(np.abs(y_test - y_pred))
+            
+            if status_text:
+                status_text.text(f"Training complete! MSE: {mse:.6f}, MAE: {mae:.6f}")
+            
+            return {
+                'success': True,
+                'model': model,
+                'model_type': 'random_forest',
+                'predictions': y_pred,
+                'actuals': y_test,
+                'mse': mse,
+                'mae': mae,
+                'test_score': [mse, mae]
+            }
+            
+        except Exception as e:
+            return {
+                'success': False,
+                'error': str(e)
+            }
+    
+    def train_ensemble_model(self, df, config, progress_bar=None, status_text=None):
+        """
+        Train an ensemble model combining LSTM and XGBoost predictions.
+        
+        Args:
+            df: DataFrame with stock price data
+            config: Training configuration dict
+            progress_bar: Optional Streamlit progress bar
+            status_text: Optional Streamlit status text widget
+            
+        Returns:
+            Dict with combined predictions and metrics
+        """
+        try:
+            if status_text:
+                status_text.text("Training LSTM component...")
+            
+            lstm_result = self.train_model(df, config, progress_bar=None, status_text=None)
+            
+            if progress_bar:
+                progress_bar.progress(0.5)
+            
+            if status_text:
+                status_text.text("Training XGBoost component...")
+            
+            xgb_result = self.train_xgboost_model(df, config, progress_bar=None, status_text=None)
+            
+            if progress_bar:
+                progress_bar.progress(1.0)
+            
+            if not lstm_result.get('success') or not xgb_result.get('success'):
+                error = lstm_result.get('error', '') or xgb_result.get('error', '')
+                return {'success': False, 'error': f"Ensemble training failed: {error}"}
+            
+            if status_text:
+                status_text.text("Ensemble training complete!")
+            
+            return {
+                'success': True,
+                'model': {'lstm': lstm_result['model'], 'xgboost': xgb_result['model']},
+                'model_type': 'ensemble',
+                'lstm_result': lstm_result,
+                'xgboost_result': xgb_result,
+                'test_score': [
+                    (lstm_result['test_score'][0] + xgb_result['mse']) / 2,
+                    (lstm_result['test_score'][1] + xgb_result['mae']) / 2
+                ]
+            }
+            
+        except Exception as e:
+            return {
+                'success': False,
+                'error': str(e)
+            }
+
     def plot_training_history(self, history, metric='loss'):
         fig = go.Figure()
         

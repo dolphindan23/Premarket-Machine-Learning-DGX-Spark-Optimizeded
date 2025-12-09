@@ -152,6 +152,8 @@ class BatchWorker:
         lookback = config.get('lookback_days', 60)
         forecast_days = config.get('forecast_days', 5)
         epochs = config.get('epochs', 50)
+        model_type = config.get('model_type', 'lstm')
+        n_estimators = config.get('n_estimators', 100)
         
         close_col = None
         for col in ['close', 'Close', 'adj_close', 'Adj Close']:
@@ -166,17 +168,27 @@ class BatchWorker:
             df = df.rename(columns={close_col: 'close'})
         
         train_config = {
-            'model_type': 'lstm',
+            'model_type': model_type,
             'lookback': lookback,
             'epochs': epochs,
             'batch_size': 32,
             'lstm_units_1': 128,
             'lstm_units_2': 64,
-            'dropout_rate': 0.2
+            'dropout_rate': 0.2,
+            'n_estimators': n_estimators
         }
         
         start_time = time.time()
-        result = self.trainer.train_model(df, train_config)
+        
+        if model_type == 'xgboost':
+            result = self.trainer.train_xgboost_model(df, train_config)
+        elif model_type == 'random_forest':
+            result = self.trainer.train_random_forest_model(df, train_config)
+        elif model_type == 'ensemble':
+            result = self.trainer.train_ensemble_model(df, train_config)
+        else:
+            result = self.trainer.train_model(df, train_config)
+        
         training_time = time.time() - start_time
         
         if not result.get('success', False):
@@ -197,26 +209,72 @@ class BatchWorker:
         )
         logger.info(f"Saved model to registry: {model_id}")
         
-        if self.predictor is None:
-            from utils.predictor import StockPredictor
-            self.predictor = StockPredictor()
-        
-        predict_result = self.predictor.predict(
-            model=model,
-            df=df,
-            config={'lookback': lookback},
-            scaler=scaler,
-            days_ahead=forecast_days
-        )
-        
         last_price = float(df['close'].iloc[-1])
+        pred_prices = []
         
-        if isinstance(predict_result, dict) and 'predictions' in predict_result:
-            pred_prices = [float(p) for p in predict_result['predictions'][-forecast_days:]]
-        elif hasattr(predict_result, '__iter__'):
-            pred_prices = [float(p) for p in list(predict_result)[-forecast_days:]]
+        if model_type in ['xgboost', 'random_forest']:
+            try:
+                import numpy as np
+                close_data = df['close'].values
+                scaled_close = scaler.transform(close_data.reshape(-1, 1))
+                
+                last_sequence = scaled_close[-lookback:].flatten()
+                
+                for _ in range(forecast_days):
+                    pred_scaled = model.predict(last_sequence.reshape(1, -1))[0]
+                    pred_price = scaler.inverse_transform([[pred_scaled]])[0][0]
+                    pred_prices.append(float(pred_price))
+                    last_sequence = np.append(last_sequence[1:], pred_scaled)
+            except Exception as e:
+                logger.warning(f"Prediction failed for {model_type}: {e}")
+                pred_prices = []
+        elif model_type == 'ensemble':
+            try:
+                import numpy as np
+                close_data = df['close'].values
+                scaled_close = scaler.transform(close_data.reshape(-1, 1))
+                last_sequence = scaled_close[-lookback:].flatten()
+                
+                lstm_model = model.get('lstm') if isinstance(model, dict) else None
+                xgb_model = model.get('xgboost') if isinstance(model, dict) else None
+                
+                for _ in range(forecast_days):
+                    preds = []
+                    if xgb_model:
+                        xgb_pred = xgb_model.predict(last_sequence.reshape(1, -1))[0]
+                        preds.append(xgb_pred)
+                    if lstm_model:
+                        lstm_input = last_sequence.reshape(1, lookback, 1)
+                        lstm_pred = lstm_model.predict(lstm_input, verbose=0)[0][0]
+                        preds.append(lstm_pred)
+                    
+                    if preds:
+                        pred_scaled = sum(preds) / len(preds)
+                        pred_price = scaler.inverse_transform([[pred_scaled]])[0][0]
+                        pred_prices.append(float(pred_price))
+                        last_sequence = np.append(last_sequence[1:], pred_scaled)
+            except Exception as e:
+                logger.warning(f"Ensemble prediction failed: {e}")
+                pred_prices = []
         else:
-            pred_prices = []
+            if self.predictor is None:
+                from utils.predictor import StockPredictor
+                self.predictor = StockPredictor()
+            
+            predict_result = self.predictor.predict(
+                model=model,
+                df=df,
+                config={'lookback': lookback},
+                scaler=scaler,
+                days_ahead=forecast_days
+            )
+            
+            if isinstance(predict_result, dict) and 'predictions' in predict_result:
+                pred_prices = [float(p) for p in predict_result['predictions'][-forecast_days:]]
+            elif hasattr(predict_result, '__iter__'):
+                pred_prices = [float(p) for p in list(predict_result)[-forecast_days:]]
+            else:
+                pred_prices = []
         
         training_loss = None
         if history and 'loss' in history:
@@ -225,12 +283,14 @@ class BatchWorker:
         return {
             'symbol': symbol,
             'task_type': 'lstm_prediction',
+            'model_type': model_type,
             'timestamp': datetime.now().isoformat(),
             'current_price': last_price,
             'predictions': pred_prices,
             'forecast_days': forecast_days,
             'lookback_days': lookback,
-            'training_epochs': epochs,
+            'training_epochs': epochs if model_type in ['lstm', 'gru', 'bidirectional_lstm', 'ensemble'] else None,
+            'n_estimators': n_estimators if model_type in ['xgboost', 'random_forest', 'ensemble'] else None,
             'training_loss': training_loss,
             'price_change_pct': ((pred_prices[-1] - last_price) / last_price * 100) if pred_prices else None,
             'direction': 'bullish' if pred_prices and pred_prices[-1] > last_price else 'bearish',

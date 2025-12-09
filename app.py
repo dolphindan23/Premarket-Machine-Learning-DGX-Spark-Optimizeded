@@ -5935,6 +5935,30 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                 else:
                     st.info("Upload a CSV file containing stock data. The file will be cleaned and processed for batch analysis.")
             
+            st.markdown("#### ML Model Settings")
+            col_ml1, col_ml2 = st.columns(2)
+            
+            with col_ml1:
+                ml_model_type = st.selectbox(
+                    "Machine Learning Model",
+                    options=[
+                        ("lstm", "🧠 LSTM - Long Short-Term Memory"),
+                        ("gru", "🔄 GRU - Gated Recurrent Unit"),
+                        ("bidirectional_lstm", "↔️ Bidirectional LSTM"),
+                        ("xgboost", "🚀 XGBoost - Gradient Boosting"),
+                        ("random_forest", "🌲 Random Forest"),
+                        ("ensemble", "🎯 Ensemble (LSTM + XGBoost)")
+                    ],
+                    format_func=lambda x: x[1],
+                    help="Select the ML model type for predictions. Neural networks (LSTM, GRU) are better for sequential patterns; XGBoost/Random Forest for feature-based predictions."
+                )
+            
+            with col_ml2:
+                if ml_model_type[0] in ['xgboost', 'random_forest', 'ensemble']:
+                    n_estimators = st.slider("Number of Trees", 50, 500, 100, help="More trees = better accuracy but slower")
+                else:
+                    n_estimators = 100
+            
             st.markdown("#### Prediction Settings")
             col_set1, col_set2, col_set3 = st.columns(3)
             
@@ -5943,7 +5967,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
             with col_set2:
                 forecast_days = st.slider("Forecast Days", 1, 30, 5, help="Days ahead to predict")
             with col_set3:
-                epochs = st.slider("Training Epochs", 10, 100, 50, help="More epochs = better model but slower")
+                epochs = st.slider("Training Epochs", 10, 100, 50, help="More epochs = better model but slower (neural networks only)")
             
             submitted = st.form_submit_button("📦 Create Batch Job", type="primary", use_container_width=True)
             
@@ -6005,7 +6029,9 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                             'csv_file_path': csv_file_path,
                             'lookback_days': lookback_days,
                             'forecast_days': forecast_days,
-                            'epochs': epochs
+                            'epochs': epochs,
+                            'model_type': ml_model_type[0],
+                            'n_estimators': n_estimators
                         }
                         
                         try:
