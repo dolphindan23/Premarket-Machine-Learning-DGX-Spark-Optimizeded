@@ -1055,7 +1055,7 @@ if st.session_state.active_tab == "📚 Quick Start":
     
     st.markdown("---")
     st.subheader("🖼️ Feature Showcase")
-    st.markdown("*See what PreMarketML can do for your stock analysis*")
+    st.markdown("*See what PreMarketML can do for your stock analysis - click any image to explore*")
     
     feature_gallery = [
         ("attached_assets/Screenshot_from_2025-12-08_23-54-32_1765269573459.png", "📊 Get Data", "Fetch live data from Alpha Vantage or load from Kaggle datasets"),
@@ -1077,17 +1077,38 @@ if st.session_state.active_tab == "📚 Quick Start":
         ("attached_assets/Screenshot_from_2025-12-09_00-20-22_1765269573459.png", "📦 Batch Lab", "Queue multiple stocks for batch analysis"),
     ]
     
-    with st.expander("🖼️ Click to view all features", expanded=False):
-        for i in range(0, len(feature_gallery), 2):
-            cols = st.columns(2)
-            for j, col in enumerate(cols):
-                if i + j < len(feature_gallery):
-                    img_path, title, desc = feature_gallery[i + j]
-                    with col:
-                        try:
-                            st.image(img_path, caption=f"{title}: {desc}", use_container_width=True)
-                        except Exception:
-                            st.warning(f"Image not found: {title}")
+    gallery_tab_options = ["All Features", "Data & Charts", "Predictions & AI", "Options & Batch"]
+    if 'gallery_subtab' not in st.session_state:
+        st.session_state.gallery_subtab = "All Features"
+    
+    gallery_subtab = st.radio(
+        "Feature Category",
+        gallery_tab_options,
+        index=gallery_tab_options.index(st.session_state.gallery_subtab) if st.session_state.gallery_subtab in gallery_tab_options else 0,
+        horizontal=True,
+        key='gallery_nav'
+    )
+    st.session_state.gallery_subtab = gallery_subtab
+    
+    if gallery_subtab == "All Features":
+        display_gallery = feature_gallery
+    elif gallery_subtab == "Data & Charts":
+        display_gallery = feature_gallery[:6]
+    elif gallery_subtab == "Predictions & AI":
+        display_gallery = feature_gallery[6:12]
+    else:
+        display_gallery = feature_gallery[12:]
+    
+    for i in range(0, len(display_gallery), 2):
+        cols = st.columns(2)
+        for j, col in enumerate(cols):
+            if i + j < len(display_gallery):
+                img_path, title, desc = display_gallery[i + j]
+                with col:
+                    try:
+                        st.image(img_path, caption=f"{title}: {desc}", use_container_width=True)
+                    except Exception:
+                        st.info(f"Screenshot: {title}")
 
 elif st.session_state.active_tab == "🌍 Market Overview":
     st.header("🌍 Market Overview")

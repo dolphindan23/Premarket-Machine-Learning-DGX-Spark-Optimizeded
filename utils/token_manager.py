@@ -3,6 +3,7 @@ Token Credit System for PreMarketML
 
 Manages compute credits (tokens) for pay-per-use billing.
 Users purchase tokens which are consumed by ML operations.
+Admin users have unlimited tokens and are exempt from token checks.
 """
 
 import os
@@ -11,6 +12,73 @@ import streamlit as st
 from datetime import datetime
 from typing import Optional, Dict, List, Tuple, Any
 from enum import Enum
+
+
+def is_admin_user(user_id: str = None) -> bool:
+    """
+    Check if the specified user_id belongs to an admin.
+    Admins are exempt from token restrictions.
+    
+    This function checks admin status by:
+    1. Looking up username in user_wallets table by user_id
+    2. Checking if username is in ADMIN_USERNAMES list
+    3. Checking user_sessions table for stored access_level
+    4. Checking if user is the repository owner (REPL_OWNER)
+    
+    Does NOT rely on Streamlit session state so it works in background workers.
+    Admins must log in via UI at least once to create their wallet entry.
+    
+    Returns:
+        True if user is admin, False otherwise
+    """
+    if not user_id:
+        return False
+    
+    try:
+        from utils.access_control import ADMIN_USERNAMES
+        
+        conn = sqlite3.connect(get_token_db_path())
+        cursor = conn.cursor()
+        cursor.execute('SELECT username FROM user_wallets WHERE user_id = ?', (user_id,))
+        result = cursor.fetchone()
+        conn.close()
+        
+        if result:
+            username = result[0] if isinstance(result, tuple) else result['username']
+            if username:
+                if username.lower() in [u.lower() for u in ADMIN_USERNAMES]:
+                    return True
+                owner = os.getenv('REPL_OWNER', '')
+                if owner and username.lower() == owner.lower():
+                    return True
+        
+        from utils.access_control import get_usage_db_path
+        conn = sqlite3.connect(get_usage_db_path())
+        cursor = conn.cursor()
+        cursor.execute('''
+            SELECT access_level, username FROM user_sessions 
+            WHERE user_id = ? 
+            ORDER BY last_activity DESC 
+            LIMIT 1
+        ''', (user_id,))
+        session = cursor.fetchone()
+        conn.close()
+        
+        if session:
+            access_level = session[0] if isinstance(session, tuple) else session['access_level']
+            session_username = session[1] if isinstance(session, tuple) else session.get('username', '')
+            if access_level == 'admin':
+                return True
+            if session_username:
+                if session_username.lower() in [u.lower() for u in ADMIN_USERNAMES]:
+                    return True
+                owner = os.getenv('REPL_OWNER', '')
+                if owner and session_username.lower() == owner.lower():
+                    return True
+        
+        return False
+    except Exception:
+        return False
 
 
 class OperationType(Enum):
@@ -198,11 +266,15 @@ class TokenManager:
     
     def has_sufficient_tokens(self, user_id: str, operation: OperationType) -> Tuple[bool, int, int]:
         """
-        Check if user has enough tokens for an operation
+        Check if user has enough tokens for an operation.
+        Admin users always have sufficient tokens (unlimited).
         
         Returns:
             Tuple of (has_enough, required, current_balance)
         """
+        if is_admin_user(user_id):
+            return True, 0, 999999
+        
         required = TOKEN_COSTS.get(operation, 0)
         balance = self.get_balance(user_id)
         return balance >= required, required, balance
@@ -210,11 +282,15 @@ class TokenManager:
     def deduct_tokens(self, user_id: str, operation: OperationType, 
                       description: str = None) -> Tuple[bool, str, int]:
         """
-        Deduct tokens for an operation
+        Deduct tokens for an operation.
+        Admin users are exempt from token deductions.
         
         Returns:
             Tuple of (success, message, new_balance)
         """
+        if is_admin_user(user_id):
+            return True, "Admin user - no tokens deducted", 999999
+        
         required = TOKEN_COSTS.get(operation, 0)
         
         conn = self._get_connection()
