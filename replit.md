@@ -12,16 +12,7 @@ Preferred communication style: Simple, everyday language.
 The application utilizes Streamlit for its reactive web interface, supporting both dark and light themes. It is organized into 11 main workspaces (e.g., Quick Start, Market Overview, Technical Charts, Predictions, Market Insights, Options Lab, AI Agents, Settings), each with sub-tabs and interactive Plotly visualizations, including candlestick charts with various technical indicators. `st.session_state` is used for managing application state.
 
 ### Backend - 100% Local Processing
-All machine learning tasks, including LSTM/GRU model training and YOLOv8 chart pattern detection, are executed locally on DGX Spark using TensorFlow/Keras and PyTorch. Data preprocessing involves `MinMaxScaler` and a sliding window approach. The `PatternDetector` class performs multi-timeframe chart pattern analysis. Multi-agent market analysis is facilitated by local Ollama LLMs through an OpenAI-compatible API.
-
-### DGX Spark Optimization (`utils/dgx_optimizer.py`)
-Optimized for NVIDIA DGX Spark GB10's unified memory architecture (128GB LPDDR5x, 273GB/s bandwidth):
-- **Parallel I/O**: `ThreadPoolExecutor` with optimal worker count for hybrid P-core/E-core architecture
-- **GPU Acceleration**: Optional cuDF for GPU-accelerated DataFrame operations, CuPy for numerical computing
-- **Unified Memory**: Zero-copy CPU/GPU data sharing leveraging UMA architecture
-- **Smart Caching**: Parquet-based caching for fast subsequent data loads (1-hour TTL)
-- **Heatmap Loader**: `HeatmapOptimizedLoader` class for parallel CSV processing with GPU acceleration
-- **Architecture Detection**: Auto-detects ARM64 Grace CPU, Blackwell GPU (CC 12.1), and unified memory availability
+All machine learning tasks, including LSTM/GRU model training and YOLOv8 chart pattern detection, are executed locally on DGX Spark using TensorFlow/Keras and PyTorch. Data preprocessing involves `MinMaxScaler` and a sliding window approach. The `PatternDetector` class performs multi-timeframe chart pattern analysis. Multi-agent market analysis is facilitated by local Ollama LLMs through an OpenAI-compatible API. The `utils/dgx_optimizer.py` module optimizes processing for NVIDIA DGX Spark GB10, incorporating `ThreadPoolExecutor` for parallel I/O and optional CuPy/cuDF for GPU acceleration.
 
 ### Authentication & Access Control
 Access is managed via Replit's authentication and tiered access levels (Admin, Paid, Free, None), with an Admin Dashboard for subscriber and user activity metrics. Stripe integration (`utils/stripe_manager.py`) handles subscriptions. A batch job priority queue prioritizes tasks based on user access levels.
@@ -31,8 +22,7 @@ Live market data is sourced from Alpha Vantage and Kaggle datasets (S&P 500, MAA
 
 ### Features & Analysis
 Key features include:
-- **Market Overview**: Dashboard with trending stocks, gainers/losers, interactive stock heatmap, and sentiment.
-  - **Stock Heatmap** (`utils/stock_heatmap.py`): Interactive Plotly treemap visualization of stock performance. Features sector/industry grouping, performance-based coloring (green=gains, red=losses), market cap sizing, and drill-down navigation. Supports S&P 500 and NASDAQ data from Kaggle with demo data fallback for instant loading.
+- **Market Overview**: Dashboard with trending stocks, gainers/losers, sector heatmaps, and sentiment.
 - **Prediction System**: Utilizes LSTM/GRU models with Monte Carlo uncertainty quantification.
 - **Pattern Detection**: YOLOv8-based chart pattern detection across multiple timeframes.
 - **Market Insights**: AI-driven analysis, narrative generation, and technical summaries.
