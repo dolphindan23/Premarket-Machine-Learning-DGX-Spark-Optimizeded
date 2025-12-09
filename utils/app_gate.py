@@ -13,7 +13,7 @@ from utils.auth import (
     render_user_menu,
     render_unauthorized_message
 )
-from utils.landing_page import render_landing_page
+from utils.landing_page import render_landing_page, render_signin_buttons
 
 
 __all__ = ['check_access', 'render_access_gate', 'is_owner']
@@ -63,7 +63,7 @@ def render_access_gate():
     
     if access['show_landing']:
         render_landing_page()
-        render_login_button()
+        render_signin_buttons()
         return False
     
     if access['show_unauthorized']:
