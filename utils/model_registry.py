@@ -403,15 +403,15 @@ class ModelRegistry:
         with get_connection() as conn:
             cursor = conn.cursor()
             placeholders = ','.join(['?'] * len(model_ids))
-            query = """
-                SELECT id, name, model_type, symbol, created_at,
-                       val_loss, val_mae, mse, 
-                       lookback, epochs, batch_size,
-                       training_time_seconds, gpu_used, is_active
-                FROM models 
-                WHERE id IN ({})
-                ORDER BY val_loss ASC
-            """.format(placeholders)
+            query = (
+                "SELECT id, name, model_type, symbol, created_at, "
+                "val_loss, val_mae, mse, "
+                "lookback, epochs, batch_size, "
+                "training_time_seconds, gpu_used, is_active "
+                "FROM models "
+                "WHERE id IN (" + placeholders + ") "
+                "ORDER BY val_loss ASC"
+            )
             cursor.execute(query, model_ids)
             rows = cursor.fetchall()
         
