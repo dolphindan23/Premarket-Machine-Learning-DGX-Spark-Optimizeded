@@ -77,14 +77,12 @@ def is_authorized() -> bool:
     """
     Check if logged in user is authorized to access the app.
     Authorization is granted to:
-    - Admins (specific email addresses)
+    - Admins (specific usernames/emails)
     - Repository owner (always)
     - Users with active Stripe subscription
-    - Free tier users (limited access)
     - Development mode
     
-    Note: Returns True for all authenticated users now - access level
-    determines feature availability, not app access.
+    FREE tier users must pay to access the app.
     """
     if is_dev_mode():
         return True
@@ -105,8 +103,12 @@ def is_authorized() -> bool:
         
         st.session_state['access_level'] = access_level.value
         
-        if access_level in [AccessLevel.ADMIN, AccessLevel.PAID, AccessLevel.FREE]:
+        if access_level == AccessLevel.ADMIN:
             return True
+        
+        if access_level == AccessLevel.PAID:
+            return True
+        
     except ImportError:
         pass
     except Exception as e:
@@ -128,7 +130,7 @@ def is_authorized() -> bool:
     except Exception as e:
         print(f"Error checking subscription (non-blocking): {e}")
     
-    return True
+    return False
 
 
 def get_current_user() -> Optional[Dict[str, str]]:
