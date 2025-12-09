@@ -551,7 +551,7 @@ def render_landing_page():
     with col_btn2:
         st.link_button(
             "🚀 Sign In & Subscribe Now - $29/month",
-            "/__replauthcallback",
+            "/__replauth",
             use_container_width=True,
             type="primary"
         )
@@ -637,7 +637,7 @@ def render_signin_buttons():
     with col2:
         st.link_button(
             "🔐 Sign in with Google or GitHub",
-            "/__replauthcallback",
+            "/__replauth",
             use_container_width=True,
             type="primary"
         )
