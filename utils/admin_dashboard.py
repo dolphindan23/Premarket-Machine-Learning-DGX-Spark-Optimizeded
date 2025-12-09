@@ -52,13 +52,14 @@ def get_hourly_activity(days: int = 7) -> List[Tuple]:
         conn = sqlite3.connect(get_usage_db_path())
         cursor = conn.cursor()
         
+        date_offset = "-" + str(days) + " days"
         cursor.execute('''
             SELECT strftime('%H', session_start) as hour, COUNT(*) as count
             FROM user_sessions
             WHERE session_start > datetime('now', ?)
             GROUP BY hour
             ORDER BY hour
-        ''', (f'-{days} days',))
+        ''', (date_offset,))
         
         result = cursor.fetchall()
         conn.close()
