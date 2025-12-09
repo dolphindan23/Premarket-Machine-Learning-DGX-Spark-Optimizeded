@@ -227,21 +227,13 @@ def get_sector_info(symbol: str) -> Tuple[str, str]:
 
 
 def performance_to_color(value: float) -> str:
-    """Convert performance percentage to color - using bright, vivid colors."""
-    if value > 3:
-        return '#00FF00'
-    elif value > 1:
-        return '#32CD32'
-    elif value > 0:
-        return '#7CFC00'
-    elif value == 0:
-        return '#A0A0A0'
-    elif value > -1:
-        return '#FF6B6B'
-    elif value > -3:
-        return '#FF0000'
+    """Convert performance percentage to standard stock heatmap colors (bright red/green only)."""
+    if value > 0:
+        return '#00FF00'  # Bright green for gains
+    elif value < 0:
+        return '#FF0000'  # Bright red for losses
     else:
-        return '#CC0000'
+        return '#808080'  # Gray for unchanged
 
 
 def calculate_daily_performance(df: pd.DataFrame, symbol: str) -> Dict:
@@ -363,20 +355,24 @@ def load_sp500_heatmap_data(use_demo_fallback: bool = True, use_optimized: bool 
     """
     try:
         from utils.kaggle_fetcher import get_kaggle_fetcher
+        from pathlib import Path
         
         fetcher = get_kaggle_fetcher()
         
         if use_optimized:
-            from utils.dgx_optimizer import get_heatmap_loader
-            loader = get_heatmap_loader(use_gpu=True)
-            sp500_path = fetcher.get_sp500_path()
-            
-            if sp500_path:
-                from pathlib import Path
-                df = loader.load_dataset_parallel(Path(sp500_path), 'sp500', top_n=500)
-                if df is not None and not df.empty:
-                    df = _add_sector_info(df)
-                    return df
+            try:
+                from utils.dgx_optimizer import get_heatmap_loader
+                loader = get_heatmap_loader(use_gpu=True)
+                sp500_path = fetcher.get_sp500_path()
+                
+                if sp500_path:
+                    df = loader.load_dataset_parallel(Path(sp500_path), 'sp500', top_n=500)
+                    if df is not None and not df.empty:
+                        df = _add_sector_info(df)
+                        logger.info(f"Loaded {len(df)} S&P 500 stocks via optimized loader")
+                        return df
+            except Exception as opt_error:
+                logger.warning(f"Optimized loader failed, falling back to standard: {opt_error}")
         
         all_stocks = fetcher.load_sp500_stocks()
         
@@ -577,20 +573,24 @@ def create_stock_heatmap(
     )
     
     if color_by == "performance":
+        df['color_category'] = df['change_pct'].apply(
+            lambda x: 'positive' if x > 0 else ('negative' if x < 0 else 'neutral')
+        )
+        
+        color_map = {
+            'positive': '#00FF00',
+            'negative': '#FF0000', 
+            'neutral': '#808080'
+        }
+        
         fig = px.treemap(
             df,
             path=[px.Constant("Market"), 'sector', 'industry', 'symbol'],
             values='size_value',
-            color='change_pct',
+            color='color_category',
             hover_data=['price', 'change_pct', 'sector', 'industry'],
-            color_continuous_scale=['#CC0000', '#FF0000', '#FF6B6B', '#A0A0A0', '#7CFC00', '#32CD32', '#00FF00'],
-            color_continuous_midpoint=0,
+            color_discrete_map=color_map,
             title=title
-        )
-        
-        fig.update_coloraxes(
-            colorbar_title="Change %",
-            colorbar_ticksuffix="%"
         )
     else:
         df['sector_color'] = df['sector'].map(SECTOR_COLORS).fillna('#9E9E9E')
