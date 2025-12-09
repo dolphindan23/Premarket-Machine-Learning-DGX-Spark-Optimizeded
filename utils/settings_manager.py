@@ -416,7 +416,7 @@ def render_settings_ui():
         export ALPHAVANTAGE_API_KEY="your_key_here"
         export KAGGLE_USERNAME="your_username"
         export KAGGLE_KEY="your_kaggle_key"
-        export OPENAI_API_KEY="sk-your_key_here"  # Optional
+        export OPENAI_API_KEY="your_openai_key_here"  # Optional
         ```
         
         Then run: `source ~/.bashrc`
