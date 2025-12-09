@@ -228,7 +228,7 @@ def render_admin_dashboard():
                 plot_bgcolor='rgba(0,0,0,0)',
                 font=dict(color='#e0e0e0')
             )
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, width='stretch')
     else:
         st.info("No access level data yet")
     
@@ -252,7 +252,7 @@ def render_admin_dashboard():
             yaxis=dict(gridcolor='#333')
         )
         fig.update_traces(fillcolor='rgba(0, 255, 136, 0.3)', line_color='#00ff88')
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width='stretch')
     else:
         st.info("No usage data yet")
     
@@ -280,7 +280,7 @@ def render_admin_dashboard():
                 showlegend=False,
                 coloraxis_showscale=False
             )
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, width='stretch')
         else:
             st.info("No feature usage data yet")
     
@@ -307,7 +307,7 @@ def render_admin_dashboard():
                 coloraxis_showscale=False,
                 xaxis=dict(tickmode='linear', dtick=4)
             )
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, width='stretch')
         else:
             st.info("No hourly data yet")
     
@@ -332,7 +332,7 @@ def render_admin_dashboard():
         display_df = sessions_df[['username', 'Access', 'Started']].copy()
         display_df.columns = ['Username', 'Access Level', 'Session Started']
         
-        st.dataframe(display_df, use_container_width=True, hide_index=True)
+        st.dataframe(display_df, width='stretch', hide_index=True)
     else:
         st.info("No session data yet")
     
@@ -346,7 +346,7 @@ def render_admin_dashboard():
         display_free = free_df[['username', 'session_count', 'Last Seen']].copy()
         display_free.columns = ['Username', 'Visit Count', 'Last Seen']
         
-        st.dataframe(display_free, use_container_width=True, hide_index=True)
+        st.dataframe(display_free, width='stretch', hide_index=True)
         st.caption("These users signed in but don't have a subscription - potential customers!")
     else:
         st.info("No free user data yet")

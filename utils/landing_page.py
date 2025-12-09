@@ -552,7 +552,7 @@ def render_landing_page():
         st.link_button(
             "🚀 Sign In & Subscribe Now - $29/month",
             "/__replauth",
-            use_container_width=True,
+            width='stretch',
             type="primary"
         )
         st.caption("Sign in first, then complete payment via Stripe")
@@ -638,7 +638,7 @@ def render_signin_buttons():
         st.link_button(
             "🔐 Sign in with Google or GitHub",
             "/__replauth",
-            use_container_width=True,
+            width='stretch',
             type="primary"
         )
         
