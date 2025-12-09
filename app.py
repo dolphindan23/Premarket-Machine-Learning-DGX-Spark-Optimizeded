@@ -851,6 +851,26 @@ with st.sidebar:
     
     st.markdown("---")
     
+    st.markdown("""
+    <div style='background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%); 
+                padding: 15px; 
+                border-radius: 8px; 
+                border: 1px solid #ff00ff;
+                margin-bottom: 15px;'>
+        <div style='color: #ff00ff; font-weight: bold; font-size: 1.1em; margin-bottom: 8px;'>
+            🚀 AI Token Packages
+        </div>
+        <div style='color: #e0e0e0; font-size: 0.85em; line-height: 1.4;'>
+            <div style='margin-bottom: 6px;'>✅ <b>Your data, your models</b></div>
+            <div style='margin-bottom: 6px;'>✅ <b>Pure numbers, no jargon</b></div>
+            <div style='margin-bottom: 6px;'>✅ <b>Real ML predictions</b></div>
+            <div style='color: #00ffff; font-size: 0.8em; margin-top: 10px;'>
+                💎 The only platform where YOU control the training data
+            </div>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
+    
     with st.expander("About & Features", expanded=False):
         st.markdown("""
         **AI Stock Predictor** helps you:
@@ -982,6 +1002,43 @@ st.markdown("---")
 
 if st.session_state.active_tab == "📚 Quick Start":
     st.header("📚 Quick Start Guide")
+    
+    st.markdown("""
+    <div style='background: linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 50%, #16213e 100%); 
+                padding: 25px; 
+                border-radius: 12px; 
+                border: 2px solid #ff00ff;
+                margin-bottom: 25px;
+                box-shadow: 0 0 20px rgba(255, 0, 255, 0.2);'>
+        <div style='text-align: center;'>
+            <div style='color: #ff00ff; font-weight: bold; font-size: 1.8em; margin-bottom: 12px;'>
+                💎 The Best Deal in ML Stock Analysis
+            </div>
+            <div style='color: #e0e0e0; font-size: 1.1em; line-height: 1.6; max-width: 800px; margin: 0 auto 20px auto;'>
+                The only platform where <b style='color: #00ffff;'>YOU select your own training data</b>. 
+                No black boxes. No hidden algorithms. Just pure numbers and real machine learning predictions.
+            </div>
+            <div style='display: flex; justify-content: center; gap: 40px; flex-wrap: wrap; margin-top: 20px;'>
+                <div style='text-align: center;'>
+                    <div style='color: #00ff41; font-size: 1.4em; font-weight: bold;'>✓</div>
+                    <div style='color: #e0e0e0; font-size: 0.95em;'>Your Data</div>
+                </div>
+                <div style='text-align: center;'>
+                    <div style='color: #00ff41; font-size: 1.4em; font-weight: bold;'>✓</div>
+                    <div style='color: #e0e0e0; font-size: 0.95em;'>Your Models</div>
+                </div>
+                <div style='text-align: center;'>
+                    <div style='color: #00ff41; font-size: 1.4em; font-weight: bold;'>✓</div>
+                    <div style='color: #e0e0e0; font-size: 0.95em;'>Pure Numbers</div>
+                </div>
+                <div style='text-align: center;'>
+                    <div style='color: #00ff41; font-size: 1.4em; font-weight: bold;'>✓</div>
+                    <div style='color: #e0e0e0; font-size: 0.95em;'>No Jargon</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
     
     col_guide, col_tips = st.columns([2, 1])
     
@@ -3054,6 +3111,13 @@ elif st.session_state.active_tab == "🎯 Predictions":
             
             st.markdown("---")
             
+            st.markdown("""
+            <div style='background: #1a1a2e; padding: 10px 15px; border-radius: 6px; border-left: 3px solid #00ffff; margin-bottom: 15px;'>
+                <span style='color: #00ffff; font-weight: bold;'>💡 Why train here?</span>
+                <span style='color: #e0e0e0;'> You choose the data. You see every metric. Pure ML, zero fluff.</span>
+            </div>
+            """, unsafe_allow_html=True)
+            
             if st.button("🚀 Start Training", type="primary", width='stretch', key='start_training_btn'):
                 token_check_passed = False
                 try:
@@ -3284,6 +3348,13 @@ elif st.session_state.active_tab == "🎯 Predictions":
                 ["Current Session Model"] + [f for f in os.listdir('models') if f.endswith('.h5')] if os.path.exists('models') else ["Current Session Model"],
                 key='model_choice_selector'
             )
+            
+            st.markdown("""
+            <div style='background: #1a1a2e; padding: 10px 15px; border-radius: 6px; border-left: 3px solid #ff00ff; margin-bottom: 15px;'>
+                <span style='color: #ff00ff; font-weight: bold;'>🎯 Real predictions</span>
+                <span style='color: #e0e0e0;'> — Your data + Monte Carlo uncertainty = honest probability ranges.</span>
+            </div>
+            """, unsafe_allow_html=True)
             
             if st.button("🔮 Generate Predictions", type="primary", width='stretch', key='generate_predictions_btn'):
                 token_check_passed = False
@@ -5165,6 +5236,13 @@ elif st.session_state.active_tab == "🤖 AI Agents":
             st.info("💡 **Tip:** Run LSTM predictions, pattern detection, or options analysis first to enrich agent insights.")
         
         st.markdown("---")
+        
+        st.markdown("""
+        <div style='background: #1a1a2e; padding: 10px 15px; border-radius: 6px; border-left: 3px solid #00ff41; margin-bottom: 15px;'>
+            <span style='color: #00ff41; font-weight: bold;'>🤖 8 AI agents</span>
+            <span style='color: #e0e0e0;'> analyze YOUR loaded data — not generic summaries, but insights from your actual numbers.</span>
+        </div>
+        """, unsafe_allow_html=True)
         
         col_btn1, col_btn2, col_btn3, col_btn4 = st.columns(4)
         
