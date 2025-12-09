@@ -989,6 +989,42 @@ if st.session_state.active_tab == "📚 Quick Start":
         
         **Confidence:** Higher confidence % = more reliable prediction
         """)
+    
+    st.markdown("---")
+    st.subheader("🖼️ Feature Showcase")
+    st.markdown("*See what PreMarketML can do for your stock analysis*")
+    
+    feature_gallery = [
+        ("attached_assets/Screenshot_from_2025-12-08_23-54-32_1765269573459.png", "📊 Get Data", "Fetch live data from Alpha Vantage or load from Kaggle datasets"),
+        ("attached_assets/Screenshot_from_2025-12-08_23-55-35_1765269573459.png", "📈 Kaggle Datasets", "Access S&P 500, MAANNG, and NASDAQ historical data"),
+        ("attached_assets/Screenshot_from_2025-12-08_23-56-49_1765269573459.png", "📉 Technical Charts", "Multi-graph dashboard with candlesticks, volume, and indicators"),
+        ("attached_assets/Screenshot_from_2025-12-08_23-58-04_1765269573459.png", "🧠 Neural Network", "Visual LSTM architecture preview before training"),
+        ("attached_assets/Screenshot_from_2025-12-08_23-58-33_1765269573459.png", "⚙️ Model Training", "Animated neural network training with live metrics"),
+        ("attached_assets/Screenshot_from_2025-12-08_23-59-44_1765269573459.png", "📊 Training Results", "Training and validation loss curves"),
+        ("attached_assets/Screenshot_from_2025-12-09_00-01-10_1765269573459.png", "🔮 Predictions", "Monte Carlo predictions with uncertainty visualization"),
+        ("attached_assets/Screenshot_from_2025-12-09_00-06-53_1765269573459.png", "🎯 Price Targets", "Main price target with detailed metrics"),
+        ("attached_assets/Screenshot_from_2025-12-09_00-07-28_1765269573459.png", "📈 Future Forecast", "3-day forecast with confidence bands"),
+        ("attached_assets/Screenshot_from_2025-12-09_00-08-23_1765269573459.png", "💡 Market Insights", "AI-powered market analysis and indicators"),
+        ("attached_assets/Screenshot_from_2025-12-09_00-08-55_1765269573459.png", "📊 Options Lab", "Black-Scholes options pricing with Greeks"),
+        ("attached_assets/Screenshot_from_2025-12-09_00-09-48_1765269573459.png", "📐 Options Strategy", "3D price surface and multi-leg strategy builder"),
+        ("attached_assets/Screenshot_AI_Agents_cleaned.png", "🤖 AI Agents", "Multi-agent stock analysis with LLM-powered insights"),
+        ("attached_assets/Screenshot_from_2025-12-09_00-18-58_1765269573459.png", "📋 Agent Reports", "Detailed analyst team reports with recommendations"),
+        ("attached_assets/Screenshot_from_2025-12-09_00-19-22_1765269573459.png", "🐂🐻 Research Debate", "Bull vs Bear case analysis with trading decisions"),
+        ("attached_assets/Screenshot_from_2025-12-09_00-19-54_1765269573459.png", "📄 Export Reports", "Download analysis reports in JSON or Markdown"),
+        ("attached_assets/Screenshot_from_2025-12-09_00-20-22_1765269573459.png", "📦 Batch Lab", "Queue multiple stocks for batch analysis"),
+    ]
+    
+    with st.expander("🖼️ Click to view all features", expanded=False):
+        for i in range(0, len(feature_gallery), 2):
+            cols = st.columns(2)
+            for j, col in enumerate(cols):
+                if i + j < len(feature_gallery):
+                    img_path, title, desc = feature_gallery[i + j]
+                    with col:
+                        try:
+                            st.image(img_path, caption=f"{title}: {desc}", use_container_width=True)
+                        except Exception:
+                            st.warning(f"Image not found: {title}")
 
 elif st.session_state.active_tab == "🌍 Market Overview":
     st.header("🌍 Market Overview")
@@ -4835,7 +4871,16 @@ elif st.session_state.active_tab == "🤖 AI Agents":
     if 'agent_results' not in st.session_state:
         st.session_state.agent_results = None
     
-    agents_options = ["⚡ Run Analysis", "📊 Agent Reports", "🔧 Ollama Settings"]
+    from utils.admin_dashboard import is_admin
+    user_is_admin = is_admin()
+    
+    agents_options = ["⚡ Run Analysis", "📊 Agent Reports"]
+    if user_is_admin:
+        agents_options.append("🔧 Ollama Settings")
+    
+    if st.session_state.agents_subtab not in agents_options:
+        st.session_state.agents_subtab = "⚡ Run Analysis"
+    
     agents_index = agents_options.index(st.session_state.agents_subtab) if st.session_state.agents_subtab in agents_options else 0
     selected_agents = st.radio(
         "Agent Options",
@@ -4856,7 +4901,9 @@ elif st.session_state.active_tab == "🤖 AI Agents":
         with col_status:
             if st.session_state.ollama_config['connected']:
                 st.success("🟢 Ollama Connected")
-                st.caption(f"Server: {st.session_state.ollama_config['server_url']}")
+                model_count = len(st.session_state.ollama_config.get('models', []))
+                if model_count > 0:
+                    st.caption(f"🔗 Connected! Found {model_count} models")
                 if st.session_state.get('ollama_connection_message'):
                     st.info(st.session_state.ollama_connection_message)
             else:
