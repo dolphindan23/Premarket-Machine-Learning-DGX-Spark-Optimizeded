@@ -326,18 +326,16 @@ class ModelRegistry:
     @staticmethod
     def get_all_models(limit: int = 50, order_by: str = 'created_at') -> List[Dict]:
         """Get all models in the registry."""
-        allowed_columns = {
-            'created_at': 'created_at',
-            'val_loss': 'val_loss',
-            'val_mae': 'val_mae',
-            'symbol': 'symbol'
-        }
-        safe_order_by = allowed_columns.get(order_by, 'created_at')
-        
-        query = "SELECT * FROM models ORDER BY " + safe_order_by + " DESC LIMIT ?"
         with get_connection() as conn:
             cursor = conn.cursor()
-            cursor.execute(query, (limit,))
+            if order_by == 'val_loss':
+                cursor.execute("SELECT * FROM models ORDER BY val_loss DESC LIMIT ?", (limit,))
+            elif order_by == 'val_mae':
+                cursor.execute("SELECT * FROM models ORDER BY val_mae DESC LIMIT ?", (limit,))
+            elif order_by == 'symbol':
+                cursor.execute("SELECT * FROM models ORDER BY symbol DESC LIMIT ?", (limit,))
+            else:
+                cursor.execute("SELECT * FROM models ORDER BY created_at DESC LIMIT ?", (limit,))
             rows = cursor.fetchall()
         
         return [dict(row) for row in rows]
@@ -345,18 +343,23 @@ class ModelRegistry:
     @staticmethod
     def get_best_model(symbol: str, metric: str = 'val_loss') -> Optional[Dict]:
         """Get the best performing model for a symbol based on a metric."""
-        allowed_metrics = {
-            'val_loss': 'val_loss',
-            'val_mae': 'val_mae',
-            'mse': 'mse'
-        }
-        safe_metric = allowed_metrics.get(metric, 'val_loss')
-        
-        query = ("SELECT * FROM models WHERE symbol = ? AND " + safe_metric + 
-                 " IS NOT NULL ORDER BY " + safe_metric + " ASC LIMIT 1")
         with get_connection() as conn:
             cursor = conn.cursor()
-            cursor.execute(query, (symbol.upper(),))
+            if metric == 'val_mae':
+                cursor.execute(
+                    "SELECT * FROM models WHERE symbol = ? AND val_mae IS NOT NULL ORDER BY val_mae ASC LIMIT 1",
+                    (symbol.upper(),)
+                )
+            elif metric == 'mse':
+                cursor.execute(
+                    "SELECT * FROM models WHERE symbol = ? AND mse IS NOT NULL ORDER BY mse ASC LIMIT 1",
+                    (symbol.upper(),)
+                )
+            else:
+                cursor.execute(
+                    "SELECT * FROM models WHERE symbol = ? AND val_loss IS NOT NULL ORDER BY val_loss ASC LIMIT 1",
+                    (symbol.upper(),)
+                )
             row = cursor.fetchone()
         
         return dict(row) if row else None
