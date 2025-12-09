@@ -1123,7 +1123,7 @@ if st.session_state.active_tab == "📚 Quick Start":
         ("attached_assets/Screenshot_from_2025-12-09_00-08-23_1765269573459.png", "💡 Market Insights", "AI-powered market analysis and indicators"),
         ("attached_assets/Screenshot_from_2025-12-09_00-08-55_1765269573459.png", "📊 Options Lab", "Black-Scholes options pricing with Greeks"),
         ("attached_assets/Screenshot_from_2025-12-09_00-09-48_1765269573459.png", "📐 Options Strategy", "3D price surface and multi-leg strategy builder"),
-        ("attached_assets/Screenshot_AI_Agents_cleaned.png", "🤖 AI Agents", "Multi-agent stock analysis with LLM-powered insights"),
+        ("attached_assets/Screenshot_from_2025-12-09_15-12-57_1765321984162.png", "🤖 AI Agents", "Multi-agent stock analysis with LLM-powered insights"),
         ("attached_assets/Screenshot_from_2025-12-09_00-18-58_1765269573459.png", "📋 Agent Reports", "Detailed analyst team reports with recommendations"),
         ("attached_assets/Screenshot_from_2025-12-09_00-19-22_1765269573459.png", "🐂🐻 Research Debate", "Bull vs Bear case analysis with trading decisions"),
         ("attached_assets/Screenshot_from_2025-12-09_00-19-54_1765269573459.png", "📄 Export Reports", "Download analysis reports in JSON or Markdown"),
