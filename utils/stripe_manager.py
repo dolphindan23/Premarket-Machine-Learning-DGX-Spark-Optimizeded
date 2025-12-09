@@ -702,7 +702,7 @@ def render_token_purchase_ui():
                 st.caption(f"Includes {pkg['bonus']} bonus tokens!")
             st.caption(f"${per_token:.3f} per token")
             
-            if st.button(f"Buy {pkg['name']}", key=f"buy_{key}", use_container_width=True):
+            if st.button(f"Buy {pkg['name']}", key=f"buy_{key}", width='stretch'):
                 domains = os.environ.get('REPLIT_DOMAINS', '').split(',')
                 base_url = f"https://{domains[0]}" if domains else ""
                 
