@@ -4797,9 +4797,11 @@ elif st.session_state.active_tab == "🤖 AI Agents":
             if st.session_state.ollama_config['connected']:
                 st.success("🟢 Ollama Connected")
                 st.caption(f"Server: {st.session_state.ollama_config['server_url']}")
+                if st.session_state.get('ollama_connection_message'):
+                    st.info(st.session_state.ollama_connection_message)
             else:
                 st.warning("🔴 Not Connected")
-                st.caption("Configure Ollama in Settings tab")
+                st.caption("Click 'Test Connection' below to connect")
         
         with col_info:
             st.info("""
@@ -4965,9 +4967,8 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                     if status['status'] == 'connected':
                         st.session_state.ollama_config['connected'] = True
                         st.session_state.ollama_config['models'] = status.get('models', [])
-                        st.success(f"✅ Connected! Found {len(status.get('models', []))} models")
-                        if status.get('models'):
-                            st.write("**Available models:**", ", ".join(status['models'][:10]))
+                        st.session_state.ollama_connection_message = f"✅ Connected! Found {len(status.get('models', []))} models"
+                        st.rerun()
                     else:
                         st.session_state.ollama_config['connected'] = False
                         st.error(f"❌ Connection failed: {status.get('error', 'Unknown error')}")
