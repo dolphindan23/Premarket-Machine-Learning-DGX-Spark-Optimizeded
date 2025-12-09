@@ -11,12 +11,13 @@ from utils.auth import (
     get_replit_user,
     render_login_button,
     render_user_menu,
-    render_unauthorized_message
+    render_unauthorized_message,
+    render_onboarding_checklist
 )
 from utils.landing_page import render_landing_page, render_signin_buttons
 
 
-__all__ = ['check_access', 'render_access_gate', 'is_owner']
+__all__ = ['check_access', 'render_access_gate', 'is_owner', 'render_onboarding_checklist']
 
 
 def check_access() -> dict:

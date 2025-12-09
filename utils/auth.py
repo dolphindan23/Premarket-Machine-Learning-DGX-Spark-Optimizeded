@@ -265,10 +265,44 @@ def render_unauthorized_message():
         margin: 2rem auto;
         max-width: 700px;
     ">
-        <h2 style="color: #ff6600;">🔒 Premium Access Required</h2>
+        <h2 style="color: #ff6600;">🔒 Local Pro Access Required</h2>
         <p style="color: #e0e0e0;">
-            Hi <strong>{user_name}</strong>! PreMarketML Pro is a premium application 
-            with advanced AI-powered stock market analysis.
+            Hi <strong>{user_name}</strong>! PreMarketML is a powerful AI-powered stock analysis tool 
+            designed to run on your own hardware for maximum performance and privacy.
+        </p>
+    </div>
+    """, unsafe_allow_html=True)
+    
+    st.markdown("""
+    <div style="
+        background: linear-gradient(135deg, #0a1a0a, #1a2a1a);
+        border: 1px solid #00ff88;
+        border-radius: 12px;
+        padding: 1.5rem;
+        margin: 1rem auto;
+        max-width: 700px;
+    ">
+        <h3 style="color: #00ff88; margin-bottom: 1rem;">How It Works</h3>
+        <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+            <div style="flex: 1; min-width: 200px; text-align: center; padding: 1rem;">
+                <div style="font-size: 2rem; margin-bottom: 0.5rem;">1️⃣</div>
+                <div style="color: #00ff88; font-weight: bold;">Subscribe</div>
+                <div style="color: #b0b0b0; font-size: 0.9rem;">$29/month for full access</div>
+            </div>
+            <div style="flex: 1; min-width: 200px; text-align: center; padding: 1rem;">
+                <div style="font-size: 2rem; margin-bottom: 0.5rem;">2️⃣</div>
+                <div style="color: #00ff88; font-weight: bold;">Download</div>
+                <div style="color: #b0b0b0; font-size: 0.9rem;">Get the app for your hardware</div>
+            </div>
+            <div style="flex: 1; min-width: 200px; text-align: center; padding: 1rem;">
+                <div style="font-size: 2rem; margin-bottom: 0.5rem;">3️⃣</div>
+                <div style="color: #00ff88; font-weight: bold;">Run Locally</div>
+                <div style="color: #b0b0b0; font-size: 0.9rem;">Full GPU power, 100% private</div>
+            </div>
+        </div>
+        <p style="color: #888; font-size: 0.85rem; text-align: center; margin-top: 1rem;">
+            Requires NVIDIA GPU (DGX Spark, RTX 3000+, or any CUDA-capable card). 
+            CPU-only mode available with reduced performance.
         </p>
     </div>
     """, unsafe_allow_html=True)
@@ -280,3 +314,119 @@ def render_unauthorized_message():
         render_subscription_ui()
     except ImportError:
         st.info("Subscription system is being set up. Please check back later.")
+
+
+def render_onboarding_checklist():
+    """Show onboarding checklist for new paid subscribers."""
+    st.markdown("""
+    <style>
+        .onboarding-card {
+            background: linear-gradient(135deg, #1a1a2e, #0a1a3e);
+            border: 2px solid #00ff88;
+            border-radius: 16px;
+            padding: 2rem;
+            margin: 1rem 0;
+        }
+        .onboarding-title {
+            color: #00ff88;
+            font-size: 1.5rem;
+            font-weight: bold;
+            margin-bottom: 1rem;
+        }
+        .onboarding-step {
+            background: rgba(0, 255, 136, 0.1);
+            border-left: 4px solid #00ff88;
+            padding: 1rem;
+            margin: 0.75rem 0;
+            border-radius: 0 8px 8px 0;
+        }
+        .step-number {
+            display: inline-block;
+            background: #00ff88;
+            color: black;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            text-align: center;
+            line-height: 28px;
+            font-weight: bold;
+            margin-right: 0.75rem;
+        }
+        .step-title {
+            color: #00ff88;
+            font-weight: bold;
+            font-size: 1.1rem;
+        }
+        .step-desc {
+            color: #b0b0b0;
+            margin-top: 0.5rem;
+            padding-left: 2.5rem;
+        }
+    </style>
+    """, unsafe_allow_html=True)
+    
+    with st.expander("📋 Getting Started Checklist", expanded=False):
+        st.markdown("""
+        <div class="onboarding-card">
+            <div class="onboarding-title">Welcome to PreMarketML Local Pro!</div>
+            <p style="color: #e0e0e0; margin-bottom: 1.5rem;">
+                Follow these steps to get the full experience on your own hardware:
+            </p>
+            
+            <div class="onboarding-step">
+                <span class="step-number">1</span>
+                <span class="step-title">System Requirements</span>
+                <div class="step-desc">
+                    <strong>Recommended:</strong> NVIDIA DGX Spark GB10 or RTX 3080+ with 12GB+ VRAM<br>
+                    <strong>Minimum:</strong> Any NVIDIA GPU with CUDA support, 8GB+ RAM<br>
+                    <strong>Software:</strong> Python 3.10+, CUDA 12.0+, Ollama (for AI agents)
+                </div>
+            </div>
+            
+            <div class="onboarding-step">
+                <span class="step-number">2</span>
+                <span class="step-title">Clone the Repository</span>
+                <div class="step-desc">
+                    <code style="background: #1a1a1a; padding: 4px 8px; border-radius: 4px;">
+                        git clone https://github.com/danquevas/premarketml.git
+                    </code><br>
+                    Or download the ZIP from your account dashboard.
+                </div>
+            </div>
+            
+            <div class="onboarding-step">
+                <span class="step-number">3</span>
+                <span class="step-title">Install Dependencies</span>
+                <div class="step-desc">
+                    <code style="background: #1a1a1a; padding: 4px 8px; border-radius: 4px;">
+                        pip install -r requirements.txt
+                    </code><br>
+                    This installs TensorFlow, PyTorch, YOLOv8, and all analysis libraries.
+                </div>
+            </div>
+            
+            <div class="onboarding-step">
+                <span class="step-number">4</span>
+                <span class="step-title">Install Ollama (for AI Agents)</span>
+                <div class="step-desc">
+                    Download from <a href="https://ollama.ai" style="color: #00ffff;">ollama.ai</a><br>
+                    Then run: <code style="background: #1a1a1a; padding: 4px 8px; border-radius: 4px;">
+                        ollama pull qwen3:8b
+                    </code>
+                </div>
+            </div>
+            
+            <div class="onboarding-step">
+                <span class="step-number">5</span>
+                <span class="step-title">Launch the App</span>
+                <div class="step-desc">
+                    <code style="background: #1a1a1a; padding: 4px 8px; border-radius: 4px;">
+                        streamlit run app.py --server.port 5000
+                    </code><br>
+                    Open <a href="http://localhost:5000" style="color: #00ffff;">localhost:5000</a> in your browser.
+                </div>
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+        
+        st.info("Need help? Contact support@premarketml.com or check the documentation.")

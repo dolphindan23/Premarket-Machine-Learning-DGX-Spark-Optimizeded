@@ -11,7 +11,7 @@ import io
 from utils.csv_cleaner import CSVCleaner
 from utils.data_viz import StockVisualizer
 from utils.prediction_history_db import get_prediction_db
-from utils.app_gate import render_access_gate
+from utils.app_gate import render_access_gate, render_onboarding_checklist
 from utils.access_control import render_feature_gate, require_paid_access
 from tradingagents_integration.analysis_context import ContextManager
 
@@ -427,6 +427,15 @@ st.markdown(TERMINAL_CSS, unsafe_allow_html=True)
 
 if not render_access_gate():
     st.stop()
+
+try:
+    from utils.access_control import get_user_access_level, AccessLevel
+    user_access = get_user_access_level()
+    if user_access in [AccessLevel.PAID, AccessLevel.ADMIN]:
+        with st.sidebar:
+            render_onboarding_checklist()
+except:
+    pass
 
 if 'theme' not in st.session_state:
     st.session_state.theme = 'dark'
