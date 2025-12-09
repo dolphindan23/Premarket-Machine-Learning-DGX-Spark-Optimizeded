@@ -1021,6 +1021,39 @@ if st.session_state.active_tab == "📚 Quick Start":
         """)
     
     st.markdown("---")
+    st.subheader("🪙 Token Credit System")
+    st.markdown("""
+    PreMarketML uses a **pay-per-use token system** for ML features. Here's why:
+    
+    **Why Tokens?**  
+    Machine learning operations require significant GPU compute power. Training neural networks, 
+    detecting chart patterns, and running AI agents all consume real compute resources. 
+    Tokens let you pay only for what you use.
+    
+    **How It Works:**
+    - New users get **10 free tokens** to try the platform
+    - Purchase more tokens in **Settings → Tokens**
+    - Each ML operation deducts tokens based on compute intensity
+    
+    **Token Costs by Operation:**
+    | Operation | Tokens | Why |
+    |-----------|--------|-----|
+    | Quick Prediction | 3 | Light inference only |
+    | Pattern Detection | 15 | YOLOv8 chart analysis |
+    | LSTM/GRU Training | 40 | Full neural network training |
+    | XGBoost Training | 20 | Gradient boosting model |
+    | Ensemble Training | 60 | Multiple models combined |
+    | AI Agent Call | 5 | LLM inference |
+    | Full Report | 25 | Comprehensive analysis |
+    | Batch Analysis | 50 | Multi-stock processing |
+    
+    **Token Packages:**
+    - 💡 Starter: 100 tokens for $5
+    - ⭐ Standard: 500 tokens + 50 bonus for $20
+    - 🚀 Premium: 1000 tokens + 150 bonus for $35
+    """)
+    
+    st.markdown("---")
     st.subheader("🖼️ Feature Showcase")
     st.markdown("*See what PreMarketML can do for your stock analysis*")
     
@@ -2655,6 +2688,7 @@ elif st.session_state.active_tab == "📊 Technical Charts":
             st.caption("⚡ Local DGX Spark GPU-accelerated detection (zero latency)")
             
             if run_analysis:
+                token_check_passed = False
                 try:
                     from utils.auth import get_replit_user
                     from utils.token_manager import get_token_manager, OperationType, TOKEN_COSTS
@@ -2677,10 +2711,19 @@ elif st.session_state.active_tab == "📊 Technical Charts":
                                 st.error(msg)
                                 st.stop()
                             st.info(f"Deducted {token_cost} tokens for pattern detection")
+                            token_check_passed = True
+                        else:
+                            st.error("User authentication required for pattern detection. Please sign in.")
+                            st.stop()
+                    else:
+                        st.error("Please sign in to use pattern detection features.")
+                        st.stop()
                 except ImportError:
-                    pass
+                    st.error("Token system not available. Please contact support.")
+                    st.stop()
                 except Exception as e:
-                    pass
+                    st.error(f"Token verification failed: {str(e)}")
+                    st.stop()
                 
                 st.markdown("---")
                 st.markdown("### 🖥️ Analysis Console")
@@ -3007,6 +3050,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                 if not render_feature_gate('lstm_predictions', 'LSTM Training'):
                     st.stop()
                 
+                token_check_passed = False
                 try:
                     from utils.auth import get_replit_user
                     from utils.token_manager import get_token_manager, OperationType, TOKEN_COSTS
@@ -3035,10 +3079,19 @@ elif st.session_state.active_tab == "🎯 Predictions":
                                 st.error(msg)
                                 st.stop()
                             st.info(f"Deducted {token_cost} tokens for {selected_model_type.upper()} training")
+                            token_check_passed = True
+                        else:
+                            st.error("User authentication required for model training. Please sign in.")
+                            st.stop()
+                    else:
+                        st.error("Please sign in to use model training features.")
+                        st.stop()
                 except ImportError:
-                    pass
+                    st.error("Token system not available. Please contact support.")
+                    st.stop()
                 except Exception as e:
-                    pass
+                    st.error(f"Token verification failed: {str(e)}")
+                    st.stop()
                 
                 config = {
                     'model_type': selected_model_type,
@@ -3231,6 +3284,42 @@ elif st.session_state.active_tab == "🎯 Predictions":
             if st.button("🔮 Generate Predictions", type="primary", width='stretch', key='generate_predictions_btn'):
                 if not render_feature_gate('lstm_predictions', 'LSTM Predictions'):
                     st.stop()
+                
+                try:
+                    from utils.auth import get_replit_user
+                    from utils.token_manager import get_token_manager, OperationType, TOKEN_COSTS
+                    
+                    pred_user = get_replit_user()
+                    if pred_user:
+                        pred_user_id = pred_user.get('id', '')
+                        if pred_user_id:
+                            token_manager = get_token_manager()
+                            op_type = OperationType.QUICK_PREDICTION
+                            token_cost = TOKEN_COSTS.get(op_type, 3)
+                            
+                            has_tokens, required, balance = token_manager.has_sufficient_tokens(pred_user_id, op_type)
+                            if not has_tokens:
+                                st.error(f"Insufficient tokens. Predictions require {required} tokens, but you have {balance}. Please purchase more tokens in Settings > Tokens.")
+                                st.stop()
+                            
+                            success, msg, _ = token_manager.deduct_tokens(pred_user_id, op_type, "Stock prediction generation")
+                            if not success:
+                                st.error(msg)
+                                st.stop()
+                            st.info(f"Deducted {token_cost} tokens for prediction")
+                        else:
+                            st.error("User authentication required. Please sign in.")
+                            st.stop()
+                    else:
+                        st.error("Please sign in to use prediction features.")
+                        st.stop()
+                except ImportError:
+                    st.error("Token system not available. Please contact support.")
+                    st.stop()
+                except Exception as e:
+                    st.error(f"Token verification failed: {str(e)}")
+                    st.stop()
+                
                 has_local_model = 'trained_model' in st.session_state
                 
                 if not has_local_model:
@@ -3868,6 +3957,33 @@ elif st.session_state.active_tab == "🎯 Predictions":
                         if not is_active:
                             if st.button("✅ Set Active", key=f"activate_{model_id}", type="primary"):
                                 try:
+                                    from utils.auth import get_replit_user
+                                    from utils.token_manager import get_token_manager, OperationType, TOKEN_COSTS
+                                    
+                                    load_user = get_replit_user()
+                                    if load_user:
+                                        load_user_id = load_user.get('id', '')
+                                        if load_user_id:
+                                            token_manager = get_token_manager()
+                                            op_type = OperationType.QUICK_PREDICTION
+                                            token_cost = TOKEN_COSTS.get(op_type, 3)
+                                            
+                                            has_tokens, required, balance = token_manager.has_sufficient_tokens(load_user_id, op_type)
+                                            if not has_tokens:
+                                                st.error(f"Insufficient tokens. Loading a model requires {required} tokens, but you have {balance}.")
+                                                st.stop()
+                                            
+                                            success, msg, _ = token_manager.deduct_tokens(load_user_id, op_type, f"Load saved model: {model_id}")
+                                            if not success:
+                                                st.error(msg)
+                                                st.stop()
+                                        else:
+                                            st.error("User authentication required.")
+                                            st.stop()
+                                    else:
+                                        st.error("Please sign in to load models.")
+                                        st.stop()
+                                    
                                     model, scaler, info = ModelRegistry.load_model(model_id)
                                     st.session_state.trained_model = model
                                     st.session_state.scaler = scaler
@@ -3876,6 +3992,8 @@ elif st.session_state.active_tab == "🎯 Predictions":
                                     ModelRegistry.set_active_model(model_id)
                                     st.success(f"Model {model_id} is now active!")
                                     st.rerun()
+                                except ImportError:
+                                    st.error("Token system not available.")
                                 except Exception as e:
                                     st.error(f"Failed to load model: {e}")
                         else:
