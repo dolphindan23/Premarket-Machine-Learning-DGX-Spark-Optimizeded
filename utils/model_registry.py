@@ -402,16 +402,17 @@ class ModelRegistry:
         """Get comparison data for multiple models."""
         with get_connection() as conn:
             cursor = conn.cursor()
-            placeholders = ','.join('?' * len(model_ids))
-            cursor.execute(f"""
+            placeholders = ','.join(['?'] * len(model_ids))
+            query = """
                 SELECT id, name, model_type, symbol, created_at,
                        val_loss, val_mae, mse, 
                        lookback, epochs, batch_size,
                        training_time_seconds, gpu_used, is_active
                 FROM models 
-                WHERE id IN ({placeholders})
+                WHERE id IN ({})
                 ORDER BY val_loss ASC
-            """, model_ids)
+            """.format(placeholders)
+            cursor.execute(query, model_ids)
             rows = cursor.fetchall()
         
         return [dict(row) for row in rows]
