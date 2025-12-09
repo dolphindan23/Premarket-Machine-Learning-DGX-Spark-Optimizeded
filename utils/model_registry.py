@@ -326,17 +326,18 @@ class ModelRegistry:
     @staticmethod
     def get_all_models(limit: int = 50, order_by: str = 'created_at') -> List[Dict]:
         """Get all models in the registry."""
-        valid_orders = ['created_at', 'val_loss', 'val_mae', 'symbol']
-        if order_by not in valid_orders:
-            order_by = 'created_at'
+        allowed_columns = {
+            'created_at': 'created_at',
+            'val_loss': 'val_loss',
+            'val_mae': 'val_mae',
+            'symbol': 'symbol'
+        }
+        safe_order_by = allowed_columns.get(order_by, 'created_at')
         
+        query = "SELECT * FROM models ORDER BY " + safe_order_by + " DESC LIMIT ?"
         with get_connection() as conn:
             cursor = conn.cursor()
-            cursor.execute(f"""
-                SELECT * FROM models 
-                ORDER BY {order_by} DESC 
-                LIMIT ?
-            """, (limit,))
+            cursor.execute(query, (limit,))
             rows = cursor.fetchall()
         
         return [dict(row) for row in rows]
@@ -344,18 +345,18 @@ class ModelRegistry:
     @staticmethod
     def get_best_model(symbol: str, metric: str = 'val_loss') -> Optional[Dict]:
         """Get the best performing model for a symbol based on a metric."""
-        valid_metrics = ['val_loss', 'val_mae', 'mse']
-        if metric not in valid_metrics:
-            metric = 'val_loss'
+        allowed_metrics = {
+            'val_loss': 'val_loss',
+            'val_mae': 'val_mae',
+            'mse': 'mse'
+        }
+        safe_metric = allowed_metrics.get(metric, 'val_loss')
         
+        query = ("SELECT * FROM models WHERE symbol = ? AND " + safe_metric + 
+                 " IS NOT NULL ORDER BY " + safe_metric + " ASC LIMIT 1")
         with get_connection() as conn:
             cursor = conn.cursor()
-            cursor.execute(f"""
-                SELECT * FROM models 
-                WHERE symbol = ? AND {metric} IS NOT NULL
-                ORDER BY {metric} ASC
-                LIMIT 1
-            """, (symbol.upper(),))
+            cursor.execute(query, (symbol.upper(),))
             row = cursor.fetchone()
         
         return dict(row) if row else None
