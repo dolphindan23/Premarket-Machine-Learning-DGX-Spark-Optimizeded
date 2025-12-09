@@ -181,7 +181,7 @@ def render_login_button():
             }
         </style>
         <div style="text-align: center;">
-            <a href="/__replauthcallback" class="replit-login-btn">
+            <a href="/__replauth" class="replit-login-btn">
                 🚀 Login with Replit
             </a>
         </div>
