@@ -459,7 +459,10 @@ def render_feature_gate(feature: str, feature_display_name: str = None) -> bool:
     Shows appropriate upgrade messaging for free users.
     """
     import streamlit as st
-    from utils.auth import get_replit_user
+    from utils.auth import get_replit_user, is_dev_mode
+    
+    if is_dev_mode():
+        return True
     
     user = get_replit_user()
     if not user:
@@ -469,6 +472,9 @@ def render_feature_gate(feature: str, feature_display_name: str = None) -> bool:
     user_id = user.get('id', '')
     username = user.get('name', '')
     access_level = get_user_access_level(user)
+    
+    if access_level == AccessLevel.ADMIN:
+        return True
     
     allowed, message, remaining = check_feature_limit(user_id, username, feature, access_level)
     
