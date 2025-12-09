@@ -11,7 +11,7 @@ import io
 from utils.csv_cleaner import CSVCleaner
 from utils.data_viz import StockVisualizer
 from utils.prediction_history_db import get_prediction_db
-from utils.app_gate import render_access_gate, render_onboarding_checklist
+# Authorization gates disabled - app is open to all visitors
 from utils.access_control import render_feature_gate, require_paid_access
 from tradingagents_integration.analysis_context import ContextManager
 
@@ -425,15 +425,11 @@ TERMINAL_CSS = """
 
 st.markdown(TERMINAL_CSS, unsafe_allow_html=True)
 
-if not render_access_gate():
-    st.stop()
-
+# Access gate removed - app is open to all visitors
+# User menu still shown in sidebar if authenticated
 try:
-    from utils.access_control import get_user_access_level, AccessLevel
-    user_access = get_user_access_level()
-    if user_access in [AccessLevel.PAID, AccessLevel.ADMIN]:
-        with st.sidebar:
-            render_onboarding_checklist()
+    from utils.auth import render_user_menu
+    render_user_menu()
 except:
     pass
 

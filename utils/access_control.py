@@ -456,110 +456,25 @@ def get_stripe_subscriber_stats() -> Dict[str, Any]:
 def render_feature_gate(feature: str, feature_display_name: str = None) -> bool:
     """
     Render a feature gate - returns True if user can proceed, False if blocked.
-    Shows appropriate upgrade messaging for free users.
+    
+    DISABLED: All features are now open to all users.
     """
-    import streamlit as st
-    from utils.auth import get_replit_user, is_dev_mode
-    
-    if is_dev_mode():
-        return True
-    
-    user = get_replit_user()
-    if not user:
-        st.warning("Please sign in to use this feature.")
-        return False
-    
-    user_id = user.get('id', '')
-    username = user.get('name', '')
-    access_level = get_user_access_level(user)
-    
-    if access_level == AccessLevel.ADMIN:
-        return True
-    
-    allowed, message, remaining = check_feature_limit(user_id, username, feature, access_level)
-    
-    if not allowed:
-        display_name = feature_display_name or feature.replace('_', ' ').title()
-        
-        st.warning(f"**{display_name}**: {message}")
-        
-        if access_level == AccessLevel.FREE:
-            st.info("Upgrade to Pro for unlimited access to all features.")
-            
-            with st.expander("View Pro Features"):
-                st.markdown("""
-                **PreMarketML Pro includes:**
-                - Unlimited AI Agent Analysis
-                - Unlimited LSTM Predictions
-                - Unlimited Pattern Detection
-                - Batch Portfolio Processing
-                - Priority GPU Processing
-                - Full Dataset Access
-                - Export Reports (JSON/Markdown)
-                """)
-        return False
-    
-    log_feature_usage(user_id, username, feature)
-    
     return True
 
 
 def require_paid_access(feature_name: str = None, show_message: bool = True) -> bool:
     """
     Simple check that requires paid or admin access.
-    Returns True if user has access, False otherwise.
-    Use this to gate premium features and downloads.
+    
+    DISABLED: All features are now open to all users.
     """
-    import streamlit as st
-    
-    access_level = get_user_access_level()
-    
-    if access_level in [AccessLevel.ADMIN, AccessLevel.PAID]:
-        return True
-    
-    if show_message:
-        feature_text = f"**{feature_name}**" if feature_name else "This feature"
-        st.warning(f"{feature_text} requires a Pro subscription.")
-        st.info("Upgrade to Pro for full access to predictions, AI analysis, exports, and more.")
-    
-    return False
+    return True
 
 
 def render_tab_gate(tab_name: str) -> bool:
     """
     Check if user can access a tab. Returns True if allowed, False if restricted.
-    Shows upgrade messaging for restricted tabs.
+    
+    DISABLED: All tabs are now open to all users.
     """
-    import streamlit as st
-    
-    access_level = get_user_access_level()
-    
-    if is_tab_allowed(tab_name, access_level):
-        return True
-    
-    st.warning(f"**{tab_name}** is a Pro feature.")
-    st.info("Upgrade to access advanced AI predictions, market insights, and batch processing.")
-    
-    col1, col2, col3 = st.columns([1, 2, 1])
-    with col2:
-        st.markdown("""
-        <div style="
-            background: linear-gradient(135deg, #1a1a1a, #2a2a2a);
-            border: 2px solid #00ff88;
-            border-radius: 12px;
-            padding: 1.5rem;
-            text-align: center;
-        ">
-            <h4 style="color: #00ff88;">Unlock Full Access</h4>
-            <p style="color: #e0e0e0;">Get unlimited predictions, AI analysis, and more.</p>
-        </div>
-        """, unsafe_allow_html=True)
-    
-    try:
-        from utils.stripe_manager import render_subscription_ui
-        with st.expander("Subscribe Now"):
-            render_subscription_ui()
-    except:
-        pass
-    
-    return False
+    return True
