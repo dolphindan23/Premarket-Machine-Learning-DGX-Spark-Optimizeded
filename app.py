@@ -899,6 +899,13 @@ tab_options = [
     "💡 Support"
 ]
 
+try:
+    from utils.admin_dashboard import is_admin
+    if is_admin():
+        tab_options.append("🔐 Admin")
+except:
+    pass
+
 old_to_new_tab_mapping = {
     "📚 How to Use": "📚 Quick Start",
     "📡 Live Data Fetch": "📥 Get Data",
@@ -6917,6 +6924,16 @@ elif st.session_state.active_tab == "💡 Support":
         st.markdown("---")
         
         st.info("👋 **New to Discord?** Discord is a free chat platform where communities gather. You can use it in your browser or download the app!")
+
+elif st.session_state.active_tab == "🔐 Admin":
+    try:
+        from utils.admin_dashboard import render_admin_dashboard, is_admin
+        if is_admin():
+            render_admin_dashboard()
+        else:
+            st.error("Access denied. Admin privileges required.")
+    except Exception as e:
+        st.error(f"Error loading admin dashboard: {e}")
 
 st.markdown("---")
 st.markdown("*Built with Streamlit • Powered by TensorFlow & OpenAI*")
