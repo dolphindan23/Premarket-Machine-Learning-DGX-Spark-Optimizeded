@@ -320,6 +320,106 @@ class StripeManager:
         except stripe.error.StripeError as e:
             print(f"Error listing prices: {e}")
             return []
+    
+    def create_token_checkout_session(
+        self,
+        package_key: str,
+        customer_email: str,
+        success_url: str,
+        cancel_url: str,
+        user_id: str,
+        replit_username: Optional[str] = None
+    ) -> Optional[stripe.checkout.Session]:
+        """Create a Stripe Checkout session for token purchase (one-time payment)"""
+        if not self.is_configured():
+            return None
+        
+        from utils.token_manager import TOKEN_PACKAGES
+        
+        package = TOKEN_PACKAGES.get(package_key)
+        if not package:
+            print(f"Invalid token package: {package_key}")
+            return None
+        
+        try:
+            customer_id = None
+            if replit_username:
+                existing = self.search_customer_by_metadata('replit_username', replit_username)
+                if existing:
+                    customer_id = existing.id
+                else:
+                    new_customer = self.create_customer(
+                        email=customer_email,
+                        name=replit_username,
+                        metadata={'replit_username': replit_username}
+                    )
+                    if new_customer:
+                        customer_id = new_customer.id
+            
+            total_tokens = package['tokens'] + package.get('bonus', 0)
+            
+            session_data = {
+                'payment_method_types': ['card'],
+                'line_items': [{
+                    'price_data': {
+                        'currency': 'usd',
+                        'unit_amount': package['price_cents'],
+                        'product_data': {
+                            'name': f"PreMarketML {package['name']}",
+                            'description': f"{total_tokens} compute tokens for ML predictions and analysis",
+                        },
+                    },
+                    'quantity': 1,
+                }],
+                'mode': 'payment',
+                'success_url': success_url,
+                'cancel_url': cancel_url,
+                'metadata': {
+                    'type': 'token_purchase',
+                    'package_key': package_key,
+                    'tokens': str(total_tokens),
+                    'user_id': user_id,
+                    'replit_username': replit_username or ''
+                }
+            }
+            
+            if customer_id:
+                session_data['customer'] = customer_id
+            else:
+                session_data['customer_email'] = customer_email
+            
+            return stripe.checkout.Session.create(**session_data)
+        except stripe.error.StripeError as e:
+            print(f"Error creating token checkout session: {e}")
+            return None
+    
+    def verify_token_purchase(self, session_id: str) -> Optional[Dict[str, Any]]:
+        """Verify a completed token purchase session and return purchase details"""
+        if not self.is_configured():
+            return None
+        
+        try:
+            session = stripe.checkout.Session.retrieve(session_id)
+            
+            if session.payment_status != 'paid':
+                return None
+            
+            metadata = session.metadata or {}
+            if metadata.get('type') != 'token_purchase':
+                return None
+            
+            return {
+                'session_id': session_id,
+                'package_key': metadata.get('package_key'),
+                'tokens': int(metadata.get('tokens', 0)),
+                'user_id': metadata.get('user_id'),
+                'replit_username': metadata.get('replit_username'),
+                'amount_paid': session.amount_total / 100 if session.amount_total else 0,
+                'customer_email': session.customer_details.email if session.customer_details else None
+            }
+        except stripe.error.StripeError as e:
+            print(f"Error verifying token purchase: {e}")
+            return None
 
 
 def get_stripe_manager() -> StripeManager:
@@ -514,3 +614,219 @@ def is_user_authorized(user_email: Optional[str] = None) -> Tuple[bool, str]:
         return True, "subscribed"
     
     return False, "no_subscription"
+
+
+def render_token_purchase_ui():
+    """Render token purchase UI in Streamlit"""
+    from utils.token_manager import (
+        TOKEN_PACKAGES, TOKEN_COSTS, OperationType,
+        get_token_manager, format_token_balance, get_low_balance_warning
+    )
+    from utils.auth import get_replit_user
+    
+    st.subheader("🪙 Compute Tokens")
+    
+    st.markdown("""
+    **Pay-As-You-Go Compute Credits**
+    
+    Tokens power the AI and machine learning features of PreMarketML. Each operation 
+    uses tokens based on its compute intensity. This pay-per-use model means you only 
+    pay for what you use.
+    
+    *Most of the cost goes directly to GPU compute for running advanced ML models 
+    like LSTM neural networks and YOLOv8 pattern detection.*
+    """)
+    
+    user = get_replit_user()
+    if not user:
+        st.info("Please sign in to purchase and use tokens.")
+        return
+    
+    user_id = user.get('id', '')
+    username = user.get('name', '')
+    
+    if not user_id:
+        st.warning("Unable to identify user. Please refresh the page.")
+        return
+    
+    token_manager = get_token_manager()
+    wallet = token_manager.get_or_create_wallet(user_id, username)
+    balance = wallet.get('balance', 0)
+    
+    st.markdown("---")
+    
+    col1, col2, col3 = st.columns(3)
+    with col1:
+        st.metric("Current Balance", format_token_balance(balance))
+    with col2:
+        st.metric("Total Purchased", format_token_balance(wallet.get('total_purchased', 0)))
+    with col3:
+        st.metric("Total Used", format_token_balance(wallet.get('total_spent', 0)))
+    
+    warning = get_low_balance_warning(balance)
+    if warning and balance < 25:
+        if balance <= 0:
+            st.error(warning)
+        else:
+            st.warning(warning)
+    
+    st.markdown("---")
+    st.markdown("### 💳 Buy Token Packages")
+    
+    manager = get_stripe_manager()
+    
+    if not manager.is_configured():
+        st.warning("Payment system is being configured. Please check back later.")
+        return
+    
+    cols = st.columns(3)
+    
+    package_details = [
+        ('starter', '🟢 Starter', 'Best for trying out'),
+        ('standard', '🔵 Standard', 'Most popular'),
+        ('premium', '🟣 Premium', 'Best value'),
+    ]
+    
+    for i, (key, title, subtitle) in enumerate(package_details):
+        pkg = TOKEN_PACKAGES[key]
+        total_tokens = pkg['tokens'] + pkg.get('bonus', 0)
+        price = pkg['price_cents'] / 100
+        per_token = price / total_tokens
+        
+        with cols[i]:
+            st.markdown(f"**{title}**")
+            st.caption(subtitle)
+            st.markdown(f"### ${price:.2f}")
+            st.markdown(f"**{total_tokens:,} tokens**")
+            if pkg.get('bonus', 0) > 0:
+                st.caption(f"Includes {pkg['bonus']} bonus tokens!")
+            st.caption(f"${per_token:.3f} per token")
+            
+            if st.button(f"Buy {pkg['name']}", key=f"buy_{key}", use_container_width=True):
+                domains = os.environ.get('REPLIT_DOMAINS', '').split(',')
+                base_url = f"https://{domains[0]}" if domains else ""
+                
+                customer_email = f"{username}@users.replit.com"
+                
+                session = manager.create_token_checkout_session(
+                    package_key=key,
+                    customer_email=customer_email,
+                    success_url=f"{base_url}?token_purchase=success&session_id={{CHECKOUT_SESSION_ID}}",
+                    cancel_url=f"{base_url}?token_purchase=cancelled",
+                    user_id=user_id,
+                    replit_username=username
+                )
+                
+                if session:
+                    st.markdown(f"[Complete Payment]({session.url})")
+                    st.info("Click the link above to complete your purchase.")
+                else:
+                    st.error("Unable to create checkout session. Please try again.")
+    
+    st.markdown("---")
+    st.markdown("### 📊 Token Costs by Operation")
+    
+    cost_data = [
+        ("Quick Prediction", OperationType.QUICK_PREDICTION, "~30 seconds"),
+        ("Pattern Detection", OperationType.PATTERN_DETECTION, "~3 minutes"),
+        ("AI Agent Call", OperationType.AI_AGENT_CALL, "~1 minute"),
+        ("XGBoost Training", OperationType.XGBOOST_TRAINING, "~5 minutes"),
+        ("Random Forest Training", OperationType.RANDOM_FOREST_TRAINING, "~4 minutes"),
+        ("Full Report", OperationType.FULL_REPORT, "~5 minutes"),
+        ("LSTM Training", OperationType.LSTM_TRAINING, "~15 minutes"),
+        ("GRU Training", OperationType.GRU_TRAINING, "~15 minutes"),
+        ("BiLSTM Training", OperationType.BILSTM_TRAINING, "~18 minutes"),
+        ("Batch Analysis", OperationType.BATCH_ANALYSIS, "~20 minutes"),
+        ("Ensemble Training", OperationType.ENSEMBLE_TRAINING, "~25 minutes"),
+    ]
+    
+    col1, col2 = st.columns(2)
+    
+    for i, (name, op_type, duration) in enumerate(cost_data):
+        cost = TOKEN_COSTS.get(op_type, 0)
+        target_col = col1 if i % 2 == 0 else col2
+        with target_col:
+            st.markdown(f"**{name}**: {cost} tokens ({duration})")
+    
+    st.markdown("---")
+    st.markdown("### 📜 Transaction History")
+    
+    transactions = token_manager.get_transaction_history(user_id, limit=10)
+    
+    if transactions:
+        for tx in transactions:
+            tx_type = tx.get('transaction_type', '')
+            amount = tx.get('amount', 0)
+            desc = tx.get('description', '')
+            created = tx.get('created_at', '')
+            
+            if tx_type == 'credit':
+                icon = "🟢"
+                sign = "+"
+            elif tx_type == 'refund':
+                icon = "🔵"
+                sign = "+"
+            else:
+                icon = "🔴"
+                sign = "-"
+            
+            st.markdown(f"{icon} **{sign}{amount}** - {desc} ({created[:16] if created else 'N/A'})")
+    else:
+        st.info("No transactions yet.")
+
+
+def process_token_purchase_callback():
+    """Process token purchase callback from Stripe checkout"""
+    import streamlit as st
+    
+    query_params = st.query_params
+    
+    if query_params.get('token_purchase') == 'success':
+        session_id = query_params.get('session_id')
+        
+        if session_id:
+            manager = get_stripe_manager()
+            purchase_info = manager.verify_token_purchase(session_id)
+            
+            if purchase_info:
+                from utils.token_manager import get_token_manager
+                
+                token_manager = get_token_manager()
+                user_id = purchase_info.get('user_id')
+                username = purchase_info.get('replit_username', '')
+                tokens = purchase_info.get('tokens', 0)
+                
+                if user_id and tokens > 0:
+                    success, message, new_balance = token_manager.add_tokens(
+                        user_id=user_id,
+                        username=username,
+                        amount=tokens,
+                        description=f"Purchased {purchase_info.get('package_key', 'tokens')} package",
+                        stripe_session_id=session_id
+                    )
+                    
+                    if success:
+                        st.success(f"Successfully added {tokens} tokens to your account!")
+                        st.balloons()
+                        
+                        del st.query_params['token_purchase']
+                        if 'session_id' in st.query_params:
+                            del st.query_params['session_id']
+                        
+                        return True
+            
+            st.warning("Unable to verify purchase. If you were charged, please contact support.")
+        
+        try:
+            del st.query_params['token_purchase']
+        except:
+            pass
+    
+    elif query_params.get('token_purchase') == 'cancelled':
+        st.info("Token purchase was cancelled.")
+        try:
+            del st.query_params['token_purchase']
+        except:
+            pass
+    
+    return False
