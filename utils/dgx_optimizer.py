@@ -260,14 +260,79 @@ def get_uma_allocatable_memory() -> Dict:
     return result
 
 
-def get_optimal_workers() -> int:
+def get_optimal_workers(task_type: str = "io") -> int:
     """
     Determine optimal number of worker threads for DGX Spark.
-    DGX Spark has hybrid architecture with P-cores and E-cores.
-    For I/O bound tasks, we can use more threads than CPU cores.
+    
+    DGX Spark has hybrid architecture organized as two clusters:
+    - Cluster 1: 5 P-cores (Cortex-X925) + 5 E-cores (Cortex-A725)
+    - Cluster 2: 5 P-cores (Cortex-X925) + 5 E-cores (Cortex-A725)
+    
+    Based on: https://docs.nvidia.com/dgx/dgx-spark-porting-guide/optimization.html
+    
+    Args:
+        task_type: "io" for I/O bound tasks (more threads), 
+                   "compute" for CPU-bound (match P-cores),
+                   "mixed" for balanced workloads
+    
+    Returns:
+        Optimal number of worker threads
     """
     cpu_count = os.cpu_count() or 4
-    return min(cpu_count * 2, 32)
+    
+    if IS_DGX_SPARK or IS_ARM64:
+        # DGX Spark specific optimization
+        p_cores = DGX_SPARK_SPECS.get('p_cores', 10)
+        e_cores = DGX_SPARK_SPECS.get('e_cores', 10)
+        
+        if task_type == "io":
+            # I/O bound: use more threads, leverage both P and E cores
+            return min(cpu_count * 2, 40)
+        elif task_type == "compute":
+            # CPU-intensive: focus on P-cores for max performance
+            return p_cores
+        else:  # mixed
+            # Balance across all cores
+            return cpu_count
+    else:
+        # Generic x86_64 optimization
+        if task_type == "io":
+            return min(cpu_count * 2, 32)
+        else:
+            return cpu_count
+
+
+# Cache line size for DGX Spark (ARM64) - 64 bytes
+# Used for memory alignment and avoiding false sharing between cores
+CACHE_LINE_SIZE = 64
+
+def get_optimal_batch_size(data_size: int, element_size: int = 8) -> int:
+    """
+    Calculate optimal batch size for processing, aligned to cache lines.
+    
+    On DGX Spark, cache lines are 64 bytes. Aligning batch boundaries
+    to cache lines helps avoid false sharing between cores in different clusters.
+    
+    Based on: https://docs.nvidia.com/dgx/dgx-spark-porting-guide/optimization.html
+    
+    Args:
+        data_size: Total number of elements to process
+        element_size: Size of each element in bytes (default 8 for float64)
+        
+    Returns:
+        Optimal batch size aligned to cache lines
+    """
+    # Elements per cache line
+    elements_per_cache_line = CACHE_LINE_SIZE // element_size
+    
+    # Target batch size (aim for ~1000 elements minimum for efficiency)
+    target_batch = max(1000, data_size // get_optimal_workers("compute"))
+    
+    # Round up to cache line boundary
+    aligned_batch = ((target_batch + elements_per_cache_line - 1) 
+                     // elements_per_cache_line * elements_per_cache_line)
+    
+    return aligned_batch
 
 
 def process_csv_file(csv_path: Path) -> Optional[Dict]:
@@ -453,6 +518,11 @@ class NASDAQOptimizedProcessor:
     """
     Optimized NASDAQ data processor for DGX Spark GB10.
     Uses parallel I/O and optional GPU acceleration.
+    
+    Optimization strategy based on NVIDIA DGX Spark Porting Guide:
+    - Parallel file I/O leveraging both P-cores and E-cores
+    - Cache-line aligned batch processing to avoid false sharing
+    - Optional GPU acceleration via CuPy/RAPIDS for compute operations
     """
     
     def __init__(self, use_gpu: bool = True, max_workers: Optional[int] = None):
@@ -464,7 +534,8 @@ class NASDAQOptimizedProcessor:
             max_workers: Maximum worker threads (auto-detected if None)
         """
         self.use_gpu = use_gpu and GPU_AVAILABLE
-        self.max_workers = max_workers or get_optimal_workers()
+        # File I/O is I/O bound, so use more workers
+        self.max_workers = max_workers or get_optimal_workers("io")
         self._last_process_time = None
         self._last_file_count = 0
     
@@ -537,3 +608,115 @@ def get_nasdaq_processor(use_gpu: bool = True) -> NASDAQOptimizedProcessor:
     if _processor_instance is None:
         _processor_instance = NASDAQOptimizedProcessor(use_gpu=use_gpu)
     return _processor_instance
+
+
+def get_optimization_summary() -> Dict:
+    """
+    Get a comprehensive summary of DGX Spark optimization status.
+    
+    Useful for diagnostics and verifying optimization configuration.
+    Based on: https://docs.nvidia.com/dgx/dgx-spark-porting-guide/optimization.html
+    
+    Returns:
+        Dict with optimization status and recommendations
+    """
+    uma_info = get_uma_allocatable_memory()
+    gpu_info = get_gpu_info()
+    
+    summary = {
+        'platform': {
+            'architecture': ARCH,
+            'is_dgx_spark': IS_DGX_SPARK,
+            'is_arm64': IS_ARM64,
+            'cpu_cores': os.cpu_count(),
+        },
+        'gpu': {
+            'available': GPU_AVAILABLE,
+            'name': GPU_NAME,
+            'compute_capability': COMPUTE_CAPABILITY,
+            'generation': 'Blackwell' if IS_BLACKWELL else 'Hopper' if IS_HOPPER else 'Ampere' if IS_AMPERE else 'Other',
+            'cuda_version': CUDA_VERSION,
+        },
+        'memory': {
+            'is_uma': uma_info['is_uma'],
+            'available_gb': uma_info['available_memory_gb'],
+            'available_with_swap_gb': uma_info['available_with_swap_gb'],
+            'cuda_reported_gb': uma_info['cuda_reported_gb'],
+        },
+        'acceleration': {
+            'cupy_available': CUPY_AVAILABLE,
+            'cudf_available': CUDF_AVAILABLE,
+            'cuml_available': CUML_AVAILABLE,
+        },
+        'optimization': {
+            'io_workers': get_optimal_workers("io"),
+            'compute_workers': get_optimal_workers("compute"),
+            'cache_line_size': CACHE_LINE_SIZE,
+        },
+        'recommendations': []
+    }
+    
+    # Add recommendations based on current state
+    if IS_DGX_SPARK:
+        if not CUPY_AVAILABLE:
+            summary['recommendations'].append(
+                "Install CuPy for GPU-accelerated numerical operations"
+            )
+        if not CUDF_AVAILABLE:
+            summary['recommendations'].append(
+                "Install RAPIDS cuDF for GPU-accelerated DataFrame operations"
+            )
+        if not CUML_AVAILABLE:
+            summary['recommendations'].append(
+                "Install RAPIDS cuML for GPU-accelerated machine learning"
+            )
+    elif IS_ARM64 and not IS_DGX_SPARK:
+        summary['recommendations'].append(
+            "ARM64 system detected - some DGX Spark optimizations active"
+        )
+    
+    if uma_info['is_uma'] and uma_info['cuda_reported_gb'] < uma_info['available_memory_gb'] * 0.5:
+        summary['recommendations'].append(
+            f"UMA system: {uma_info['available_memory_gb']:.1f}GB available (CUDA reports {uma_info['cuda_reported_gb']:.1f}GB)"
+        )
+    
+    return summary
+
+
+def print_optimization_status():
+    """Print a human-readable optimization status summary."""
+    summary = get_optimization_summary()
+    
+    print("=" * 60)
+    print("DGX Spark Optimization Status")
+    print("=" * 60)
+    
+    print(f"\nPlatform: {summary['platform']['architecture'].upper()}")
+    print(f"DGX Spark Detected: {'Yes' if summary['platform']['is_dgx_spark'] else 'No'}")
+    print(f"CPU Cores: {summary['platform']['cpu_cores']}")
+    
+    print(f"\nGPU: {summary['gpu']['name'] or 'Not available'}")
+    if summary['gpu']['available']:
+        print(f"  Compute Capability: {summary['gpu']['compute_capability']}")
+        print(f"  Generation: {summary['gpu']['generation']}")
+        print(f"  CUDA Version: {summary['gpu']['cuda_version']}")
+    
+    print(f"\nMemory (UMA: {'Yes' if summary['memory']['is_uma'] else 'No'}):")
+    print(f"  Available: {summary['memory']['available_gb']:.1f} GB")
+    print(f"  With Swap: {summary['memory']['available_with_swap_gb']:.1f} GB")
+    
+    print(f"\nAcceleration Libraries:")
+    print(f"  CuPy: {'Available' if summary['acceleration']['cupy_available'] else 'Not installed'}")
+    print(f"  cuDF: {'Available' if summary['acceleration']['cudf_available'] else 'Not installed'}")
+    print(f"  cuML: {'Available' if summary['acceleration']['cuml_available'] else 'Not installed'}")
+    
+    print(f"\nOptimal Workers:")
+    print(f"  I/O Tasks: {summary['optimization']['io_workers']} threads")
+    print(f"  Compute Tasks: {summary['optimization']['compute_workers']} threads")
+    
+    if summary['recommendations']:
+        print("\nRecommendations:")
+        for rec in summary['recommendations']:
+            print(f"  - {rec}")
+    
+    print("=" * 60)
