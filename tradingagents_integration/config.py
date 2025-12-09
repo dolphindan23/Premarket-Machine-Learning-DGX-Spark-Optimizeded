@@ -40,7 +40,7 @@ class TradingAgentsConfig:
         temperature: LLM temperature for creativity (0.0-1.0)
         request_timeout: Timeout for LLM requests in seconds
     """
-    ollama_base_url: str = "https://ollama.croptech.ai"
+    ollama_base_url: str = "http://localhost:11434"  # Default to localhost for security
     deep_think_model: str = RECOMMENDED_DEEP_MODEL
     quick_think_model: str = RECOMMENDED_QUICK_MODEL
     fallback_chain: List[str] = field(default_factory=lambda: FALLBACK_MODEL_CHAIN.copy())
@@ -112,7 +112,7 @@ class TradingAgentsConfig:
     def from_dict(cls, data: Dict) -> "TradingAgentsConfig":
         """Create config from dictionary"""
         return cls(
-            ollama_base_url=data.get("ollama_base_url", "https://ollama.croptech.ai"),
+            ollama_base_url=data.get("ollama_base_url", "http://localhost:11434"),
             deep_think_model=data.get("deep_think_model", RECOMMENDED_DEEP_MODEL),
             quick_think_model=data.get("quick_think_model", RECOMMENDED_QUICK_MODEL),
             fallback_chain=data.get("fallback_chain", FALLBACK_MODEL_CHAIN.copy()),

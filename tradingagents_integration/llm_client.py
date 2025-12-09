@@ -78,7 +78,7 @@ class OllamaClient:
     
     def __init__(
         self,
-        base_url: str = "https://ollama.croptech.ai",
+        base_url: str = "http://localhost:11434",  # Default to localhost for security
         timeout: int = 120,
         api_key: str = "ollama"
     ):

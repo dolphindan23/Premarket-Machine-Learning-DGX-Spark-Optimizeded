@@ -113,3 +113,8 @@ externalPort = 5000
 [[ports]]
 localPort = 46839
 externalPort = 9000
+
+[userenv]
+
+[userenv.shared]
+OLLAMA_TUNNEL_URL = "https://ollama.croptech.ai"
