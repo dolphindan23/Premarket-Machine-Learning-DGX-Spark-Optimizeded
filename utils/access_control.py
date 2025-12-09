@@ -15,7 +15,9 @@ ADMIN_EMAILS = [
     "danielac95@gmail.com"
 ]
 
-ADMIN_USERNAMES = []
+ADMIN_USERNAMES = [
+    "danquevas",
+]
 
 
 class AccessLevel(Enum):
