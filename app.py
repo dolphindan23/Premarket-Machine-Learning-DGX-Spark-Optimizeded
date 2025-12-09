@@ -3019,52 +3019,36 @@ elif st.session_state.active_tab == "🎯 Predictions":
             
             col1, col2 = st.columns(2)
             
+            valid_data_ranges = [
+                "Last Week",
+                "Last 2 Weeks",
+                "Last 30 Days",
+                "Last 60 Days",
+                "Last 100 Days",
+                "Last 200 Days"
+            ]
+            if 'prediction_data_range' in st.session_state and st.session_state.prediction_data_range not in valid_data_ranges:
+                st.session_state.prediction_data_range = "Last 200 Days"
+            
             with col1:
                 data_range = st.selectbox(
                     "📅 Data Range",
-                    [
-                        "Last Week",
-                        "Last 2 Weeks",
-                        "Last 30 Days",
-                        "Last 60 Days",
-                        "Last 100 Days",
-                        "Last 200 Days",
-                        "Year to Date",
-                        "1 Year",
-                        "2 Years",
-                        "5 Years",
-                        "All Data"
-                    ],
-                    index=4,
-                    help="Select how much historical data to use. Less data = faster predictions.",
+                    valid_data_ranges,
+                    index=5,
+                    help="Select how much historical data to use (max 200 days for optimal predictions). Less data = faster predictions.",
                     key='prediction_data_range'
                 )
                 
-                if data_range == "Year to Date":
-                    if 'date' in df.columns:
-                        current_year = pd.Timestamp.now().year
-                        ytd_start = pd.Timestamp(f"{current_year}-01-01")
-                        df_filtered = df[df['date'] >= ytd_start].copy()
-                    else:
-                        df_filtered = df.tail(252).copy()
-                elif data_range == "1 Year":
-                    df_filtered = df.tail(252).copy()
-                elif data_range == "2 Years":
-                    df_filtered = df.tail(504).copy()
-                elif data_range == "5 Years":
-                    df_filtered = df.tail(1260).copy()
-                else:
-                    range_mapping = {
-                        "Last Week": 7,
-                        "Last 2 Weeks": 14,
-                        "Last 30 Days": 30,
-                        "Last 60 Days": 60,
-                        "Last 100 Days": 100,
-                        "Last 200 Days": 200,
-                        "All Data": len(df)
-                    }
-                    num_days = range_mapping[data_range]
-                    df_filtered = df.tail(num_days).copy()
+                range_mapping = {
+                    "Last Week": 7,
+                    "Last 2 Weeks": 14,
+                    "Last 30 Days": 30,
+                    "Last 60 Days": 60,
+                    "Last 100 Days": 100,
+                    "Last 200 Days": 200
+                }
+                num_days = range_mapping[data_range]
+                df_filtered = df.tail(num_days).copy()
                 
                 st.caption(f"Using {len(df_filtered)} days of data")
             
@@ -6424,7 +6408,6 @@ elif st.session_state.active_tab == "📄 Full Report":
         
         if st.button("📄 Generate Report", type="primary", key="generate_report_btn"):
             from utils.report_builder import ReportBuilder
-            from utils.context_manager import ContextManager
             
             with st.spinner("Building your report..."):
                 builder = ReportBuilder()
@@ -6440,18 +6423,16 @@ elif st.session_state.active_tab == "📄 Full Report":
                 pattern_data = None
                 if include_patterns:
                     try:
-                        ctx = ContextManager.get_context(symbol)
-                        if ctx and 'pattern_signals' in ctx:
-                            pattern_data = ctx['pattern_signals']
+                        if 'pattern_signals' in st.session_state:
+                            pattern_data = st.session_state['pattern_signals']
                     except Exception:
                         pass
                 
                 agent_data = None
                 if include_ai:
                     try:
-                        ctx = ContextManager.get_context(symbol)
-                        if ctx and 'agent_analyses' in ctx:
-                            agent_data = ctx['agent_analyses']
+                        if 'agent_analyses' in st.session_state:
+                            agent_data = st.session_state['agent_analyses']
                     except Exception:
                         pass
                 
