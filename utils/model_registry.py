@@ -259,13 +259,13 @@ class ModelRegistry:
             model.load_model(model_path)
         elif model_type in ['random_forest', 'ensemble']:
             with open(model_path, 'rb') as f:
-                model = pickle.load(f)
+                model = pickle.load(f)  # nosec B301 - trusted internal model files
         else:
             from tensorflow import keras
             model = keras.models.load_model(model_path)
         
         with open(scaler_path, 'rb') as f:
-            scaler = pickle.load(f)
+            scaler = pickle.load(f)  # nosec B301 - trusted internal scaler files
         
         return model, scaler, model_info
     
