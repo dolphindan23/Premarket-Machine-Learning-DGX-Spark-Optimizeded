@@ -1023,23 +1023,27 @@ if st.session_state.active_tab == "📚 Quick Start":
             <div style='display: flex; gap: 12px;'>
                 <a href="/__replauth" style="
                     display: inline-block;
-                    background: linear-gradient(135deg, #00ff88, #00aaff);
-                    color: black;
-                    padding: 10px 24px;
-                    font-size: 1rem;
-                    font-weight: bold;
+                    background: #00cc66;
+                    color: #ffffff;
+                    padding: 12px 28px;
+                    font-size: 1.05rem;
+                    font-weight: 700;
                     border-radius: 8px;
                     text-decoration: none;
+                    text-shadow: 0 1px 2px rgba(0,0,0,0.3);
+                    box-shadow: 0 3px 12px rgba(0, 204, 102, 0.4);
                 ">✨ Sign Up Free</a>
                 <a href="/__replauth" style="
                     display: inline-block;
-                    background: linear-gradient(135deg, #ff00ff, #00ffff);
-                    color: black;
-                    padding: 10px 24px;
-                    font-size: 1rem;
-                    font-weight: bold;
+                    background: #9933ff;
+                    color: #ffffff;
+                    padding: 12px 28px;
+                    font-size: 1.05rem;
+                    font-weight: 700;
                     border-radius: 8px;
                     text-decoration: none;
+                    text-shadow: 0 1px 2px rgba(0,0,0,0.3);
+                    box-shadow: 0 3px 12px rgba(153, 51, 255, 0.4);
                 ">🔑 Login</a>
             </div>
         </div>
