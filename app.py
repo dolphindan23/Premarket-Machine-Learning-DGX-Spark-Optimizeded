@@ -5968,7 +5968,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                             
                             batch_id = BatchJobRepository.create_batch(
                                 name=batch_name,
-                                owner=st.session_state.get('user_id'),
+                                owner=None,
                                 config=config
                             )
                             
