@@ -47,16 +47,23 @@ class StripeService:
         """Check if Stripe is properly configured"""
         return self.initialized and HAS_STRIPE
     
-    def create_customer(self, email: str, user_id: int) -> Optional[str]:
-        """Create a Stripe customer"""
+    def create_customer(self, identifier: str, user_id: int) -> Optional[str]:
+        """Create a Stripe customer (can be email or username)"""
         if not self.is_available():
             return None
         
         try:
-            customer = stripe.Customer.create(
-                email=email,
-                metadata={"user_id": str(user_id)}
-            )
+            customer_data = {
+                "metadata": {"user_id": str(user_id)}
+            }
+            
+            if "@" in identifier:
+                customer_data["email"] = identifier
+            else:
+                customer_data["name"] = identifier
+                customer_data["description"] = f"Replit user: {identifier}"
+            
+            customer = stripe.Customer.create(**customer_data)
             return customer.id
         except Exception as e:
             logger.error(f"Failed to create Stripe customer: {e}")
@@ -174,18 +181,22 @@ class StripeService:
 stripe_service = StripeService()
 
 
-def get_or_create_customer(user_id: int, email: str) -> Optional[str]:
-    """Get or create Stripe customer for user"""
-    from utils.auth_manager import AuthManager, get_db_connection
-    
+def get_or_create_customer(user_id: int, identifier: str) -> Optional[str]:
+    """Get or create Stripe customer for user (identifier can be email or username)"""
     try:
         import psycopg2
         from psycopg2.extras import RealDictCursor
     except ImportError:
         return None
     
-    conn = get_db_connection()
-    if not conn:
+    database_url = os.environ.get("DATABASE_URL")
+    if not database_url:
+        return None
+    
+    try:
+        conn = psycopg2.connect(database_url)
+    except Exception as e:
+        logger.error(f"Database connection failed: {e}")
         return None
     
     try:
@@ -196,12 +207,16 @@ def get_or_create_customer(user_id: int, email: str) -> Optional[str]:
             )
             result = cur.fetchone()
             
-            if result and result["stripe_customer_id"]:
+            if result and result.get("stripe_customer_id"):
                 return result["stripe_customer_id"]
             
-            customer_id = stripe_service.create_customer(email, user_id)
+            customer_id = stripe_service.create_customer(identifier, user_id)
             if customer_id:
-                AuthManager.update_stripe_customer_id(user_id, customer_id)
+                cur.execute(
+                    "UPDATE users SET stripe_customer_id = %s WHERE id = %s",
+                    (customer_id, user_id)
+                )
+                conn.commit()
                 return customer_id
             
             return None
