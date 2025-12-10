@@ -3252,7 +3252,14 @@ elif st.session_state.active_tab == "🎯 Predictions":
             """, unsafe_allow_html=True)
             
             if st.button("🔮 Generate Predictions", type="primary", width='stretch', key='generate_predictions_btn'):
-                if 'trained_model' not in st.session_state:
+                pred_user = get_current_user()
+                if not pred_user:
+                    st.error("🔐 Please sign in to make predictions. Go to Account tab or use the sidebar to sign in.")
+                elif not TokenManager.has_sufficient_balance(pred_user["id"], TaskType.ML_PREDICTION):
+                    cost = TokenManager.get_token_cost(TaskType.ML_PREDICTION)
+                    balance = TokenManager.get_balance(pred_user["id"])
+                    st.error(f"🪙 Insufficient tokens! You need {cost} tokens but have {balance}. Go to Account tab to purchase more.")
+                elif 'trained_model' not in st.session_state:
                     st.error("❌ No trained model available. Please train a model first in the Train Model tab.")
                 else:
                     lookback = st.session_state.get('model_config', {}).get('lookback', 60)
@@ -3338,6 +3345,15 @@ elif st.session_state.active_tab == "🎯 Predictions":
                                 'lookback': st.session_state.get('model_config', {}).get('lookback', 60),
                             }
                             log_prediction(symbol, company_name, predictions, metrics, prediction_settings)
+                            
+                            token_result = TokenManager.deduct_tokens(
+                                user_id=pred_user["id"],
+                                task_type=TaskType.ML_PREDICTION,
+                                stock_symbol=symbol,
+                                model_type=model_choice
+                            )
+                            if token_result["success"]:
+                                st.info(f"🪙 {token_result['tokens_used']} tokens used. Balance: {token_result['new_balance']}")
                             
                             current_price = latest['close']
                             predicted_price = latest['predicted_price']
@@ -5194,7 +5210,14 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                 st.rerun()
         
         if run_quick or run_full:
-            if not st.session_state.ollama_config['connected']:
+            agent_user = get_current_user()
+            if not agent_user:
+                st.error("🔐 Please sign in to run AI analysis. Go to Account tab or use the sidebar to sign in.")
+            elif not TokenManager.has_sufficient_balance(agent_user["id"], TaskType.AI_AGENT_ANALYSIS):
+                ai_cost = TokenManager.get_token_cost(TaskType.AI_AGENT_ANALYSIS)
+                ai_balance = TokenManager.get_balance(agent_user["id"])
+                st.error(f"🪙 Insufficient tokens! You need {ai_cost} tokens but have {ai_balance}. Go to Account tab to purchase more.")
+            elif not st.session_state.ollama_config['connected']:
                 st.error("⚠️ Please connect to Ollama first using 'Test Connection'")
             else:
                 st.session_state.analysis_running = True
@@ -5237,6 +5260,14 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                         progress_bar.progress(1.0)
                         
                         if result['status'] == 'success':
+                            quick_token_result = TokenManager.deduct_tokens(
+                                user_id=agent_user["id"],
+                                task_type=TaskType.AI_AGENT_ANALYSIS,
+                                stock_symbol=analysis_symbol
+                            )
+                            if quick_token_result["success"]:
+                                st.info(f"🪙 {quick_token_result['tokens_used']} tokens used. Balance: {quick_token_result['new_balance']}")
+                            
                             st.success(f"✅ Quick analysis complete for {analysis_symbol}")
                             
                             col_r1, col_r2, col_r3 = st.columns(3)
@@ -5265,6 +5296,15 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                             status_text.text("Cancelled")
                         elif result.status == "completed":
                             st.session_state.agent_results = result
+                            
+                            ai_token_result = TokenManager.deduct_tokens(
+                                user_id=agent_user["id"],
+                                task_type=TaskType.AI_AGENT_ANALYSIS,
+                                stock_symbol=analysis_symbol
+                            )
+                            if ai_token_result["success"]:
+                                st.info(f"🪙 {ai_token_result['tokens_used']} tokens used. Balance: {ai_token_result['new_balance']}")
+                            
                             st.success(f"✅ Full analysis complete for {analysis_symbol}")
                             status_text.text("Analysis complete!")
                             
