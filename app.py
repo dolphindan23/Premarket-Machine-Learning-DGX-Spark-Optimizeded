@@ -12,11 +12,7 @@ from utils.csv_cleaner import CSVCleaner
 from utils.data_viz import StockVisualizer
 from utils.prediction_history_db import get_prediction_db
 from tradingagents_integration.analysis_context import ContextManager
-from utils.auth_manager import (
-    init_session_state as init_auth_state, 
-    get_current_user, is_logged_in, login, logout, 
-    AuthManager, render_auth_ui
-)
+from utils.replit_auth import get_current_user, is_logged_in, render_auth_status, render_login_button
 from utils.token_manager import TokenManager, TaskType, TOKEN_COSTS
 
 SUPPORT_EMAIL = "cavemanlabs@outlook.com"
@@ -719,55 +715,45 @@ with st.sidebar:
     st.title("📈 Stock AI Predictor")
     st.markdown("---")
     
-    init_auth_state()
     user = get_current_user()
     
     if user:
+        st.markdown(f"**👤 {user.get('username', 'User')}**")
+        
         balance = TokenManager.get_balance(user["id"])
-        st.markdown(f"**👤 {user['email']}**")
-        st.markdown(f"**🪙 {balance} tokens**")
-        if st.button("🚪 Sign Out", key="sidebar_signout", use_container_width=True):
-            logout()
-            st.rerun()
+        st.markdown(f"### 🪙 {balance} tokens")
+        
+        with st.expander("💳 Buy More Tokens", expanded=False):
+            st.markdown("**Token Packages:**")
+            
+            col1, col2 = st.columns(2)
+            with col1:
+                if st.button("100 tokens\n$9.99", key="buy_starter", use_container_width=True):
+                    st.session_state.pending_package = "starter"
+                    st.session_state.active_workspace = "💳 Account"
+                    st.rerun()
+            with col2:
+                if st.button("500 tokens\n$39.99", key="buy_pro", use_container_width=True):
+                    st.session_state.pending_package = "pro"
+                    st.session_state.active_workspace = "💳 Account"
+                    st.rerun()
+            
+            if st.button("2000 tokens - $99.99", key="buy_power", use_container_width=True):
+                st.session_state.pending_package = "power"
+                st.session_state.active_workspace = "💳 Account"
+                st.rerun()
+        
+        st.markdown("---")
+        st.caption("**Token Costs:**")
+        st.caption("• Quick Predict: 2")
+        st.caption("• ML Predict: 10")
+        st.caption("• Pattern Detect: 15")
+        st.caption("• AI Analysis: 20")
+        st.caption("• ML Training: 25")
     else:
-        with st.expander("🔐 Sign In / Register", expanded=False):
-            auth_tab1, auth_tab2 = st.tabs(["Sign In", "Register"])
-            
-            with auth_tab1:
-                login_email = st.text_input("Email", key="sidebar_login_email")
-                login_password = st.text_input("Password", type="password", key="sidebar_login_password")
-                
-                if st.button("Sign In", key="sidebar_signin_btn", use_container_width=True):
-                    if login_email and login_password:
-                        result = AuthManager.login_user(login_email, login_password)
-                        if result["success"]:
-                            login(result["user"])
-                            st.success("Signed in!")
-                            st.rerun()
-                        else:
-                            st.error(result["error"])
-                    else:
-                        st.error("Enter email and password")
-            
-            with auth_tab2:
-                reg_email = st.text_input("Email", key="sidebar_reg_email")
-                reg_password = st.text_input("Password", type="password", key="sidebar_reg_password")
-                reg_confirm = st.text_input("Confirm Password", type="password", key="sidebar_reg_confirm")
-                
-                if st.button("Create Account", key="sidebar_register_btn", use_container_width=True):
-                    if reg_email and reg_password:
-                        if reg_password != reg_confirm:
-                            st.error("Passwords don't match")
-                        else:
-                            result = AuthManager.register_user(reg_email, reg_password)
-                            if result["success"]:
-                                login(result["user"])
-                                st.success("Account created!")
-                                st.rerun()
-                            else:
-                                st.error(result["error"])
-                    else:
-                        st.error("Fill all fields")
+        st.warning("🔐 **Sign in to access AI features**")
+        render_login_button()
+        st.caption("Sign in with your Replit account to purchase tokens and use premium features.")
     
     st.markdown("---")
     
@@ -5729,43 +5715,17 @@ elif st.session_state.active_tab == "👤 Account":
         st.warning("Please sign in to access your account and purchase tokens.")
         
         st.markdown("---")
-        st.subheader("🔐 Sign In or Create Account")
+        st.subheader("🔐 Sign In with Replit")
         
-        col1, col2 = st.columns(2)
+        st.markdown("""
+        Sign in with your Replit account to:
+        - Purchase tokens for AI predictions
+        - Access ML training and pattern detection
+        - Use multi-agent AI analysis
+        - View your usage history
+        """)
         
-        with col1:
-            st.markdown("### Sign In")
-            acct_login_email = st.text_input("Email", key="acct_login_email")
-            acct_login_password = st.text_input("Password", type="password", key="acct_login_password")
-            
-            if st.button("Sign In", key="acct_signin_btn", use_container_width=True):
-                if acct_login_email and acct_login_password:
-                    result = AuthManager.login_user(acct_login_email, acct_login_password)
-                    if result["success"]:
-                        login(result["user"])
-                        st.success("Signed in!")
-                        st.rerun()
-                    else:
-                        st.error(result["error"])
-        
-        with col2:
-            st.markdown("### Create Account")
-            acct_reg_email = st.text_input("Email", key="acct_reg_email")
-            acct_reg_password = st.text_input("Password", type="password", key="acct_reg_password")
-            acct_reg_confirm = st.text_input("Confirm Password", type="password", key="acct_reg_confirm")
-            
-            if st.button("Create Account", key="acct_register_btn", use_container_width=True):
-                if acct_reg_email and acct_reg_password:
-                    if acct_reg_password != acct_reg_confirm:
-                        st.error("Passwords don't match")
-                    else:
-                        result = AuthManager.register_user(acct_reg_email, acct_reg_password)
-                        if result["success"]:
-                            login(result["user"])
-                            st.success("Account created!")
-                            st.rerun()
-                        else:
-                            st.error(result["error"])
+        render_login_button()
         
         st.markdown("---")
         st.subheader("💎 Token Pricing")
@@ -5840,7 +5800,7 @@ elif st.session_state.active_tab == "👤 Account":
                         if not stripe_service.is_available():
                             st.error("Payment system not configured. Contact support.")
                         else:
-                            customer_id = get_or_create_customer(user["id"], user["email"])
+                            customer_id = get_or_create_customer(user["id"], user.get("username", f"user_{user['id']}"))
                             if customer_id:
                                 base_url = os.environ.get("REPLIT_DOMAINS", "").split(",")[0]
                                 if base_url:
