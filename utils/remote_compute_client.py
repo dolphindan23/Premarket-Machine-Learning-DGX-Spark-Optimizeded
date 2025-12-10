@@ -270,32 +270,46 @@ def get_remote_compute_client() -> RemoteComputeClient:
 
 
 def use_remote_compute() -> bool:
-    """Check if remote compute should be used."""
+    """Check if remote compute should be used (legacy function for backward compat)."""
+    try:
+        from utils.compute_server_registry import get_compute_registry, ServerCapability
+        registry = get_compute_registry()
+        servers = registry.get_servers_for_capability(ServerCapability.ML_TRAINING, only_online=True)
+        if servers:
+            return st.session_state.get("use_remote_compute", True)
+    except ImportError:
+        pass
+    
     client = get_remote_compute_client()
-    
     use_remote = st.session_state.get("use_remote_compute", True)
-    
     return use_remote and client.is_available()
 
 
 def render_remote_compute_status():
-    """Render remote compute status in sidebar."""
-    client = get_remote_compute_client()
-    
-    if not client.is_configured:
-        return
-    
-    with st.sidebar.expander("🖥️ Remote Compute", expanded=False):
-        health = client.check_health()
+    """Render remote compute status in sidebar using new registry system."""
+    try:
+        from utils.compute_server_registry import get_compute_registry, ServerStatus
+        registry = get_compute_registry()
         
-        if health.get("status") == "healthy":
-            st.success("✅ Connected")
-            
-            if health.get("gpu_available"):
-                st.write(f"**GPU:** {health.get('gpu_name', 'Available')}")
-                st.write(f"**CUDA:** {health.get('cuda_version', 'N/A')}")
+        summary = registry.get_status_summary()
+        online = summary["online"]
+        total = summary["total_servers"]
+        
+        if total == 0:
+            return
+        
+        with st.sidebar.expander("🖥️ Remote Compute", expanded=False):
+            if online == total and total > 0:
+                st.success(f"✅ {online}/{total} Servers Online")
+            elif online > 0:
+                st.warning(f"⚠️ {online}/{total} Servers Online")
             else:
-                st.write("**Mode:** CPU")
+                st.error(f"❌ All {total} Servers Offline")
+            
+            for server_info in summary.get("servers", [])[:3]:
+                status_icon = "🟢" if server_info["status"] == "online" else "🔴"
+                gpu_text = f" ({server_info['gpu']})" if server_info.get('gpu') else ""
+                st.caption(f"{status_icon} {server_info['name']}{gpu_text}")
             
             use_remote = st.checkbox(
                 "Use remote compute",
@@ -304,9 +318,36 @@ def render_remote_compute_status():
             )
             st.session_state["use_remote_compute"] = use_remote
             
-        elif health.get("status") == "not_configured":
-            st.info("Not configured")
-            st.write("Set `REMOTE_COMPUTE_URL` and `REMOTE_COMPUTE_TOKEN` to enable.")
-        else:
-            st.error("❌ Unreachable")
-            st.write(f"Error: {health.get('detail', 'Unknown')}")
+            st.caption("[Configure in Settings > Compute Servers]")
+                
+    except ImportError:
+        client = get_remote_compute_client()
+        
+        if not client.is_configured:
+            return
+        
+        with st.sidebar.expander("🖥️ Remote Compute", expanded=False):
+            health = client.check_health()
+            
+            if health.get("status") == "healthy":
+                st.success("✅ Connected")
+                
+                if health.get("gpu_available"):
+                    st.write(f"**GPU:** {health.get('gpu_name', 'Available')}")
+                    st.write(f"**CUDA:** {health.get('cuda_version', 'N/A')}")
+                else:
+                    st.write("**Mode:** CPU")
+                
+                use_remote = st.checkbox(
+                    "Use remote compute",
+                    value=st.session_state.get("use_remote_compute", True),
+                    key="remote_compute_toggle_legacy"
+                )
+                st.session_state["use_remote_compute"] = use_remote
+                
+            elif health.get("status") == "not_configured":
+                st.info("Not configured")
+                st.write("Set `REMOTE_COMPUTE_URL` and `REMOTE_COMPUTE_TOKEN` to enable.")
+            else:
+                st.error("❌ Unreachable")
+                st.write(f"Error: {health.get('detail', 'Unknown')}")
