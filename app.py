@@ -1003,6 +1003,48 @@ st.markdown("---")
 if st.session_state.active_tab == "📚 Quick Start":
     st.header("📚 Quick Start Guide")
     
+    from utils.auth import get_replit_user
+    quick_start_user = get_replit_user()
+    if not quick_start_user:
+        st.markdown("""
+        <div style='background: linear-gradient(135deg, #1a1a2e, #16213e); 
+                    padding: 15px 25px; 
+                    border-radius: 10px; 
+                    border: 1px solid #00ffff;
+                    margin-bottom: 20px;
+                    display: flex;
+                    justify-content: space-between;
+                    align-items: center;
+                    flex-wrap: wrap;
+                    gap: 15px;'>
+            <div style='color: #e0e0e0; font-size: 1.1em;'>
+                🚀 <strong>New to PreMarketML?</strong> Create a free account to get started!
+            </div>
+            <div style='display: flex; gap: 12px;'>
+                <a href="/__replauth" style="
+                    display: inline-block;
+                    background: linear-gradient(135deg, #00ff88, #00aaff);
+                    color: black;
+                    padding: 10px 24px;
+                    font-size: 1rem;
+                    font-weight: bold;
+                    border-radius: 8px;
+                    text-decoration: none;
+                ">✨ Sign Up Free</a>
+                <a href="/__replauth" style="
+                    display: inline-block;
+                    background: linear-gradient(135deg, #ff00ff, #00ffff);
+                    color: black;
+                    padding: 10px 24px;
+                    font-size: 1rem;
+                    font-weight: bold;
+                    border-radius: 8px;
+                    text-decoration: none;
+                ">🔑 Login</a>
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+    
     st.markdown("""
     <div style='background: linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 50%, #16213e 100%); 
                 padding: 25px; 
