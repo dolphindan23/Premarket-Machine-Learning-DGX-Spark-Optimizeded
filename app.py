@@ -2734,6 +2734,18 @@ elif st.session_state.active_tab == "📊 Technical Charts":
             st.caption("⚡ Local DGX Spark GPU-accelerated detection (zero latency)")
             
             if run_analysis:
+                pattern_user = get_current_user()
+                can_run_pattern = True
+                if not pattern_user:
+                    st.error("🔐 Please sign in to run pattern detection. Go to Account tab or use the sidebar to sign in.")
+                    can_run_pattern = False
+                elif not TokenManager.has_sufficient_balance(pattern_user["id"], TaskType.PATTERN_DETECTION):
+                    pd_cost = TokenManager.get_token_cost(TaskType.PATTERN_DETECTION)
+                    pd_balance = TokenManager.get_balance(pattern_user["id"])
+                    st.error(f"🪙 Insufficient tokens! You need {pd_cost} tokens but have {pd_balance}. Go to Account tab to purchase more.")
+                    can_run_pattern = False
+                
+                if can_run_pattern:
                     st.markdown("---")
                     st.markdown("### 🖥️ Analysis Console")
                     
@@ -2768,6 +2780,8 @@ elif st.session_state.active_tab == "📊 Technical Charts":
                     else:
                         chart_img = vision_detector.plotly_to_image(analysis_fig, width, height)
                     
+                    pattern_detections = None
+                    
                     if chart_img is None:
                         log("[ERROR] Chart conversion failed - check kaleido installation")
                         st.error("❌ Failed to convert chart to image")
@@ -2776,8 +2790,6 @@ elif st.session_state.active_tab == "📊 Technical Charts":
                         log("")
                         log("[LOCAL GPU] Running YOLOv8 pattern detection...")
                         log("-" * 60)
-                        
-                        pattern_detections = None
                         
                         if remote_available and use_remote_compute():
                             log("[INFO] Using remote GPU via Cloudflare Tunnel (Jetson Thor)...")
@@ -2843,6 +2855,15 @@ elif st.session_state.active_tab == "📊 Technical Charts":
                         log("=" * 60)
                         log("ANALYSIS COMPLETE")
                         log("=" * 60)
+                        
+                        if pattern_detections.get('success', False):
+                            pd_token_result = TokenManager.deduct_tokens(
+                                user_id=pattern_user["id"],
+                                task_type=TaskType.PATTERN_DETECTION,
+                                stock_symbol=st.session_state.get('ticker', 'UNKNOWN')
+                            )
+                            if pd_token_result["success"]:
+                                st.info(f"🪙 {pd_token_result['tokens_used']} tokens used. Balance: {pd_token_result['new_balance']}")
                         
                         st.markdown("---")
                         st.markdown("### 📊 Detected Patterns")
@@ -3056,6 +3077,18 @@ elif st.session_state.active_tab == "🎯 Predictions":
             """, unsafe_allow_html=True)
             
             if st.button("🚀 Start Training", type="primary", width='stretch', key='start_training_btn'):
+                train_user = get_current_user()
+                can_train = True
+                if not train_user:
+                    st.error("🔐 Please sign in to train ML models. Go to Account tab or use the sidebar to sign in.")
+                    can_train = False
+                elif not TokenManager.has_sufficient_balance(train_user["id"], TaskType.ML_TRAINING):
+                    tr_cost = TokenManager.get_token_cost(TaskType.ML_TRAINING)
+                    tr_balance = TokenManager.get_balance(train_user["id"])
+                    st.error(f"🪙 Insufficient tokens! You need {tr_cost} tokens but have {tr_balance}. Go to Account tab to purchase more.")
+                    can_train = False
+                
+                if can_train:
                     config = {
                         'model_type': selected_model_type,
                         'lstm_units_1': lstm_units_1,
@@ -3091,6 +3124,14 @@ elif st.session_state.active_tab == "🎯 Predictions":
                             st.session_state.model_config = config
                             st.session_state.scaler = trainer.scaler
                             st.session_state.training_backend = 'local'
+                            
+                            tr_token_result = TokenManager.deduct_tokens(
+                                user_id=train_user["id"],
+                                task_type=TaskType.ML_TRAINING,
+                                stock_symbol=st.session_state.get('ticker', 'UNKNOWN')
+                            )
+                            if tr_token_result["success"]:
+                                st.info(f"🪙 {tr_token_result['tokens_used']} tokens used. Balance: {tr_token_result['new_balance']}")
                             
                             st.success("✓ Model trained successfully!")
                             
