@@ -147,17 +147,34 @@ def is_logged_in() -> bool:
     return get_current_user() is not None
 
 
-def render_login_button():
-    """Render the Replit Auth login button using Streamlit HTML component"""
-    login_html = """
-    <div style="text-align: center; padding: 10px;">
-        <script 
-            authed="location.reload()" 
-            src="https://auth.util.repl.co/script.js">
-        </script>
-    </div>
+def render_login_button(style="prominent"):
+    """Render the Replit Auth login button using Streamlit HTML component
+    
+    Args:
+        style: "prominent" for sidebar, "compact" for header menu
     """
-    st.components.v1.html(login_html, height=50)
+    if style == "prominent":
+        login_html = """
+        <div style="text-align: center; padding: 15px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 12px; margin: 10px 0;">
+            <p style="color: white; margin: 0 0 10px 0; font-weight: 600; font-size: 14px;">🔐 Sign in with Replit</p>
+            <script 
+                authed="location.reload()" 
+                src="https://auth.util.repl.co/script.js">
+            </script>
+            <p style="color: rgba(255,255,255,0.8); margin: 10px 0 0 0; font-size: 11px;">Secure • Instant • Free</p>
+        </div>
+        """
+        st.components.v1.html(login_html, height=100)
+    else:
+        login_html = """
+        <div style="text-align: center; padding: 8px;">
+            <script 
+                authed="location.reload()" 
+                src="https://auth.util.repl.co/script.js">
+            </script>
+        </div>
+        """
+        st.components.v1.html(login_html, height=45)
 
 
 def render_auth_status():

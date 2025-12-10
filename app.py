@@ -427,7 +427,42 @@ TERMINAL_CSS = """
 
 st.markdown(TERMINAL_CSS, unsafe_allow_html=True)
 
-# App is completely open - no authentication required
+# Top-right corner menu with sign-in, tokens, and purchase options
+def render_header_menu():
+    """Render the top-right corner dropdown menu with auth and token info"""
+    user = get_current_user()
+    
+    if user:
+        balance = TokenManager.get_balance(user["id"])
+        
+        header_col1, header_col2 = st.columns([0.85, 0.15])
+        with header_col2:
+            with st.popover("⋮", use_container_width=False):
+                st.markdown(f"**👤 {user.get('username', 'User')}**")
+                st.markdown(f"### 🪙 {balance} tokens")
+                st.markdown("---")
+                st.markdown("**Buy Tokens:**")
+                if st.button("💎 100 for $9.99", key="header_buy_starter", use_container_width=True):
+                    st.session_state.pending_package = "starter"
+                    st.session_state.active_workspace = "💳 Account"
+                    st.rerun()
+                if st.button("🚀 500 for $39.99", key="header_buy_pro", use_container_width=True):
+                    st.session_state.pending_package = "pro"
+                    st.session_state.active_workspace = "💳 Account"
+                    st.rerun()
+                if st.button("⚡ 2000 for $99.99", key="header_buy_power", use_container_width=True):
+                    st.session_state.pending_package = "power"
+                    st.session_state.active_workspace = "💳 Account"
+                    st.rerun()
+    else:
+        header_col1, header_col2 = st.columns([0.85, 0.15])
+        with header_col2:
+            with st.popover("⋮", use_container_width=False):
+                st.markdown("**🔐 Sign In**")
+                st.caption("Sign in to access AI features")
+                render_login_button(style="compact")
+
+render_header_menu()
 
 if 'theme' not in st.session_state:
     st.session_state.theme = 'dark'
@@ -751,9 +786,25 @@ with st.sidebar:
         st.caption("• AI Analysis: 20")
         st.caption("• ML Training: 25")
     else:
-        st.warning("🔐 **Sign in to access AI features**")
-        render_login_button()
-        st.caption("Sign in with your Replit account to purchase tokens and use premium features.")
+        st.markdown("""
+        <div style="background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); 
+                    border: 1px solid #667eea; border-radius: 12px; padding: 15px; margin: 10px 0;">
+            <p style="color: #e0e0e0; text-align: center; margin: 0 0 5px 0; font-size: 14px;">
+                🔐 <strong>Sign in to unlock AI features</strong>
+            </p>
+            <p style="color: #888; text-align: center; margin: 0; font-size: 11px;">
+                ML Training • Predictions • Pattern Detection
+            </p>
+        </div>
+        """, unsafe_allow_html=True)
+        render_login_button(style="prominent")
+        st.markdown("""
+        <div style="text-align: center; padding: 5px 0;">
+            <p style="color: #888; font-size: 11px; margin: 0;">
+                ✨ Sign in with Replit • No password needed
+            </p>
+        </div>
+        """, unsafe_allow_html=True)
     
     st.markdown("---")
     
