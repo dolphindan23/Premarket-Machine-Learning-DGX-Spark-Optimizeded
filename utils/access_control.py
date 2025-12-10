@@ -15,6 +15,8 @@ ADMIN_EMAILS = [
     "danielac95@gmail.com"
 ]
 
+SUPPORT_EMAIL = "cavemanlabs@outlook.com"
+
 ADMIN_USERNAMES = [
     "danquevas",
 ]

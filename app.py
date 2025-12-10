@@ -12,7 +12,7 @@ from utils.csv_cleaner import CSVCleaner
 from utils.data_viz import StockVisualizer
 from utils.prediction_history_db import get_prediction_db
 # Authorization gates removed - app is open to all visitors, tokens required for operations only
-from utils.access_control import require_paid_access
+from utils.access_control import require_paid_access, SUPPORT_EMAIL
 from tradingagents_integration.analysis_context import ContextManager
 
 @st.cache_resource(show_spinner=False)
@@ -1072,6 +1072,11 @@ if st.session_state.active_tab == "📚 Quick Start":
         
         **Confidence:** Higher confidence % = more reliable prediction
         """)
+        
+    
+    st.markdown("---")
+    st.subheader("📧 Need Help?")
+    st.info(f"**Contact Support:** {SUPPORT_EMAIL}")
     
     st.markdown("---")
     st.subheader("🪙 Token Credit System")
@@ -1158,10 +1163,14 @@ if st.session_state.active_tab == "📚 Quick Start":
             if i + j < len(display_gallery):
                 img_path, title, desc = display_gallery[i + j]
                 with col:
+                    st.markdown("""
+                    <div style='border: 2px solid #555; border-radius: 8px; padding: 5px; margin-bottom: 10px; background: #1a1a1a;'>
+                    """, unsafe_allow_html=True)
                     try:
-                        st.image(img_path, caption=f"{title}: {desc}", width='stretch')
+                        st.image(img_path, caption=f"{title}: {desc}", use_container_width=True)
                     except Exception:
                         st.info(f"Screenshot: {title}")
+                    st.markdown("</div>", unsafe_allow_html=True)
 
 elif st.session_state.active_tab == "🌍 Market Overview":
     st.header("🌍 Market Overview")
@@ -6791,6 +6800,9 @@ elif st.session_state.active_tab == "📄 Full Report":
 
 elif st.session_state.active_tab == "💡 Support":
     st.header("💡 Support & Community")
+    
+    st.info(f"📧 **Need Help?** Contact us at: **{SUPPORT_EMAIL}**")
+    
     st.markdown("---")
     
     support_options = ["💝 Support Project", "👥 Community"]
