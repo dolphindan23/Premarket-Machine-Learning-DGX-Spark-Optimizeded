@@ -156,7 +156,7 @@ def render_login_button():
 
 
 def render_user_menu():
-    """Render user info in sidebar if logged in."""
+    """Render user info in sidebar if logged in, or login/signup buttons if not."""
     user = get_replit_user()
     
     if is_dev_mode() and not user:
@@ -211,6 +211,58 @@ def render_user_menu():
                 <div>
                     <div style="color: #e0e0e0; font-weight: bold;">{user['name']}</div>
                     <div style="color: {access_color}; font-size: 0.8rem;">{access_type}</div>
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+            
+            st.markdown("""
+            <div style="text-align: center; margin-top: 10px;">
+                <a href="/__replauth/logout" style="
+                    display: inline-block;
+                    background: linear-gradient(135deg, #333, #444);
+                    color: #e0e0e0;
+                    padding: 8px 20px;
+                    font-size: 0.9rem;
+                    font-weight: bold;
+                    border-radius: 6px;
+                    text-decoration: none;
+                    border: 1px solid #555;
+                ">🚪 Logout</a>
+            </div>
+            """, unsafe_allow_html=True)
+    else:
+        with st.sidebar:
+            st.markdown("---")
+            st.markdown("""
+            <div style="
+                background: linear-gradient(135deg, #1a1a1a, #2a2a2a);
+                border: 1px solid #555;
+                border-radius: 8px;
+                padding: 15px;
+                text-align: center;
+            ">
+                <div style="color: #e0e0e0; font-weight: bold; margin-bottom: 10px;">👤 Not logged in</div>
+                <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
+                    <a href="/__replauth" style="
+                        display: inline-block;
+                        background: linear-gradient(135deg, #ff00ff, #00ffff);
+                        color: black;
+                        padding: 8px 16px;
+                        font-size: 0.9rem;
+                        font-weight: bold;
+                        border-radius: 6px;
+                        text-decoration: none;
+                    ">🔑 Login</a>
+                    <a href="/__replauth" style="
+                        display: inline-block;
+                        background: linear-gradient(135deg, #00ff88, #00aaff);
+                        color: black;
+                        padding: 8px 16px;
+                        font-size: 0.9rem;
+                        font-weight: bold;
+                        border-radius: 6px;
+                        text-decoration: none;
+                    ">✨ Sign Up</a>
                 </div>
             </div>
             """, unsafe_allow_html=True)
