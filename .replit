@@ -2,11 +2,40 @@ modules = ["python-3.11"]
 
 [nix]
 channel = "stable-25_05"
-packages = ["cairo", "chromium", "ffmpeg-full", "freetype", "geckodriver", "ghostscript", "glibcLocales", "gobject-introspection", "gtk3", "lcms2", "libGL", "libGLU", "libimagequant", "libjpeg", "libtiff", "libwebp", "libxcrypt", "openjpeg", "pkg-config", "qhull", "tcl", "tcpdump", "tk", "zlib"]
+packages = [
+  "cairo",
+  "chromium",
+  "ffmpeg-full",
+  "freetype",
+  "geckodriver",
+  "ghostscript",
+  "glibcLocales",
+  "gobject-introspection",
+  "gtk3",
+  "lcms2",
+  "libGL",
+  "libGLU",
+  "libimagequant",
+  "libjpeg",
+  "libtiff",
+  "libwebp",
+  "libxcrypt",
+  "openjpeg",
+  "pkg-config",
+  "qhull",
+  "tcl",
+  "tcpdump",
+  "tk",
+  "zlib",
+]
 
 [deployment]
 deploymentTarget = "autoscale"
 run = ["streamlit", "run", "app.py", "--server.port", "5000"]
+
+[auth]
+pageEnabled = true
+buttonEnabled = true
 
 [agent]
 integrations = ["python_openai_ai_integrations:1.0.0"]
