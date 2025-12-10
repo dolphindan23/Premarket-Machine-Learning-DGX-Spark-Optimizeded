@@ -12,6 +12,12 @@ from utils.csv_cleaner import CSVCleaner
 from utils.data_viz import StockVisualizer
 from utils.prediction_history_db import get_prediction_db
 from tradingagents_integration.analysis_context import ContextManager
+from utils.auth_manager import (
+    init_session_state as init_auth_state, 
+    get_current_user, is_logged_in, login, logout, 
+    AuthManager, render_auth_ui
+)
+from utils.token_manager import TokenManager, TaskType, TOKEN_COSTS
 
 SUPPORT_EMAIL = "cavemanlabs@outlook.com"
 
@@ -713,6 +719,58 @@ with st.sidebar:
     st.title("📈 Stock AI Predictor")
     st.markdown("---")
     
+    init_auth_state()
+    user = get_current_user()
+    
+    if user:
+        balance = TokenManager.get_balance(user["id"])
+        st.markdown(f"**👤 {user['email']}**")
+        st.markdown(f"**🪙 {balance} tokens**")
+        if st.button("🚪 Sign Out", key="sidebar_signout", use_container_width=True):
+            logout()
+            st.rerun()
+    else:
+        with st.expander("🔐 Sign In / Register", expanded=False):
+            auth_tab1, auth_tab2 = st.tabs(["Sign In", "Register"])
+            
+            with auth_tab1:
+                login_email = st.text_input("Email", key="sidebar_login_email")
+                login_password = st.text_input("Password", type="password", key="sidebar_login_password")
+                
+                if st.button("Sign In", key="sidebar_signin_btn", use_container_width=True):
+                    if login_email and login_password:
+                        result = AuthManager.login_user(login_email, login_password)
+                        if result["success"]:
+                            login(result["user"])
+                            st.success("Signed in!")
+                            st.rerun()
+                        else:
+                            st.error(result["error"])
+                    else:
+                        st.error("Enter email and password")
+            
+            with auth_tab2:
+                reg_email = st.text_input("Email", key="sidebar_reg_email")
+                reg_password = st.text_input("Password", type="password", key="sidebar_reg_password")
+                reg_confirm = st.text_input("Confirm Password", type="password", key="sidebar_reg_confirm")
+                
+                if st.button("Create Account", key="sidebar_register_btn", use_container_width=True):
+                    if reg_email and reg_password:
+                        if reg_password != reg_confirm:
+                            st.error("Passwords don't match")
+                        else:
+                            result = AuthManager.register_user(reg_email, reg_password)
+                            if result["success"]:
+                                login(result["user"])
+                                st.success("Account created!")
+                                st.rerun()
+                            else:
+                                st.error(result["error"])
+                    else:
+                        st.error("Fill all fields")
+    
+    st.markdown("---")
+    
     theme_toggle = st.toggle("Dark Mode", value=st.session_state.theme == 'dark', key='theme_toggle')
     if theme_toggle != (st.session_state.theme == 'dark'):
         st.session_state.theme = 'dark' if theme_toggle else 'light'
@@ -885,6 +943,7 @@ tab_options = [
     "🤖 AI Agents",
     "📦 Batch Lab",
     "📄 Full Report",
+    "👤 Account",
     "⚙️ Settings",
     "💡 Support"
 ]
@@ -5579,6 +5638,189 @@ elif st.session_state.active_tab == "🤖 AI Agents":
         | **Remote Ollama** | Private, no API costs | Requires tunnel setup |
         | **Local Ollama** | Fully offline | Requires local GPU |
         """)
+
+elif st.session_state.active_tab == "👤 Account":
+    st.header("👤 Account & Tokens")
+    
+    user = get_current_user()
+    
+    if not user:
+        st.warning("Please sign in to access your account and purchase tokens.")
+        
+        st.markdown("---")
+        st.subheader("🔐 Sign In or Create Account")
+        
+        col1, col2 = st.columns(2)
+        
+        with col1:
+            st.markdown("### Sign In")
+            acct_login_email = st.text_input("Email", key="acct_login_email")
+            acct_login_password = st.text_input("Password", type="password", key="acct_login_password")
+            
+            if st.button("Sign In", key="acct_signin_btn", use_container_width=True):
+                if acct_login_email and acct_login_password:
+                    result = AuthManager.login_user(acct_login_email, acct_login_password)
+                    if result["success"]:
+                        login(result["user"])
+                        st.success("Signed in!")
+                        st.rerun()
+                    else:
+                        st.error(result["error"])
+        
+        with col2:
+            st.markdown("### Create Account")
+            acct_reg_email = st.text_input("Email", key="acct_reg_email")
+            acct_reg_password = st.text_input("Password", type="password", key="acct_reg_password")
+            acct_reg_confirm = st.text_input("Confirm Password", type="password", key="acct_reg_confirm")
+            
+            if st.button("Create Account", key="acct_register_btn", use_container_width=True):
+                if acct_reg_email and acct_reg_password:
+                    if acct_reg_password != acct_reg_confirm:
+                        st.error("Passwords don't match")
+                    else:
+                        result = AuthManager.register_user(acct_reg_email, acct_reg_password)
+                        if result["success"]:
+                            login(result["user"])
+                            st.success("Account created!")
+                            st.rerun()
+                        else:
+                            st.error(result["error"])
+        
+        st.markdown("---")
+        st.subheader("💎 Token Pricing")
+        st.markdown("Tokens are used for AI-powered predictions and analysis. Sign in to purchase.")
+        
+        packages = TokenManager.get_packages()
+        if packages:
+            pkg_cols = st.columns(len(packages))
+            for i, pkg in enumerate(packages):
+                with pkg_cols[i]:
+                    st.markdown(f"""
+                    <div style='background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); 
+                                padding: 20px; border-radius: 12px; border: 2px solid #ff00ff;
+                                text-align: center;'>
+                        <div style='color: #ff00ff; font-size: 1.4em; font-weight: bold;'>{pkg.name}</div>
+                        <div style='color: #00ffff; font-size: 2em; margin: 10px 0;'>{pkg.tokens}</div>
+                        <div style='color: #e0e0e0;'>tokens</div>
+                        <div style='color: #00ff41; font-size: 1.5em; margin: 15px 0;'>{pkg.price_display}</div>
+                        <div style='color: #888;'>{pkg.per_token_cost}/token</div>
+                    </div>
+                    """, unsafe_allow_html=True)
+    
+    else:
+        wallet = TokenManager.get_wallet_info(user["id"])
+        balance = wallet["balance"] if wallet else 0
+        total_purchased = wallet["total_purchased"] if wallet else 0
+        total_used = wallet["total_used"] if wallet else 0
+        
+        col_balance, col_stats = st.columns([1, 2])
+        
+        with col_balance:
+            st.markdown(f"""
+            <div style='background: linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 100%); 
+                        padding: 30px; border-radius: 12px; border: 2px solid #00ff41;
+                        text-align: center;'>
+                <div style='color: #e0e0e0; font-size: 1.1em;'>Current Balance</div>
+                <div style='color: #00ff41; font-size: 3em; font-weight: bold;'>{balance}</div>
+                <div style='color: #888;'>tokens</div>
+            </div>
+            """, unsafe_allow_html=True)
+        
+        with col_stats:
+            stat_cols = st.columns(2)
+            with stat_cols[0]:
+                st.metric("Total Purchased", f"{total_purchased} tokens")
+            with stat_cols[1]:
+                st.metric("Total Used", f"{total_used} tokens")
+        
+        st.markdown("---")
+        st.subheader("🛒 Buy More Tokens")
+        
+        packages = TokenManager.get_packages()
+        if packages:
+            pkg_cols = st.columns(len(packages))
+            for i, pkg in enumerate(packages):
+                with pkg_cols[i]:
+                    st.markdown(f"""
+                    <div style='background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); 
+                                padding: 20px; border-radius: 12px; border: 2px solid #ff00ff;
+                                text-align: center; margin-bottom: 10px;'>
+                        <div style='color: #ff00ff; font-size: 1.4em; font-weight: bold;'>{pkg.name}</div>
+                        <div style='color: #00ffff; font-size: 2em; margin: 10px 0;'>{pkg.tokens}</div>
+                        <div style='color: #e0e0e0;'>tokens</div>
+                        <div style='color: #00ff41; font-size: 1.5em; margin: 15px 0;'>{pkg.price_display}</div>
+                        <div style='color: #888;'>{pkg.per_token_cost}/token</div>
+                    </div>
+                    """, unsafe_allow_html=True)
+                    
+                    if st.button(f"Buy {pkg.name}", key=f"buy_pkg_{pkg.id}", use_container_width=True):
+                        from utils.stripe_service import stripe_service, get_or_create_customer
+                        
+                        if not stripe_service.is_available():
+                            st.error("Payment system not configured. Contact support.")
+                        else:
+                            customer_id = get_or_create_customer(user["id"], user["email"])
+                            if customer_id:
+                                base_url = os.environ.get("REPLIT_DOMAINS", "").split(",")[0]
+                                if base_url:
+                                    success_url = f"https://{base_url}/?payment=success"
+                                    cancel_url = f"https://{base_url}/?payment=cancelled"
+                                else:
+                                    success_url = "/?payment=success"
+                                    cancel_url = "/?payment=cancelled"
+                                
+                                session = stripe_service.create_checkout_session(
+                                    customer_id=customer_id,
+                                    package_name=pkg.name,
+                                    tokens=pkg.tokens,
+                                    price_cents=pkg.price_cents,
+                                    user_id=user["id"],
+                                    success_url=success_url,
+                                    cancel_url=cancel_url
+                                )
+                                
+                                if session and session.get("url"):
+                                    st.markdown(f"[Click here to complete payment]({session['url']})")
+                                else:
+                                    st.error("Failed to create checkout session")
+                            else:
+                                st.error("Failed to set up payment. Try again.")
+        
+        st.markdown("---")
+        st.subheader("💰 Token Costs")
+        
+        cost_data = []
+        for task_type, cost in TOKEN_COSTS.items():
+            cost_data.append({
+                "Task": task_type.value.replace("_", " ").title(),
+                "Tokens": cost
+            })
+        
+        import pandas as pd
+        cost_df = pd.DataFrame(cost_data)
+        st.dataframe(cost_df, use_container_width=True, hide_index=True)
+        
+        st.markdown("---")
+        st.subheader("📜 Transaction History")
+        
+        transactions = TokenManager.get_transaction_history(user["id"], limit=20)
+        
+        if transactions:
+            for tx in transactions:
+                delta = tx["delta"]
+                icon = "➕" if delta > 0 else "➖"
+                color = "#00ff41" if delta > 0 else "#ff4444"
+                
+                col1, col2, col3 = st.columns([1, 2, 1])
+                with col1:
+                    st.markdown(f"<span style='color: {color}; font-size: 1.2em;'>{icon} {abs(delta)} tokens</span>", 
+                               unsafe_allow_html=True)
+                with col2:
+                    st.caption(tx.get("description", tx["reason"]))
+                with col3:
+                    st.caption(tx["created_at"].strftime("%Y-%m-%d %H:%M") if tx["created_at"] else "")
+        else:
+            st.info("No transactions yet. Purchase tokens to get started!")
 
 elif st.session_state.active_tab == "⚙️ Settings":
     st.header("⚙️ Settings")
