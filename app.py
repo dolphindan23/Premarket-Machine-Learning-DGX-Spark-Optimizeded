@@ -5455,10 +5455,10 @@ elif st.session_state.active_tab == "🤖 AI Agents":
             st.caption("💡 **Tip:** The exported file includes a 'Prediction Influence' section that documents whether ML predictions were used.")
     
     elif st.session_state.agents_subtab == "🔧 LLM Settings":
-        st.subheader("🔧 LLM Backend Configuration (Admin Only)")
+        st.subheader("🔧 LLM Backend Configuration")
         st.markdown("""
-        **Admin Control Panel** - Switch between different AI backends for testing.
-        Regular users automatically use OpenAI for best reliability.
+        **Backend Settings** - Switch between different AI backends for analysis.
+        OpenAI is recommended for best reliability.
         """)
         
         st.markdown("---")
@@ -5520,8 +5520,8 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                 st.warning("⚠️ OpenAI API key not found. Configure it in Settings > API Keys.")
         
         elif selected_backend == 'ollama_remote':
-            st.markdown("### 🌐 Remote Ollama (Admin Testing)")
-            st.warning("⚠️ **Admin Only** - This connects to your private Cloudflare tunnel.")
+            st.markdown("### 🌐 Remote Ollama (Cloudflare Tunnel)")
+            st.info("🔗 This connects to your private Cloudflare tunnel for GPU-accelerated inference.")
             
             st.info(f"**Tunnel URL:** `{tunnel_url}`")
             st.session_state.ollama_config['server_url'] = tunnel_url
