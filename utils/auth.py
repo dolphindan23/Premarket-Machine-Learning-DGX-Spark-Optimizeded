@@ -245,23 +245,27 @@ def render_user_menu():
                 <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
                     <a href="/__replauth" style="
                         display: inline-block;
-                        background: linear-gradient(135deg, #ff00ff, #00ffff);
-                        color: black;
-                        padding: 8px 16px;
-                        font-size: 0.9rem;
-                        font-weight: bold;
+                        background: #9933ff;
+                        color: #ffffff;
+                        padding: 10px 18px;
+                        font-size: 0.95rem;
+                        font-weight: 700;
                         border-radius: 6px;
                         text-decoration: none;
+                        text-shadow: 0 1px 2px rgba(0,0,0,0.3);
+                        box-shadow: 0 2px 8px rgba(153, 51, 255, 0.4);
                     ">🔑 Login</a>
                     <a href="/__replauth" style="
                         display: inline-block;
-                        background: linear-gradient(135deg, #00ff88, #00aaff);
-                        color: black;
-                        padding: 8px 16px;
-                        font-size: 0.9rem;
-                        font-weight: bold;
+                        background: #00cc66;
+                        color: #ffffff;
+                        padding: 10px 18px;
+                        font-size: 0.95rem;
+                        font-weight: 700;
                         border-radius: 6px;
                         text-decoration: none;
+                        text-shadow: 0 1px 2px rgba(0,0,0,0.3);
+                        box-shadow: 0 2px 8px rgba(0, 204, 102, 0.4);
                     ">✨ Sign Up</a>
                 </div>
             </div>
