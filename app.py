@@ -5585,7 +5585,7 @@ elif st.session_state.active_tab == "⚙️ Settings":
     st.markdown("Configure API keys and application settings for your local installation.")
     st.markdown("---")
     
-    settings_options = ["🔑 API Keys", "🖥️ System Status"]
+    settings_options = ["🔑 API Keys", "🖥️ Compute Servers", "🖥️ System Status"]
     settings_index = settings_options.index(st.session_state.settings_subtab) if st.session_state.settings_subtab in settings_options else 0
     selected_settings = st.radio(
         "Settings Options",
@@ -5602,6 +5602,182 @@ elif st.session_state.active_tab == "⚙️ Settings":
     if st.session_state.settings_subtab == "🔑 API Keys":
         from utils.settings_manager import render_settings_ui
         render_settings_ui()
+    
+    elif st.session_state.settings_subtab == "🖥️ Compute Servers":
+        st.subheader("🖥️ Remote Compute Server Management")
+        st.markdown("Configure and monitor remote GPU servers for ML training, pattern detection, and LLM inference.")
+        st.markdown("---")
+        
+        from utils.compute_server_registry import (
+            get_compute_registry, ComputeServer, ServerCapability, ServerStatus
+        )
+        
+        registry = get_compute_registry()
+        
+        if st.button("🔄 Refresh All Servers"):
+            with st.spinner("Checking server health..."):
+                registry.refresh_all_health()
+            st.rerun()
+        
+        with st.expander("➕ Add New Server", expanded=False):
+            new_server_name = st.text_input("Server Name", placeholder="My GPU Server", key="new_server_name")
+            new_server_url = st.text_input("Server URL", placeholder="https://my-server.example.com", key="new_server_url")
+            new_server_token = st.text_input("API Token (optional)", type="password", key="new_server_token")
+            new_server_desc = st.text_input("Description", placeholder="i7-14700K + RTX 4500", key="new_server_desc")
+            
+            cap_options = {
+                "ML Training": ServerCapability.ML_TRAINING,
+                "ML Prediction": ServerCapability.ML_PREDICTION,
+                "YOLOv8 Pattern Detection": ServerCapability.YOLOV8_DETECTION,
+                "Ollama LLM": ServerCapability.OLLAMA_LLM
+            }
+            selected_caps = st.multiselect(
+                "Capabilities",
+                list(cap_options.keys()),
+                default=["ML Training", "ML Prediction"],
+                key="new_server_caps"
+            )
+            
+            new_priority = st.slider("Priority (lower = preferred)", 1, 10, 5, key="new_server_priority")
+            
+            if st.button("💾 Save Server", use_container_width=True):
+                if new_server_name and new_server_url:
+                    server_id = new_server_name.lower().replace(" ", "_").replace("-", "_")
+                    new_server = ComputeServer(
+                        id=server_id,
+                        name=new_server_name,
+                        base_url=new_server_url,
+                        api_token=new_server_token,
+                        description=new_server_desc,
+                        capabilities=[cap_options[c] for c in selected_caps],
+                        priority=new_priority
+                    )
+                    registry.add_server(new_server)
+                    st.success(f"✅ Added server: {new_server_name}")
+                    st.rerun()
+                else:
+                    st.error("Name and URL are required")
+        
+        st.markdown("### 📡 Registered Servers")
+        
+        servers = registry.get_all_servers()
+        if not servers:
+            st.info("No compute servers configured. Add a server or configure via environment variables.")
+            st.markdown("""
+            **Environment Variables:**
+            - `OLLAMA_TUNNEL_URL` - Cloudflare tunnel to Ollama server
+            - `REMOTE_COMPUTE_URL` + `REMOTE_COMPUTE_TOKEN` - ML training server
+            - `COMPUTE_SERVER_1_URL`, `COMPUTE_SERVER_1_TOKEN`, `COMPUTE_SERVER_1_NAME` - Additional servers
+            """)
+        else:
+            for server in servers:
+                status_icon = {
+                    ServerStatus.ONLINE: "🟢",
+                    ServerStatus.OFFLINE: "🔴",
+                    ServerStatus.DEGRADED: "🟡",
+                    ServerStatus.UNKNOWN: "⚪"
+                }.get(server.status, "⚪")
+                
+                with st.expander(f"{status_icon} **{server.name}** - {server.base_url}", expanded=False):
+                    col1, col2, col3 = st.columns(3)
+                    
+                    with col1:
+                        st.markdown("**Status**")
+                        if server.status == ServerStatus.ONLINE:
+                            st.success("Online")
+                            if server.response_time_ms:
+                                st.caption(f"Response: {server.response_time_ms:.0f}ms")
+                        elif server.status == ServerStatus.OFFLINE:
+                            st.error("Offline")
+                            if server.last_error:
+                                st.caption(f"Error: {server.last_error}")
+                        elif server.status == ServerStatus.DEGRADED:
+                            st.warning("Degraded")
+                        else:
+                            st.info("Unknown")
+                        
+                        if server.last_health_check:
+                            st.caption(f"Last check: {server.last_health_check.strftime('%H:%M:%S')}")
+                    
+                    with col2:
+                        st.markdown("**Capabilities**")
+                        for cap in server.capabilities:
+                            cap_icons = {
+                                ServerCapability.ML_TRAINING: "🧠 ML Training",
+                                ServerCapability.ML_PREDICTION: "🔮 ML Prediction",
+                                ServerCapability.YOLOV8_DETECTION: "📊 Pattern Detection",
+                                ServerCapability.OLLAMA_LLM: "🤖 LLM (Ollama)"
+                            }
+                            st.caption(cap_icons.get(cap, cap.value))
+                        
+                        st.markdown(f"**Priority:** {server.priority}")
+                    
+                    with col3:
+                        st.markdown("**GPU Info**")
+                        if server.gpu_info:
+                            st.caption(f"GPU: {server.gpu_info.name}")
+                            st.caption(f"Memory: {server.gpu_info.memory_free_gb:.1f}GB free / {server.gpu_info.memory_total_gb:.1f}GB")
+                            if server.gpu_info.cuda_version:
+                                st.caption(f"CUDA: {server.gpu_info.cuda_version}")
+                        elif server.ollama_models:
+                            st.caption(f"Ollama Models: {len(server.ollama_models)}")
+                            if server.ollama_models[:3]:
+                                st.caption(", ".join(server.ollama_models[:3]))
+                        else:
+                            st.caption("No GPU info available")
+                    
+                    st.markdown("---")
+                    col_test, col_edit, col_delete = st.columns(3)
+                    
+                    with col_test:
+                        if st.button(f"🔌 Test", key=f"test_{server.id}", use_container_width=True):
+                            with st.spinner("Testing connection..."):
+                                health = registry.check_server_health(server)
+                                if health["status"] == ServerStatus.ONLINE:
+                                    st.success("✅ Connection successful!")
+                                else:
+                                    st.error(f"❌ Failed: {health.get('error', 'Unknown error')}")
+                    
+                    with col_edit:
+                        new_priority = st.number_input(
+                            "Priority", 
+                            min_value=1, 
+                            max_value=10, 
+                            value=server.priority,
+                            key=f"priority_{server.id}"
+                        )
+                        if new_priority != server.priority:
+                            registry.update_server(server.id, priority=new_priority)
+                            st.rerun()
+                    
+                    with col_delete:
+                        if st.button(f"🗑️ Remove", key=f"delete_{server.id}", use_container_width=True):
+                            registry.remove_server(server.id)
+                            st.success(f"Removed {server.name}")
+                            st.rerun()
+        
+        st.markdown("---")
+        st.markdown("### 📊 Routing Summary")
+        
+        from utils.task_router import get_task_router, TaskType
+        router = get_task_router()
+        
+        task_info = [
+            ("ML Training (LSTM/GRU)", TaskType.ML_TRAIN_LSTM),
+            ("ML Prediction", TaskType.ML_PREDICT),
+            ("Pattern Detection", TaskType.PATTERN_DETECT),
+            ("LLM Chat", TaskType.LLM_CHAT)
+        ]
+        
+        for task_name, task_type in task_info:
+            info = router.get_routing_info(task_type)
+            server_name = info.get("selected_server") or "Local (fallback)"
+            server_count = len(info.get("available_servers", []))
+            
+            if server_count > 0:
+                st.success(f"**{task_name}:** {server_name} ({server_count} available)")
+            else:
+                st.warning(f"**{task_name}:** {server_name}")
     
     elif st.session_state.settings_subtab == "🖥️ System Status":
         st.subheader("🖥️ DGX Spark System Status")

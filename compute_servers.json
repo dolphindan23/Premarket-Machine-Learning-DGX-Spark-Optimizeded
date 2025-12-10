@@ -1,0 +1,30 @@
+{
+  "servers": [
+    {
+      "id": "ollama_tunnel",
+      "name": "Ollama (Cloudflare Tunnel)",
+      "base_url": "https://ollama.croptech.ai",
+      "api_token": "",
+      "description": "",
+      "capabilities": [
+        "ollama_llm"
+      ],
+      "priority": 1
+    },
+    {
+      "id": "thor_api",
+      "name": "Thor API (Jetson)",
+      "base_url": "https://api.croptech.ai",
+      "api_token": "",
+      "description": "",
+      "capabilities": [
+        "ml_training",
+        "ml_prediction",
+        "yolov8_detection",
+        "ollama_llm"
+      ],
+      "priority": 2
+    }
+  ],
+  "updated_at": "2025-12-10T05:50:39.191701"
+}

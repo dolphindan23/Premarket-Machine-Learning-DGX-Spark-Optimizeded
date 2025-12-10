@@ -11,8 +11,37 @@ Preferred communication style: Simple, everyday language.
 ### Frontend
 The application utilizes Streamlit for its reactive web interface, supporting both dark and light themes. It is organized into 11 main workspaces (e.g., Quick Start, Market Overview, Technical Charts, Predictions, Market Insights, Options Lab, AI Agents, Settings), each with sub-tabs and interactive Plotly visualizations, including candlestick charts with various technical indicators. `st.session_state` is used for managing application state.
 
-### Backend - 100% Local Processing
-All machine learning tasks, including LSTM/GRU model training and YOLOv8 chart pattern detection, are executed locally on DGX Spark using TensorFlow/Keras and PyTorch. Data preprocessing involves `MinMaxScaler` and a sliding window approach. The `PatternDetector` class performs multi-timeframe chart pattern analysis. Multi-agent market analysis is facilitated by local Ollama LLMs through an OpenAI-compatible API. The `utils/dgx_optimizer.py` module optimizes processing for NVIDIA DGX Spark GB10, incorporating `ThreadPoolExecutor` for parallel I/O and optional CuPy/cuDF for GPU acceleration.
+### Backend - Hybrid Local + Remote Processing
+The app supports hybrid processing with automatic failover:
+- **Local Processing**: Default for simple tasks when no remote servers configured
+- **Remote GPU Servers**: For heavy ML training, YOLOv8 pattern detection, and LLM inference
+
+#### Multi-Server Compute Architecture (December 2025)
+The new `ComputeServerRegistry` (`utils/compute_server_registry.py`) manages multiple remote compute servers:
+- **Automatic Health Checks**: Background thread monitors server availability
+- **Capability Detection**: Servers declare what they can do (ML Training, Prediction, Pattern Detection, LLM)
+- **Intelligent Routing**: `TaskRouter` (`utils/task_router.py`) routes tasks to optimal servers based on:
+  - Server availability and response time
+  - GPU memory utilization
+  - Priority settings
+  - Automatic failover if primary server offline
+
+#### Supported Compute Servers
+1. **Ollama LLM Server** (Cloudflare Tunnel) - For AI agent analysis
+   - Environment: `OLLAMA_TUNNEL_URL`
+2. **Thor API** (Jetson/ARM) - ML training, pattern detection, LLM
+   - Environment: `THOR_API_URL`
+3. **x86 GPU Server** (i7-14700K + RTX 4500/5060 Ti) - Heavy ML workloads
+   - Environment: `COMPUTE_SERVER_1_URL`, `COMPUTE_SERVER_1_TOKEN`
+4. **Additional Servers** - Up to 5 configurable via environment or Settings UI
+
+#### Configuration
+Servers can be configured via:
+- Environment variables (for persistent config)
+- Settings > Compute Servers UI (for dynamic management)
+- Stored in `compute_servers.json`
+
+Data preprocessing involves `MinMaxScaler` and a sliding window approach. The `PatternDetector` class performs multi-timeframe chart pattern analysis. Multi-agent market analysis is facilitated by Ollama LLMs through an OpenAI-compatible API. The `utils/dgx_optimizer.py` module optimizes local processing for NVIDIA DGX Spark GB10.
 
 ### Access Control (December 2025 Update)
 **The app is now completely open and free.** Authentication and token systems have been removed to ensure all users can access all features without login or restrictions. Previously used tiered access (Admin, Paid, Free) and Stripe subscriptions have been deprecated. All ML predictions, pattern detection, AI agent analysis, and exports are accessible to everyone immediately.
