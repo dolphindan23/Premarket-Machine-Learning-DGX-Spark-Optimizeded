@@ -8,7 +8,10 @@ from sklearn.ensemble import RandomForestRegressor
 import plotly.graph_objects as go
 import json
 import os
+import logging
 import xgboost as xgb
+
+logger = logging.getLogger(__name__)
 
 def get_xgboost_device():
     """
@@ -43,12 +46,29 @@ class ModelTrainer:
     - Mixed precision training (FP16)
     - XLA compiler optimization
     - Unified memory architecture support
+    - Remote GPU compute offloading support
     """
     
     def __init__(self):
         self.scaler = MinMaxScaler()
         self.model_type = 'lstm'
         self._configure_dgx_spark_optimizations()
+        self._setup_remote_compute()
+    
+    def _setup_remote_compute(self):
+        """Setup remote compute client for GPU offloading."""
+        try:
+            from utils.remote_compute_client import get_remote_compute_client, use_remote_compute
+            self.remote_client = get_remote_compute_client()
+            self.use_remote = use_remote_compute()
+            if self.use_remote:
+                logger.info("Remote GPU compute enabled - training will be offloaded")
+            else:
+                logger.info("Remote compute not available - using local training")
+        except Exception as e:
+            logger.warning(f"Remote compute setup failed: {e}")
+            self.remote_client = None
+            self.use_remote = False
     
     def _configure_dgx_spark_optimizations(self):
         """Configure TensorFlow for optimal DGX Spark GB10 performance"""
@@ -168,7 +188,130 @@ class ModelTrainer:
         
         return model
     
+    def _normalize_model_type(self, model_type: str) -> str:
+        """Normalize model type string for remote server compatibility."""
+        model_type = model_type.lower().strip()
+        mapping = {
+            'lstm': 'LSTM',
+            'gru': 'GRU',
+            'bilstm': 'BiLSTM',
+            'bidirectional_lstm': 'BiLSTM',
+            'bidirectional': 'BiLSTM',
+            'bi-lstm': 'BiLSTM',
+        }
+        return mapping.get(model_type, 'LSTM')
+    
     def train_model(self, df, config, progress_bar=None, status_text=None):
+        raw_model_type = config.get('model_type', 'LSTM')
+        normalized_type = self._normalize_model_type(raw_model_type)
+        
+        if self.use_remote and normalized_type in ['LSTM', 'GRU', 'BiLSTM']:
+            return self._train_model_remote(df, config, progress_bar, status_text)
+        else:
+            return self._train_model_local(df, config, progress_bar, status_text)
+    
+    def _train_model_remote(self, df, config, progress_bar=None, status_text=None):
+        """Train model on remote GPU server."""
+        try:
+            if status_text:
+                status_text.text("Offloading training to remote GPU server...")
+            
+            lookback = config.get('lookback', 60)
+            epochs = config.get('epochs', 50)
+            batch_size = config.get('batch_size', 32)
+            raw_model_type = config.get('model_type', 'LSTM')
+            model_type = self._normalize_model_type(raw_model_type)
+            hidden_units = config.get('lstm_units_1', 128)
+            dropout = config.get('dropout_rate', 0.2)
+            
+            if 'close' in df.columns:
+                target_col = 'close'
+            elif 'Close' in df.columns:
+                target_col = 'Close'
+            else:
+                target_col = df.columns[0]
+            
+            df_clean = df.copy()
+            if 'date' in df_clean.columns:
+                df_clean['Date'] = df_clean['date'].astype(str)
+                df_clean = df_clean.drop(columns=['date'])
+            elif 'Date' in df_clean.columns:
+                df_clean['Date'] = df_clean['Date'].astype(str)
+            
+            df_clean['Close'] = df_clean[target_col]
+            
+            data_records = df_clean.to_dict('records')
+            
+            if progress_bar:
+                progress_bar.progress(0.1)
+            
+            if status_text:
+                status_text.text(f"Training {model_type} on remote GPU ({epochs} epochs)...")
+            
+            logger.info(f"Sending training request to remote GPU: {model_type}, {epochs} epochs")
+            
+            result = self.remote_client.train_model(
+                data=data_records,
+                target_column='Close',
+                sequence_length=lookback,
+                epochs=epochs,
+                batch_size=batch_size,
+                model_type=model_type,
+                hidden_units=hidden_units,
+                dropout=dropout
+            )
+            
+            if progress_bar:
+                progress_bar.progress(1.0)
+            
+            if status_text:
+                training_time = result.get('training_time_seconds', 0)
+                status_text.text(f"Remote training complete! ({training_time:.1f}s on GPU)")
+            
+            logger.info(f"Remote training successful: {result.get('metrics', {})}")
+            
+            from tensorflow.keras.models import model_from_json
+            model = model_from_json(result['model_config_json'])
+            
+            weights = result.get('model_weights', [])
+            if weights:
+                model.set_weights([np.array(w) for w in weights])
+            
+            model.compile(optimizer='adam', loss='mse', metrics=['mae'])
+            
+            scaler_params = result.get('scaler_params', {})
+            if scaler_params:
+                self.scaler.data_min_ = np.array(scaler_params.get('data_min', [0]))
+                self.scaler.data_max_ = np.array(scaler_params.get('data_max', [1]))
+                self.scaler.scale_ = np.array(scaler_params.get('scale', [1]))
+                self.scaler.min_ = np.array(scaler_params.get('min', [0]))
+                self.scaler.n_features_in_ = 1
+                self.scaler.feature_range = (0, 1)
+                logger.info("Scaler reconstructed from remote training params")
+            
+            self._remote_scaler_params = scaler_params
+            self._remote_model_weights = weights
+            self._remote_model_config = result['model_config_json']
+            
+            return {
+                'success': True,
+                'model': model,
+                'history': result.get('training_history', {}),
+                'test_score': [result['metrics'].get('mse', 0), result['metrics'].get('mae', 0)],
+                'remote_trained': True,
+                'scaler_params': result.get('scaler_params', {}),
+                'model_weights': weights,
+                'model_config_json': result['model_config_json']
+            }
+            
+        except Exception as e:
+            logger.warning(f"Remote training failed, falling back to local: {e}")
+            if status_text:
+                status_text.text(f"Remote training failed, using local CPU...")
+            return self._train_model_local(df, config, progress_bar, status_text)
+    
+    def _train_model_local(self, df, config, progress_bar=None, status_text=None):
+        """Train model locally."""
         try:
             lookback = config.get('lookback', 60)
             epochs = config.get('epochs', 50)
