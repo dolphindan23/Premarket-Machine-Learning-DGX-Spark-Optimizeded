@@ -14,8 +14,8 @@ The application utilizes Streamlit for its reactive web interface, supporting bo
 ### Backend - 100% Local Processing
 All machine learning tasks, including LSTM/GRU model training and YOLOv8 chart pattern detection, are executed locally on DGX Spark using TensorFlow/Keras and PyTorch. Data preprocessing involves `MinMaxScaler` and a sliding window approach. The `PatternDetector` class performs multi-timeframe chart pattern analysis. Multi-agent market analysis is facilitated by local Ollama LLMs through an OpenAI-compatible API. The `utils/dgx_optimizer.py` module optimizes processing for NVIDIA DGX Spark GB10, incorporating `ThreadPoolExecutor` for parallel I/O and optional CuPy/cuDF for GPU acceleration.
 
-### Authentication & Access Control
-Access is managed via Replit's authentication and tiered access levels (Admin, Paid, Free, None), with an Admin Dashboard for subscriber and user activity metrics. Stripe integration (`utils/stripe_manager.py`) handles subscriptions. A batch job priority queue prioritizes tasks based on user access levels.
+### Access Control (December 2025 Update)
+**The app is now completely open and free.** Authentication and token systems have been removed to ensure all users can access all features without login or restrictions. Previously used tiered access (Admin, Paid, Free) and Stripe subscriptions have been deprecated. All ML predictions, pattern detection, AI agent analysis, and exports are accessible to everyone immediately.
 
 ### Data Management
 Live market data is sourced from Alpha Vantage and Kaggle datasets (S&P 500, MAANNG, NASDAQ), with support for CSV uploads. `KaggleFetcher` provides daily-updated stock data with auto-refresh and smart caching. `utils/market_intelligence.py` fetches real-time market data and sentiment, while `utils/trending_stocks.py` uses a Hugging Face dataset for trending stocks with local caching. Prediction history is stored in a local SQLite database (`prediction_history.db`).
@@ -24,13 +24,13 @@ Live market data is sourced from Alpha Vantage and Kaggle datasets (S&P 500, MAA
 Key features include:
 - **Market Overview**: Dashboard with trending stocks, gainers/losers, sector heatmaps, and sentiment.
 - **Prediction System**: Utilizes LSTM/GRU/XGBoost/Random Forest/Ensemble models with Monte Carlo uncertainty quantification.
-- **Pattern Detection**: YOLOv8-based chart pattern detection across multiple timeframes. Supports remote compute via Cloudflare Tunnel to Jetson Thor with local fallback.
+- **Pattern Detection**: YOLOv8-based chart pattern detection across multiple timeframes. Supports remote compute with local fallback.
 - **Market Insights**: AI-driven analysis, narrative generation, and technical summaries.
 - **Options Lab**: Black-Scholes-Merton pricing, Greeks analysis, and strategy building with optional CuPy acceleration.
 - **Batch Lab**: A queue-based system for batch analysis of multiple stocks, with persistence via `batch_jobs.db` and a background worker. Supports 6 model types.
 - **Full Report**: Generates investor-friendly PDF/HTML/Markdown reports with jargon-free summaries. Aggregates data from all sources (prices, models, patterns, AI agents) into clear sections.
 - **Model Registry System**: SQLite-based storage for trained model metadata and versioning, allowing users to select and compare models. Supports LSTM, GRU, BiLSTM, XGBoost, Random Forest, and Ensemble models.
-- **Remote Compute Offloading**: Supports offloading heavy ML workloads to a personal FastAPI backend server via Cloudflare Tunnel for development, reducing Replit resource usage.
+- **Remote Compute Offloading**: Supports offloading heavy ML workloads to a personal backend server for development, reducing Replit resource usage.
 
 ## External Dependencies
 

@@ -11,9 +11,9 @@ import io
 from utils.csv_cleaner import CSVCleaner
 from utils.data_viz import StockVisualizer
 from utils.prediction_history_db import get_prediction_db
-# Authorization gates removed - app is open to all visitors, tokens required for operations only
-from utils.access_control import require_paid_access, SUPPORT_EMAIL
 from tradingagents_integration.analysis_context import ContextManager
+
+SUPPORT_EMAIL = "cavemanlabs@outlook.com"
 
 @st.cache_resource(show_spinner=False)
 def get_cached_visualizer():
@@ -425,13 +425,7 @@ TERMINAL_CSS = """
 
 st.markdown(TERMINAL_CSS, unsafe_allow_html=True)
 
-# Access gate removed - app is open to all visitors
-# User menu still shown in sidebar if authenticated
-try:
-    from utils.auth import render_user_menu
-    render_user_menu()
-except:
-    pass
+# App is completely open - no authentication required
 
 if 'theme' not in st.session_state:
     st.session_state.theme = 'dark'
@@ -715,8 +709,38 @@ def apply_custom_css():
 
 apply_custom_css()
 
+from utils.replit_auth import get_user_info, render_login_button
+
 with st.sidebar:
     st.title("📈 Stock AI Predictor")
+    st.markdown("---")
+    
+    user_info = get_user_info()
+    if user_info:
+        col1, col2 = st.columns([1, 3])
+        with col1:
+            if user_info.get('profile_image'):
+                st.image(user_info['profile_image'], width=40)
+            else:
+                st.markdown("👤")
+        with col2:
+            st.markdown(f"**{user_info['username']}**")
+        st.markdown("""
+            <a href="/__replauthlogout" style="
+                display: inline-block;
+                padding: 4px 12px;
+                background: #333;
+                color: white;
+                text-decoration: none;
+                border-radius: 4px;
+                font-size: 12px;
+                margin-bottom: 10px;
+            ">Log out</a>
+        """, unsafe_allow_html=True)
+    else:
+        st.markdown("**Not logged in**")
+        render_login_button()
+    
     st.markdown("---")
     
     theme_toggle = st.toggle("Dark Mode", value=st.session_state.theme == 'dark', key='theme_toggle')
@@ -724,34 +748,6 @@ with st.sidebar:
         st.session_state.theme = 'dark' if theme_toggle else 'light'
     
     st.markdown("---")
-    
-    @st.cache_data(ttl=30)
-    def check_backend_api():
-        """Check if backend APIs are accessible"""
-        import requests
-        results = {}
-        
-        try:
-            response = requests.get("https://ollama.croptech.ai/api/tags", timeout=5)
-            if response.status_code == 200:
-                data = response.json()
-                model_count = len(data.get("models", []))
-                results["ollama"] = {"status": "connected", "models": model_count}
-            else:
-                results["ollama"] = {"status": "error", "code": response.status_code}
-        except:
-            results["ollama"] = {"status": "disconnected"}
-        
-        try:
-            response = requests.get("https://api.croptech.ai/", timeout=5)
-            if response.status_code == 200:
-                results["thor_api"] = {"status": "connected"}
-            else:
-                results["thor_api"] = {"status": "error", "code": response.status_code}
-        except:
-            results["thor_api"] = {"status": "disconnected"}
-        
-        return results
     
     try:
         from utils.dgx_optimizer import (
@@ -768,10 +764,6 @@ with st.sidebar:
         GPU_NAME = None
         ARCH = "unknown"
     
-    api_status = check_backend_api()
-    ollama_ok = api_status.get("ollama", {}).get("status") == "connected"
-    thor_ok = api_status.get("thor_api", {}).get("status") == "connected"
-    
     if IS_DGX_SPARK:
         status_icon = "🚀"
         status_text = "DGX Spark Active"
@@ -782,10 +774,7 @@ with st.sidebar:
         status_icon = "💻"
         status_text = "CPU Mode"
     
-    api_count = sum([ollama_ok, thor_ok])
-    api_text = f"{api_count}/2 APIs"
-    
-    st.markdown(f"### {status_icon} {status_text} | {api_text}")
+    st.markdown(f"### {status_icon} {status_text}")
     
     with st.expander("System Details", expanded=False):
         st.markdown("**Hardware**")
@@ -798,18 +787,6 @@ with st.sidebar:
         else:
             st.caption(f"💻 {ARCH.upper()} CPU")
         
-        st.markdown("**APIs**")
-        if ollama_ok:
-            model_count = api_status["ollama"].get("models", 0)
-            st.caption(f"🟢 Ollama ({model_count} models)")
-        else:
-            st.caption("🔴 Ollama: Disconnected")
-        
-        if thor_ok:
-            st.caption("🟢 Thor API")
-        else:
-            st.caption("🔴 Thor API: Disconnected")
-        
         st.markdown("**Processing**")
         st.caption("🔒 100% Local • Zero Latency")
     
@@ -819,57 +796,7 @@ with st.sidebar:
     except ImportError:
         pass
     
-    try:
-        from utils.auth import get_replit_user
-        from utils.token_manager import get_token_manager, get_low_balance_warning, format_token_balance
-        
-        sidebar_user = get_replit_user()
-        if sidebar_user:
-            token_manager = get_token_manager()
-            user_id = sidebar_user.get('id', '')
-            username = sidebar_user.get('name', '')
-            
-            if user_id:
-                wallet = token_manager.get_or_create_wallet(user_id, username)
-                balance = wallet.get('balance', 0)
-                
-                st.markdown("---")
-                st.markdown(f"### 🪙 {format_token_balance(balance)}")
-                
-                warning = get_low_balance_warning(balance)
-                if warning:
-                    if balance <= 0:
-                        st.error(warning)
-                    elif balance < 10:
-                        st.warning(warning)
-                    else:
-                        st.info(warning)
-    except ImportError:
-        pass
-    except Exception as e:
-        pass
-    
     st.markdown("---")
-    
-    st.markdown("""
-    <div style='background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%); 
-                padding: 15px; 
-                border-radius: 8px; 
-                border: 1px solid #ff00ff;
-                margin-bottom: 15px;'>
-        <div style='color: #ff00ff; font-weight: bold; font-size: 1.1em; margin-bottom: 8px;'>
-            🚀 AI Token Packages
-        </div>
-        <div style='color: #e0e0e0; font-size: 0.85em; line-height: 1.4;'>
-            <div style='margin-bottom: 6px;'>✅ <b>Your data, your models</b></div>
-            <div style='margin-bottom: 6px;'>✅ <b>Pure numbers, no jargon</b></div>
-            <div style='margin-bottom: 6px;'>✅ <b>Real ML predictions</b></div>
-            <div style='color: #00ffff; font-size: 0.8em; margin-top: 10px;'>
-                💎 The only platform where YOU control the training data
-            </div>
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
     
     with st.expander("About & Features", expanded=False):
         st.markdown("""
@@ -944,13 +871,6 @@ tab_options = [
     "⚙️ Settings",
     "💡 Support"
 ]
-
-try:
-    from utils.admin_dashboard import is_admin
-    if is_admin():
-        tab_options.append("🔐 Admin")
-except:
-    pass
 
 old_to_new_tab_mapping = {
     "📚 How to Use": "📚 Quick Start",
@@ -1077,39 +997,6 @@ if st.session_state.active_tab == "📚 Quick Start":
     st.markdown("---")
     st.subheader("📧 Need Help?")
     st.info(f"**Contact Support:** {SUPPORT_EMAIL}")
-    
-    st.markdown("---")
-    st.subheader("🪙 Token Credit System")
-    st.markdown("""
-    PreMarketML uses a **pay-per-use token system** for ML features. Here's why:
-    
-    **Why Tokens?**  
-    Machine learning operations require significant GPU compute power. Training neural networks, 
-    detecting chart patterns, and running AI agents all consume real compute resources. 
-    Tokens let you pay only for what you use.
-    
-    **How It Works:**
-    - New users get **10 free tokens** to try the platform
-    - Purchase more tokens in **Settings → Tokens**
-    - Each ML operation deducts tokens based on compute intensity
-    
-    **Token Costs by Operation:**
-    | Operation | Tokens | Why |
-    |-----------|--------|-----|
-    | Quick Prediction | 3 | Light inference only |
-    | Pattern Detection | 15 | YOLOv8 chart analysis |
-    | LSTM/GRU Training | 40 | Full neural network training |
-    | XGBoost Training | 20 | Gradient boosting model |
-    | Ensemble Training | 60 | Multiple models combined |
-    | AI Agent Call | 5 | LLM inference |
-    | Full Report | 25 | Comprehensive analysis |
-    | Batch Analysis | 50 | Multi-stock processing |
-    
-    **Token Packages:**
-    - 💡 Starter: 100 tokens for $5
-    - ⭐ Standard: 500 tokens + 50 bonus for $20
-    - 🚀 Premium: 1000 tokens + 150 bonus for $35
-    """)
     
     st.markdown("---")
     st.subheader("🖼️ Feature Showcase")
@@ -2586,9 +2473,9 @@ elif st.session_state.active_tab == "📊 Technical Charts":
         remote_available = remote_client.is_available()
         
         if remote_available:
-            st.markdown("*🌐 Remote GPU Processing via Jetson Thor (Cloudflare Tunnel)*")
+            st.markdown("*🌐 Remote GPU Processing Available*")
         else:
-            st.markdown("*🚀 Local GPU-Accelerated Processing on DGX Spark GB10*")
+            st.markdown("*🚀 Local GPU-Accelerated Processing*")
         
         if 'force_enable_vision' not in st.session_state:
             st.session_state.force_enable_vision = False
@@ -2771,41 +2658,6 @@ elif st.session_state.active_tab == "📊 Technical Charts":
             st.caption("⚡ Local DGX Spark GPU-accelerated detection (zero latency)")
             
             if run_analysis:
-                token_check_passed = False
-                try:
-                    from utils.auth import get_replit_user
-                    from utils.token_manager import get_token_manager, OperationType, TOKEN_COSTS
-                    
-                    pattern_user = get_replit_user()
-                    if pattern_user:
-                        pattern_user_id = pattern_user.get('id', '')
-                        if pattern_user_id:
-                            token_manager = get_token_manager()
-                            op_type = OperationType.PATTERN_DETECTION
-                            token_cost = TOKEN_COSTS.get(op_type, 15)
-                            
-                            has_tokens, required, balance = token_manager.has_sufficient_tokens(pattern_user_id, op_type)
-                            if not has_tokens:
-                                st.error(f"Insufficient tokens. Pattern detection requires {required} tokens, but you have {balance}. Please purchase more tokens in Settings > Tokens.")
-                            else:
-                                success, msg, _ = token_manager.deduct_tokens(pattern_user_id, op_type, "Chart pattern detection")
-                                if not success:
-                                    st.error(msg)
-                                else:
-                                    st.info(f"Deducted {token_cost} tokens for pattern detection")
-                                    token_check_passed = True
-                        else:
-                            st.error("User authentication required for pattern detection. Please sign in.")
-                    else:
-                        st.error("Please sign in to use pattern detection features.")
-                except ImportError:
-                    st.error("Token system not available. Please contact support.")
-                except Exception as e:
-                    st.error(f"Token verification failed: {str(e)}")
-                
-                if not token_check_passed:
-                    st.info("Pattern detection cancelled. Please resolve the above issue to continue.")
-                else:
                     st.markdown("---")
                     st.markdown("### 🖥️ Analysis Console")
                     
@@ -2852,8 +2704,8 @@ elif st.session_state.active_tab == "📊 Technical Charts":
                         pattern_detections = None
                         
                         if remote_available and use_remote_compute():
-                            log("[INFO] Using remote GPU via Cloudflare Tunnel (Jetson Thor)...")
-                            log("[INFO] Sending chart to remote YOLOv8 endpoint...")
+                            log("[INFO] Using remote GPU for pattern detection...")
+                            log("[INFO] Sending chart to remote endpoint...")
                             try:
                                 from io import BytesIO
                                 import base64
@@ -3128,48 +2980,6 @@ elif st.session_state.active_tab == "🎯 Predictions":
             """, unsafe_allow_html=True)
             
             if st.button("🚀 Start Training", type="primary", width='stretch', key='start_training_btn'):
-                token_check_passed = False
-                try:
-                    from utils.auth import get_replit_user
-                    from utils.token_manager import get_token_manager, OperationType, TOKEN_COSTS
-                    
-                    train_user = get_replit_user()
-                    if train_user:
-                        train_user_id = train_user.get('id', '')
-                        if train_user_id:
-                            token_manager = get_token_manager()
-                            
-                            op_type_map = {
-                                'lstm': OperationType.LSTM_TRAINING,
-                                'gru': OperationType.GRU_TRAINING,
-                                'bidirectional_lstm': OperationType.BILSTM_TRAINING,
-                            }
-                            op_type = op_type_map.get(selected_model_type, OperationType.LSTM_TRAINING)
-                            token_cost = TOKEN_COSTS.get(op_type, 40)
-                            
-                            has_tokens, required, balance = token_manager.has_sufficient_tokens(train_user_id, op_type)
-                            if not has_tokens:
-                                st.error(f"Insufficient tokens. This operation requires {required} tokens, but you have {balance}. Please purchase more tokens in Settings > Tokens.")
-                            else:
-                                success, msg, _ = token_manager.deduct_tokens(train_user_id, op_type, f"Model training: {selected_model_type}")
-                                if not success:
-                                    st.error(msg)
-                                else:
-                                    st.info(f"Deducted {token_cost} tokens for {selected_model_type.upper()} training")
-                                    token_check_passed = True
-                        else:
-                            st.error("User authentication required for model training. Please sign in.")
-                    else:
-                        st.error("Please sign in to use model training features.")
-                except ImportError:
-                    st.error("Token system not available. Please contact support.")
-                except Exception as e:
-                    st.error(f"Token verification failed: {str(e)}")
-                
-                if not token_check_passed:
-                    st.info("Model training cancelled. Please resolve the above issue to continue.")
-                
-                if token_check_passed:
                     config = {
                         'model_type': selected_model_type,
                         'lstm_units_1': lstm_units_1,
@@ -3366,41 +3176,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
             """, unsafe_allow_html=True)
             
             if st.button("🔮 Generate Predictions", type="primary", width='stretch', key='generate_predictions_btn'):
-                token_check_passed = False
-                try:
-                    from utils.auth import get_replit_user
-                    from utils.token_manager import get_token_manager, OperationType, TOKEN_COSTS
-                    
-                    pred_user = get_replit_user()
-                    if pred_user:
-                        pred_user_id = pred_user.get('id', '')
-                        if pred_user_id:
-                            token_manager = get_token_manager()
-                            op_type = OperationType.QUICK_PREDICTION
-                            token_cost = TOKEN_COSTS.get(op_type, 3)
-                            
-                            has_tokens, required, balance = token_manager.has_sufficient_tokens(pred_user_id, op_type)
-                            if not has_tokens:
-                                st.error(f"Insufficient tokens. Predictions require {required} tokens, but you have {balance}. Please purchase more tokens in Settings > Tokens.")
-                            else:
-                                success, msg, _ = token_manager.deduct_tokens(pred_user_id, op_type, "Stock prediction generation")
-                                if not success:
-                                    st.error(msg)
-                                else:
-                                    st.info(f"Deducted {token_cost} tokens for prediction")
-                                    token_check_passed = True
-                        else:
-                            st.error("User authentication required. Please sign in.")
-                    else:
-                        st.error("Please sign in to use prediction features.")
-                except ImportError:
-                    st.error("Token system not available. Please contact support.")
-                except Exception as e:
-                    st.error(f"Token verification failed: {str(e)}")
-                
-                if not token_check_passed:
-                    st.info("Prediction cancelled. Please resolve the above issue to continue.")
-                elif 'trained_model' not in st.session_state:
+                if 'trained_model' not in st.session_state:
                     st.error("❌ No trained model available. Please train a model first in the Train Model tab.")
                 else:
                     lookback = st.session_state.get('model_config', {}).get('lookback', 60)
@@ -3586,15 +3362,12 @@ elif st.session_state.active_tab == "🎯 Predictions":
                             st.dataframe(predictions.tail(20), width='stretch')
                             
                             csv = predictions.to_csv(index=False)
-                            if require_paid_access('Download Predictions', show_message=False):
-                                st.download_button(
-                                    label="💾 Download Predictions",
-                                    data=csv,
-                                    file_name=f"predictions_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
-                                    mime="text/csv"
-                                )
-                            else:
-                                st.info("🔒 Upgrade to Pro to download prediction data")
+                            st.download_button(
+                                label="💾 Download Predictions",
+                                data=csv,
+                                file_name=f"predictions_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
+                                mime="text/csv"
+                            )
         
         else:
             st.info("📊 **Ready to predict!** Load stock data first using the **Get Data** tab to generate predictions.")
@@ -3904,30 +3677,24 @@ elif st.session_state.active_tab == "🎯 Predictions":
                 
                 with col1:
                     csv_data = df_export.to_csv(index=False)
-                    if require_paid_access('Export Predictions', show_message=False):
-                        st.download_button(
-                            label="📄 Download as CSV",
-                            data=csv_data,
-                            file_name=f"prediction_history_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
-                            mime="text/csv",
-                            width='stretch'
-                        )
-                    else:
-                        st.info("🔒 Upgrade to Pro to export prediction history")
+                    st.download_button(
+                        label="📄 Download as CSV",
+                        data=csv_data,
+                        file_name=f"prediction_history_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
+                        mime="text/csv",
+                        width='stretch'
+                    )
                 
                 with col2:
                     import json
                     json_data = json.dumps(filtered_history, indent=2, default=str)
-                    if require_paid_access('Export Predictions', show_message=False):
-                        st.download_button(
-                            label="📋 Download as JSON",
-                            data=json_data,
-                            file_name=f"prediction_history_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json",
-                            mime="application/json",
-                            width='stretch'
-                        )
-                    else:
-                        st.info("🔒 Upgrade to Pro to export prediction history")
+                    st.download_button(
+                        label="📋 Download as JSON",
+                        data=json_data,
+                        file_name=f"prediction_history_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json",
+                        mime="application/json",
+                        width='stretch'
+                    )
                 
                 st.markdown("---")
                 st.markdown("### 📊 Statistics Summary")
@@ -4034,49 +3801,17 @@ elif st.session_state.active_tab == "🎯 Predictions":
                     with btn_col1:
                         if not is_active:
                             if st.button("✅ Set Active", key=f"activate_{model_id}", type="primary"):
-                                token_check_passed = False
                                 try:
-                                    from utils.auth import get_replit_user
-                                    from utils.token_manager import get_token_manager, OperationType, TOKEN_COSTS
-                                    
-                                    load_user = get_replit_user()
-                                    if load_user:
-                                        load_user_id = load_user.get('id', '')
-                                        if load_user_id:
-                                            token_manager = get_token_manager()
-                                            op_type = OperationType.QUICK_PREDICTION
-                                            token_cost = TOKEN_COSTS.get(op_type, 3)
-                                            
-                                            has_tokens, required, balance = token_manager.has_sufficient_tokens(load_user_id, op_type)
-                                            if not has_tokens:
-                                                st.error(f"Insufficient tokens. Loading a model requires {required} tokens, but you have {balance}.")
-                                            else:
-                                                success, msg, _ = token_manager.deduct_tokens(load_user_id, op_type, f"Load saved model: {model_id}")
-                                                if not success:
-                                                    st.error(msg)
-                                                else:
-                                                    token_check_passed = True
-                                        else:
-                                            st.error("User authentication required.")
-                                    else:
-                                        st.error("Please sign in to load models.")
-                                except ImportError:
-                                    st.error("Token system not available.")
+                                    model, scaler, info = ModelRegistry.load_model(model_id)
+                                    st.session_state.trained_model = model
+                                    st.session_state.scaler = scaler
+                                    st.session_state.active_model_id = model_id
+                                    st.session_state.model_config = json.loads(info.get('config_json', '{}'))
+                                    ModelRegistry.set_active_model(model_id)
+                                    st.success(f"Model {model_id} is now active!")
+                                    st.rerun()
                                 except Exception as e:
-                                    st.error(f"Token verification failed: {e}")
-                                
-                                if token_check_passed:
-                                    try:
-                                        model, scaler, info = ModelRegistry.load_model(model_id)
-                                        st.session_state.trained_model = model
-                                        st.session_state.scaler = scaler
-                                        st.session_state.active_model_id = model_id
-                                        st.session_state.model_config = json.loads(info.get('config_json', '{}'))
-                                        ModelRegistry.set_active_model(model_id)
-                                        st.success(f"Model {model_id} is now active!")
-                                        st.rerun()
-                                    except Exception as e:
-                                        st.error(f"Failed to load model: {e}")
+                                    st.error(f"Failed to load model: {e}")
                         else:
                             st.success("Currently Active")
                     
@@ -5127,9 +4862,6 @@ elif st.session_state.active_tab == "🤖 AI Agents":
     """)
     st.markdown("---")
     
-    from utils.admin_dashboard import is_admin
-    user_is_admin = is_admin()
-    
     if 'llm_backend' not in st.session_state:
         st.session_state.llm_backend = {
             'type': 'openai',  # Default to OpenAI for all users
@@ -5150,9 +4882,7 @@ elif st.session_state.active_tab == "🤖 AI Agents":
     if 'agent_results' not in st.session_state:
         st.session_state.agent_results = None
     
-    agents_options = ["⚡ Run Analysis", "📊 Agent Reports"]
-    if user_is_admin:
-        agents_options.append("🔧 LLM Settings")
+    agents_options = ["⚡ Run Analysis", "📊 Agent Reports", "🔧 LLM Settings"]
     
     if st.session_state.agents_subtab not in agents_options:
         st.session_state.agents_subtab = "⚡ Run Analysis"
@@ -5686,38 +5416,32 @@ elif st.session_state.active_tab == "🤖 AI Agents":
             with col_exp1:
                 json_file = AIReportExporter.to_json_file(exportable_report)
                 json_filename = AIReportExporter.get_filename(exportable_report, 'json')
-                if require_paid_access('Export AI Reports', show_message=False):
-                    st.download_button(
-                        label="📄 Download JSON",
-                        data=json_file,
-                        file_name=json_filename,
-                        mime="application/json",
-                        width='stretch'
-                    )
-                else:
-                    st.info("🔒 Upgrade to Pro to export AI reports")
+                st.download_button(
+                    label="📄 Download JSON",
+                    data=json_file,
+                    file_name=json_filename,
+                    mime="application/json",
+                    width='stretch'
+                )
             
             with col_exp2:
                 md_file = AIReportExporter.to_markdown_file(exportable_report)
                 md_filename = AIReportExporter.get_filename(exportable_report, 'md')
-                if require_paid_access('Export AI Reports', show_message=False):
-                    st.download_button(
-                        label="📝 Download Markdown",
-                        data=md_file,
-                        file_name=md_filename,
-                        mime="text/markdown",
-                        width='stretch'
-                    )
-                else:
-                    st.info("🔒 Upgrade to Pro to export AI reports")
+                st.download_button(
+                    label="📝 Download Markdown",
+                    data=md_file,
+                    file_name=md_filename,
+                    mime="text/markdown",
+                    width='stretch'
+                )
             
             st.caption("💡 **Tip:** The exported file includes a 'Prediction Influence' section that documents whether ML predictions were used.")
     
     elif st.session_state.agents_subtab == "🔧 LLM Settings":
-        st.subheader("🔧 LLM Backend Configuration (Admin Only)")
+        st.subheader("🔧 LLM Backend Configuration")
         st.markdown("""
-        **Admin Control Panel** - Switch between different AI backends for testing.
-        Regular users automatically use OpenAI for best reliability.
+        **Backend Settings** - Switch between different AI backends for analysis.
+        OpenAI is recommended for best reliability.
         """)
         
         st.markdown("---")
@@ -5726,12 +5450,11 @@ elif st.session_state.active_tab == "🤖 AI Agents":
         
         import os
         has_openai = bool(os.environ.get('AI_INTEGRATIONS_OPENAI_API_KEY', ''))
-        tunnel_url = os.environ.get('OLLAMA_TUNNEL_URL', 'https://ollama.croptech.ai')
         
         backend_options = {
             "OpenAI (Recommended)": "openai",
-            "Remote Ollama (Cloudflare Tunnel)": "ollama_remote",
-            "Local Ollama (localhost)": "ollama_local"
+            "Remote Ollama": "ollama_remote",
+            "Local Ollama": "ollama_local"
         }
         
         current_backend = st.session_state.llm_backend.get('type', 'openai')
@@ -5779,37 +5502,44 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                 st.warning("⚠️ OpenAI API key not found. Configure it in Settings > API Keys.")
         
         elif selected_backend == 'ollama_remote':
-            st.markdown("### 🌐 Remote Ollama (Admin Testing)")
-            st.warning("⚠️ **Admin Only** - This connects to your private Cloudflare tunnel.")
+            st.markdown("### 🌐 Remote Ollama")
+            st.info("🔗 Connect to a remote Ollama server for GPU-accelerated inference.")
             
-            st.info(f"**Tunnel URL:** `{tunnel_url}`")
-            st.session_state.ollama_config['server_url'] = tunnel_url
+            remote_url = os.environ.get('OLLAMA_TUNNEL_URL', '')
+            if remote_url:
+                st.session_state.ollama_config['server_url'] = remote_url
+                st.success("✅ Remote Ollama server configured")
+            else:
+                st.warning("⚠️ Set OLLAMA_TUNNEL_URL environment variable to configure remote server.")
             
             if st.button("🔌 Test Remote Connection", key="test_remote_ollama"):
-                with st.spinner("Connecting to remote Ollama..."):
-                    try:
-                        from tradingagents_integration import OllamaClient
-                        client = OllamaClient(base_url=tunnel_url)
-                        status = client.health_check()
-                        
-                        if status['status'] == 'connected':
-                            st.session_state.ollama_config['connected'] = True
-                            st.session_state.ollama_config['models'] = status.get('models', [])
-                            st.session_state.llm_backend['connected'] = True
-                            st.success(f"✅ Connected! Found {len(status.get('models', []))} models")
-                        else:
-                            st.error(f"❌ {status.get('error', 'Connection failed')}")
-                    except Exception as e:
-                        st.error(f"❌ Error: {str(e)}")
+                if not remote_url:
+                    st.error("❌ No remote URL configured")
+                else:
+                    with st.spinner("Connecting to remote Ollama..."):
+                        try:
+                            from tradingagents_integration import OllamaClient
+                            client = OllamaClient(base_url=remote_url)
+                            status = client.health_check()
+                            
+                            if status['status'] == 'connected':
+                                st.session_state.ollama_config['connected'] = True
+                                st.session_state.ollama_config['models'] = status.get('models', [])
+                                st.session_state.llm_backend['connected'] = True
+                                st.success(f"✅ Connected! Found {len(status.get('models', []))} models")
+                            else:
+                                st.error(f"❌ {status.get('error', 'Connection failed')}")
+                        except Exception as e:
+                            st.error(f"❌ Error: {str(e)}")
             
             from tradingagents_integration.config import RECOMMENDED_DEEP_MODEL, RECOMMENDED_QUICK_MODEL
             st.caption(f"Using: Deep = `{st.session_state.ollama_config['deep_model']}` | Quick = `{st.session_state.ollama_config['quick_model']}`")
         
         else:  # ollama_local
             st.markdown("### 💻 Local Ollama")
-            st.info("Connect to Ollama running on localhost:11434")
+            st.info("Connect to Ollama running locally.")
             
-            local_url = "http://localhost:11434"
+            local_url = os.environ.get('OLLAMA_LOCAL_URL', 'http://localhost:11434')
             st.session_state.ollama_config['server_url'] = local_url
             
             if st.button("🔌 Test Local Connection", key="test_local_ollama"):
@@ -5835,7 +5565,7 @@ elif st.session_state.active_tab == "🤖 AI Agents":
         | Backend | Pros | Cons |
         |---------|------|------|
         | **OpenAI** | Fast, reliable, no setup | Cost per request |
-        | **Remote Ollama** | Private, no API costs | Requires tunnel setup |
+        | **Remote Ollama** | Private, no API costs | Requires server setup |
         | **Local Ollama** | Fully offline | Requires local GPU |
         """)
 
@@ -5844,17 +5574,7 @@ elif st.session_state.active_tab == "⚙️ Settings":
     st.markdown("Configure API keys and application settings for your local installation.")
     st.markdown("---")
     
-    try:
-        from utils.access_control import get_user_access_level, AccessLevel
-        access_level = get_user_access_level()
-        is_admin = access_level == AccessLevel.ADMIN
-    except:
-        is_admin = False
-    
-    if is_admin:
-        settings_options = ["🔑 API Keys", "🪙 Tokens", "💳 Subscription", "🖥️ System Status", "📊 Admin Dashboard"]
-    else:
-        settings_options = ["🔑 API Keys", "🪙 Tokens", "💳 Subscription", "🖥️ System Status"]
+    settings_options = ["🔑 API Keys", "🖥️ System Status"]
     settings_index = settings_options.index(st.session_state.settings_subtab) if st.session_state.settings_subtab in settings_options else 0
     selected_settings = st.radio(
         "Settings Options",
@@ -5871,14 +5591,6 @@ elif st.session_state.active_tab == "⚙️ Settings":
     if st.session_state.settings_subtab == "🔑 API Keys":
         from utils.settings_manager import render_settings_ui
         render_settings_ui()
-    
-    elif st.session_state.settings_subtab == "🪙 Tokens":
-        from utils.stripe_manager import render_token_purchase_ui
-        render_token_purchase_ui()
-    
-    elif st.session_state.settings_subtab == "💳 Subscription":
-        from utils.stripe_manager import render_subscription_ui
-        render_subscription_ui()
     
     elif st.session_state.settings_subtab == "🖥️ System Status":
         st.subheader("🖥️ DGX Spark System Status")
@@ -6051,145 +5763,6 @@ elif st.session_state.active_tab == "⚙️ Settings":
             st.error(f"Could not load system status: {e}")
             st.info("DGX optimizer module may not be available")
     
-    elif st.session_state.settings_subtab == "📊 Admin Dashboard":
-        st.subheader("📊 Admin Dashboard")
-        st.markdown("Monitor subscriber statistics, user activity, and application usage.")
-        st.markdown("---")
-        
-        try:
-            from utils.access_control import (
-                get_user_stats, get_stripe_subscriber_stats, 
-                ADMIN_EMAILS, AccessLevel
-            )
-            
-            st.markdown("### 💰 Subscription Metrics")
-            stripe_stats = get_stripe_subscriber_stats()
-            
-            col1, col2, col3, col4 = st.columns(4)
-            
-            with col1:
-                if stripe_stats.get('configured'):
-                    st.metric("Active Subscribers", stripe_stats.get('active_subscribers', 0))
-                else:
-                    st.metric("Active Subscribers", "N/A")
-                    st.caption("Stripe not configured")
-            
-            with col2:
-                if stripe_stats.get('configured'):
-                    st.metric("Total Subscriptions", stripe_stats.get('total_subscribers', 0))
-                else:
-                    st.metric("Total Subscriptions", "N/A")
-            
-            with col3:
-                if stripe_stats.get('configured'):
-                    mrr = stripe_stats.get('mrr', 0)
-                    st.metric("Monthly Revenue", f"${mrr:.2f}")
-                else:
-                    st.metric("Monthly Revenue", "N/A")
-            
-            with col4:
-                if stripe_stats.get('configured'):
-                    st.success("✅ Stripe Connected")
-                else:
-                    st.warning("⚠️ Stripe Setup Needed")
-            
-            st.markdown("---")
-            
-            st.markdown("### 👥 User Activity")
-            user_stats = get_user_stats()
-            
-            col1, col2, col3 = st.columns(3)
-            
-            with col1:
-                st.metric("Active Users (24h)", user_stats.get('active_users_24h', 0))
-            
-            with col2:
-                st.metric("Active Users (7d)", user_stats.get('active_users_7d', 0))
-            
-            with col3:
-                st.metric("Active Users (30d)", user_stats.get('active_users_30d', 0))
-            
-            access_breakdown = user_stats.get('access_breakdown', {})
-            if access_breakdown:
-                st.markdown("#### Access Level Breakdown (Last 30 Days)")
-                breakdown_col1, breakdown_col2, breakdown_col3, breakdown_col4 = st.columns(4)
-                
-                with breakdown_col1:
-                    st.metric("Admins", access_breakdown.get('admin', 0))
-                
-                with breakdown_col2:
-                    st.metric("Paid Users", access_breakdown.get('paid', 0))
-                
-                with breakdown_col3:
-                    st.metric("Free Users", access_breakdown.get('free', 0))
-                
-                with breakdown_col4:
-                    total = sum(access_breakdown.values())
-                    st.metric("Total Unique", total)
-            
-            st.markdown("---")
-            
-            st.markdown("### 📈 Feature Usage (Last 7 Days)")
-            top_features = user_stats.get('top_features', [])
-            
-            if top_features:
-                import pandas as pd
-                feature_df = pd.DataFrame(top_features, columns=['Feature', 'Usage Count'])
-                
-                col1, col2 = st.columns([2, 1])
-                
-                with col1:
-                    import plotly.express as px
-                    fig = px.bar(
-                        feature_df, 
-                        x='Feature', 
-                        y='Usage Count',
-                        title="Top Features by Usage"
-                    )
-                    fig.update_layout(
-                        xaxis_tickangle=-45,
-                        height=300,
-                        margin=dict(l=20, r=20, t=40, b=100)
-                    )
-                    st.plotly_chart(fig, width='stretch')
-                
-                with col2:
-                    st.dataframe(feature_df, hide_index=True, height=300)
-            else:
-                st.info("No usage data yet. Feature tracking begins when users interact with the app.")
-            
-            daily_usage = user_stats.get('daily_usage', [])
-            if daily_usage:
-                st.markdown("### 📅 Daily Activity (Last 30 Days)")
-                import pandas as pd
-                import plotly.express as px
-                
-                daily_df = pd.DataFrame(daily_usage, columns=['Date', 'Actions'])
-                
-                fig = px.line(
-                    daily_df, 
-                    x='Date', 
-                    y='Actions',
-                    title="Daily Feature Usage"
-                )
-                fig.update_layout(height=250)
-                st.plotly_chart(fig, width='stretch')
-            
-            st.markdown("---")
-            
-            with st.expander("🔐 Admin Configuration"):
-                st.markdown("**Admin Email Addresses:**")
-                for email in ADMIN_EMAILS:
-                    st.code(email)
-                
-                st.info("Admin emails are configured in `utils/access_control.py`. "
-                       "Admins have full access to all features without usage limits.")
-        
-        except Exception as e:
-            st.error(f"Could not load admin dashboard: {e}")
-            import traceback
-            st.code(traceback.format_exc())
-
 elif st.session_state.active_tab == "📦 Batch Lab":
     st.header("📦 Batch Lab - Portfolio Analysis Queue")
     st.markdown("*Create batches of stocks to analyze overnight. Come back later to see your results.*")
@@ -6380,21 +5953,11 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         }
                         
                         try:
-                            try:
-                                from utils.access_control import get_user_access_level, AccessLevel
-                                access_level = get_user_access_level()
-                                if access_level == AccessLevel.ADMIN:
-                                    job_priority = 100
-                                elif access_level == AccessLevel.PAID:
-                                    job_priority = 50
-                                else:
-                                    job_priority = 0
-                            except:
-                                job_priority = 0
+                            job_priority = 50
                             
                             batch_id = BatchJobRepository.create_batch(
                                 name=batch_name,
-                                owner=st.session_state.get('user_id'),
+                                owner=None,
                                 config=config
                             )
                             
@@ -7193,16 +6756,6 @@ elif st.session_state.active_tab == "💡 Support":
         st.markdown("---")
         
         st.info("👋 **New to Discord?** Discord is a free chat platform where communities gather. You can use it in your browser or download the app!")
-
-elif st.session_state.active_tab == "🔐 Admin":
-    try:
-        from utils.admin_dashboard import render_admin_dashboard, is_admin
-        if is_admin():
-            render_admin_dashboard()
-        else:
-            st.error("Access denied. Admin privileges required.")
-    except Exception as e:
-        st.error(f"Error loading admin dashboard: {e}")
 
 st.markdown("---")
 st.markdown("*Built with Streamlit • Powered by TensorFlow & OpenAI*")

@@ -1,11 +1,7 @@
 """
 LLM Backend Manager - Handles switching between OpenAI and Ollama backends.
 
-Security: The remote Ollama tunnel URL is only accessible to admin users.
-Regular users use OpenAI API for AI agent analysis.
-
-IMPORTANT: All backend selection is validated SERVER-SIDE against the 
-authenticated user's role. UI hiding is NOT the security mechanism.
+All backends are now available to all users - no restrictions.
 """
 
 import os
@@ -18,37 +14,17 @@ import requests
 class LLMBackend(Enum):
     """Available LLM backends"""
     OPENAI = "openai"
-    OLLAMA_REMOTE = "ollama_remote"  # Admin only - Cloudflare tunnel
-    OLLAMA_LOCAL = "ollama_local"    # Localhost
-
-
-def _get_current_user_is_admin() -> bool:
-    """
-    Server-side check for admin status using the authenticated session.
-    This is the authoritative check - NOT session_state which can be tampered.
-    """
-    try:
-        from utils.admin_dashboard import is_admin
-        return is_admin()
-    except ImportError:
-        return False
+    OLLAMA_REMOTE = "ollama_remote"
+    OLLAMA_LOCAL = "ollama_local"
 
 
 def validate_backend_access(backend_type: str) -> tuple:
     """
-    Server-side validation of backend access.
+    Validate backend access - all backends are now available to everyone.
     Returns (allowed: bool, error_message: str, safe_backend: str)
-    
-    Non-admins are ALWAYS forced to OpenAI regardless of what they request.
     """
-    is_admin = _get_current_user_is_admin()
-    
-    if backend_type in ['ollama_remote', 'ollama_local']:
-        if not is_admin:
-            return (False, "Ollama backends require admin access", "openai")
+    if backend_type in ['ollama_remote', 'ollama_local', 'openai']:
         return (True, "", backend_type)
-    
-    # OpenAI is always allowed
     return (True, "", "openai")
 
 
@@ -72,26 +48,23 @@ def get_openai_config() -> BackendConfig:
         backend_type=LLMBackend.OPENAI,
         base_url=base_url,
         api_key=api_key,
-        model="gpt-4o-mini",  # Default cost-effective model
+        model="gpt-4o-mini",
         display_name="OpenAI (GPT-4o-mini)",
         is_available=bool(api_key)
     )
 
 
 def get_remote_ollama_config() -> BackendConfig:
-    """
-    Get remote Ollama tunnel configuration.
-    ADMIN ONLY - This should never be exposed to regular users.
-    """
-    tunnel_url = os.environ.get('OLLAMA_TUNNEL_URL', 'https://ollama.croptech.ai')
+    """Get remote Ollama configuration."""
+    remote_url = os.environ.get('OLLAMA_TUNNEL_URL', '')
     
     return BackendConfig(
         backend_type=LLMBackend.OLLAMA_REMOTE,
-        base_url=tunnel_url,
-        api_key="ollama",  # Ollama doesn't validate API keys
+        base_url=remote_url,
+        api_key="ollama",
         model="qwen3:8b",
-        display_name="Remote Ollama (Admin)",
-        is_available=True
+        display_name="Remote Ollama",
+        is_available=bool(remote_url)
     )
 
 
@@ -103,55 +76,37 @@ def get_local_ollama_config() -> BackendConfig:
         api_key="ollama",
         model="llama3.2:latest",
         display_name="Local Ollama (localhost)",
-        is_available=False  # Requires local setup
+        is_available=False
     )
 
 
-def get_available_backends(is_admin: bool = False) -> List[BackendConfig]:
+def get_available_backends(is_admin: bool = True) -> List[BackendConfig]:
     """
-    Get list of available backends based on user role.
-    
-    Regular users: Only OpenAI
-    Admins: OpenAI + Remote Ollama + Local Ollama
+    Get list of available backends - all are available to everyone.
+    The is_admin parameter is kept for API compatibility but ignored.
     """
     backends = []
     
-    # OpenAI is available to everyone
     openai_config = get_openai_config()
     if openai_config.is_available:
         backends.append(openai_config)
     
-    # Ollama options only for admins
-    if is_admin:
-        backends.append(get_remote_ollama_config())
-        backends.append(get_local_ollama_config())
+    backends.append(get_remote_ollama_config())
+    backends.append(get_local_ollama_config())
     
     return backends
 
 
-def get_default_backend(is_admin: bool = False) -> BackendConfig:
+def get_default_backend(is_admin: bool = True) -> BackendConfig:
     """
-    Get the default backend for a user.
-    
-    Everyone defaults to OpenAI for consistency and security.
+    Get the default backend.
+    The is_admin parameter is kept for API compatibility but ignored.
     """
     openai_config = get_openai_config()
     if openai_config.is_available:
         return openai_config
     
-    # Fallback to remote Ollama only for admins if OpenAI unavailable
-    if is_admin:
-        return get_remote_ollama_config()
-    
-    # No backend available
-    return BackendConfig(
-        backend_type=LLMBackend.OPENAI,
-        base_url="",
-        api_key="",
-        model="",
-        display_name="No backend configured",
-        is_available=False
-    )
+    return get_remote_ollama_config()
 
 
 class OpenAICompatibleClient:
@@ -179,7 +134,6 @@ class OpenAICompatibleClient:
         """Check if the backend is accessible"""
         try:
             if self.config.backend_type == LLMBackend.OPENAI:
-                # For OpenAI, just check if API key is set
                 if self.api_key:
                     return {
                         "status": "connected",
@@ -189,7 +143,6 @@ class OpenAICompatibleClient:
                     }
                 return {"status": "error", "error": "API key not configured"}
             else:
-                # For Ollama, actually ping the server
                 response = self.session.get(
                     f"{self.base_url}/api/tags",
                     timeout=10
@@ -277,26 +230,17 @@ class OpenAICompatibleClient:
 
 def get_backend_client(backend_type: Optional[str] = None) -> OpenAICompatibleClient:
     """
-    Get a client for the appropriate backend with SERVER-SIDE validation.
-    
-    SECURITY: This function validates the current user's admin status
-    server-side and forces non-admins to OpenAI regardless of the
-    requested backend_type. This prevents session_state tampering.
+    Get a client for the specified backend.
+    All backends are now available to everyone.
     
     Args:
-        backend_type: Requested backend type (validated against user role)
+        backend_type: Requested backend type
     
     Returns:
-        Configured client for the validated backend
+        Configured client for the backend
     """
-    # Server-side validation - cannot be bypassed by session tampering
     allowed, error, safe_backend = validate_backend_access(backend_type or "openai")
     
-    if not allowed:
-        # Force to safe backend (OpenAI) for non-admins
-        safe_backend = "openai"
-    
-    # Select config based on validated backend
     if safe_backend == "ollama_remote":
         config = get_remote_ollama_config()
     elif safe_backend == "ollama_local":
