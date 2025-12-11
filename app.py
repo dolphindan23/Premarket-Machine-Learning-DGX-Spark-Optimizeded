@@ -749,34 +749,6 @@ with st.sidebar:
     
     st.markdown("---")
     
-    @st.cache_data(ttl=30)
-    def check_backend_api():
-        """Check if backend APIs are accessible"""
-        import requests
-        results = {}
-        
-        try:
-            response = requests.get("https://ollama.croptech.ai/api/tags", timeout=5)
-            if response.status_code == 200:
-                data = response.json()
-                model_count = len(data.get("models", []))
-                results["ollama"] = {"status": "connected", "models": model_count}
-            else:
-                results["ollama"] = {"status": "error", "code": response.status_code}
-        except:
-            results["ollama"] = {"status": "disconnected"}
-        
-        try:
-            response = requests.get("https://api.croptech.ai/", timeout=5)
-            if response.status_code == 200:
-                results["thor_api"] = {"status": "connected"}
-            else:
-                results["thor_api"] = {"status": "error", "code": response.status_code}
-        except:
-            results["thor_api"] = {"status": "disconnected"}
-        
-        return results
-    
     try:
         from utils.dgx_optimizer import (
             IS_DGX_SPARK, IS_ARM64, IS_BLACKWELL, IS_HOPPER, IS_AMPERE,
@@ -792,10 +764,6 @@ with st.sidebar:
         GPU_NAME = None
         ARCH = "unknown"
     
-    api_status = check_backend_api()
-    ollama_ok = api_status.get("ollama", {}).get("status") == "connected"
-    thor_ok = api_status.get("thor_api", {}).get("status") == "connected"
-    
     if IS_DGX_SPARK:
         status_icon = "🚀"
         status_text = "DGX Spark Active"
@@ -806,10 +774,7 @@ with st.sidebar:
         status_icon = "💻"
         status_text = "CPU Mode"
     
-    api_count = sum([ollama_ok, thor_ok])
-    api_text = f"{api_count}/2 APIs"
-    
-    st.markdown(f"### {status_icon} {status_text} | {api_text}")
+    st.markdown(f"### {status_icon} {status_text}")
     
     with st.expander("System Details", expanded=False):
         st.markdown("**Hardware**")
@@ -821,18 +786,6 @@ with st.sidebar:
             st.caption(f"🎮 {GPU_NAME}")
         else:
             st.caption(f"💻 {ARCH.upper()} CPU")
-        
-        st.markdown("**APIs**")
-        if ollama_ok:
-            model_count = api_status["ollama"].get("models", 0)
-            st.caption(f"🟢 Ollama ({model_count} models)")
-        else:
-            st.caption("🔴 Ollama: Disconnected")
-        
-        if thor_ok:
-            st.caption("🟢 Thor API")
-        else:
-            st.caption("🔴 Thor API: Disconnected")
         
         st.markdown("**Processing**")
         st.caption("🔒 100% Local • Zero Latency")
@@ -2520,9 +2473,9 @@ elif st.session_state.active_tab == "📊 Technical Charts":
         remote_available = remote_client.is_available()
         
         if remote_available:
-            st.markdown("*🌐 Remote GPU Processing via Jetson Thor (Cloudflare Tunnel)*")
+            st.markdown("*🌐 Remote GPU Processing Available*")
         else:
-            st.markdown("*🚀 Local GPU-Accelerated Processing on DGX Spark GB10*")
+            st.markdown("*🚀 Local GPU-Accelerated Processing*")
         
         if 'force_enable_vision' not in st.session_state:
             st.session_state.force_enable_vision = False
@@ -2751,8 +2704,8 @@ elif st.session_state.active_tab == "📊 Technical Charts":
                         pattern_detections = None
                         
                         if remote_available and use_remote_compute():
-                            log("[INFO] Using remote GPU via Cloudflare Tunnel (Jetson Thor)...")
-                            log("[INFO] Sending chart to remote YOLOv8 endpoint...")
+                            log("[INFO] Using remote GPU for pattern detection...")
+                            log("[INFO] Sending chart to remote endpoint...")
                             try:
                                 from io import BytesIO
                                 import base64
@@ -5497,12 +5450,11 @@ elif st.session_state.active_tab == "🤖 AI Agents":
         
         import os
         has_openai = bool(os.environ.get('AI_INTEGRATIONS_OPENAI_API_KEY', ''))
-        tunnel_url = os.environ.get('OLLAMA_TUNNEL_URL', 'https://ollama.croptech.ai')
         
         backend_options = {
             "OpenAI (Recommended)": "openai",
-            "Remote Ollama (Cloudflare Tunnel)": "ollama_remote",
-            "Local Ollama (localhost)": "ollama_local"
+            "Remote Ollama": "ollama_remote",
+            "Local Ollama": "ollama_local"
         }
         
         current_backend = st.session_state.llm_backend.get('type', 'openai')
@@ -5550,37 +5502,44 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                 st.warning("⚠️ OpenAI API key not found. Configure it in Settings > API Keys.")
         
         elif selected_backend == 'ollama_remote':
-            st.markdown("### 🌐 Remote Ollama (Cloudflare Tunnel)")
-            st.info("🔗 This connects to your private Cloudflare tunnel for GPU-accelerated inference.")
+            st.markdown("### 🌐 Remote Ollama")
+            st.info("🔗 Connect to a remote Ollama server for GPU-accelerated inference.")
             
-            st.info(f"**Tunnel URL:** `{tunnel_url}`")
-            st.session_state.ollama_config['server_url'] = tunnel_url
+            remote_url = os.environ.get('OLLAMA_TUNNEL_URL', '')
+            if remote_url:
+                st.session_state.ollama_config['server_url'] = remote_url
+                st.success("✅ Remote Ollama server configured")
+            else:
+                st.warning("⚠️ Set OLLAMA_TUNNEL_URL environment variable to configure remote server.")
             
             if st.button("🔌 Test Remote Connection", key="test_remote_ollama"):
-                with st.spinner("Connecting to remote Ollama..."):
-                    try:
-                        from tradingagents_integration import OllamaClient
-                        client = OllamaClient(base_url=tunnel_url)
-                        status = client.health_check()
-                        
-                        if status['status'] == 'connected':
-                            st.session_state.ollama_config['connected'] = True
-                            st.session_state.ollama_config['models'] = status.get('models', [])
-                            st.session_state.llm_backend['connected'] = True
-                            st.success(f"✅ Connected! Found {len(status.get('models', []))} models")
-                        else:
-                            st.error(f"❌ {status.get('error', 'Connection failed')}")
-                    except Exception as e:
-                        st.error(f"❌ Error: {str(e)}")
+                if not remote_url:
+                    st.error("❌ No remote URL configured")
+                else:
+                    with st.spinner("Connecting to remote Ollama..."):
+                        try:
+                            from tradingagents_integration import OllamaClient
+                            client = OllamaClient(base_url=remote_url)
+                            status = client.health_check()
+                            
+                            if status['status'] == 'connected':
+                                st.session_state.ollama_config['connected'] = True
+                                st.session_state.ollama_config['models'] = status.get('models', [])
+                                st.session_state.llm_backend['connected'] = True
+                                st.success(f"✅ Connected! Found {len(status.get('models', []))} models")
+                            else:
+                                st.error(f"❌ {status.get('error', 'Connection failed')}")
+                        except Exception as e:
+                            st.error(f"❌ Error: {str(e)}")
             
             from tradingagents_integration.config import RECOMMENDED_DEEP_MODEL, RECOMMENDED_QUICK_MODEL
             st.caption(f"Using: Deep = `{st.session_state.ollama_config['deep_model']}` | Quick = `{st.session_state.ollama_config['quick_model']}`")
         
         else:  # ollama_local
             st.markdown("### 💻 Local Ollama")
-            st.info("Connect to Ollama running on localhost:11434")
+            st.info("Connect to Ollama running locally.")
             
-            local_url = "http://localhost:11434"
+            local_url = os.environ.get('OLLAMA_LOCAL_URL', 'http://localhost:11434')
             st.session_state.ollama_config['server_url'] = local_url
             
             if st.button("🔌 Test Local Connection", key="test_local_ollama"):
@@ -5606,7 +5565,7 @@ elif st.session_state.active_tab == "🤖 AI Agents":
         | Backend | Pros | Cons |
         |---------|------|------|
         | **OpenAI** | Fast, reliable, no setup | Cost per request |
-        | **Remote Ollama** | Private, no API costs | Requires tunnel setup |
+        | **Remote Ollama** | Private, no API costs | Requires server setup |
         | **Local Ollama** | Fully offline | Requires local GPU |
         """)
 
