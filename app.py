@@ -2761,7 +2761,52 @@ elif st.session_state.active_tab == "🎯 Predictions":
         if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
             df = st.session_state.cleaned_df
             
-            st.info("🖥️ Training on DGX Spark (Local GPU/CPU)")
+            from utils.compute_orchestrator import (
+                get_orchestrator, ComputeBackend, TaskType, BACKEND_REGISTRY
+            )
+            orchestrator = get_orchestrator()
+            
+            compute_col1, compute_col2 = st.columns([3, 1])
+            with compute_col1:
+                status = orchestrator.get_all_backend_status()
+                capable_backends = [
+                    (b, c) for b, c in BACKEND_REGISTRY.items()
+                    if TaskType.TRAINING in c.capabilities and (status.get(b, {}).get("available", False) or c.is_local)
+                ]
+                
+                if capable_backends:
+                    options = [c.name for _, c in capable_backends]
+                    backend_map = {c.name: b for b, c in capable_backends}
+                    
+                    current = orchestrator.get_task_overrides().get(TaskType.TRAINING)
+                    current_config = BACKEND_REGISTRY.get(current) if current else None
+                    current_name = current_config.name if current_config else options[0]
+                    default_idx = options.index(current_name) if current_name in options else 0
+                    
+                    selected_compute = st.selectbox(
+                        "🖥️ Compute Backend",
+                        options=options,
+                        index=default_idx,
+                        key="training_compute_backend",
+                        help="Choose where to run model training"
+                    )
+                    
+                    if selected_compute and backend_map.get(selected_compute):
+                        orchestrator.set_task_override(TaskType.TRAINING, backend_map[selected_compute])
+                else:
+                    st.warning("No compute backends available")
+                    selected_compute = "Local CPU"
+            
+            with compute_col2:
+                selected_backend = orchestrator.get_backend_for_task(TaskType.TRAINING)
+                health = status.get(selected_backend, {})
+                if health.get("available"):
+                    if health.get("gpu_available"):
+                        st.success(f"✅ GPU Ready")
+                    else:
+                        st.info("💻 CPU Mode")
+                else:
+                    st.warning("⚠️ Offline")
             
             st.markdown("---")
             st.markdown("### Model Configuration")
@@ -5449,7 +5494,7 @@ elif st.session_state.active_tab == "⚙️ Settings":
     st.markdown("Configure API keys and application settings for your local installation.")
     st.markdown("---")
     
-    settings_options = ["🔑 API Keys", "🖥️ System Status"]
+    settings_options = ["🔑 API Keys", "🖥️ Compute Backends", "🖥️ System Status"]
     settings_index = settings_options.index(st.session_state.settings_subtab) if st.session_state.settings_subtab in settings_options else 0
     selected_settings = st.radio(
         "Settings Options",
@@ -5466,6 +5511,131 @@ elif st.session_state.active_tab == "⚙️ Settings":
     if st.session_state.settings_subtab == "🔑 API Keys":
         from utils.settings_manager import render_settings_ui
         render_settings_ui()
+    
+    elif st.session_state.settings_subtab == "🖥️ Compute Backends":
+        st.subheader("🖥️ Compute Backend Configuration")
+        st.markdown("Configure where ML training, predictions, and AI agents run.")
+        st.markdown("---")
+        
+        from utils.compute_orchestrator import (
+            get_orchestrator, ComputeBackend, TaskType, BACKEND_REGISTRY
+        )
+        
+        orchestrator = get_orchestrator()
+        
+        env_col1, env_col2 = st.columns([2, 1])
+        with env_col1:
+            st.markdown(f"### Detected Environment: **{orchestrator.environment.replace('_', ' ').title()}**")
+        with env_col2:
+            if orchestrator.is_local_gpu_available:
+                st.success("🎮 Local GPU Available")
+            elif orchestrator.is_replit:
+                st.info("☁️ Running on Replit")
+            else:
+                st.warning("💻 CPU Mode")
+        
+        st.markdown("---")
+        st.markdown("### Backend Health Status")
+        
+        if st.button("🔄 Refresh Health Status", key="refresh_compute_health"):
+            orchestrator.reset_health_cache()
+            st.rerun()
+        
+        status = orchestrator.get_all_backend_status()
+        
+        cols = st.columns(4)
+        for i, (backend, health) in enumerate(status.items()):
+            with cols[i % 4]:
+                config = BACKEND_REGISTRY.get(backend)
+                name = config.name if config else backend.value
+                
+                if health.get("available"):
+                    st.success(f"✅ {name}")
+                    if health.get("gpu_available"):
+                        st.caption(f"GPU: {health.get('gpu_name', 'Yes')}")
+                    if health.get("cuda_version"):
+                        st.caption(f"CUDA {health.get('cuda_version')}")
+                else:
+                    status_msg = health.get("status", "unknown")
+                    if status_msg == "not_configured":
+                        st.warning(f"⚙️ {name}")
+                        st.caption("Not configured")
+                    elif status_msg == "no_gpu":
+                        st.info(f"💻 {name}")
+                        st.caption("No local GPU")
+                    else:
+                        st.error(f"❌ {name}")
+                        st.caption(health.get("detail", "Unreachable")[:50])
+        
+        st.markdown("---")
+        st.markdown("### Task Routing")
+        st.markdown("Choose which backend handles each type of task.")
+        
+        task_names = {
+            TaskType.TRAINING: ("🎯 ML Training", "LSTM, GRU, BiLSTM model training"),
+            TaskType.PREDICTION: ("📈 Predictions", "Stock price predictions"),
+            TaskType.PATTERN_DETECTION: ("🔍 Pattern Detection", "YOLOv8 chart pattern analysis"),
+            TaskType.LLM_AGENTS: ("🤖 AI Agents", "Multi-agent market analysis"),
+            TaskType.VISION_ANALYSIS: ("👁️ Vision Analysis", "Chart image analysis"),
+        }
+        
+        available_backends = [
+            (b, c) for b, c in BACKEND_REGISTRY.items()
+            if status.get(b, {}).get("available", False) or c.is_local
+        ]
+        
+        current_overrides = orchestrator.get_task_overrides()
+        
+        for task, (display_name, description) in task_names.items():
+            col1, col2 = st.columns([1, 2])
+            with col1:
+                st.markdown(f"**{display_name}**")
+                st.caption(description)
+            with col2:
+                capable_backends = [
+                    (b, c) for b, c in available_backends
+                    if task in c.capabilities
+                ]
+                
+                if capable_backends:
+                    options = [c.name for _, c in capable_backends]
+                    backend_map = {c.name: b for b, c in capable_backends}
+                    
+                    current = current_overrides.get(task)
+                    current_config = BACKEND_REGISTRY.get(current) if current else None
+                    current_name = current_config.name if current_config else options[0]
+                    
+                    default_idx = options.index(current_name) if current_name in options else 0
+                    
+                    selected = st.selectbox(
+                        f"Backend for {task.value}",
+                        options=options,
+                        index=default_idx,
+                        key=f"compute_backend_{task.value}",
+                        label_visibility="collapsed"
+                    )
+                    
+                    if selected and backend_map.get(selected):
+                        orchestrator.set_task_override(task, backend_map[selected])
+                else:
+                    st.warning("No backends available")
+        
+        st.markdown("---")
+        st.markdown("### Backend URLs")
+        
+        with st.expander("View configured URLs", expanded=False):
+            import os
+            st.code(f"""
+GPU Server (Training/Predictions):
+  URL: {os.environ.get('REMOTE_COMPUTE_URL', 'Not set')}
+  Token: {'✅ Set' if os.environ.get('REMOTE_COMPUTE_TOKEN') else '❌ Not set'}
+
+Thor Jetson (Vision/Agents):
+  URL: {os.environ.get('OLLAMA_THOR_URL', 'https://ollama.croptech.ai')}
+
+GPU Server Ollama (Heavy LLMs):
+  URL: {os.environ.get('OLLAMA_GPU_SERV_URL', 'https://gpuserv.croptech.ai')}
+            """)
     
     elif st.session_state.settings_subtab == "🖥️ System Status":
         st.subheader("🖥️ DGX Spark System Status")

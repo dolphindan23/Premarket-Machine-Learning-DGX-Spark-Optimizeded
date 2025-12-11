@@ -135,3 +135,47 @@ Set these in Replit Secrets:
 | `/pattern-detect` | POST | YOLOv8 chart pattern detection |
 
 All POST endpoints require `X-API-Token` header for authentication.
+
+## Compute Orchestrator (December 2025)
+
+The app now features a hierarchical compute selection system via `utils/compute_orchestrator.py` that routes tasks to the best available backend.
+
+### Compute Backends
+
+| Backend | Purpose | Capabilities |
+|---------|---------|--------------|
+| **DGX Spark (Local)** | Primary when running locally | Training, Predictions, Pattern Detection, LLM Agents, Vision |
+| **GPU Server (Remote)** | Remote ML compute via Cloudflare tunnel | Training, Predictions, Pattern Detection, LLM Agents |
+| **Thor Jetson (Remote)** | Remote Ollama for vision/agents | LLM Agents, Vision Analysis |
+| **Replit CPU (Fallback)** | Last resort when no GPU available | Training, Predictions, LLM Agents |
+
+### Environment Detection
+
+At startup, the orchestrator detects the environment:
+- **DGX Local**: `torch.cuda.is_available()` with Grace/Blackwell GPU
+- **Local GPU**: Any other CUDA GPU available
+- **Replit**: Detected via `REPL_ID` or `REPLIT_DEV_DOMAIN` env vars
+- **Unknown**: Fallback to CPU mode
+
+### Task Routing
+
+Default routing when running on Replit:
+- Training/Predictions/Pattern Detection → GPU Server (gpuserv-compute.croptech.ai)
+- LLM Agents/Vision Analysis → Thor Jetson (ollama.croptech.ai)
+
+### Settings UI
+
+Users can configure compute backends via **Settings → Compute Backends**:
+- View health status of all backends
+- Set per-task compute preferences
+- See configured URLs and token status
+
+### Environment Variables
+
+| Variable | Purpose |
+|----------|---------|
+| `REMOTE_COMPUTE_URL` | GPU Server FastAPI endpoint |
+| `REMOTE_COMPUTE_TOKEN` | Authentication token for GPU Server |
+| `OLLAMA_THOR_URL` | Thor Jetson Ollama URL |
+| `OLLAMA_GPU_SERV_URL` | GPU Server Ollama URL |
+| `OLLAMA_BASE_URL` | Default Ollama URL |
