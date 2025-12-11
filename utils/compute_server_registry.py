@@ -151,7 +151,7 @@ class ComputeServerRegistry:
                 priority=1
             ))
         
-        thor_api = os.environ.get("THOR_API_URL", "https://api.croptech.ai")
+        thor_api = os.environ.get("THOR_API_URL", "")
         if thor_api and "thor_api" not in self.servers:
             self.add_server(ComputeServer(
                 id="thor_api",
