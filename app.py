@@ -5322,17 +5322,20 @@ elif st.session_state.active_tab == "🤖 AI Agents":
         
         backend_options = {
             "OpenAI - Recommended": "openai",
-            "Remote Ollama": "ollama_remote",
+            "Thor - Vision/Charts": "ollama_thor",
+            "GPU Server - Heavy LLMs": "ollama_gpu_serv",
             "Local Ollama": "ollama_local"
         }
         
         current_backend = st.session_state.llm_backend.get('type', 'openai')
         if current_backend == 'openai':
             default_idx = 0
-        elif current_backend == 'ollama_remote':
+        elif current_backend == 'ollama_thor':
             default_idx = 1
-        else:
+        elif current_backend == 'ollama_gpu_serv':
             default_idx = 2
+        else:
+            default_idx = 3
         
         backend_choice = st.radio(
             "Select LLM Backend",
@@ -5370,37 +5373,41 @@ elif st.session_state.active_tab == "🤖 AI Agents":
             else:
                 st.warning("⚠️ OpenAI API key not found. Configure it in Settings > API Keys.")
         
-        elif selected_backend == 'ollama_remote':
-            st.markdown("### 🌐 Remote Ollama Server")
-            st.info("🔗 Connect to a remote Ollama server for GPU-accelerated inference.")
+        elif selected_backend == 'ollama_thor':
+            st.markdown("### 🦾 Thor - Jetson Vision Server")
+            st.info("🔗 Jetson Thor for vision models, chart analysis, and image processing.")
             
-            remote_url = st.text_input(
-                "Remote Ollama URL",
-                value=st.session_state.ollama_config.get('server_url', 'http://your-server:11434'),
-                help="Enter the URL of your remote Ollama server",
-                key="remote_ollama_url"
-            )
-            st.session_state.ollama_config['server_url'] = remote_url
+            from tradingagents_integration.llm_backend_manager import OLLAMA_BACKENDS, check_ollama_health
+            thor_url = OLLAMA_BACKENDS["thor"]["base_url"]
+            st.text_input("Thor Server URL", value=thor_url, disabled=True, key="thor_url_display")
+            st.caption(f"Purpose: {OLLAMA_BACKENDS['thor']['purpose']}")
             
-            if st.button("🔌 Test Remote Connection", key="test_remote_ollama"):
-                with st.spinner("Connecting to remote Ollama..."):
-                    try:
-                        from tradingagents_integration import OllamaClient
-                        client = OllamaClient(base_url=remote_url)
-                        status = client.health_check()
-                        
-                        if status['status'] == 'connected':
-                            st.session_state.ollama_config['connected'] = True
-                            st.session_state.ollama_config['models'] = status.get('models', [])
-                            st.session_state.llm_backend['connected'] = True
-                            st.success(f"✅ Connected! Found {len(status.get('models', []))} models")
-                        else:
-                            st.error(f"❌ {status.get('error', 'Connection failed')}")
-                    except Exception as e:
-                        st.error(f"❌ Error: {str(e)}")
+            if st.button("🔌 Test Thor Connection", key="test_thor_ollama"):
+                with st.spinner("Connecting to Thor..."):
+                    status = check_ollama_health(thor_url)
+                    if status['status'] == 'connected':
+                        st.session_state.llm_backend['connected'] = True
+                        st.success(f"✅ Thor connected! {status['model_count']} models: {', '.join(status['models'][:5])}")
+                    else:
+                        st.error(f"❌ Thor: {status.get('error', 'Connection failed')}")
+        
+        elif selected_backend == 'ollama_gpu_serv':
+            st.markdown("### 🖥️ GPU Server - Heavy LLM Workloads")
+            st.info("🔗 x86 GPU Server (RTX A4500) for large text models and multi-agent analysis.")
             
-            from tradingagents_integration.config import RECOMMENDED_DEEP_MODEL, RECOMMENDED_QUICK_MODEL
-            st.caption(f"Using: Deep = `{st.session_state.ollama_config['deep_model']}` | Quick = `{st.session_state.ollama_config['quick_model']}`")
+            from tradingagents_integration.llm_backend_manager import OLLAMA_BACKENDS, check_ollama_health
+            gpu_url = OLLAMA_BACKENDS["gpu_serv"]["base_url"]
+            st.text_input("GPU Server URL", value=gpu_url, disabled=True, key="gpu_serv_url_display")
+            st.caption(f"Purpose: {OLLAMA_BACKENDS['gpu_serv']['purpose']}")
+            
+            if st.button("🔌 Test GPU Server Connection", key="test_gpu_serv_ollama"):
+                with st.spinner("Connecting to GPU Server..."):
+                    status = check_ollama_health(gpu_url)
+                    if status['status'] == 'connected':
+                        st.session_state.llm_backend['connected'] = True
+                        st.success(f"✅ GPU Server connected! {status['model_count']} models: {', '.join(status['models'][:5])}")
+                    else:
+                        st.error(f"❌ GPU Server: {status.get('error', 'Connection failed')}")
         
         else:  # ollama_local
             st.markdown("### 💻 Local Ollama")
@@ -5429,11 +5436,12 @@ elif st.session_state.active_tab == "🤖 AI Agents":
         st.markdown("---")
         st.markdown("### ℹ️ Backend Comparison")
         st.markdown("""
-        | Backend | Pros | Cons |
-        |---------|------|------|
-        | **OpenAI** | Fast, reliable, no setup | Cost per request |
-        | **Remote Ollama** | Private, no API costs | Requires server setup |
-        | **Local Ollama** | Fully offline | Requires local GPU |
+        | Backend | Best For | Pros |
+        |---------|----------|------|
+        | **OpenAI** | General analysis | Fast, reliable, no setup |
+        | **Thor** | Vision/Charts | Jetson ARM, image models |
+        | **GPU Server** | Heavy LLMs | RTX A4500, long-context |
+        | **Local Ollama** | Offline use | Fully private |
         """)
 
 elif st.session_state.active_tab == "⚙️ Settings":

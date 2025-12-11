@@ -143,3 +143,5 @@ externalPort = 9000
 
 [userenv.shared]
 OLLAMA_TUNNEL_URL = "https://ollama.croptech.ai"
+OLLAMA_THOR_URL = "https://ollama.croptech.ai"
+OLLAMA_GPU_SERV_URL = "https://gpuserv.croptech.ai"
