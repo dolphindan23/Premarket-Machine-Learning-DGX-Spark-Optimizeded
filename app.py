@@ -458,9 +458,8 @@ def render_header_menu():
         header_col1, header_col2 = st.columns([0.85, 0.15])
         with header_col2:
             with st.popover("⋮", use_container_width=False):
-                st.markdown("**🔐 Sign In**")
-                st.caption("Sign in to access AI features")
-                render_login_button(style="compact")
+                st.markdown("**🔐 Not Signed In**")
+                st.caption("Use sidebar to sign in")
 
 render_header_menu()
 
@@ -786,25 +785,7 @@ with st.sidebar:
         st.caption("• AI Analysis: 20")
         st.caption("• ML Training: 25")
     else:
-        st.markdown("""
-        <div style="background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); 
-                    border: 1px solid #667eea; border-radius: 12px; padding: 15px; margin: 10px 0;">
-            <p style="color: #e0e0e0; text-align: center; margin: 0 0 5px 0; font-size: 14px;">
-                🔐 <strong>Sign in to unlock AI features</strong>
-            </p>
-            <p style="color: #888; text-align: center; margin: 0; font-size: 11px;">
-                ML Training • Predictions • Pattern Detection
-            </p>
-        </div>
-        """, unsafe_allow_html=True)
-        render_login_button(style="prominent")
-        st.markdown("""
-        <div style="text-align: center; padding: 5px 0;">
-            <p style="color: #888; font-size: 11px; margin: 0;">
-                ✨ Sign in with Replit • No password needed
-            </p>
-        </div>
-        """, unsafe_allow_html=True)
+        render_login_button()
     
     st.markdown("---")
     
