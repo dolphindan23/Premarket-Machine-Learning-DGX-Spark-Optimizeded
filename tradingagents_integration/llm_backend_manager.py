@@ -80,10 +80,9 @@ def get_local_ollama_config() -> BackendConfig:
     )
 
 
-def get_available_backends(is_admin: bool = True) -> List[BackendConfig]:
+def get_available_backends() -> List[BackendConfig]:
     """
     Get list of available backends - all are available to everyone.
-    The is_admin parameter is kept for API compatibility but ignored.
     """
     backends = []
     
@@ -97,10 +96,9 @@ def get_available_backends(is_admin: bool = True) -> List[BackendConfig]:
     return backends
 
 
-def get_default_backend(is_admin: bool = True) -> BackendConfig:
+def get_default_backend() -> BackendConfig:
     """
     Get the default backend.
-    The is_admin parameter is kept for API compatibility but ignored.
     """
     openai_config = get_openai_config()
     if openai_config.is_available:
