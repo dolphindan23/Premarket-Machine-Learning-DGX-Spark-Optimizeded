@@ -41,10 +41,140 @@ Servers can be configured via:
 - Settings > Compute Servers UI (for dynamic management)
 - Stored in `compute_servers.json`
 
+#### GPU Server API Endpoint Specifications
+To connect your own GPU server, implement these REST API endpoints:
+
+**Required Headers:**
+- `X-API-Token`: Authentication token (matched against `COMPUTE_SERVER_X_TOKEN`)
+- `Content-Type: application/json`
+
+**Endpoints:**
+
+1. **Health Check** - `GET /health`
+   ```json
+   Response: {
+     "status": "healthy",
+     "gpu_available": true,
+     "gpu_name": "NVIDIA RTX 5060 Ti",
+     "gpu_memory_total_gb": 16.0,
+     "gpu_memory_used_gb": 2.5,
+     "cuda_version": "12.4",
+     "compute_capability": "12.0"
+   }
+   ```
+
+2. **ML Training** - `POST /train`
+   ```json
+   Request: {
+     "data": [{"date": "...", "open": ..., "close": ..., ...}],
+     "target_column": "Close",
+     "sequence_length": 60,
+     "epochs": 50,
+     "batch_size": 32,
+     "model_type": "LSTM|GRU|BiLSTM",
+     "hidden_units": 50,
+     "dropout": 0.2
+   }
+   Response: {
+     "success": true,
+     "model_config_json": "...",
+     "scaler_params": {"min": ..., "max": ...},
+     "training_history": {"loss": [...], "val_loss": [...]}
+   }
+   ```
+
+3. **ML Prediction** - `POST /predict`
+   ```json
+   Request: {
+     "data": [...],
+     "model_config_json": "...",
+     "scaler_params": {...},
+     "days_ahead": 30,
+     "monte_carlo_runs": 100
+   }
+   Response: {
+     "predictions": [123.45, 124.50, ...],
+     "confidence_intervals": {...}
+   }
+   ```
+
+4. **YOLOv8 Pattern Detection** - `POST /pattern-detect`
+   ```json
+   Request: {
+     "chart_image_base64": "...",
+     "timeframe": "daily",
+     "confidence_threshold": 0.5
+   }
+   Response: {
+     "patterns": [
+       {"name": "head_and_shoulders", "confidence": 0.85, "bbox": [...]},
+       ...
+     ]
+   }
+   ```
+
+5. **Ollama Chat (Optional)** - `POST /ollama/chat`
+   ```json
+   Request: {
+     "model": "qwen3:8b",
+     "messages": [{"role": "user", "content": "..."}],
+     "temperature": 0.7,
+     "max_tokens": 2048
+   }
+   Response: {
+     "response": "...",
+     "model": "qwen3:8b"
+   }
+   ```
+
+**Ollama-Only Server** (for pure LLM functionality):
+- Implement standard Ollama API at `/api/tags` for model listing
+- PreMarketML will detect as OLLAMA_LLM capability automatically
+
+**Environment Variables:**
+- `OLLAMA_TUNNEL_URL`: Ollama LLM server (e.g., https://your-tunnel.trycloudflare.com)
+- `THOR_API_URL`: Thor/Jetson API server with full capabilities
+- `COMPUTE_SERVER_1_URL` through `COMPUTE_SERVER_5_URL`: Additional servers
+- `COMPUTE_SERVER_X_TOKEN`: Auth token for server X
+- `COMPUTE_SERVER_X_NAME`: Display name (optional)
+- `COMPUTE_SERVER_X_CAPS`: Comma-separated capabilities (ml_training,ml_prediction,yolov8_detection,ollama_llm)
+
+**Recommended Setup:**
+- Use Cloudflare Tunnel for HTTPS without port forwarding
+- FastAPI or Flask backend with GPU access
+- Token authentication for security
+
 Data preprocessing involves `MinMaxScaler` and a sliding window approach. The `PatternDetector` class performs multi-timeframe chart pattern analysis. Multi-agent market analysis is facilitated by Ollama LLMs through an OpenAI-compatible API. The `utils/dgx_optimizer.py` module optimizes local processing for NVIDIA DGX Spark GB10.
 
-### Access Control (December 2025 Update)
-**The app is now completely open and free.** Authentication and token systems have been removed to ensure all users can access all features without login or restrictions. Previously used tiered access (Admin, Paid, Free) and Stripe subscriptions have been deprecated. All ML predictions, pattern detection, AI agent analysis, and exports are accessible to everyone immediately.
+### Access Control & Token System (December 2025 Update)
+The app uses **Replit Auth** for authentication and a **token-based payment system** for premium compute features:
+
+**Free Features** (No tokens required):
+- Market Overview, Technical Charts, Data Exploration
+- Basic technical indicators and visualizations
+
+**Premium Features** (Require tokens):
+| Feature | Token Cost |
+|---------|------------|
+| Quick Prediction | 2 tokens |
+| ML Prediction | 10 tokens |
+| LSTM/GRU Training | 25 tokens |
+| XGBoost Training | 15 tokens |
+| Pattern Detection | 15 tokens |
+| AI Agent Analysis | 20 tokens |
+| Batch Job | 8 tokens/stock |
+
+**Token Packages** (via Stripe):
+- Starter: 100 tokens / $9.99
+- Pro: 500 tokens / $39.99
+- Power: 2000 tokens / $99.99
+
+**Database Tables**:
+- `users`: User accounts (Replit Auth integration)
+- `user_wallets`: Token balances
+- `token_ledger`: Transaction history
+- `token_packages`: Available packages
+- `job_usage`: Task tracking
 
 ### Data Management
 Live market data is sourced from Alpha Vantage and Kaggle datasets (S&P 500, MAANNG, NASDAQ), with support for CSV uploads. `KaggleFetcher` provides daily-updated stock data with auto-refresh and smart caching. `utils/market_intelligence.py` fetches real-time market data and sentiment, while `utils/trending_stocks.py` uses a Hugging Face dataset for trending stocks with local caching. Prediction history is stored in a local SQLite database (`prediction_history.db`).
