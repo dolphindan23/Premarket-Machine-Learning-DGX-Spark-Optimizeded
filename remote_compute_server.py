@@ -1,0 +1,574 @@
+"""
+PreMarketML Remote Compute Server
+================================
+FastAPI server for GPU-accelerated ML workloads.
+Deploy this on your GPU server (e.g., with RTX A4500, 5060 Ti).
+
+Run with:
+    uvicorn remote_compute_server:app --host 0.0.0.0 --port 8001
+
+Expose via Cloudflare Tunnel:
+    cloudflared tunnel --url http://localhost:8001
+"""
+
+import os
+import json
+import base64
+import logging
+from io import BytesIO
+from typing import Dict, List, Any, Optional
+from datetime import datetime
+
+import numpy as np
+from fastapi import FastAPI, HTTPException, Header, Depends
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+app = FastAPI(
+    title="PreMarketML Remote Compute Server",
+    description="GPU-accelerated ML training, predictions, and pattern detection",
+    version="1.0.0"
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+API_TOKEN = os.environ.get("REMOTE_COMPUTE_TOKEN", "your-secret-token-here")
+
+
+def verify_token(x_api_token: str = Header(...)):
+    """Verify API token from request header."""
+    if x_api_token != API_TOKEN:
+        raise HTTPException(status_code=403, detail="Invalid API token")
+    return True
+
+
+def get_gpu_info() -> Dict[str, Any]:
+    """Get GPU information using pynvml."""
+    try:
+        import pynvml
+        pynvml.nvmlInit()
+        device_count = pynvml.nvmlDeviceGetCount()
+        
+        gpus = []
+        for i in range(device_count):
+            handle = pynvml.nvmlDeviceGetHandleByIndex(i)
+            name = pynvml.nvmlDeviceGetName(handle)
+            if isinstance(name, bytes):
+                name = name.decode('utf-8')
+            memory = pynvml.nvmlDeviceGetMemoryInfo(handle)
+            gpus.append({
+                "index": i,
+                "name": name,
+                "memory_total_gb": round(memory.total / (1024**3), 2),
+                "memory_used_gb": round(memory.used / (1024**3), 2),
+                "memory_free_gb": round(memory.free / (1024**3), 2)
+            })
+        
+        pynvml.nvmlShutdown()
+        
+        return {
+            "gpu_available": True,
+            "gpu_count": device_count,
+            "gpus": gpus,
+            "gpu_name": gpus[0]["name"] if gpus else "Unknown"
+        }
+    except Exception as e:
+        logger.warning(f"GPU detection failed: {e}")
+        return {
+            "gpu_available": False,
+            "gpu_count": 0,
+            "gpus": [],
+            "gpu_name": None
+        }
+
+
+def get_cuda_version() -> Optional[str]:
+    """Get CUDA version."""
+    try:
+        import torch
+        if torch.cuda.is_available():
+            return torch.version.cuda
+    except:
+        pass
+    
+    try:
+        import tensorflow as tf
+        gpus = tf.config.list_physical_devices('GPU')
+        if gpus:
+            build_info = tf.sysconfig.get_build_info()
+            return build_info.get('cuda_version', 'Available')
+    except:
+        pass
+    
+    return None
+
+
+class HealthResponse(BaseModel):
+    status: str
+    gpu_available: bool
+    gpu_name: Optional[str] = None
+    gpu_count: int = 0
+    cuda_version: Optional[str] = None
+    timestamp: str
+
+
+@app.get("/health", response_model=HealthResponse)
+async def health_check():
+    """Health check endpoint with GPU status."""
+    gpu_info = get_gpu_info()
+    cuda_version = get_cuda_version()
+    
+    return HealthResponse(
+        status="healthy",
+        gpu_available=gpu_info["gpu_available"],
+        gpu_name=gpu_info.get("gpu_name"),
+        gpu_count=gpu_info.get("gpu_count", 0),
+        cuda_version=cuda_version,
+        timestamp=datetime.utcnow().isoformat()
+    )
+
+
+class TrainRequest(BaseModel):
+    data: List[Dict[str, Any]]
+    target_column: str = "Close"
+    sequence_length: int = 60
+    epochs: int = 50
+    batch_size: int = 32
+    model_type: str = "LSTM"
+    hidden_units: int = 50
+    dropout: float = 0.2
+
+
+class TrainResponse(BaseModel):
+    success: bool
+    model_config_json: str
+    scaler_params: Dict[str, Any]
+    model_weights: List[Any]
+    training_history: Dict[str, List[float]]
+    metrics: Dict[str, float]
+    training_time_seconds: float
+
+
+@app.post("/train", response_model=TrainResponse, dependencies=[Depends(verify_token)])
+async def train_model(request: TrainRequest):
+    """Train LSTM/GRU model on GPU."""
+    import time
+    start_time = time.time()
+    
+    try:
+        import pandas as pd
+        from sklearn.preprocessing import MinMaxScaler
+        
+        os.environ['TF_CPP_MIN_LOG_LEVEL'] = '2'
+        import tensorflow as tf
+        from tensorflow.keras.models import Sequential
+        from tensorflow.keras.layers import LSTM, GRU, Dense, Dropout, Bidirectional
+        from tensorflow.keras.callbacks import EarlyStopping
+        
+        gpus = tf.config.list_physical_devices('GPU')
+        if gpus:
+            for gpu in gpus:
+                tf.config.experimental.set_memory_growth(gpu, True)
+            logger.info(f"Training on {len(gpus)} GPU(s)")
+        
+        df = pd.DataFrame(request.data)
+        
+        if request.target_column not in df.columns:
+            raise HTTPException(status_code=400, detail=f"Target column '{request.target_column}' not found")
+        
+        target_data = df[request.target_column].values.reshape(-1, 1)
+        
+        scaler = MinMaxScaler(feature_range=(0, 1))
+        scaled_data = scaler.fit_transform(target_data)
+        
+        X, y = [], []
+        for i in range(request.sequence_length, len(scaled_data)):
+            X.append(scaled_data[i - request.sequence_length:i, 0])
+            y.append(scaled_data[i, 0])
+        
+        X, y = np.array(X), np.array(y)
+        X = X.reshape((X.shape[0], X.shape[1], 1))
+        
+        split_idx = int(len(X) * 0.8)
+        X_train, X_val = X[:split_idx], X[split_idx:]
+        y_train, y_val = y[:split_idx], y[split_idx:]
+        
+        model = Sequential()
+        
+        if request.model_type == "LSTM":
+            model.add(LSTM(request.hidden_units, return_sequences=True, input_shape=(request.sequence_length, 1)))
+            model.add(Dropout(request.dropout))
+            model.add(LSTM(request.hidden_units, return_sequences=False))
+            model.add(Dropout(request.dropout))
+        elif request.model_type == "GRU":
+            model.add(GRU(request.hidden_units, return_sequences=True, input_shape=(request.sequence_length, 1)))
+            model.add(Dropout(request.dropout))
+            model.add(GRU(request.hidden_units, return_sequences=False))
+            model.add(Dropout(request.dropout))
+        elif request.model_type == "BiLSTM":
+            model.add(Bidirectional(LSTM(request.hidden_units, return_sequences=True), input_shape=(request.sequence_length, 1)))
+            model.add(Dropout(request.dropout))
+            model.add(Bidirectional(LSTM(request.hidden_units, return_sequences=False)))
+            model.add(Dropout(request.dropout))
+        else:
+            model.add(LSTM(request.hidden_units, return_sequences=True, input_shape=(request.sequence_length, 1)))
+            model.add(Dropout(request.dropout))
+            model.add(LSTM(request.hidden_units, return_sequences=False))
+            model.add(Dropout(request.dropout))
+        
+        model.add(Dense(25, activation='relu'))
+        model.add(Dense(1))
+        
+        model.compile(optimizer='adam', loss='mse', metrics=['mae'])
+        
+        early_stop = EarlyStopping(monitor='val_loss', patience=10, restore_best_weights=True)
+        
+        history = model.fit(
+            X_train, y_train,
+            epochs=request.epochs,
+            batch_size=request.batch_size,
+            validation_data=(X_val, y_val),
+            callbacks=[early_stop],
+            verbose=1
+        )
+        
+        model_config_json = model.to_json()
+        
+        weights_list = []
+        for w in model.get_weights():
+            weights_list.append(w.tolist())
+        
+        scaler_params = {
+            "data_min": scaler.data_min_.tolist(),
+            "data_max": scaler.data_max_.tolist(),
+            "scale": scaler.scale_.tolist(),
+            "min": scaler.min_.tolist()
+        }
+        
+        val_predictions = model.predict(X_val)
+        mse = float(np.mean((val_predictions.flatten() - y_val) ** 2))
+        mae = float(np.mean(np.abs(val_predictions.flatten() - y_val)))
+        
+        training_time = time.time() - start_time
+        
+        return TrainResponse(
+            success=True,
+            model_config_json=model_config_json,
+            scaler_params=scaler_params,
+            model_weights=weights_list,
+            training_history={
+                "loss": [float(x) for x in history.history['loss']],
+                "val_loss": [float(x) for x in history.history['val_loss']],
+                "mae": [float(x) for x in history.history.get('mae', [])],
+                "val_mae": [float(x) for x in history.history.get('val_mae', [])]
+            },
+            metrics={
+                "mse": mse,
+                "mae": mae,
+                "epochs_trained": len(history.history['loss'])
+            },
+            training_time_seconds=round(training_time, 2)
+        )
+        
+    except Exception as e:
+        logger.error(f"Training error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+class PredictRequest(BaseModel):
+    data: List[Dict[str, Any]]
+    model_config_json: str
+    scaler_params: Dict[str, Any]
+    model_weights: Optional[List[Any]] = None
+    days_ahead: int = 30
+    monte_carlo_runs: int = 100
+
+
+class PredictResponse(BaseModel):
+    success: bool
+    predictions: List[float]
+    prediction_dates: List[str]
+    confidence_intervals: Dict[str, List[float]]
+    last_known_price: float
+
+
+@app.post("/predict", response_model=PredictResponse, dependencies=[Depends(verify_token)])
+async def predict(request: PredictRequest):
+    """Generate predictions using trained model."""
+    try:
+        import pandas as pd
+        from sklearn.preprocessing import MinMaxScaler
+        
+        os.environ['TF_CPP_MIN_LOG_LEVEL'] = '2'
+        import tensorflow as tf
+        from tensorflow.keras.models import model_from_json
+        
+        gpus = tf.config.list_physical_devices('GPU')
+        if gpus:
+            for gpu in gpus:
+                tf.config.experimental.set_memory_growth(gpu, True)
+        
+        model = model_from_json(request.model_config_json)
+        
+        weights_list = request.model_weights or request.scaler_params.get("weights", [])
+        if weights_list:
+            weights = [np.array(w) for w in weights_list]
+            model.set_weights(weights)
+        
+        model.compile(optimizer='adam', loss='mse')
+        
+        scaler = MinMaxScaler(feature_range=(0, 1))
+        scaler.data_min_ = np.array(request.scaler_params["data_min"])
+        scaler.data_max_ = np.array(request.scaler_params["data_max"])
+        scaler.scale_ = np.array(request.scaler_params["scale"])
+        scaler.min_ = np.array(request.scaler_params["min"])
+        
+        df = pd.DataFrame(request.data)
+        close_prices = df['Close'].values.reshape(-1, 1)
+        scaled_data = scaler.transform(close_prices)
+        
+        sequence_length = model.input_shape[1]
+        last_sequence = scaled_data[-sequence_length:].reshape(1, sequence_length, 1)
+        
+        all_predictions = []
+        
+        for _ in range(request.monte_carlo_runs):
+            current_sequence = last_sequence.copy()
+            run_predictions = []
+            
+            for _ in range(request.days_ahead):
+                pred = model.predict(current_sequence, verbose=0)[0, 0]
+                noise = np.random.normal(0, 0.01)
+                pred_with_noise = pred + noise
+                run_predictions.append(pred_with_noise)
+                
+                current_sequence = np.roll(current_sequence, -1, axis=1)
+                current_sequence[0, -1, 0] = pred_with_noise
+            
+            all_predictions.append(run_predictions)
+        
+        all_predictions = np.array(all_predictions)
+        mean_predictions = np.mean(all_predictions, axis=0)
+        std_predictions = np.std(all_predictions, axis=0)
+        
+        mean_predictions_unscaled = scaler.inverse_transform(mean_predictions.reshape(-1, 1)).flatten()
+        
+        upper_bound = scaler.inverse_transform((mean_predictions + 1.96 * std_predictions).reshape(-1, 1)).flatten()
+        lower_bound = scaler.inverse_transform((mean_predictions - 1.96 * std_predictions).reshape(-1, 1)).flatten()
+        
+        last_date = pd.to_datetime(df['Date'].iloc[-1]) if 'Date' in df.columns else pd.Timestamp.now()
+        prediction_dates = []
+        current_date = last_date
+        for _ in range(request.days_ahead):
+            current_date += pd.Timedelta(days=1)
+            while current_date.weekday() >= 5:
+                current_date += pd.Timedelta(days=1)
+            prediction_dates.append(current_date.strftime('%Y-%m-%d'))
+        
+        return PredictResponse(
+            success=True,
+            predictions=mean_predictions_unscaled.tolist(),
+            prediction_dates=prediction_dates,
+            confidence_intervals={
+                "upper_95": upper_bound.tolist(),
+                "lower_95": lower_bound.tolist()
+            },
+            last_known_price=float(close_prices[-1][0])
+        )
+        
+    except Exception as e:
+        logger.error(f"Prediction error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+class PatternDetectRequest(BaseModel):
+    chart_image_base64: str
+    timeframe: str = "daily"
+    confidence_threshold: float = 0.5
+
+
+class PatternDetection(BaseModel):
+    pattern_name: str
+    confidence: float
+    bbox: List[float]
+    implications: str
+
+
+class PatternDetectResponse(BaseModel):
+    success: bool
+    patterns: List[PatternDetection]
+    timeframe: str
+    processing_time_ms: float
+
+
+@app.post("/pattern-detect", response_model=PatternDetectResponse, dependencies=[Depends(verify_token)])
+async def detect_patterns(request: PatternDetectRequest):
+    """Detect chart patterns using YOLOv8."""
+    import time
+    start_time = time.time()
+    
+    try:
+        from PIL import Image
+        
+        image_bytes = base64.b64decode(request.chart_image_base64)
+        image = Image.open(BytesIO(image_bytes))
+        
+        if image.mode == 'RGBA':
+            image = image.convert('RGB')
+        
+        patterns = []
+        
+        try:
+            from ultralytics import YOLO
+            
+            model_path = os.environ.get("YOLO_MODEL_PATH", "yolov8n.pt")
+            
+            if os.path.exists(model_path):
+                model = YOLO(model_path)
+                results = model(image, conf=request.confidence_threshold)
+                
+                pattern_names = {
+                    0: "Head and Shoulders",
+                    1: "Double Top",
+                    2: "Double Bottom",
+                    3: "Triangle",
+                    4: "Flag",
+                    5: "Wedge",
+                    6: "Channel",
+                    7: "Cup and Handle"
+                }
+                
+                pattern_implications = {
+                    "Head and Shoulders": "Bearish reversal pattern - potential trend change",
+                    "Double Top": "Bearish reversal - resistance level confirmed",
+                    "Double Bottom": "Bullish reversal - support level confirmed",
+                    "Triangle": "Continuation pattern - breakout expected",
+                    "Flag": "Continuation pattern - trend likely to resume",
+                    "Wedge": "Reversal or continuation depending on direction",
+                    "Channel": "Trading range identified - trade between levels",
+                    "Cup and Handle": "Bullish continuation - accumulation pattern"
+                }
+                
+                for result in results:
+                    if result.boxes is not None:
+                        for box in result.boxes:
+                            cls_id = int(box.cls[0])
+                            conf = float(box.conf[0])
+                            bbox = box.xyxy[0].tolist()
+                            
+                            pattern_name = pattern_names.get(cls_id, f"Pattern_{cls_id}")
+                            
+                            patterns.append(PatternDetection(
+                                pattern_name=pattern_name,
+                                confidence=round(conf, 3),
+                                bbox=bbox,
+                                implications=pattern_implications.get(pattern_name, "Analysis pending")
+                            ))
+            else:
+                logger.warning(f"YOLOv8 model not found at {model_path}, using fallback analysis")
+                
+        except ImportError:
+            logger.warning("ultralytics not installed, using basic pattern detection")
+        except Exception as e:
+            logger.warning(f"YOLOv8 detection failed: {e}, using fallback")
+        
+        if not patterns:
+            patterns = await _fallback_pattern_detection(image, request.confidence_threshold)
+        
+        processing_time = (time.time() - start_time) * 1000
+        
+        return PatternDetectResponse(
+            success=True,
+            patterns=patterns,
+            timeframe=request.timeframe,
+            processing_time_ms=round(processing_time, 2)
+        )
+        
+    except Exception as e:
+        logger.error(f"Pattern detection error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+async def _fallback_pattern_detection(image, confidence_threshold: float) -> List[PatternDetection]:
+    """Fallback pattern detection using basic image analysis."""
+    try:
+        import cv2
+        
+        img_array = np.array(image)
+        if len(img_array.shape) == 3:
+            gray = cv2.cvtColor(img_array, cv2.COLOR_RGB2GRAY)
+        else:
+            gray = img_array
+        
+        edges = cv2.Canny(gray, 50, 150)
+        lines = cv2.HoughLinesP(edges, 1, np.pi/180, threshold=100, minLineLength=50, maxLineGap=10)
+        
+        patterns = []
+        
+        if lines is not None and len(lines) > 5:
+            horizontal_lines = []
+            diagonal_lines = []
+            
+            for line in lines:
+                x1, y1, x2, y2 = line[0]
+                angle = abs(np.arctan2(y2 - y1, x2 - x1) * 180 / np.pi)
+                
+                if angle < 10 or angle > 170:
+                    horizontal_lines.append(line[0])
+                elif 20 < angle < 70 or 110 < angle < 160:
+                    diagonal_lines.append(line[0])
+            
+            if len(horizontal_lines) >= 2:
+                patterns.append(PatternDetection(
+                    pattern_name="Support/Resistance",
+                    confidence=0.6,
+                    bbox=[0, 0, image.width, image.height],
+                    implications="Key price levels identified - watch for breakouts"
+                ))
+            
+            if len(diagonal_lines) >= 2:
+                patterns.append(PatternDetection(
+                    pattern_name="Trend Lines",
+                    confidence=0.55,
+                    bbox=[0, 0, image.width, image.height],
+                    implications="Trend channel detected - trade with the trend"
+                ))
+        
+        return patterns
+        
+    except Exception as e:
+        logger.warning(f"Fallback detection failed: {e}")
+        return []
+
+
+if __name__ == "__main__":
+    import uvicorn
+    
+    port = int(os.environ.get("PORT", 8001))
+    
+    print(f"""
+    ╔══════════════════════════════════════════════════════════╗
+    ║     PreMarketML Remote Compute Server                    ║
+    ╠══════════════════════════════════════════════════════════╣
+    ║  Starting on port {port}                                   ║
+    ║                                                          ║
+    ║  Endpoints:                                              ║
+    ║    GET  /health        - Server & GPU status             ║
+    ║    POST /train         - Train LSTM/GRU models           ║
+    ║    POST /predict       - Generate predictions            ║
+    ║    POST /pattern-detect - YOLOv8 pattern detection       ║
+    ║                                                          ║
+    ║  Set REMOTE_COMPUTE_TOKEN for authentication             ║
+    ╚══════════════════════════════════════════════════════════╝
+    """)
+    
+    uvicorn.run(app, host="0.0.0.0", port=port)

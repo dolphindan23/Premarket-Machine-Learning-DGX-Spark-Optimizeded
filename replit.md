@@ -71,3 +71,67 @@ Key features include:
 ### Data Sources
 -   **Kaggle**: S&P 500, MAANNG (incl. NVIDIA), and NASDAQ datasets.
 -   **CSV file uploads**: Manual data import.
+
+## Remote Compute Server Deployment
+
+The app can offload heavy ML workloads (training, predictions, pattern detection) to a personal GPU server via `remote_compute_server.py`.
+
+### GPU Server Requirements
+- Python 3.10+
+- NVIDIA GPU with CUDA support (RTX A4500, 5060 Ti, etc.)
+- TensorFlow 2.x with GPU support
+- ultralytics (YOLOv8) - optional for pattern detection
+
+### Installation on GPU Server
+
+```bash
+# Create virtual environment
+python -m venv venv
+source venv/bin/activate
+
+# Install dependencies
+pip install fastapi uvicorn pydantic httpx
+pip install numpy pandas scikit-learn
+pip install tensorflow  # or tensorflow-gpu
+pip install pynvml  # GPU monitoring
+pip install pillow opencv-python-headless  # Image processing
+pip install ultralytics  # Optional: YOLOv8 pattern detection
+
+# Set environment variables
+export REMOTE_COMPUTE_TOKEN="your-secret-token-here"
+export YOLO_MODEL_PATH="/path/to/your/yolov8-patterns.pt"  # Optional
+```
+
+### Running the Server
+
+```bash
+# Copy remote_compute_server.py to your GPU server, then run:
+uvicorn remote_compute_server:app --host 0.0.0.0 --port 8001
+
+# Or run directly:
+python remote_compute_server.py
+```
+
+### Cloudflare Tunnel Setup
+
+```bash
+# Expose via Cloudflare Tunnel
+cloudflared tunnel --hostname gpuserv-compute.croptech.ai --url http://localhost:8001
+```
+
+### Environment Variables (Replit Side)
+
+Set these in Replit Secrets:
+- `REMOTE_COMPUTE_URL` = `https://gpuserv-compute.croptech.ai`
+- `REMOTE_COMPUTE_TOKEN` = `your-secret-token-here` (must match server)
+
+### API Endpoints
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/health` | GET | Server status + GPU info |
+| `/train` | POST | Train LSTM/GRU/BiLSTM models |
+| `/predict` | POST | Generate price predictions |
+| `/pattern-detect` | POST | YOLOv8 chart pattern detection |
+
+All POST endpoints require `X-API-Token` header for authentication.

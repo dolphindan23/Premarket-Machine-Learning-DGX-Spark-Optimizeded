@@ -126,7 +126,8 @@ class RemoteComputeClient:
         model_config_json: str,
         scaler_params: Dict[str, Any],
         days_ahead: int = 30,
-        monte_carlo_runs: int = 100
+        monte_carlo_runs: int = 100,
+        model_weights: Optional[List] = None
     ) -> Dict[str, Any]:
         """Generate predictions using trained model on remote server."""
         
@@ -140,6 +141,9 @@ class RemoteComputeClient:
             "days_ahead": days_ahead,
             "monte_carlo_runs": monte_carlo_runs
         }
+        
+        if model_weights:
+            payload["model_weights"] = model_weights
         
         try:
             with httpx.Client(timeout=120.0) as client:
