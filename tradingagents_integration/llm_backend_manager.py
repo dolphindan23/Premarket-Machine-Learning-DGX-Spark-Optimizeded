@@ -23,8 +23,10 @@ class LLMBackend(Enum):
     OLLAMA_LOCAL = "ollama_local"
 
 
+OLLAMA_BASE_URL = os.environ.get('OLLAMA_BASE_URL', 'https://gpuserv.croptech.ai')
+OLLAMA_MODEL = os.environ.get('OLLAMA_MODEL', 'qwen3:8b')
 OLLAMA_THOR_URL = os.environ.get('OLLAMA_THOR_URL', 'https://ollama.croptech.ai')
-OLLAMA_GPU_SERV_URL = os.environ.get('OLLAMA_GPU_SERV_URL', 'https://gpuserv.croptech.ai')
+OLLAMA_GPU_SERV_URL = os.environ.get('OLLAMA_GPU_SERV_URL', OLLAMA_BASE_URL)
 
 OLLAMA_BACKENDS = {
     "thor": {
@@ -37,7 +39,7 @@ OLLAMA_BACKENDS = {
     "gpu_serv": {
         "name": "GPU Server (RTX A4500)",
         "base_url": OLLAMA_GPU_SERV_URL,
-        "default_model": os.environ.get("OLLAMA_GPU_SERV_DEFAULT_MODEL", "qwen3:8b"),
+        "default_model": OLLAMA_MODEL,
         "purpose": "Heavy LLMs, multi-agent analysis, long-context tasks",
         "models": ["qwen3:8b", "qwen2.5:14b", "llama3.1:70b", "deepseek-r1:32b", "phi4-mini-reasoning:3.8b"],
     },

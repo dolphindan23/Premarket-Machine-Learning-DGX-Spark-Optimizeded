@@ -6,11 +6,15 @@ OpenAI-compatible LLM backend for local inference.
 """
 
 import json
+import os
 import re
 import time
 import requests
 from typing import Dict, List, Optional, Generator, Any, Tuple
 from dataclasses import dataclass
+
+OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "https://gpuserv.croptech.ai")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3:8b")
 
 
 def validate_response(content: str, min_length: int = 0) -> Tuple[bool, str]:
@@ -78,7 +82,7 @@ class OllamaClient:
     
     def __init__(
         self,
-        base_url: str = "http://localhost:11434",  # Default to localhost for security
+        base_url: str = None,
         timeout: int = 120,
         api_key: str = "ollama"
     ):
@@ -86,10 +90,12 @@ class OllamaClient:
         Initialize the Ollama client.
         
         Args:
-            base_url: Base URL of the Ollama server
+            base_url: Base URL of the Ollama server (defaults to OLLAMA_BASE_URL env var)
             timeout: Request timeout in seconds
             api_key: API key (not validated by Ollama, but required for compatibility)
         """
+        if base_url is None:
+            base_url = OLLAMA_BASE_URL
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self.api_key = api_key

@@ -4739,9 +4739,9 @@ elif st.session_state.active_tab == "🤖 AI Agents":
         }
     
     if 'ollama_config' not in st.session_state:
-        from tradingagents_integration.config import RECOMMENDED_DEEP_MODEL, RECOMMENDED_QUICK_MODEL
+        from tradingagents_integration.config import RECOMMENDED_DEEP_MODEL, RECOMMENDED_QUICK_MODEL, OLLAMA_BASE_URL
         st.session_state.ollama_config = {
-            'server_url': 'http://localhost:11434',  # Default to localhost, tunnel hidden
+            'server_url': OLLAMA_BASE_URL,
             'deep_model': RECOMMENDED_DEEP_MODEL,
             'quick_model': RECOMMENDED_QUICK_MODEL,
             'connected': False,
