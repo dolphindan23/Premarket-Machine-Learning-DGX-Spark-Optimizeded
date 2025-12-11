@@ -33,6 +33,10 @@ packages = [
 deploymentTarget = "autoscale"
 run = ["streamlit", "run", "app.py", "--server.port", "5000"]
 
+[auth]
+pageEnabled = true
+buttonEnabled = true
+
 [agent]
 integrations = ["python_openai_ai_integrations:1.0.0"]
 
