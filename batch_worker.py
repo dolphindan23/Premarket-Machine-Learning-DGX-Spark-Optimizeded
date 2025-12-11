@@ -36,7 +36,18 @@ class BatchWorker:
         self.running = True
         self.predictor = None
         self.trainer = None
-        self.orchestrator = None
+        self.agents_orchestrator = None
+        self.compute_orchestrator = None
+        self._setup_compute_orchestrator()
+    
+    def _setup_compute_orchestrator(self):
+        """Initialize compute orchestrator for task routing."""
+        try:
+            from utils.compute_orchestrator import get_orchestrator, TaskType, ComputeBackend
+            self.compute_orchestrator = get_orchestrator()
+            logger.info(f"Compute orchestrator initialized. Environment: {self.compute_orchestrator.environment}")
+        except Exception as e:
+            logger.warning(f"Could not load ComputeOrchestrator: {e}")
         
     def _lazy_load_ml_components(self):
         if self.trainer is None:

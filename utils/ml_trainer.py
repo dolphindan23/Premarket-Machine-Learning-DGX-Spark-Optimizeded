@@ -11,6 +11,10 @@ import os
 import logging
 import xgboost as xgb
 
+from utils.compute_orchestrator import (
+    get_orchestrator, ComputeBackend, TaskType, should_use_remote
+)
+
 logger = logging.getLogger(__name__)
 
 def get_xgboost_device():
@@ -56,18 +60,28 @@ class ModelTrainer:
         self._setup_remote_compute()
     
     def _setup_remote_compute(self):
-        """Setup remote compute client for GPU offloading."""
+        """Setup remote compute client for GPU offloading via ComputeOrchestrator."""
         try:
-            from utils.remote_compute_client import get_remote_compute_client, use_remote_compute
+            from utils.remote_compute_client import get_remote_compute_client
             self.remote_client = get_remote_compute_client()
-            self.use_remote = use_remote_compute()
-            if self.use_remote:
-                logger.info("Remote GPU compute enabled - training will be offloaded")
+            self.orchestrator = get_orchestrator()
+            
+            if self.remote_client and self.remote_client.is_configured:
+                self.use_remote = should_use_remote(TaskType.TRAINING)
             else:
-                logger.info("Remote compute not available - using local training")
+                self.use_remote = False
+                logger.info("Remote compute not configured - using local training")
+            
+            if self.use_remote:
+                backend = self.orchestrator.get_backend_for_task(TaskType.TRAINING)
+                logger.info(f"Remote GPU compute enabled via {backend.value} - training will be offloaded")
+            else:
+                env = self.orchestrator.environment if self.orchestrator else "unknown"
+                logger.info(f"Using local training (environment: {env})")
         except Exception as e:
             logger.warning(f"Remote compute setup failed: {e}")
             self.remote_client = None
+            self.orchestrator = None
             self.use_remote = False
     
     def _configure_dgx_spark_optimizations(self):
