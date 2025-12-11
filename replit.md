@@ -24,13 +24,13 @@ Live market data is sourced from Alpha Vantage and Kaggle datasets (S&P 500, MAA
 Key features include:
 - **Market Overview**: Dashboard with trending stocks, gainers/losers, sector heatmaps, and sentiment.
 - **Prediction System**: Utilizes LSTM/GRU/XGBoost/Random Forest/Ensemble models with Monte Carlo uncertainty quantification.
-- **Pattern Detection**: YOLOv8-based chart pattern detection across multiple timeframes. Supports remote compute via Cloudflare Tunnel to Jetson Thor with local fallback.
+- **Pattern Detection**: YOLOv8-based chart pattern detection across multiple timeframes with optional remote GPU compute support.
 - **Market Insights**: AI-driven analysis, narrative generation, and technical summaries.
 - **Options Lab**: Black-Scholes-Merton pricing, Greeks analysis, and strategy building with optional CuPy acceleration.
 - **Batch Lab**: A queue-based system for batch analysis of multiple stocks, with persistence via `batch_jobs.db` and a background worker. Supports 6 model types.
 - **Full Report**: Generates investor-friendly PDF/HTML/Markdown reports with jargon-free summaries. Aggregates data from all sources (prices, models, patterns, AI agents) into clear sections.
 - **Model Registry System**: SQLite-based storage for trained model metadata and versioning, allowing users to select and compare models. Supports LSTM, GRU, BiLSTM, XGBoost, Random Forest, and Ensemble models.
-- **Remote Compute Offloading**: Supports offloading heavy ML workloads to a personal FastAPI backend server via Cloudflare Tunnel for development, reducing Replit resource usage.
+- **Remote Compute Offloading**: Supports offloading heavy ML workloads to a personal FastAPI backend server for development, reducing Replit resource usage.
 
 ## External Dependencies
 

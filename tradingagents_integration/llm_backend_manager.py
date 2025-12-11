@@ -55,12 +55,12 @@ def get_openai_config() -> BackendConfig:
 
 
 def get_remote_ollama_config() -> BackendConfig:
-    """Get remote Ollama tunnel configuration."""
-    tunnel_url = os.environ.get('OLLAMA_TUNNEL_URL', 'https://ollama.croptech.ai')
+    """Get remote Ollama server configuration."""
+    remote_url = os.environ.get('OLLAMA_SERVER_URL', 'http://your-server:11434')
     
     return BackendConfig(
         backend_type=LLMBackend.OLLAMA_REMOTE,
-        base_url=tunnel_url,
+        base_url=remote_url,
         api_key="ollama",
         model="qwen3:8b",
         display_name="Remote Ollama",
