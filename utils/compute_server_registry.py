@@ -420,7 +420,7 @@ class ComputeServerRegistry:
         }
 
 
-@st.cache_resource
+@st.cache_resource(show_spinner=False)
 def get_compute_registry() -> ComputeServerRegistry:
     """Get singleton registry instance"""
     registry = ComputeServerRegistry()

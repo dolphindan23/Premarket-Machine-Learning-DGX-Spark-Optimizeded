@@ -263,7 +263,7 @@ class RemoteComputeClient:
             return []
 
 
-@st.cache_resource
+@st.cache_resource(show_spinner=False)
 def get_remote_compute_client() -> RemoteComputeClient:
     """Get cached remote compute client instance."""
     return RemoteComputeClient()
