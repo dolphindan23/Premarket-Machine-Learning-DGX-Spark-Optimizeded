@@ -147,34 +147,55 @@ def is_logged_in() -> bool:
     return get_current_user() is not None
 
 
-def render_login_button(style="prominent"):
-    """Render the Replit Auth login button using Streamlit HTML component
+def render_login_button():
+    """Render login button that redirects to Replit Auth.
     
-    Args:
-        style: "prominent" for sidebar, "compact" for header menu
+    Uses a redirect-based approach that sends users to the Replit login page,
+    then returns them to the app with authentication headers set.
     """
-    if style == "prominent":
-        login_html = """
-        <div style="text-align: center; padding: 15px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 12px; margin: 10px 0;">
-            <p style="color: white; margin: 0 0 10px 0; font-weight: 600; font-size: 14px;">🔐 Sign in with Replit</p>
-            <script 
-                authed="location.reload()" 
-                src="https://auth.util.repl.co/script.js">
-            </script>
-            <p style="color: rgba(255,255,255,0.8); margin: 10px 0 0 0; font-size: 11px;">Secure • Instant • Free</p>
-        </div>
-        """
-        st.components.v1.html(login_html, height=100)
-    else:
-        login_html = """
-        <div style="text-align: center; padding: 8px;">
-            <script 
-                authed="location.reload()" 
-                src="https://auth.util.repl.co/script.js">
-            </script>
-        </div>
-        """
-        st.components.v1.html(login_html, height=45)
+    import streamlit.components.v1 as components
+    
+    st.markdown("""
+    <div style="text-align: center; padding: 15px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 12px; margin: 10px 0;">
+        <p style="color: white; margin: 0 0 10px 0; font-weight: 600; font-size: 16px;">🔐 Sign In with Replit</p>
+        <p style="color: rgba(255,255,255,0.8); margin: 0; font-size: 11px;">
+            Click the button below to sign in
+        </p>
+    </div>
+    """, unsafe_allow_html=True)
+    
+    login_html = """
+    <div style="display: flex; justify-content: center; padding: 10px; background: transparent;">
+        <button onclick="
+            var currentUrl = window.top.location.href;
+            window.top.location.href = 'https://replit.com/auth_with_repl_site?domain=' + encodeURIComponent(window.top.location.host);
+        " style="
+            padding: 12px 24px;
+            background: linear-gradient(135deg, #5865F2 0%, #7289DA 100%);
+            border: none;
+            border-radius: 8px;
+            color: white;
+            font-weight: 600;
+            font-size: 14px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            box-shadow: 0 4px 15px rgba(88, 101, 242, 0.4);
+            transition: all 0.3s ease;
+        " onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 6px 20px rgba(88, 101, 242, 0.5)';"
+           onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 4px 15px rgba(88, 101, 242, 0.4)';">
+            <svg width="20" height="20" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M7 5.5C7 4.67157 7.67157 4 8.5 4H15.5C16.3284 4 17 4.67157 17 5.5V7H8.5C7.67157 7 7 7.67157 7 8.5V23.5C7 24.3284 7.67157 25 8.5 25H17V26.5C17 27.3284 16.3284 28 15.5 28H8.5C7.67157 28 7 27.3284 7 26.5V5.5Z" fill="white"/>
+                <path d="M17 7H23.5C24.3284 7 25 7.67157 25 8.5V23.5C25 24.3284 24.3284 25 23.5 25H17V7Z" fill="white" fill-opacity="0.7"/>
+            </svg>
+            Sign In with Replit
+        </button>
+    </div>
+    """
+    components.html(login_html, height=70)
+    
+    st.caption("Secure • Instant • Free")
 
 
 def render_auth_status():
