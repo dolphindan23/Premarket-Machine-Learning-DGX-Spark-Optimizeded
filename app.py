@@ -893,43 +893,6 @@ st.markdown("---")
 if st.session_state.active_tab == "📚 Quick Start":
     st.header("📚 Quick Start Guide")
     
-    st.markdown("""
-    <div style='background: linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 50%, #16213e 100%); 
-                padding: 25px; 
-                border-radius: 12px; 
-                border: 2px solid #ff00ff;
-                margin-bottom: 25px;
-                box-shadow: 0 0 20px rgba(255, 0, 255, 0.2);'>
-        <div style='text-align: center;'>
-            <div style='color: #ff00ff; font-weight: bold; font-size: 1.8em; margin-bottom: 12px;'>
-                💎 The Best Deal in ML Stock Analysis
-            </div>
-            <div style='color: #e0e0e0; font-size: 1.1em; line-height: 1.6; max-width: 800px; margin: 0 auto 20px auto;'>
-                The only platform where <b style='color: #00ffff;'>YOU select your own training data</b>. 
-                No black boxes. No hidden algorithms. Just pure numbers and real machine learning predictions.
-            </div>
-            <div style='display: flex; justify-content: center; gap: 40px; flex-wrap: wrap; margin-top: 20px;'>
-                <div style='text-align: center;'>
-                    <div style='color: #00ff41; font-size: 1.4em; font-weight: bold;'>✓</div>
-                    <div style='color: #e0e0e0; font-size: 0.95em;'>Your Data</div>
-                </div>
-                <div style='text-align: center;'>
-                    <div style='color: #00ff41; font-size: 1.4em; font-weight: bold;'>✓</div>
-                    <div style='color: #e0e0e0; font-size: 0.95em;'>Your Models</div>
-                </div>
-                <div style='text-align: center;'>
-                    <div style='color: #00ff41; font-size: 1.4em; font-weight: bold;'>✓</div>
-                    <div style='color: #e0e0e0; font-size: 0.95em;'>Pure Numbers</div>
-                </div>
-                <div style='text-align: center;'>
-                    <div style='color: #00ff41; font-size: 1.4em; font-weight: bold;'>✓</div>
-                    <div style='color: #e0e0e0; font-size: 0.95em;'>No Jargon</div>
-                </div>
-            </div>
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
-    
     col_guide, col_tips = st.columns([2, 1])
     
     with col_guide:
@@ -967,67 +930,6 @@ if st.session_state.active_tab == "📚 Quick Start":
     st.markdown("---")
     st.subheader("📧 Need Help?")
     st.info(f"**Contact Support:** {SUPPORT_EMAIL}")
-    
-    st.markdown("---")
-    st.subheader("🖼️ Feature Showcase")
-    st.markdown("*See what PreMarketML can do for your stock analysis - click any image to explore*")
-    
-    feature_gallery = [
-        ("attached_assets/Screenshot_from_2025-12-08_23-54-32_1765269573459.png", "📊 Get Data", "Fetch live data from Alpha Vantage or load from Kaggle datasets"),
-        ("attached_assets/Screenshot_from_2025-12-08_23-55-35_1765269573459.png", "📈 Kaggle Datasets", "Access S&P 500, MAANNG, and NASDAQ historical data"),
-        ("attached_assets/Screenshot_from_2025-12-08_23-56-49_1765269573459.png", "📉 Technical Charts", "Multi-graph dashboard with candlesticks, volume, and indicators"),
-        ("attached_assets/Screenshot_from_2025-12-08_23-58-04_1765269573459.png", "🧠 Neural Network", "Visual LSTM architecture preview before training"),
-        ("attached_assets/Screenshot_from_2025-12-08_23-58-33_1765269573459.png", "⚙️ Model Training", "Animated neural network training with live metrics"),
-        ("attached_assets/Screenshot_from_2025-12-08_23-59-44_1765269573459.png", "📊 Training Results", "Training and validation loss curves"),
-        ("attached_assets/Screenshot_from_2025-12-09_00-01-10_1765269573459.png", "🔮 Predictions", "Monte Carlo predictions with uncertainty visualization"),
-        ("attached_assets/Screenshot_from_2025-12-09_00-06-53_1765269573459.png", "🎯 Price Targets", "Main price target with detailed metrics"),
-        ("attached_assets/Screenshot_from_2025-12-09_00-07-28_1765269573459.png", "📈 Future Forecast", "3-day forecast with confidence bands"),
-        ("attached_assets/Screenshot_from_2025-12-09_00-08-23_1765269573459.png", "💡 Market Insights", "AI-powered market analysis and indicators"),
-        ("attached_assets/Screenshot_from_2025-12-09_00-08-55_1765269573459.png", "📊 Options Lab", "Black-Scholes options pricing with Greeks"),
-        ("attached_assets/Screenshot_from_2025-12-09_00-09-48_1765269573459.png", "📐 Options Strategy", "3D price surface and multi-leg strategy builder"),
-        ("attached_assets/Screenshot_from_2025-12-09_15-12-57_1765321984162.png", "🤖 AI Agents", "Multi-agent stock analysis with LLM-powered insights"),
-        ("attached_assets/Screenshot_from_2025-12-09_00-18-58_1765269573459.png", "📋 Agent Reports", "Detailed analyst team reports with recommendations"),
-        ("attached_assets/Screenshot_from_2025-12-09_00-19-22_1765269573459.png", "🐂🐻 Research Debate", "Bull vs Bear case analysis with trading decisions"),
-        ("attached_assets/Screenshot_from_2025-12-09_00-19-54_1765269573459.png", "📄 Export Reports", "Download analysis reports in JSON or Markdown"),
-        ("attached_assets/Screenshot_from_2025-12-09_00-20-22_1765269573459.png", "📦 Batch Lab", "Queue multiple stocks for batch analysis"),
-    ]
-    
-    gallery_tab_options = ["All Features", "Data & Charts", "Predictions & AI", "Options & Batch"]
-    if 'gallery_subtab' not in st.session_state:
-        st.session_state.gallery_subtab = "All Features"
-    
-    gallery_subtab = st.radio(
-        "Feature Category",
-        gallery_tab_options,
-        index=gallery_tab_options.index(st.session_state.gallery_subtab) if st.session_state.gallery_subtab in gallery_tab_options else 0,
-        horizontal=True,
-        key='gallery_nav'
-    )
-    st.session_state.gallery_subtab = gallery_subtab
-    
-    if gallery_subtab == "All Features":
-        display_gallery = feature_gallery
-    elif gallery_subtab == "Data & Charts":
-        display_gallery = feature_gallery[:6]
-    elif gallery_subtab == "Predictions & AI":
-        display_gallery = feature_gallery[6:12]
-    else:
-        display_gallery = feature_gallery[12:]
-    
-    for i in range(0, len(display_gallery), 2):
-        cols = st.columns(2)
-        for j, col in enumerate(cols):
-            if i + j < len(display_gallery):
-                img_path, title, desc = display_gallery[i + j]
-                with col:
-                    st.markdown("""
-                    <div style='border: 2px solid #555; border-radius: 8px; padding: 5px; margin-bottom: 10px; background: #1a1a1a;'>
-                    """, unsafe_allow_html=True)
-                    try:
-                        st.image(img_path, caption=f"{title}: {desc}", use_container_width=True)
-                    except Exception:
-                        st.info(f"Screenshot: {title}")
-                    st.markdown("</div>", unsafe_allow_html=True)
 
 elif st.session_state.active_tab == "🌍 Market Overview":
     st.header("🌍 Market Overview")
