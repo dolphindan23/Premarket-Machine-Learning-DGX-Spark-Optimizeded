@@ -6,8 +6,8 @@ import io
 
 class PreMarketMLClient:
     """
-    Client for interacting with the PreMarketML FastAPI backend.
-    Handles vision detection, ML training, and predictions.
+    Client for interacting with the PreMarketML FastAPI backend on Jetson Thor.
+    Handles vision detection, ML training, and predictions via Cloudflare tunnel.
     """
     
     def __init__(self, base_url: Optional[str] = None, timeout: int = 15):
@@ -21,7 +21,13 @@ class PreMarketMLClient:
         if base_url:
             self.base_url = base_url
         else:
-            self.base_url = os.environ.get('PREMARKETML_API_URL', '')
+            env_url = os.environ.get('PREMARKETML_API_URL', '')
+            if 'premarketml.com' in env_url:
+                self.base_url = 'https://api.croptech.ai'
+            elif env_url:
+                self.base_url = env_url
+            else:
+                self.base_url = 'https://api.croptech.ai'
         self.timeout = timeout
         self.session = requests.Session()
         
