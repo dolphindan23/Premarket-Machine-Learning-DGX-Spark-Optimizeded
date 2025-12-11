@@ -62,14 +62,20 @@ def require_auth() -> Optional[Dict[str, str]]:
 
 
 def render_login_button():
-    """Render the Replit login button."""
+    """Render the Replit login button as a styled link."""
     st.markdown("""
-        <div style="text-align: center; padding: 20px;">
-            <script 
-                authed="location.reload()" 
-                src="https://auth.util.repl.co/script.js">
-            </script>
-        </div>
+        <a href="/__replauthlogin" target="_self" style="
+            display: inline-block;
+            padding: 8px 16px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            text-decoration: none;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        ">🔐 Log in with Replit</a>
     """, unsafe_allow_html=True)
 
 
