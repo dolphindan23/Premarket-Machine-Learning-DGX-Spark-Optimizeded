@@ -57,10 +57,12 @@ Key features include:
 -   **pynvml**: NVIDIA GPU monitoring.
 
 ### AI Services
--   **Ollama**: Local LLM inference for multi-agent market analysis.
+-   **Dual Ollama Backend**: Two remote Ollama servers via Cloudflare tunnels:
+    -   **Thor (Jetson)**: `OLLAMA_THOR_URL` = https://ollama.croptech.ai - Vision models, chart analysis, image processing
+    -   **GPU Server (x86 RTX A4500)**: `OLLAMA_GPU_SERV_URL` = https://gpuserv.croptech.ai - Heavy LLMs, multi-agent analysis, long-context tasks
+    -   Automatic routing: Vision/chart models → Thor, text LLMs → GPU Server
     -   Default Deep Model: `qwen3:8b`
     -   Default Thinking Model: `phi4-mini-reasoning:3.8b`
-    -   Fallback Cascade: Configured list of LLMs for robustness.
 -   **OpenAI API**: Optional intelligent CSV column mapping (via Replit's AI Integrations).
 
 ### API Services
