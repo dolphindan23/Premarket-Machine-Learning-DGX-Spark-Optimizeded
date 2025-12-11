@@ -709,8 +709,38 @@ def apply_custom_css():
 
 apply_custom_css()
 
+from utils.replit_auth import get_user_info, render_login_button
+
 with st.sidebar:
     st.title("📈 Stock AI Predictor")
+    st.markdown("---")
+    
+    user_info = get_user_info()
+    if user_info:
+        col1, col2 = st.columns([1, 3])
+        with col1:
+            if user_info.get('profile_image'):
+                st.image(user_info['profile_image'], width=40)
+            else:
+                st.markdown("👤")
+        with col2:
+            st.markdown(f"**{user_info['username']}**")
+        st.markdown("""
+            <a href="/__replauthlogout" style="
+                display: inline-block;
+                padding: 4px 12px;
+                background: #333;
+                color: white;
+                text-decoration: none;
+                border-radius: 4px;
+                font-size: 12px;
+                margin-bottom: 10px;
+            ">Log out</a>
+        """, unsafe_allow_html=True)
+    else:
+        st.markdown("**Not logged in**")
+        render_login_button()
+    
     st.markdown("---")
     
     theme_toggle = st.toggle("Dark Mode", value=st.session_state.theme == 'dark', key='theme_toggle')
