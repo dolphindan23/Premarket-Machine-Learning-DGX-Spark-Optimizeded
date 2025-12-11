@@ -21,13 +21,11 @@ class PreMarketMLClient:
         if base_url:
             self.base_url = base_url
         else:
-            env_url = os.environ.get('PREMARKETML_API_URL', '')
-            if 'premarketml.com' in env_url:
-                self.base_url = 'https://api.croptech.ai'
-            elif env_url:
+            env_url = os.environ.get('PREMARKETML_API_URL', '') or os.environ.get('THOR_API_URL', '')
+            if env_url:
                 self.base_url = env_url
             else:
-                self.base_url = 'https://api.croptech.ai'
+                self.base_url = None
         self.timeout = timeout
         self.session = requests.Session()
         

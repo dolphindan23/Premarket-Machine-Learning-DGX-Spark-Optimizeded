@@ -820,25 +820,34 @@ with st.sidebar:
         import requests
         results = {}
         
-        try:
-            response = requests.get("https://ollama.croptech.ai/api/tags", timeout=5)
-            if response.status_code == 200:
-                data = response.json()
-                model_count = len(data.get("models", []))
-                results["ollama"] = {"status": "connected", "models": model_count}
-            else:
-                results["ollama"] = {"status": "error", "code": response.status_code}
-        except:
-            results["ollama"] = {"status": "disconnected"}
+        ollama_url = os.environ.get('OLLAMA_TUNNEL_URL', '')
+        thor_url = os.environ.get('THOR_API_URL', '')
         
-        try:
-            response = requests.get("https://api.croptech.ai/", timeout=5)
-            if response.status_code == 200:
-                results["thor_api"] = {"status": "connected"}
-            else:
-                results["thor_api"] = {"status": "error", "code": response.status_code}
-        except:
-            results["thor_api"] = {"status": "disconnected"}
+        if ollama_url:
+            try:
+                response = requests.get(f"{ollama_url}/api/tags", timeout=5)
+                if response.status_code == 200:
+                    data = response.json()
+                    model_count = len(data.get("models", []))
+                    results["ollama"] = {"status": "connected", "models": model_count}
+                else:
+                    results["ollama"] = {"status": "error", "code": response.status_code}
+            except:
+                results["ollama"] = {"status": "disconnected"}
+        else:
+            results["ollama"] = {"status": "not_configured"}
+        
+        if thor_url:
+            try:
+                response = requests.get(f"{thor_url}/", timeout=5)
+                if response.status_code == 200:
+                    results["thor_api"] = {"status": "connected"}
+                else:
+                    results["thor_api"] = {"status": "error", "code": response.status_code}
+            except:
+                results["thor_api"] = {"status": "disconnected"}
+        else:
+            results["thor_api"] = {"status": "not_configured"}
         
         return results
     
