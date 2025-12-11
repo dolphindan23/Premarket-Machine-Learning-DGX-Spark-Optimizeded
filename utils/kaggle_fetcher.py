@@ -1014,7 +1014,7 @@ def _get_cached_date_range(source: str, _fetcher: 'KaggleFetcher') -> Dict:
     return default_result
 
 
-@st.cache_resource(show_spinner=False)
+@st.cache_resource
 def get_kaggle_fetcher() -> KaggleFetcher:
     """
     Get singleton Kaggle fetcher instance.
