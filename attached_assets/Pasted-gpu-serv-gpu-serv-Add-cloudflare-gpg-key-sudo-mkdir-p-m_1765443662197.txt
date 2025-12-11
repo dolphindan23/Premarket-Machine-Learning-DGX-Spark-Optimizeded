@@ -1,0 +1,205 @@
+gpu-serv@gpu-serv:~$ # Add cloudflare gpg key
+sudo mkdir -p --mode=0755 /usr/share/keyrings
+curl -fsSL https://pkg.cloudflare.com/cloudflare-public-v2.gpg | sudo tee /usr/share/keyrings/cloudflare-public-v2.gpg >/dev/null
+
+# Add this repo to your apt repositories
+echo 'deb [signed-by=/usr/share/keyrings/cloudflare-public-v2.gpg] https://pkg.cloudflare.com/cloudflared any main' | sudo tee /etc/apt/sources.list.d/cloudflared.list
+
+# install cloudflared
+sudo apt-get update && sudo apt-get install cloudflared
+deb [signed-by=/usr/share/keyrings/cloudflare-public-v2.gpg] https://pkg.cloudflare.com/cloudflared any main
+Hit:1 https://brave-browser-apt-release.s3.brave.com stable InRelease
+Hit:2 http://security.ubuntu.com/ubuntu noble-security InRelease                                
+Hit:3 https://pkg.cloudflare.com/cloudflared any InRelease                                      
+Hit:4 http://us.archive.ubuntu.com/ubuntu noble InRelease                                
+Hit:5 http://us.archive.ubuntu.com/ubuntu noble-updates InRelease  
+Hit:6 http://us.archive.ubuntu.com/ubuntu noble-backports InRelease
+Reading package lists... Done
+Reading package lists... Done
+Building dependency tree... Done
+Reading state information... Done
+cloudflared is already the newest version (2025.11.1).
+The following package was automatically installed and is no longer required:
+  libllvm19
+Use 'sudo apt autoremove' to remove it.
+0 upgraded, 0 newly installed, 0 to remove and 6 not upgraded.
+gpu-serv@gpu-serv:~$ sudo systemctl status cloudflared
+Unit cloudflared.service could not be found.
+gpu-serv@gpu-serv:~$ curl -v https://gpuserv.croptech.ai/api/tags
+# or https://gpuservollama.croptech.ai/api/tags, whichever hostname you used
+* Host gpuserv.croptech.ai:443 was resolved.
+* IPv6: (none)
+* IPv4: 104.21.69.15, 172.67.202.149
+*   Trying 104.21.69.15:443...
+* Connected to gpuserv.croptech.ai (104.21.69.15) port 443
+* ALPN: curl offers h2,http/1.1
+* TLSv1.3 (OUT), TLS handshake, Client hello (1):
+*  CAfile: /etc/ssl/certs/ca-certificates.crt
+*  CApath: /etc/ssl/certs
+* TLSv1.3 (IN), TLS handshake, Server hello (2):
+* TLSv1.3 (IN), TLS handshake, Encrypted Extensions (8):
+* TLSv1.3 (IN), TLS handshake, Certificate (11):
+* TLSv1.3 (IN), TLS handshake, CERT verify (15):
+* TLSv1.3 (IN), TLS handshake, Finished (20):
+* TLSv1.3 (OUT), TLS change cipher, Change cipher spec (1):
+* TLSv1.3 (OUT), TLS handshake, Finished (20):
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384 / X25519 / id-ecPublicKey
+* ALPN: server accepted h2
+* Server certificate:
+*  subject: CN=croptech.ai
+*  start date: Nov 19 15:48:21 2025 GMT
+*  expire date: Feb 17 16:47:05 2026 GMT
+*  subjectAltName: host "gpuserv.croptech.ai" matched cert's "*.croptech.ai"
+*  issuer: C=US; O=Google Trust Services; CN=WE1
+*  SSL certificate verify ok.
+*   Certificate level 0: Public key type EC/prime256v1 (256/128 Bits/secBits), signed using ecdsa-with-SHA256
+*   Certificate level 1: Public key type EC/prime256v1 (256/128 Bits/secBits), signed using ecdsa-with-SHA384
+*   Certificate level 2: Public key type EC/secp384r1 (384/192 Bits/secBits), signed using ecdsa-with-SHA384
+* using HTTP/2
+* [HTTP/2] [1] OPENED stream for https://gpuserv.croptech.ai/api/tags
+* [HTTP/2] [1] [:method: GET]
+* [HTTP/2] [1] [:scheme: https]
+* [HTTP/2] [1] [:authority: gpuserv.croptech.ai]
+* [HTTP/2] [1] [:path: /api/tags]
+* [HTTP/2] [1] [user-agent: curl/8.5.0]
+* [HTTP/2] [1] [accept: */*]
+> GET /api/tags HTTP/2
+> Host: gpuserv.croptech.ai
+> User-Agent: curl/8.5.0
+> Accept: */*
+> 
+* TLSv1.3 (IN), TLS handshake, Newsession Ticket (4):
+* TLSv1.3 (IN), TLS handshake, Newsession Ticket (4):
+* old SSL session ID is stale, removing
+< HTTP/2 530 
+< date: Thu, 11 Dec 2025 08:46:30 GMT
+< content-type: text/plain; charset=UTF-8
+< content-length: 16
+< cache-control: private, max-age=0, no-store, no-cache, must-revalidate, post-check=0, pre-check=0
+< expires: Thu, 01 Jan 1970 00:00:01 GMT
+< referrer-policy: same-origin
+< x-frame-options: SAMEORIGIN
+< server: cloudflare
+< cf-ray: 9ac3b642b83f944c-SJC
+< alt-svc: h3=":443"; ma=86400
+< 
+* Connection #0 to host gpuserv.croptech.ai left intact
+error code: 1033gpu-ssudo cloudflared service install eyJhIjoiODI2NmNhNWNmYzYxYWQ3OGFkNmUwMmRiMDYwMGJmMjciLCJ0IjoiZTliYzYwMTMtN2M0OC00OTk4LTg2N2MtNjAwZWQ1YzkyYmQyIiwicyI6Ik16VXlOV1U1WTJNdE4yWTVNUzAwTURjM0xUbG1ORGt0WVdVMVlUWTRNRFkxTmpWbSJ9WTRNRFkxTmpWbSJ9
+2025-12-11T08:48:55Z INF Using Systemd
+2025-12-11T08:48:55Z INF Linux service for cloudflared installed successfully
+gpu-serv@gpu-serv:~$ sudo systemctl status cloudflared
+# Unit cloudflared.service could not be found.
+● cloudflared.service - cloudflared
+     Loaded: loaded (/etc/systemd/system/cloudflared.service; enabled; preset: enabled)
+     Active: active (running) since Thu 2025-12-11 00:48:55 PST; 11s ago
+   Main PID: 11863 (cloudflared)
+      Tasks: 15 (limit: 76702)
+     Memory: 18.4M (peak: 20.0M)
+        CPU: 171ms
+     CGroup: /system.slice/cloudflared.service
+             └─11863 /usr/bin/cloudflared --no-autoupdate tunnel run --token eyJhIjoiODI2NmNhNWNmYzYxYWQ3OGFkNmUwMmRiMDYwMGJmMjciLCJ0IjoiZTliYzYwMTMtN2M0OC00OT>
+
+Dec 11 00:48:55 gpu-serv cloudflared[11863]: 2025-12-11T08:48:55Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveP256] connIndex=0 event=0 ip=19>
+Dec 11 00:48:55 gpu-serv cloudflared[11863]: 2025-12-11T08:48:55Z INF Registered tunnel connection connIndex=0 connection=2f5d6dde-e7b2-4e06-bb23-2cad840a83c0 >
+Dec 11 00:48:55 gpu-serv cloudflared[11863]: 2025-12-11T08:48:55Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveP256] connIndex=1 event=0 ip=19>
+Dec 11 00:48:55 gpu-serv systemd[1]: Started cloudflared.service - cloudflared.
+Dec 11 00:48:55 gpu-serv cloudflared[11863]: 2025-12-11T08:48:55Z INF Updated to new configuration config="{\"ingress\":[{\"hostname\":\"gpuservollama.croptech>
+Dec 11 00:48:56 gpu-serv cloudflared[11863]: 2025-12-11T08:48:56Z INF Registered tunnel connection connIndex=1 connection=db7ee5eb-d6db-4adc-baab-bcfaa873af38 >
+Dec 11 00:48:56 gpu-serv cloudflared[11863]: 2025-12-11T08:48:56Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveP256] connIndex=2 event=0 ip=19>
+Dec 11 00:48:56 gpu-serv cloudflared[11863]: 2025-12-11T08:48:56Z INF Registered tunnel connection connIndex=2 connection=da933031-870e-4a4f-b6e2-833725ba3b47 >
+Dec 11 00:48:57 gpu-serv cloudflared[11863]: 2025-12-11T08:48:57Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveP256] connIndex=3 event=0 ip=19>
+Dec 11 00:48:57 gpu-serv cloudflared[11863]: 2025-12-11T08:48:57Z INF Registered tunnel connection connIndex=3 connection=3bfab5db-ce46-4a44-9569-5598a1b985d6 >
+
+gpu-serv@gpu-serv:~$ curl -v https://gpuserv.croptech.ai/api/tags
+* Host gpuserv.croptech.ai:443 was resolved.
+* IPv6: (none)
+* IPv4: 172.67.202.149, 104.21.69.15
+*   Trying 172.67.202.149:443...
+* Connected to gpuserv.croptech.ai (172.67.202.149) port 443
+* ALPN: curl offers h2,http/1.1
+* TLSv1.3 (OUT), TLS handshake, Client hello (1):
+*  CAfile: /etc/ssl/certs/ca-certificates.crt
+*  CApath: /etc/ssl/certs
+* TLSv1.3 (IN), TLS handshake, Server hello (2):
+* TLSv1.3 (IN), TLS handshake, Encrypted Extensions (8):
+* TLSv1.3 (IN), TLS handshake, Certificate (11):
+* TLSv1.3 (IN), TLS handshake, CERT verify (15):
+* TLSv1.3 (IN), TLS handshake, Finished (20):
+* TLSv1.3 (OUT), TLS change cipher, Change cipher spec (1):
+* TLSv1.3 (OUT), TLS handshake, Finished (20):
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384 / X25519 / id-ecPublicKey
+* ALPN: server accepted h2
+* Server certificate:
+*  subject: CN=croptech.ai
+*  start date: Nov 19 15:48:21 2025 GMT
+*  expire date: Feb 17 16:47:05 2026 GMT
+*  subjectAltName: host "gpuserv.croptech.ai" matched cert's "*.croptech.ai"
+*  issuer: C=US; O=Google Trust Services; CN=WE1
+*  SSL certificate verify ok.
+*   Certificate level 0: Public key type EC/prime256v1 (256/128 Bits/secBits), signed using ecdsa-with-SHA256
+*   Certificate level 1: Public key type EC/prime256v1 (256/128 Bits/secBits), signed using ecdsa-with-SHA384
+*   Certificate level 2: Public key type EC/secp384r1 (384/192 Bits/secBits), signed using ecdsa-with-SHA384
+* using HTTP/2
+* [HTTP/2] [1] OPENED stream for https://gpuserv.croptech.ai/api/tags
+* [HTTP/2] [1] [:method: GET]
+* [HTTP/2] [1] [:scheme: https]
+* [HTTP/2] [1] [:authority: gpuserv.croptech.ai]
+* [HTTP/2] [1] [:path: /api/tags]
+* [HTTP/2] [1] [user-agent: curl/8.5.0]
+* [HTTP/2] [1] [accept: */*]
+> GET /api/tags HTTP/2
+> Host: gpuserv.croptech.ai
+> User-Agent: curl/8.5.0
+> Accept: */*
+> 
+* TLSv1.3 (IN), TLS handshake, Newsession Ticket (4):
+* TLSv1.3 (IN), TLS handshake, Newsession Ticket (4):
+* old SSL session ID is stale, removing
+< HTTP/2 502 
+< date: Thu, 11 Dec 2025 08:50:44 GMT
+< content-type: text/plain; charset=UTF-8
+< content-length: 15
+< cache-control: private, max-age=0, no-store, no-cache, must-revalidate, post-check=0, pre-check=0
+< expires: Thu, 01 Jan 1970 00:00:01 GMT
+< referrer-policy: same-origin
+< x-frame-options: SAMEORIGIN
+< server: cloudflare
+< cf-ray: 9ac3bc76cba1cfa4-SJC
+< alt-svc: h3=":443"; ma=86400
+< 
+* Connection #0 to host gpuserv.croptech.ai left intact
+error code: 502gpu-securl -v https://gpuservollama.croptech.ai/api/tagsech.ai/api/tags
+* Could not resolve host: gpuservollama.croptech.ai
+* Closing connection
+curl: (6) Could not resolve host: gpuservollama.croptech.ai
+gpu-serv@gpu-serv:~$ nvtop
+gpu-serv@gpu-serv:~$ # Check if cloudflared is running
+systemctl status cloudflared
+
+# View cloudflared tunnel logs
+journalctl -u cloudflared -f --no-pager -n 100
+
+# Or if using a config file
+cloudflared tunnel run gpuserv --loglevel debug
+● cloudflared.service - cloudflared
+     Loaded: loaded (/etc/systemd/system/cloudflared.service; enabled; preset: enabled)
+     Active: active (running) since Thu 2025-12-11 00:48:55 PST; 11min ago
+   Main PID: 11863 (cloudflared)
+      Tasks: 15 (limit: 76702)
+     Memory: 16.9M (peak: 21.7M)
+        CPU: 2.096s
+     CGroup: /system.slice/cloudflared.service
+             └─11863 /usr/bin/cloudflared --no-autoupdate tunnel run --token eyJhIjoiODI2NmNhNWNmYzYxYWQ3OGFkNmUwMmRiMDYwMGJmMjciLCJ0IjoiZTliYzYwMTMtN2M0OC00OT>
+
+Dec 11 00:48:55 gpu-serv cloudflared[11863]: 2025-12-11T08:48:55Z INF Updated to new configuration config="{\"ingress\":[{\"hostname\":\"gpuservollama.croptech>
+Dec 11 00:48:56 gpu-serv cloudflared[11863]: 2025-12-11T08:48:56Z INF Registered tunnel connection connIndex=1 connection=db7ee5eb-d6db-4adc-baab-bcfaa873af38 >
+Dec 11 00:48:56 gpu-serv cloudflared[11863]: 2025-12-11T08:48:56Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveP256] connIndex=2 event=0 ip=19>
+Dec 11 00:48:56 gpu-serv cloudflared[11863]: 2025-12-11T08:48:56Z INF Registered tunnel connection connIndex=2 connection=da933031-870e-4a4f-b6e2-833725ba3b47 >
+Dec 11 00:48:57 gpu-serv cloudflared[11863]: 2025-12-11T08:48:57Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveP256] connIndex=3 event=0 ip=19>
+Dec 11 00:48:57 gpu-serv cloudflared[11863]: 2025-12-11T08:48:57Z INF Registered tunnel connection connIndex=3 connection=3bfab5db-ce46-4a44-9569-5598a1b985d6 >
+Dec 11 00:50:44 gpu-serv cloudflared[11863]: 2025-12-11T08:50:44Z ERR  error="Unable to reach the origin service. The service may be down or it may not be resp>
+Dec 11 00:50:44 gpu-serv cloudflared[11863]: 2025-12-11T08:50:44Z ERR Request failed error="Unable to reach the origin service. The service may be down or it m>
+Dec 11 00:54:14 gpu-serv cloudflared[11863]: 2025-12-11T08:54:14Z ERR  error="Unable to reach the origin service. The service may be down or it may not be resp>
+Dec 11 00:54:14 gpu-serv cloudflared[11863]: 2025-12-11T08:54:14Z ERR Request failed error="Unable to reach the origin service. The service may be down or it m>
+lines 1-20/20 (END)
+
