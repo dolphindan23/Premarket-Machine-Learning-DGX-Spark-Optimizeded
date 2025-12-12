@@ -223,17 +223,41 @@ def init_session_state():
         st.session_state.user = None
     if 'logged_in' not in st.session_state:
         st.session_state.logged_in = False
+    
+    if not st.session_state.logged_in:
+        try:
+            from utils.replit_auth import get_authenticated_user
+            replit_user = get_authenticated_user()
+            if replit_user:
+                st.session_state.user = replit_user
+                st.session_state.logged_in = True
+                st.session_state.auth_method = 'replit'
+        except Exception:
+            pass
 
 
 def logout():
     """Log out the current user."""
     st.session_state.user = None
     st.session_state.logged_in = False
+    st.session_state.auth_method = None
 
 
 def get_current_user() -> Optional[Dict[str, Any]]:
-    """Get currently logged in user."""
+    """Get currently logged in user (supports both Replit Auth and email/password)."""
     init_session_state()
+    
+    try:
+        from utils.replit_auth import get_authenticated_user
+        replit_user = get_authenticated_user()
+        if replit_user:
+            st.session_state.user = replit_user
+            st.session_state.logged_in = True
+            st.session_state.auth_method = 'replit'
+            return replit_user
+    except Exception:
+        pass
+    
     return st.session_state.user if st.session_state.logged_in else None
 
 
@@ -262,7 +286,7 @@ def require_premium(feature_name: str = "this feature") -> bool:
 
 
 def render_login_page():
-    """Render the login/register page."""
+    """Render the login/register page with Replit Auth as primary option."""
     init_session_state()
     
     st.markdown("""
@@ -281,6 +305,17 @@ def render_login_page():
         st.markdown("## 📈 PreMarketML")
         st.markdown("*AI-Powered Stock Market Predictions*")
         st.markdown("---")
+        
+        st.markdown("### Quick Sign In")
+        try:
+            from utils.replit_auth import render_replit_login_button
+            render_replit_login_button()
+            st.caption("Sign in with your Google account via Replit")
+        except Exception:
+            pass
+        
+        st.markdown("---")
+        st.markdown("### Or use Email/Password")
         
         tab_login, tab_register = st.tabs(["🔑 Login", "📝 Register"])
         
@@ -414,9 +449,29 @@ def render_user_menu():
     """Render user menu in sidebar."""
     user = get_current_user()
     if user:
-        tier_badge = "⭐ Premium" if is_premium_user(user) else "Free"
-        st.markdown(f"**{user['email']}**")
+        tier = user.get('tier', 'free')
+        tier_badges = {
+            'admin': '👑 Admin',
+            'premium': '⭐ Premium', 
+            'pro': '⭐ Pro',
+            'paid': '⭐ Paid',
+            'free': '🆓 Free'
+        }
+        tier_badge = tier_badges.get(tier, '🆓 Free')
+        
+        display_name = user.get('username') or user.get('email', 'User')
+        if user.get('username'):
+            st.markdown(f"**@{display_name}**")
+        else:
+            st.markdown(f"**{display_name}**")
+        
         st.caption(f"Plan: {tier_badge}")
-        if st.button("Logout", use_container_width=True):
-            logout()
-            st.rerun()
+        
+        if tier == 'admin':
+            st.success("Admin access active")
+        
+        auth_method = st.session_state.get('auth_method', 'email')
+        if auth_method != 'replit':
+            if st.button("Logout", use_container_width=True):
+                logout()
+                st.rerun()
