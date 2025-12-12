@@ -44,11 +44,6 @@ def get_cached_predictor():
     from utils.predictor import StockPredictor
     return StockPredictor()
 
-@st.cache_resource(show_spinner=False)
-def get_cached_pattern_detector():
-    """Cache the PatternDetector - only loads PyTorch/YOLOv8 when first called"""
-    from utils.pattern_detector import PatternDetector
-    return PatternDetector()
 
 st.set_page_config(
     page_title="PreMarketML - AI Stock Predictions",
@@ -865,7 +860,6 @@ with st.sidebar:
         - Visualize trends & indicators
         - Train LSTM neural networks
         - Generate multi-day forecasts
-        - Detect chart patterns (YOLOv8)
         - Monte Carlo uncertainty
         """)
     
@@ -1101,9 +1095,8 @@ if st.session_state.active_tab == "📚 Quick Start":
         |-----------|-----------------|
         | Model Training | GPU Server |
         | Price Predictions | GPU Server |
-        | Pattern Detection | GPU Server |
         | AI Agent Analysis | Thor Jetson |
-        | Vision/Chart Analysis | Thor Jetson |
+        | Vision/Chart Analysis | GPU Server |
         | XGBoost/Random Forest | Local (fast) |
         """)
         
@@ -2318,7 +2311,7 @@ elif st.session_state.active_tab == "📊 Technical Charts":
     show_data_indicator()
     st.markdown("---")
     
-    charts_options = ["📊 Data Explorer", "👁 Pattern Detection"]
+    charts_options = ["📊 Data Explorer"]
     charts_index = charts_options.index(st.session_state.charts_subtab) if st.session_state.charts_subtab in charts_options else 0
     selected_charts = st.radio(
         "Chart Options",
@@ -2536,403 +2529,6 @@ elif st.session_state.active_tab == "📊 Technical Charts":
                 )
         else:
             st.info("👆 Please upload and clean a CSV file in the 'Data Upload & Cleaning' tab first.")
-    
-    elif st.session_state.charts_subtab == "👁 Pattern Detection":
-        st.subheader("👁️ Pattern Detection")
-        
-        from utils.remote_compute_client import get_remote_compute_client, use_remote_compute
-        remote_client = get_remote_compute_client()
-        remote_available = remote_client.is_available()
-        
-        st.markdown("*🚀 GPU-Accelerated Pattern Detection*")
-        
-        if 'force_enable_vision' not in st.session_state:
-            st.session_state.force_enable_vision = False
-        
-        with st.expander("⚙️ Advanced Options (for testing)"):
-            st.session_state.force_enable_vision = st.checkbox(
-                "Force enable pattern detection (bypass dependency check)",
-                value=st.session_state.force_enable_vision,
-                help="Enable this if you have ultralytics installed on your system and want to test pattern detection",
-                key='force_vision_checkbox_subtab'
-            )
-            if st.session_state.force_enable_vision:
-                st.info("🔓 Pattern detection forced enabled. Make sure ultralytics is installed on your system.")
-        
-        detector_status = {
-            'success': False,
-            'model_loaded': False,
-            'gpu_available': False,
-            'device': 'cpu',
-            'error': 'Dependencies not checked yet'
-        }
-        
-        vision_detector = None
-        
-        if st.session_state.force_enable_vision:
-            st.info("🔓 **Bypass Mode Active** - Pattern detection will be attempted when you analyze data. Make sure ultralytics is installed.")
-            detector_status = {
-                'success': True,
-                'model_loaded': True,
-                'gpu_available': False,
-                'device': 'cpu',
-                'error': None,
-                'bypass_mode': True
-            }
-        else:
-            try:
-                vision_detector = get_cached_pattern_detector()
-                detector_status = vision_detector.check_status()
-            except Exception as e:
-                detector_status = {
-                    'success': False,
-                    'model_loaded': False,
-                    'gpu_available': False,
-                    'device': 'cpu',
-                    'error': str(e),
-                    'bypass_mode': False
-                }
-        
-        st.markdown("### 🖥️ DGX Spark System Status")
-        col_status, col_info = st.columns([2, 1])
-        
-        with col_status:
-            if detector_status.get('model_loaded'):
-                st.success("✅ YOLOv8 Pattern Detection: Ready")
-                st.success("✅ Kaleido Image Engine: Ready")
-                
-                if detector_status.get('gpu_available'):
-                    st.success(f"🎮 GPU: {detector_status.get('gpu_name', 'Blackwell GPU')}")
-                    st.info("⚡ **Blackwell GPU Acceleration Enabled**")
-                else:
-                    st.info("💻 CPU Mode (GPU available on DGX Spark)")
-            else:
-                st.warning(f"⚠️ Pattern Detection: Not Available ({detector_status.get('error', 'dependencies missing')})")
-                
-                with st.expander("📋 DGX Spark Installation Instructions"):
-                    st.markdown("""
-                    **Install dependencies on your DGX Spark GB10:**
-                    
-                    ```bash
-                    # Step 1: Install PyTorch with CUDA 13.0+ support
-                    pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
-                    
-                    # Step 2: Install DGX-specific dependencies
-                    pip install .[dgx]
-                    
-                    # Step 3: Verify installation
-                    python -c "import torch; print(f'CUDA: {torch.cuda.is_available()}')"
-                    python -c "from ultralytics import YOLO; print('YOLOv8 ready')"
-                    ```
-                    
-                    **What gets installed:**
-                    - ultralytics (YOLOv8 for pattern detection)
-                    - torch + torchvision (PyTorch with CUDA support)
-                    - pynvml (GPU monitoring)
-                    
-                    See `requirements-dgx-spark.txt` for full instructions.
-                    """)
-        
-        with col_info:
-            st.success("✅ **100% Local Processing**")
-            with st.expander("ℹ️ How it works"):
-                st.markdown("""
-                **DGX Spark Local Detection:**
-                - Zero-latency local processing
-                - Grace Blackwell GPU acceleration
-                - YOLOv8 pattern recognition
-                - Detects: Head & Shoulders, Triangles, Double Tops/Bottoms
-                - Complete data privacy (never leaves your system)
-                - Optimized for GB10 architecture
-                """)
-        
-        st.markdown("---")
-        
-        if 'cleaned_df' not in st.session_state or st.session_state.cleaned_df is None:
-            st.info("📊 Load stock data via **Get Data** tab to use pattern detection.")
-        elif not detector_status.get('model_loaded'):
-            pass
-        else:
-            df = st.session_state.cleaned_df
-            viz = get_cached_visualizer()
-            
-            st.markdown("### 📐 Analysis Configuration")
-            
-            col_range, col_resolution = st.columns(2)
-            
-            with col_range:
-                analysis_range = st.selectbox(
-                    "📅 Time Range to Analyze",
-                    [
-                        "Last 30 Days",
-                        "Last 60 Days",
-                        "Last 90 Days",
-                        "Last 6 Months",
-                        "Last Year",
-                        "All Data"
-                    ],
-                    help="Select which portion of your data to analyze",
-                    key='vision_analysis_range_subtab'
-                )
-            
-            with col_resolution:
-                analysis_resolution = st.selectbox(
-                    "🔍 Chart Resolution",
-                    ["Standard (1200x800)", "High (1600x1000)", "Ultra (2000x1200)"],
-                    help="Higher resolution provides more detail for pattern detection",
-                    key='vision_analysis_resolution_subtab'
-                )
-            
-            range_mapping = {
-                "Last 30 Days": 30,
-                "Last 60 Days": 60,
-                "Last 90 Days": 90,
-                "Last 6 Months": 180,
-                "Last Year": 365,
-                "All Data": len(df)
-            }
-            
-            resolution_mapping = {
-                "Standard (1200x800)": (1200, 800),
-                "High (1600x1000)": (1600, 1000),
-                "Ultra (2000x1200)": (2000, 1200)
-            }
-            
-            days_to_analyze = range_mapping[analysis_range]
-            width, height = resolution_mapping[analysis_resolution]
-            df_analyze = df.tail(days_to_analyze)
-            
-            st.info(f"📊 Ready to analyze {len(df_analyze)} days of data at {width}x{height} resolution")
-            
-            indicators = st.multiselect(
-                "Add Technical Indicators to Chart",
-                [
-                    "Moving Average (20)",
-                    "Moving Average (50)",
-                    "SMA (100)",
-                    "SMA (200)",
-                    "EMA (20)",
-                    "EMA (50)",
-                    "RSI",
-                    "MACD",
-                    "Bollinger Bands"
-                ],
-                default=["Moving Average (20)", "Moving Average (50)"],
-                key='vision_indicators_subtab'
-            )
-            
-            st.markdown("---")
-            
-            run_analysis = st.button("🚀 Detect Chart Patterns", type="primary", key='detect_patterns_subtab_btn')
-            st.caption("⚡ Local DGX Spark GPU-accelerated detection (zero latency)")
-            
-            if run_analysis:
-                    st.markdown("---")
-                    st.markdown("### 🖥️ Analysis Console")
-                    
-                    console_output = st.empty()
-                    log_messages = []
-                    
-                    def log(msg):
-                        log_messages.append(msg)
-                        console_output.code("\n".join(log_messages), language="bash")
-                    
-                    log("=" * 60)
-                    log("DGX SPARK LOCAL PATTERN DETECTION")
-                    log("=" * 60)
-                    log(f"[INFO] Analysis Region: {analysis_range} ({len(df_analyze)} days)")
-                    log(f"[INFO] Chart Resolution: {width}x{height}")
-                    log(f"[INFO] Technical Indicators: {len(indicators)} active")
-                    log(f"[INFO] Processing Device: {detector_status.get('device', 'cpu').upper()}")
-                    log("[INFO] Generating high-resolution chart visualization...")
-                    
-                    analysis_fig = viz.create_candlestick(df_analyze, indicators)
-                    
-                    if detector_status.get('bypass_mode'):
-                        try:
-                            if vision_detector is None:
-                                vision_detector = get_cached_pattern_detector()
-                            chart_img = vision_detector.plotly_to_image(analysis_fig, width, height)
-                        except Exception as e:
-                            log(f"[ERROR] Failed to initialize PatternDetector: {str(e)}")
-                            st.error(f"❌ Pattern detection failed: {str(e)}")
-                            st.info("Make sure ultralytics and torch are installed: `pip install .[dgx]`")
-                            chart_img = None
-                    else:
-                        chart_img = vision_detector.plotly_to_image(analysis_fig, width, height)
-                    
-                    if chart_img is None:
-                        log("[ERROR] Chart conversion failed - check kaleido installation")
-                        st.error("❌ Failed to convert chart to image")
-                    else:
-                        log("[SUCCESS] Chart visualization complete")
-                        log("")
-                        log("[LOCAL GPU] Running YOLOv8 pattern detection...")
-                        log("-" * 60)
-                        
-                        pattern_detections = None
-                        
-                        if remote_available and use_remote_compute():
-                            log("[INFO] Using remote GPU processing...")
-                            log("[INFO] Sending chart to remote YOLOv8 endpoint...")
-                            try:
-                                from io import BytesIO
-                                import base64
-                                buffer = BytesIO()
-                                chart_img.save(buffer, format='PNG')
-                                buffer.seek(0)
-                                
-                                remote_result = remote_client.detect_patterns(
-                                    chart_image=buffer.getvalue(),
-                                    timeframe=analysis_range,
-                                    confidence_threshold=0.5
-                                )
-                                
-                                if remote_result.get('status') == 'success':
-                                    patterns_data = remote_result.get('patterns', {})
-                                    detections = patterns_data.get('detections', [])
-                                    
-                                    formatted_detections = []
-                                    for det in detections:
-                                        formatted_detections.append({
-                                            'pattern': det.get('class', det.get('pattern', 'Unknown')),
-                                            'label': det.get('class', det.get('pattern', 'Unknown')),
-                                            'confidence': det.get('confidence', 0),
-                                            'score': det.get('confidence', 0),
-                                            'bbox': det.get('bbox', [])
-                                        })
-                                    
-                                    pattern_detections = {
-                                        'success': True,
-                                        'count': patterns_data.get('patterns_found', len(formatted_detections)),
-                                        'detections': formatted_detections,
-                                        'inference_time_ms': 0,
-                                        'source': 'remote_jetson_thor',
-                                        'annotated_image': chart_img
-                                    }
-                                    log(f"[SUCCESS] Remote detection complete: {pattern_detections['count']} pattern(s)")
-                                else:
-                                    log(f"[WARNING] Remote detection failed, falling back to local...")
-                                    pattern_detections = None
-                            except Exception as e:
-                                log(f"[WARNING] Remote compute error: {str(e)}, falling back to local...")
-                                pattern_detections = None
-                        
-                        if pattern_detections is None:
-                            log("[INFO] Initializing Blackwell GPU accelerated inference...")
-                            log("[INFO] Loading YOLOv8 stock pattern detection model...")
-                            log("[INFO] Running detection on local hardware...")
-                            
-                            pattern_detections = vision_detector.detect_patterns(chart_img, "chart.png")
-                        
-                        if pattern_detections.get('success', False):
-                            inference_time = pattern_detections.get('inference_time_ms', 0)
-                            log(f"[SUCCESS] Pattern detection complete: {pattern_detections.get('count', 0)} pattern(s) detected")
-                            log(f"[PERFORMANCE] Inference time: {inference_time:.2f}ms on {detector_status.get('device', 'cpu').upper()}")
-                        else:
-                            log(f"[ERROR] Pattern detection failed: {pattern_detections.get('error', 'Unknown error')}")
-                        
-                        log("")
-                        log("=" * 60)
-                        log("ANALYSIS COMPLETE")
-                        log("=" * 60)
-                        
-                        st.markdown("---")
-                        st.markdown("### 📊 Detected Patterns")
-                    
-                    if pattern_detections.get('success', False):
-                        pattern_count = pattern_detections.get('count', 0)
-                        
-                        if pattern_count > 0:
-                            st.success(f"✓ Found {pattern_count} chart pattern(s)")
-                            
-                            col_img, col_details = st.columns([2, 1])
-                            
-                            with col_img:
-                                st.markdown("**Annotated Chart**")
-                                if 'annotated_image_url' in pattern_detections:
-                                    st.image(pattern_detections['annotated_image_url'], width='stretch', caption="YOLOv8 Pattern Detection")
-                                elif 'annotated_image' in pattern_detections:
-                                    st.image(pattern_detections['annotated_image'], width='stretch')
-                                else:
-                                    st.warning("Annotated image not available in response")
-                            
-                            with col_details:
-                                st.markdown("**Detected Patterns**")
-                                if 'detections' in pattern_detections and len(pattern_detections['detections']) > 0:
-                                    for i, detection in enumerate(pattern_detections['detections'], 1):
-                                        pattern_name = detection.get('pattern', detection.get('label', 'Unknown'))
-                                        st.markdown(f"**{i}. {pattern_name}**")
-                                        
-                                        confidence = detection.get('confidence', detection.get('score', 0))
-                                        confidence_pct = confidence * 100 if confidence < 1.5 else confidence
-                                        st.metric("Confidence", f"{confidence_pct:.1f}%")
-                                        st.markdown("---")
-                                    
-                                    pattern_names = [d.get('pattern', d.get('label', '')) for d in pattern_detections['detections']]
-                                    
-                                    st.markdown("**Trading Signal:**")
-                                    implications = ""
-                                    if any('Head and shoulders top' in p for p in pattern_names) or any('M_Head' in p for p in pattern_names):
-                                        st.warning("⚠️ **Bearish Reversal**")
-                                        implications = "Bearish reversal pattern detected - potential downside"
-                                    elif any('Head and shoulders bottom' in p for p in pattern_names) or any('W_Bottom' in p for p in pattern_names):
-                                        st.success("✅ **Bullish Reversal**")
-                                        implications = "Bullish reversal pattern detected - potential upside"
-                                    elif any('Triangle' in p for p in pattern_names):
-                                        st.info("📊 **Continuation Pattern**")
-                                        implications = "Continuation pattern - trend likely to continue"
-                                    
-                                    alpha = st.session_state.alpha_data
-                                    symbol = alpha.get('symbol', '') or st.session_state.get('ticker_symbol', 'Unknown')
-                                    pattern_list = []
-                                    for det in pattern_detections['detections']:
-                                        conf = det.get('confidence', det.get('score', 0))
-                                        conf_val = conf if conf <= 1 else conf / 100
-                                        pattern_list.append({
-                                            'name': det.get('pattern', det.get('label', 'Unknown')),
-                                            'confidence': conf_val
-                                        })
-                                    
-                                    dominant = pattern_list[0]['name'] if pattern_list else None
-                                    avg_conf = sum(p['confidence'] for p in pattern_list) / len(pattern_list) if pattern_list else 0
-                                    
-                                    ContextManager.update_pattern_signals(
-                                        symbol=symbol,
-                                        patterns=pattern_list,
-                                        timeframe=f"{chart_resolution}min" if chart_resolution else "Daily",
-                                        dominant_pattern=dominant,
-                                        implications=implications,
-                                        overall_confidence=avg_conf * 100,
-                                        source="YOLOv8 Local Detection"
-                                    )
-                                else:
-                                    st.info("Detection data not available in response")
-                        else:
-                            st.info("No classic chart patterns detected in this region. Try a different time range or resolution.")
-                    else:
-                        error_msg = pattern_detections.get('error', 'Unknown error occurred')
-                        st.error(f"❌ Pattern detection failed: {error_msg}")
-                        st.info("Check System Status above. Install ultralytics if running on DGX Spark: `pip install ultralytics`")
-        
-        st.markdown("---")
-        st.markdown("### ℹ️ About Pattern Detection")
-        st.markdown("""
-        **Technology:** YOLOv8 Object Detection (Local GPU Processing)  
-        **Model Accuracy:** 93.2% mAP@0.5
-        
-        **Detected Patterns:**
-        - Head and Shoulders Top/Bottom (reversal patterns)
-        - M_Head (Double Top) / W_Bottom (Double Bottom)
-        - Triangle (continuation pattern)
-        - StockLine (trendlines and support/resistance)
-        
-        **Important Notes:**
-        - Uses visual pattern recognition, not numerical data analysis
-        - Complements your LSTM predictions with chart pattern insights
-        - Pattern detection accuracy depends on chart quality and clarity
-        - Not financial advice - combine with other analysis methods
-        """)
     
     st.markdown("---")
     from utils.educational_content import get_technical_charts_education, render_education_section
@@ -5092,7 +4688,6 @@ elif st.session_state.active_tab == "🤖 AI Agents":
         if available_sources:
             source_icons = {
                 'model_insights': '🧠 LSTM Predictions',
-                'pattern_signals': '👁️ Pattern Detection',
                 'options_lab': '📈 Options Greeks',
                 'performance_metrics': '📊 Performance',
                 'indicator_summary': '📉 Indicators',
@@ -5102,7 +4697,7 @@ elif st.session_state.active_tab == "🤖 AI Agents":
             st.success(f"**🔗 Enriched Data Available:** {' | '.join(source_labels)}")
             st.caption("These insights will be incorporated into the AI agent analysis automatically.")
         else:
-            st.info("💡 **Tip:** Run LSTM predictions, pattern detection, or options analysis first to enrich agent insights.")
+            st.info("💡 **Tip:** Run LSTM predictions or options analysis first to enrich agent insights.")
         
         st.markdown("---")
         
@@ -5790,7 +5385,6 @@ elif st.session_state.active_tab == "⚙️ Settings":
         task_names = {
             TaskType.TRAINING: ("🎯 ML Training", "LSTM, GRU, BiLSTM model training"),
             TaskType.PREDICTION: ("📈 Predictions", "Stock price predictions"),
-            TaskType.PATTERN_DETECTION: ("🔍 Pattern Detection", "YOLOv8 chart pattern analysis"),
             TaskType.LLM_AGENTS: ("🤖 AI Agents", "Multi-agent market analysis"),
             TaskType.VISION_ANALYSIS: ("👁️ Vision Analysis", "Chart image analysis"),
         }
@@ -6108,7 +5702,6 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     options=[
                         ("lstm_prediction", "🧠 LSTM Price Prediction"),
                         ("technical_analysis", "📊 Technical Analysis"),
-                        ("pattern_detection", "👁 Pattern Detection"),
                         ("agent_analysis", "🤖 AI Agent Analysis")
                     ],
                     default=[("lstm_prediction", "🧠 LSTM Price Prediction"), ("technical_analysis", "📊 Technical Analysis")],
@@ -6377,7 +5970,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         for item in items:
                             item_status = item['status']
                             item_emoji = {'pending': '⏸️', 'queued': '⏳', 'running': '🔄', 'completed': '✅', 'failed': '❌', 'cancelled': '⏹️'}.get(item_status, '❓')
-                            task_display = {'lstm_prediction': '🧠 LSTM', 'technical_analysis': '📊 Tech', 'pattern_detection': '👁 Pattern', 'agent_analysis': '🤖 AI'}.get(item['task_type'], item['task_type'])
+                            task_display = {'lstm_prediction': '🧠 LSTM', 'technical_analysis': '📊 Tech', 'agent_analysis': '🤖 AI'}.get(item['task_type'], item['task_type'])
                             item_data.append({
                                 'Symbol': item['symbol'],
                                 'Task': task_display,
@@ -6431,8 +6024,8 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         with st.expander(f"📊 **{symbol}** - {len(symbol_results)} analysis results", expanded=False):
                             for result in symbol_results:
                                 task_type = result['task_type']
-                                task_emoji = {'lstm_prediction': '🧠', 'technical_analysis': '📊', 'pattern_detection': '👁', 'agent_analysis': '🤖'}.get(task_type, '📋')
-                                task_name = {'lstm_prediction': 'LSTM Prediction', 'technical_analysis': 'Technical Analysis', 'pattern_detection': 'Pattern Detection', 'agent_analysis': 'AI Agent Analysis'}.get(task_type, task_type)
+                                task_emoji = {'lstm_prediction': '🧠', 'technical_analysis': '📊', 'agent_analysis': '🤖'}.get(task_type, '📋')
+                                task_name = {'lstm_prediction': 'LSTM Prediction', 'technical_analysis': 'Technical Analysis', 'agent_analysis': 'AI Agent Analysis'}.get(task_type, task_type)
                                 
                                 st.markdown(f"#### {task_emoji} {task_name}")
                                 st.caption(f"Generated: {result['created_at']}")
@@ -6484,16 +6077,6 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                             sma50 = indicators.get('sma_50')
                                             st.metric("SMA 50", f"${sma50:.2f}" if sma50 else "N/A")
                                     
-                                    elif task_type == 'pattern_detection':
-                                        patterns = report.get('patterns', [])
-                                        count = report.get('patterns_found', 0)
-                                        st.markdown(f"**Patterns Found:** {count}")
-                                        if patterns:
-                                            for p in patterns[:5]:
-                                                st.markdown(f"- {p}")
-                                        if report.get('note'):
-                                            st.caption(report['note'])
-                                    
                                     elif task_type == 'agent_analysis':
                                         if report.get('error'):
                                             st.error(report['error'])
@@ -6542,7 +6125,6 @@ elif st.session_state.active_tab == "📄 Full Report":
         
         with col2:
             include_predictions = st.checkbox("Price Predictions", value=True, key="report_predictions")
-            include_patterns = st.checkbox("Chart Pattern Analysis", value=True, key="report_patterns")
             include_ai = st.checkbox("AI Agent Insights", value=True, key="report_ai")
         
         st.markdown("---")
@@ -6558,14 +6140,6 @@ elif st.session_state.active_tab == "📄 Full Report":
                     try:
                         from utils.model_registry import ModelRegistry
                         model_data = ModelRegistry.get_models_for_symbol(symbol, limit=5)
-                    except Exception:
-                        pass
-                
-                pattern_data = None
-                if include_patterns:
-                    try:
-                        if 'pattern_signals' in st.session_state:
-                            pattern_data = st.session_state['pattern_signals']
                     except Exception:
                         pass
                 
@@ -6596,7 +6170,7 @@ elif st.session_state.active_tab == "📄 Full Report":
                     alpha_data=alpha_data,
                     model_data=model_data if include_models else None,
                     predictions=predictions_data if include_predictions else None,
-                    pattern_data=pattern_data if include_patterns else None,
+                    pattern_data=None,
                     agent_data=agent_data if include_ai else None
                 )
                 
