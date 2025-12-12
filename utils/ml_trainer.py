@@ -111,6 +111,13 @@ class ModelTrainer:
     
     def _configure_dgx_spark_optimizations(self):
         """Configure TensorFlow for optimal DGX Spark GB10 performance"""
+        self.gpu_available = False
+        self.mixed_precision_enabled = False
+        
+        if not TF_AVAILABLE or tf is None:
+            logger.info("TensorFlow not available - ML will use remote GPU compute")
+            return
+            
         try:
             gpus = tf.config.list_physical_devices('GPU')
             if gpus:
@@ -133,17 +140,15 @@ class ModelTrainer:
                 print("⚠ No GPU detected - training will use CPU with float32")
                 policy = tf.keras.mixed_precision.Policy('float32')
                 tf.keras.mixed_precision.set_global_policy(policy)
-                self.gpu_available = False
-                self.mixed_precision_enabled = False
                 
         except Exception as e:
             print(f"⚠ GPU configuration warning: {e}")
-            policy = tf.keras.mixed_precision.Policy('float32')
-            tf.keras.mixed_precision.set_global_policy(policy)
-            self.gpu_available = False
-            self.mixed_precision_enabled = False
+            logger.warning(f"GPU configuration failed: {e}")
     
     def prepare_data(self, df, lookback=60):
+        if not SKLEARN_AVAILABLE or self.scaler is None:
+            raise RuntimeError("sklearn not available - use remote GPU compute for training")
+        
         data = df[['close']].values
         
         scaled_data = self.scaler.fit_transform(data)
@@ -163,6 +168,9 @@ class ModelTrainer:
         return X_train, X_test, y_train, y_test
     
     def build_model(self, config, input_shape):
+        if not TF_AVAILABLE or keras is None or layers is None:
+            raise RuntimeError("TensorFlow not available - use remote GPU compute for training")
+        
         model_type = config.get('model_type', 'lstm')
         
         if model_type == 'gru':
