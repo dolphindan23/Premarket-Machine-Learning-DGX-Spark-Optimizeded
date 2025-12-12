@@ -9,7 +9,7 @@ import httpx
 from typing import Optional, Dict, Any
 from functools import lru_cache
 
-PREMIUM_PRICE_MONTHLY = 4999  # $49.99 in cents
+PREMIUM_PRICE_MONTHLY = 2999  # $29.99 in cents
 PREMIUM_PRODUCT_NAME = "PreMarketML Premium"
 PREMIUM_PRODUCT_DESCRIPTION = "Unlimited GPU access for AI model training, predictions, and multi-agent analysis"
 
