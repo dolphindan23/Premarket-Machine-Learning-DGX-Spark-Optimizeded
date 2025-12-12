@@ -11,6 +11,7 @@ DGX Spark Software Stack Optimizations:
 - TensorFloat-32 matmul acceleration
 """
 
+import cv2
 import numpy as np
 import os
 import time
@@ -24,22 +25,15 @@ from typing import Optional, Dict, Any
 # Architecture detection
 ARCH = platform.machine().lower()
 IS_ARM64 = ARCH in ('aarch64', 'arm64')
+# Note: IS_DGX_SPARK is set dynamically in dgx_optimizer.py based on ARM64 + Blackwell GPU detection
 
-CV2_AVAILABLE = False
-try:
-    import cv2
-    CV2_AVAILABLE = True
-except ImportError:
-    cv2 = None
-
-YOLO_AVAILABLE = False
 try:
     from ultralytics import YOLO
     import torch
     YOLO_AVAILABLE = True
 except ImportError:
-    YOLO = None
-    torch = None
+    YOLO_AVAILABLE = False
+    print("⚠ YOLOv8 not available - install ultralytics package")
 
 
 class PatternDetector:

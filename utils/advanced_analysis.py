@@ -9,32 +9,20 @@ import numpy as np
 import plotly.graph_objects as go
 import plotly.express as px
 from plotly.subplots import make_subplots
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.preprocessing import StandardScaler
+from sklearn.model_selection import train_test_split
 from datetime import datetime, timedelta
 import warnings
 warnings.filterwarnings('ignore')
-
-SKLEARN_AVAILABLE = False
-try:
-    from sklearn.ensemble import RandomForestRegressor
-    from sklearn.preprocessing import StandardScaler
-    from sklearn.model_selection import train_test_split
-    SKLEARN_AVAILABLE = True
-except ImportError:
-    RandomForestRegressor = None
-    StandardScaler = None
-    train_test_split = None
 
 
 class StockAnalyzer:
     """Comprehensive stock analysis with technical indicators and ML predictions."""
     
     def __init__(self):
-        if SKLEARN_AVAILABLE and StandardScaler:
-            self.scaler = StandardScaler()
-            self.model = RandomForestRegressor(n_estimators=100, random_state=42)
-        else:
-            self.scaler = None
-            self.model = None
+        self.scaler = StandardScaler()
+        self.model = RandomForestRegressor(n_estimators=100, random_state=42)
     
     def calculate_technical_indicators(self, data):
         """Calculate comprehensive technical indicators using pure pandas/numpy."""
