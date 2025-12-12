@@ -15,7 +15,14 @@ The application utilizes Streamlit for its reactive web interface, supporting bo
 All machine learning tasks, including LSTM/GRU model training and YOLOv8 chart pattern detection, are executed locally on DGX Spark using TensorFlow/Keras and PyTorch. Data preprocessing involves `MinMaxScaler` and a sliding window approach. The `PatternDetector` class performs multi-timeframe chart pattern analysis. Multi-agent market analysis is facilitated by local Ollama LLMs through an OpenAI-compatible API. The `utils/dgx_optimizer.py` module optimizes processing for NVIDIA DGX Spark GB10, incorporating `ThreadPoolExecutor` for parallel I/O and optional CuPy/cuDF for GPU acceleration.
 
 ### Access Control (December 2025 Update)
-**The app is now completely open and free.** Authentication and token systems have been removed to ensure all users can access all features without login or restrictions. Previously used tiered access (Admin, Paid, Free) and Stripe subscriptions have been deprecated. All ML predictions, pattern detection, AI agent analysis, and exports are accessible to everyone immediately.
+**Email-based authentication with subscription tiers.** Users must register/login with email and password (bcrypt-hashed). 
+
+**User Tiers:**
+- **Free**: Market Overview, Charts, Data Fetching, Options Calculator, Full Reports
+- **Premium ($49.99/month)**: All free features + Model Training, Predictions, AI Agents, Batch Processing, Pattern Detection
+- **Admin**: Full access bypass for testing (tier='admin' and is_paid=true in database)
+
+Premium features are gated in the UI with upgrade prompts. Admin accounts bypass all premium checks via `is_premium_user()` which checks for `is_paid=true` or `tier in ('premium', 'pro', 'paid', 'admin')`.
 
 ### Data Management
 Live market data is sourced from Alpha Vantage and Kaggle datasets (S&P 500, MAANNG, NASDAQ), with support for CSV uploads. `KaggleFetcher` provides daily-updated stock data with auto-refresh and smart caching. `utils/market_intelligence.py` fetches real-time market data and sentiment, while `utils/trending_stocks.py` uses a Hugging Face dataset for trending stocks with local caching. Prediction history is stored in a local SQLite database (`prediction_history.db`).
