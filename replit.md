@@ -15,20 +15,7 @@ The application utilizes Streamlit for its reactive web interface, supporting bo
 All machine learning tasks, including LSTM/GRU model training and YOLOv8 chart pattern detection, are executed locally on DGX Spark using TensorFlow/Keras and PyTorch. Data preprocessing involves `MinMaxScaler` and a sliding window approach. The `PatternDetector` class performs multi-timeframe chart pattern analysis. Multi-agent market analysis is facilitated by local Ollama LLMs through an OpenAI-compatible API. The `utils/dgx_optimizer.py` module optimizes processing for NVIDIA DGX Spark GB10, incorporating `ThreadPoolExecutor` for parallel I/O and optional CuPy/cuDF for GPU acceleration.
 
 ### Access Control (December 2025 Update)
-**The app is currently open and free.** All features are accessible without login while user authentication is being set up.
-
-**Authentication System (Pending Replit Support):**
-- Code is ready in `utils/auth.py` to handle Replit Auth headers
-- User database tables exist in PostgreSQL (`utils/user_db.py`)
-- Stripe payment integration is ready (`utils/stripe_payments.py`)
-- **Status:** Waiting for Replit Auth provisioning - the platform login UI at `/__replauthui/login` shows a blank page. Contact Replit Support if this persists.
-- **Temporary UI:** Shows "User accounts coming soon!" instead of broken login buttons
-- To enable auth: Set `is_auth_available()` to return `True` in `utils/auth.py` once Replit Auth is working
-
-**Planned Access Tiers:**
-- FREE: Basic access with rate limits
-- PAID ($29/month): Unlimited predictions, pattern detection, batch processing, AI agents
-- ADMIN: Full access + user management
+**The app is now completely open and free.** Authentication and token systems have been removed to ensure all users can access all features without login or restrictions. Previously used tiered access (Admin, Paid, Free) and Stripe subscriptions have been deprecated. All ML predictions, pattern detection, AI agent analysis, and exports are accessible to everyone immediately.
 
 ### Data Management
 Live market data is sourced from Alpha Vantage and Kaggle datasets (S&P 500, MAANNG, NASDAQ), with support for CSV uploads. `KaggleFetcher` provides daily-updated stock data with auto-refresh and smart caching. `utils/market_intelligence.py` fetches real-time market data and sentiment, while `utils/trending_stocks.py` uses a Hugging Face dataset for trending stocks with local caching. Prediction history is stored in a local SQLite database (`prediction_history.db`).
