@@ -1,0 +1,44 @@
+# PreMarketML - Stock Market AI Predictor
+# Deployment dependencies (ML runs on remote GPU servers)
+
+# Web Framework
+streamlit>=1.51.0
+fastapi>=0.121.2
+uvicorn>=0.38.0
+python-multipart>=0.0.20
+
+# Data Processing
+pandas>=2.3.3
+numpy>=2.3.4
+openpyxl>=3.1.5
+
+# Technical Analysis
+ta>=0.11.0
+yfinance>=0.2.66
+
+# Visualization
+plotly>=6.4.0
+kaleido>=1.2.0
+pillow>=12.0.0
+
+# AI/LLM Integration
+openai>=2.8.0
+
+# Data Sources
+kaggle>=1.8.2
+kagglehub>=0.3.13
+
+# HTTP Client
+httpx>=0.28.1
+curl-cffi==0.13.0
+
+# Database & Auth
+psycopg2-binary>=2.9.11
+bcrypt>=5.0.0
+
+# Payments
+stripe>=14.0.1
+
+# Utilities
+markdown>=3.10
+pydantic>=2.12.4

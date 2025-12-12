@@ -7,6 +7,7 @@ packages = ["cairo", "cargo", "chromium", "ffmpeg-full", "freetype", "geckodrive
 [deployment]
 deploymentTarget = "autoscale"
 run = ["streamlit", "run", "app.py", "--server.port", "5000"]
+build = ["sh", "-c", "pip install -r requirements.txt"]
 
 [agent]
 integrations = ["python_openai_ai_integrations:1.0.0"]
