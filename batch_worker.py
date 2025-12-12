@@ -310,33 +310,6 @@ class BatchWorker:
             'training_time_seconds': training_time
         }
     
-    def _run_pattern_detection(self, symbol: str, df: 'pd.DataFrame', config: dict) -> dict:
-        try:
-            from utils.pattern_detector import PatternDetector
-            detector = PatternDetector()
-            
-            patterns = detector.detect_patterns(df)
-            
-            return {
-                'symbol': symbol,
-                'task_type': 'pattern_detection',
-                'timestamp': datetime.now().isoformat(),
-                'patterns_found': len(patterns) if patterns else 0,
-                'patterns': patterns[:10] if patterns else [],
-                'data_points': len(df)
-            }
-        except Exception as e:
-            logger.warning(f"Pattern detection not available: {e}")
-            return {
-                'symbol': symbol,
-                'task_type': 'pattern_detection',
-                'timestamp': datetime.now().isoformat(),
-                'patterns_found': 0,
-                'patterns': [],
-                'error': str(e),
-                'note': 'YOLOv8 pattern detection not available'
-            }
-    
     def _run_agent_analysis(self, symbol: str, df: 'pd.DataFrame', config: dict) -> dict:
         self._lazy_load_agent_components()
         
@@ -441,8 +414,6 @@ class BatchWorker:
         
         if task_type == 'lstm_prediction':
             return self._run_lstm_prediction(symbol, df, merged_config, batch_id=batch_id)
-        elif task_type == 'pattern_detection':
-            return self._run_pattern_detection(symbol, df, merged_config)
         elif task_type == 'agent_analysis':
             return self._run_agent_analysis(symbol, df, merged_config)
         elif task_type == 'technical_analysis':
@@ -512,10 +483,6 @@ class BatchWorker:
             direction = result.get('direction', 'neutral')
             change_pct = result.get('price_change_pct', 0)
             return f"{symbol}: {direction.upper()} ({change_pct:+.2f}% predicted)"
-        
-        elif task_type == 'pattern_detection':
-            count = result.get('patterns_found', 0)
-            return f"{symbol}: {count} pattern(s) detected"
         
         elif task_type == 'technical_analysis':
             rsi = result.get('indicators', {}).get('rsi')

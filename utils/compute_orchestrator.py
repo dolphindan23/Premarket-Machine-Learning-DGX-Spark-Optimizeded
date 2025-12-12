@@ -29,7 +29,6 @@ class ComputeBackend(Enum):
 class TaskType(Enum):
     TRAINING = "training"
     PREDICTION = "prediction"
-    PATTERN_DETECTION = "pattern_detection"
     LLM_AGENTS = "llm_agents"
     VISION_ANALYSIS = "vision_analysis"
 
@@ -66,37 +65,36 @@ BACKEND_REGISTRY: Dict[ComputeBackend, BackendConfig] = {
         capabilities=[
             TaskType.TRAINING,
             TaskType.PREDICTION,
-            TaskType.PATTERN_DETECTION,
             TaskType.LLM_AGENTS,
             TaskType.VISION_ANALYSIS
         ],
         priority=1,
         is_local=True
     ),
-    ComputeBackend.GPU_SERVER: BackendConfig(
-        name="GPU Server (Remote)",
-        backend_type=ComputeBackend.GPU_SERVER,
-        base_url=os.environ.get("REMOTE_COMPUTE_URL", "https://gpuserv-compute.croptech.ai"),
-        api_token_env="REMOTE_COMPUTE_TOKEN",
-        capabilities=[
-            TaskType.TRAINING,
-            TaskType.PREDICTION,
-            TaskType.PATTERN_DETECTION,
-            TaskType.LLM_AGENTS
-        ],
-        priority=2,
-        health_endpoint="/health"
-    ),
     ComputeBackend.THOR_JETSON: BackendConfig(
-        name="Thor Jetson (Ollama)",
+        name="Thor Jetson (128GB Unified)",
         backend_type=ComputeBackend.THOR_JETSON,
         base_url=os.environ.get("OLLAMA_THOR_URL", "https://ollama.croptech.ai"),
         capabilities=[
             TaskType.LLM_AGENTS,
             TaskType.VISION_ANALYSIS
         ],
-        priority=3,
+        priority=1,
         health_endpoint="/api/tags"
+    ),
+    ComputeBackend.GPU_SERVER: BackendConfig(
+        name="GPU Server RTX A4500",
+        backend_type=ComputeBackend.GPU_SERVER,
+        base_url=os.environ.get("REMOTE_COMPUTE_URL", "https://gpuserv-compute.croptech.ai"),
+        api_token_env="REMOTE_COMPUTE_TOKEN",
+        capabilities=[
+            TaskType.TRAINING,
+            TaskType.PREDICTION,
+            TaskType.LLM_AGENTS,
+            TaskType.VISION_ANALYSIS
+        ],
+        priority=3,
+        health_endpoint="/health"
     ),
     ComputeBackend.REPLIT_CPU: BackendConfig(
         name="Replit CPU (Fallback)",
@@ -173,9 +171,8 @@ class ComputeOrchestrator:
             self._task_overrides = {
                 TaskType.TRAINING: ComputeBackend.GPU_SERVER,
                 TaskType.PREDICTION: ComputeBackend.GPU_SERVER,
-                TaskType.PATTERN_DETECTION: ComputeBackend.GPU_SERVER,
                 TaskType.LLM_AGENTS: ComputeBackend.THOR_JETSON,
-                TaskType.VISION_ANALYSIS: ComputeBackend.THOR_JETSON,
+                TaskType.VISION_ANALYSIS: ComputeBackend.GPU_SERVER,
             }
     
     @property
