@@ -340,9 +340,26 @@ def update_user_subscription(
 
 def render_upgrade_section() -> None:
     """Render the upgrade/subscription section in the app."""
-    from utils.auth import get_current_user, is_authenticated, is_paid_user
+    from utils.auth import get_current_user, is_authenticated, is_paid_user, is_auth_available
     
     st.subheader("⭐ Premium Subscription")
+    
+    if not is_auth_available():
+        st.info("🚧 Premium subscriptions coming soon!")
+        st.markdown("""
+        We're setting up our subscription system. In the meantime, **all features are free**!
+        
+        **Coming Premium Benefits:**
+        - 🚀 Unlimited ML Predictions
+        - 🔍 Advanced Pattern Detection
+        - 🤖 AI Agent Analysis
+        - 📊 Batch Processing
+        - 📄 Full Reports
+        - ⚡ Priority Compute
+        
+        Check back soon or follow us for updates.
+        """)
+        return
     
     if not is_stripe_configured():
         st.warning("Payment system is being configured. Please check back later.")
