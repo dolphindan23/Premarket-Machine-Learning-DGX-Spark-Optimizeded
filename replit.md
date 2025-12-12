@@ -24,6 +24,16 @@ All machine learning tasks, including LSTM/GRU model training and YOLOv8 chart p
 
 Premium features are gated in the UI with upgrade prompts. Admin accounts bypass all premium checks via `is_premium_user()` which checks for `is_paid=true` or `tier in ('premium', 'pro', 'paid', 'admin')`.
 
+### Stripe Subscription Integration (December 2025)
+**Secure checkout flow for premium subscriptions:**
+- `utils/stripe_client.py` handles all Stripe API interactions
+- Creates checkout sessions with user email in metadata
+- On return from Stripe, verifies session with Stripe API:
+  - Checks `payment_status == 'paid'` and `status == 'complete'`
+  - Verifies session's customer email matches logged-in user (prevents session replay attacks)
+- Only upgrades user tier after both verifications pass
+- Stores `stripe_customer_id` and `stripe_subscription_id` in users table
+
 ### Data Management
 Live market data is sourced from Alpha Vantage and Kaggle datasets (S&P 500, MAANNG, NASDAQ), with support for CSV uploads. `KaggleFetcher` provides daily-updated stock data with auto-refresh and smart caching. `utils/market_intelligence.py` fetches real-time market data and sentiment, while `utils/trending_stocks.py` uses a Hugging Face dataset for trending stocks with local caching. Prediction history is stored in a local SQLite database (`prediction_history.db`).
 
