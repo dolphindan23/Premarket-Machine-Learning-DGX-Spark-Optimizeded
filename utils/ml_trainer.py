@@ -94,6 +94,12 @@ class ModelTrainer:
     
     def _configure_dgx_spark_optimizations(self):
         """Configure TensorFlow for optimal DGX Spark GB10 performance"""
+        if not TF_AVAILABLE or tf is None:
+            print("⚠ TensorFlow not available - ML training disabled")
+            self.gpu_available = False
+            self.mixed_precision_enabled = False
+            return
+            
         try:
             gpus = tf.config.list_physical_devices('GPU')
             if gpus:
@@ -121,8 +127,11 @@ class ModelTrainer:
                 
         except Exception as e:
             print(f"⚠ GPU configuration warning: {e}")
-            policy = tf.keras.mixed_precision.Policy('float32')
-            tf.keras.mixed_precision.set_global_policy(policy)
+            try:
+                policy = tf.keras.mixed_precision.Policy('float32')
+                tf.keras.mixed_precision.set_global_policy(policy)
+            except:
+                pass
             self.gpu_available = False
             self.mixed_precision_enabled = False
     
