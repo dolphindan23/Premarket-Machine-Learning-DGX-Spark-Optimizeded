@@ -425,7 +425,14 @@ TERMINAL_CSS = """
 
 st.markdown(TERMINAL_CSS, unsafe_allow_html=True)
 
-# App is completely open - no authentication required
+# Dev-only authentication
+from utils.auth import check_auth, render_login_page, render_logout_button
+
+if not check_auth():
+    render_login_page()
+    st.stop()
+
+render_logout_button()
 
 if 'theme' not in st.session_state:
     st.session_state.theme = 'dark'
