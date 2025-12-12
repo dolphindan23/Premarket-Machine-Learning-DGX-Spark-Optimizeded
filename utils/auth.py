@@ -227,8 +227,18 @@ def render_upgrade_button() -> None:
     """, unsafe_allow_html=True)
 
 
+def is_auth_available() -> bool:
+    """Check if Replit Auth is properly configured and available."""
+    return False
+
+
 def render_user_sidebar() -> None:
     """Render user info in sidebar."""
+    if not is_auth_available():
+        st.info("🔐 User accounts coming soon!")
+        st.caption("All features are currently free and open.")
+        return
+    
     user = get_current_user()
     
     if user:
