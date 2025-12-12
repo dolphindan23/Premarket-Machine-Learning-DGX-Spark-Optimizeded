@@ -306,16 +306,7 @@ def render_login_page():
         st.markdown("*AI-Powered Stock Market Predictions*")
         st.markdown("---")
         
-        st.markdown("### Quick Sign In")
-        try:
-            from utils.replit_auth import render_replit_login_button
-            render_replit_login_button()
-            st.caption("Sign in with your Google account via Replit")
-        except Exception:
-            pass
-        
-        st.markdown("---")
-        st.markdown("### Or use Email/Password")
+        st.markdown("### Sign In")
         
         tab_login, tab_register = st.tabs(["🔑 Login", "📝 Register"])
         
