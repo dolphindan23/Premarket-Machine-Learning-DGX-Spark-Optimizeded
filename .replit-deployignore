@@ -1,0 +1,35 @@
+# Ignore cache directories
+.cache/
+__pycache__/
+*.pyc
+*.pyo
+
+# Ignore development files
+.git/
+.gitignore
+*.md
+!replit.md
+
+# Ignore test files
+tests/
+*_test.py
+test_*.py
+
+# Ignore local databases (will be recreated)
+*.db
+
+# Ignore saved models (training happens on remote GPU)
+saved_models/
+*.h5
+*.keras
+*.pkl
+
+# Ignore data cache
+data_cache/
+
+# Ignore attached assets that aren't needed
+attached_assets/generated_images/
+attached_assets/stock_images/
+
+# Ignore development server files
+remote_compute_server.py
