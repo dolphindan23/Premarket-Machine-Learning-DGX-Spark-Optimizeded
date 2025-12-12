@@ -165,7 +165,7 @@ def get_authenticated_user() -> Optional[Dict[str, Any]]:
 
 
 def render_replit_login_button():
-    """Render a login button that triggers Replit Auth."""
+    """Render a login link that triggers Replit Auth via redirect."""
     import os
     
     replit_domain = os.environ.get('REPLIT_DEV_DOMAIN', '')
@@ -174,47 +174,29 @@ def render_replit_login_button():
         if domains:
             replit_domain = domains.split(',')[0]
     
-    login_script = f"""
-    <script>
-        function loginWithReplit() {{
-            var domain = "{replit_domain}";
-            if (!domain) {{
-                domain = window.parent.location.host || window.top.location.host || location.host;
-            }}
-            if (!domain) {{
-                alert("Unable to detect domain. Please try again or use email login.");
-                return;
-            }}
-            window.addEventListener("message", authComplete);
-            var authWindow = window.open("https://replit.com/auth_with_repl_site?domain=" + encodeURIComponent(domain));
-            function authComplete(e) {{
-                if (e.data === "auth_complete") {{
-                    window.removeEventListener("message", authComplete);
-                    authWindow.close();
-                    window.parent.location.reload();
-                }}
-            }}
-        }}
-    </script>
-    <div style="text-align: center; margin: 20px 0;">
-        <button onclick="loginWithReplit()" style="
-            background: linear-gradient(135deg, #ff00ff 0%, #00ffff 100%);
-            color: white;
-            border: none;
-            padding: 12px 32px;
-            font-size: 16px;
-            font-weight: bold;
-            border-radius: 8px;
-            cursor: pointer;
-            font-family: 'Courier New', monospace;
-            box-shadow: 0 4px 15px rgba(255, 0, 255, 0.3);
-            transition: all 0.3s ease;
-        " onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform='scale(1)'">
-            Sign in with Replit (Google Login)
-        </button>
-    </div>
-    """
-    st.components.v1.html(login_script, height=80)
+    if replit_domain:
+        auth_url = f"https://replit.com/auth_with_repl_site?domain={replit_domain}"
+        
+        st.markdown(f"""
+        <div style="text-align: center; margin: 20px 0;">
+            <a href="{auth_url}" target="_top" style="
+                display: inline-block;
+                background: linear-gradient(135deg, #ff00ff 0%, #00ffff 100%);
+                color: white;
+                text-decoration: none;
+                padding: 12px 32px;
+                font-size: 16px;
+                font-weight: bold;
+                border-radius: 8px;
+                font-family: 'Courier New', monospace;
+                box-shadow: 0 4px 15px rgba(255, 0, 255, 0.3);
+            ">
+                Sign in with Replit (Google Login)
+            </a>
+        </div>
+        """, unsafe_allow_html=True)
+    else:
+        st.info("Replit Auth is only available on deployed Replit apps. Use email/password login below.")
 
 
 def render_replit_user_menu():
