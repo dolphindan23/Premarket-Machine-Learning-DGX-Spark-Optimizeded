@@ -425,14 +425,19 @@ TERMINAL_CSS = """
 
 st.markdown(TERMINAL_CSS, unsafe_allow_html=True)
 
-# Dev-only authentication
-from utils.auth import check_auth, render_login_page, render_logout_button
+# User authentication with Stripe payments
+from utils.auth import (
+    check_auth, render_login_page, render_user_status, 
+    render_upgrade_modal, handle_payment_callback, is_paid_user, require_paid
+)
 
 if not check_auth():
     render_login_page()
     st.stop()
 
-render_logout_button()
+handle_payment_callback()
+render_user_status()
+render_upgrade_modal()
 
 if 'theme' not in st.session_state:
     st.session_state.theme = 'dark'
