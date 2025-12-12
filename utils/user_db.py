@@ -3,7 +3,7 @@ User Database Management
 Handles user registration, authentication, and payment status.
 """
 import os
-import hashlib
+import bcrypt
 import psycopg2
 from datetime import datetime
 from typing import Optional, Dict, Any
@@ -13,8 +13,15 @@ def get_db_connection():
     return psycopg2.connect(os.environ.get('DATABASE_URL'))
 
 def hash_password(password: str) -> str:
-    """Hash password using SHA-256"""
-    return hashlib.sha256(password.encode()).hexdigest()
+    """Hash password using bcrypt with salt"""
+    return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+
+def verify_password(password: str, password_hash: str) -> bool:
+    """Verify password against bcrypt hash"""
+    try:
+        return bcrypt.checkpw(password.encode(), password_hash.encode())
+    except:
+        return False
 
 def create_user(email: str, password: str) -> Optional[Dict[str, Any]]:
     """Create a new user"""
@@ -53,19 +60,18 @@ def authenticate_user(email: str, password: str) -> Optional[Dict[str, Any]]:
     try:
         conn = get_db_connection()
         cur = conn.cursor()
-        password_hash = hash_password(password)
         
         cur.execute("""
-            SELECT id, email, is_paid, stripe_customer_id, created_at
+            SELECT id, email, is_paid, stripe_customer_id, created_at, password_hash
             FROM users
-            WHERE email = %s AND password_hash = %s
-        """, (email.lower(), password_hash))
+            WHERE email = %s
+        """, (email.lower(),))
         
         row = cur.fetchone()
         cur.close()
         conn.close()
         
-        if row:
+        if row and verify_password(password, row[5] or ''):
             return {
                 'id': row[0],
                 'email': row[1],
