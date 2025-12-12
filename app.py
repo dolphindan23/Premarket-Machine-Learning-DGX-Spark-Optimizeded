@@ -1000,7 +1000,7 @@ if st.session_state.active_tab == "📚 Quick Start":
 | **DGX Spark** | {'🟢 Active' if orch.environment == 'dgx_local' else '⚪ Not detected'} | Local GPU (when running locally) |
 | **GPU Server** | {'🟢 Configured' if gpu_url and gpu_token else '🟡 Not configured'} | Remote ML training & predictions |
 | **Thor Jetson** | {'🟢 Configured' if thor_url else '🟡 Not configured'} | Vision models & chart analysis |
-| **Replit CPU** | 🟢 Available | Fallback for light tasks |
+| **RTX A4500** | 🟢 Available | Fallback GPU for compute |
         """)
         
         st.caption(f"**Current Environment:** {orch.environment.replace('_', ' ').title()}")
@@ -5948,6 +5948,12 @@ elif st.session_state.active_tab == "📦 Batch Lab":
     st.header("📦 Batch Lab - Portfolio Analysis Queue")
     st.markdown("*Create batches of stocks to analyze overnight. Come back later to see your results.*")
     st.markdown("---")
+    
+    if not is_premium_user(current_user):
+        render_upgrade_prompt("Batch Processing")
+        st.markdown("---")
+        st.info("💡 **Free users** can view charts, market data, and basic analysis. Upgrade to unlock batch processing on our GPU servers.")
+        st.stop()
     
     from utils.batch_jobs_db import BatchJobRepository, init_database
     init_database()

@@ -176,7 +176,7 @@ def is_premium_user(user: Optional[Dict[str, Any]]) -> bool:
     if user.get('is_paid'):
         return True
     tier = user.get('subscription_tier', 'free')
-    return tier in ('premium', 'pro', 'paid')
+    return tier in ('premium', 'pro', 'paid', 'admin')
 
 
 def init_session_state():
@@ -323,7 +323,8 @@ def render_upgrade_prompt(feature_name: str = "GPU Training"):
         """)
     
     with col2:
-        st.markdown("### $19/month")
+        st.markdown("### $49.99/month")
+        st.caption("Unlimited GPU access")
         if st.button("🚀 Upgrade Now", use_container_width=True, type="primary"):
             st.session_state.show_subscription_modal = True
             st.rerun()
