@@ -1,15 +1,37 @@
 import pandas as pd
 import numpy as np
-import tensorflow as tf
-from tensorflow import keras
-from tensorflow.keras import layers
-from sklearn.preprocessing import MinMaxScaler
-from sklearn.ensemble import RandomForestRegressor
 import plotly.graph_objects as go
 import json
 import os
 import logging
-import xgboost as xgb
+
+TF_AVAILABLE = False
+SKLEARN_AVAILABLE = False
+XGB_AVAILABLE = False
+
+try:
+    import tensorflow as tf
+    from tensorflow import keras
+    from tensorflow.keras import layers
+    TF_AVAILABLE = True
+except ImportError:
+    tf = None
+    keras = None
+    layers = None
+
+try:
+    from sklearn.preprocessing import MinMaxScaler
+    from sklearn.ensemble import RandomForestRegressor
+    SKLEARN_AVAILABLE = True
+except ImportError:
+    MinMaxScaler = None
+    RandomForestRegressor = None
+
+try:
+    import xgboost as xgb
+    XGB_AVAILABLE = True
+except ImportError:
+    xgb = None
 
 from utils.compute_orchestrator import (
     get_orchestrator, ComputeBackend, TaskType, should_use_remote
@@ -54,7 +76,10 @@ class ModelTrainer:
     """
     
     def __init__(self):
-        self.scaler = MinMaxScaler()
+        if SKLEARN_AVAILABLE and MinMaxScaler:
+            self.scaler = MinMaxScaler()
+        else:
+            self.scaler = None
         self.model_type = 'lstm'
         self._configure_dgx_spark_optimizations()
         self._setup_remote_compute()
