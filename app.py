@@ -1036,6 +1036,38 @@ if st.session_state.active_tab == "📚 Quick Start":
     
     st.markdown("---")
     
+    st.subheader("📸 Feature Gallery")
+    st.markdown("*See what PreMarketML can do - click images to expand*")
+    
+    gallery_images = [
+        ("gallery/Screenshot_from_2025-12-08_23-53-09_1765529438221.png", "Quick Start Dashboard"),
+        ("gallery/Screenshot_from_2025-12-08_23-53-45_1765529438221.png", "Market Overview - Trending Stocks"),
+        ("gallery/Screenshot_from_2025-12-08_23-54-32_1765529438221.png", "Get Data - Alpha Vantage API"),
+        ("gallery/Screenshot_from_2025-12-08_23-55-35_1765529438221.png", "Kaggle Datasets Integration"),
+        ("gallery/Screenshot_from_2025-12-08_23-56-49_1765529438221.png", "Technical Charts Dashboard"),
+        ("gallery/Screenshot_from_2025-12-08_23-58-04_1765529438221.png", "Neural Network Architecture Preview"),
+        ("gallery/Screenshot_from_2025-12-08_23-58-33_1765529438221.png", "LSTM Training in Progress"),
+        ("gallery/Screenshot_from_2025-12-08_23-59-44_1765529438221.png", "Training Results & Metrics"),
+        ("gallery/Screenshot_from_2025-12-09_00-01-10_1765529438221.png", "Generating Predictions"),
+        ("gallery/Screenshot_from_2025-12-09_00-06-53_1765529438221.png", "Price Predictions Results"),
+        ("gallery/Screenshot_from_2025-12-09_00-07-28_1765529438221.png", "Historical Predictions vs Actual"),
+    ]
+    
+    valid_images = [(img, cap) for img, cap in gallery_images if os.path.exists(img)]
+    
+    if valid_images:
+        cols_per_row = 3
+        for i in range(0, len(valid_images), cols_per_row):
+            row_images = valid_images[i:i+cols_per_row]
+            cols = st.columns(cols_per_row)
+            for j, (img_path, caption) in enumerate(row_images):
+                with cols[j]:
+                    st.image(img_path, caption=caption, use_container_width=True)
+    else:
+        st.info("No gallery images found. Add screenshots to the `gallery/` folder.")
+    
+    st.markdown("---")
+    
     st.subheader("🖥️ Compute Backend Architecture")
     st.markdown("""
     This app uses a **hierarchical compute system** to offload heavy machine learning tasks from Replit to your personal GPU servers. This keeps costs low while enabling powerful AI predictions.
