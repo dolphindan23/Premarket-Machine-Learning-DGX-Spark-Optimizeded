@@ -166,16 +166,22 @@ def get_authenticated_user() -> Optional[Dict[str, Any]]:
 
 def render_replit_login_button():
     """Render a login link that triggers Replit Auth via redirect."""
-    import os
+    import urllib.parse
     
-    replit_domain = os.environ.get('REPLIT_DEV_DOMAIN', '')
-    if not replit_domain:
-        domains = os.environ.get('REPLIT_DOMAINS', '')
-        if domains:
-            replit_domain = domains.split(',')[0]
+    try:
+        headers = st.context.headers
+        replit_domain = headers.get('x-forwarded-host') or headers.get('host') or ''
+        replit_domain = replit_domain.strip()
+        if replit_domain.startswith('http://'):
+            replit_domain = replit_domain[7:]
+        elif replit_domain.startswith('https://'):
+            replit_domain = replit_domain[8:]
+    except Exception:
+        replit_domain = ''
     
     if replit_domain:
-        auth_url = f"https://replit.com/auth_with_repl_site?domain={replit_domain}"
+        encoded_domain = urllib.parse.quote(replit_domain, safe='')
+        auth_url = f"https://replit.com/auth_with_repl_site?domain={encoded_domain}"
         
         st.markdown(f"""
         <div style="text-align: center; margin: 20px 0;">
