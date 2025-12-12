@@ -1,0 +1,333 @@
+"""
+Simple email/password authentication for PreMarketML.
+Stores users in PostgreSQL with bcrypt password hashing.
+"""
+
+import os
+import bcrypt
+import psycopg2
+from psycopg2.extras import RealDictCursor
+from datetime import datetime
+from typing import Optional, Dict, Any
+import streamlit as st
+
+DATABASE_URL = os.environ.get('DATABASE_URL')
+
+
+def get_db_connection():
+    """Get a database connection."""
+    if not DATABASE_URL:
+        return None
+    try:
+        return psycopg2.connect(DATABASE_URL)
+    except Exception as e:
+        st.error(f"Database connection failed: {e}")
+        return None
+
+
+def hash_password(password: str) -> str:
+    """Hash a password using bcrypt."""
+    return bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
+
+
+def verify_password(password: str, password_hash: str) -> bool:
+    """Verify a password against its hash."""
+    try:
+        return bcrypt.checkpw(password.encode('utf-8'), password_hash.encode('utf-8'))
+    except Exception:
+        return False
+
+
+def register_user(email: str, password: str) -> Dict[str, Any]:
+    """
+    Register a new user.
+    Returns: {'success': bool, 'message': str, 'user': dict or None}
+    """
+    email = email.lower().strip()
+    
+    if not email or '@' not in email:
+        return {'success': False, 'message': 'Please enter a valid email address', 'user': None}
+    
+    if len(password) < 6:
+        return {'success': False, 'message': 'Password must be at least 6 characters', 'user': None}
+    
+    conn = get_db_connection()
+    if not conn:
+        return {'success': False, 'message': 'Database not available', 'user': None}
+    
+    try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute("SELECT id FROM users WHERE email = %s", (email,))
+            if cur.fetchone():
+                return {'success': False, 'message': 'An account with this email already exists', 'user': None}
+            
+            password_hash = hash_password(password)
+            cur.execute(
+                """INSERT INTO users (email, password_hash, subscription_tier, created_at) 
+                   VALUES (%s, %s, 'free', %s) RETURNING id, email, subscription_tier, created_at""",
+                (email, password_hash, datetime.utcnow())
+            )
+            user = cur.fetchone()
+            conn.commit()
+            
+            return {'success': True, 'message': 'Account created successfully!', 'user': dict(user)}
+    except Exception as e:
+        return {'success': False, 'message': f'Registration failed: {str(e)}', 'user': None}
+    finally:
+        conn.close()
+
+
+def login_user(email: str, password: str) -> Dict[str, Any]:
+    """
+    Authenticate a user.
+    Returns: {'success': bool, 'message': str, 'user': dict or None}
+    """
+    email = email.lower().strip()
+    
+    conn = get_db_connection()
+    if not conn:
+        return {'success': False, 'message': 'Database not available', 'user': None}
+    
+    try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute(
+                "SELECT id, email, password_hash, subscription_tier, created_at FROM users WHERE email = %s",
+                (email,)
+            )
+            user = cur.fetchone()
+            
+            if not user:
+                return {'success': False, 'message': 'Invalid email or password', 'user': None}
+            
+            if not verify_password(password, user['password_hash']):
+                return {'success': False, 'message': 'Invalid email or password', 'user': None}
+            
+            cur.execute(
+                "UPDATE users SET last_login = %s WHERE id = %s",
+                (datetime.utcnow(), user['id'])
+            )
+            conn.commit()
+            
+            user_data = {
+                'id': user['id'],
+                'email': user['email'],
+                'subscription_tier': user['subscription_tier'],
+                'created_at': user['created_at']
+            }
+            
+            return {'success': True, 'message': 'Login successful!', 'user': user_data}
+    except Exception as e:
+        return {'success': False, 'message': f'Login failed: {str(e)}', 'user': None}
+    finally:
+        conn.close()
+
+
+def get_user_by_id(user_id: int) -> Optional[Dict[str, Any]]:
+    """Get user by ID."""
+    conn = get_db_connection()
+    if not conn:
+        return None
+    
+    try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute(
+                "SELECT id, email, subscription_tier, stripe_customer_id, created_at FROM users WHERE id = %s",
+                (user_id,)
+            )
+            user = cur.fetchone()
+            return dict(user) if user else None
+    except Exception:
+        return None
+    finally:
+        conn.close()
+
+
+def update_subscription(user_id: int, tier: str, stripe_customer_id: str = None, stripe_subscription_id: str = None) -> bool:
+    """Update user subscription tier."""
+    conn = get_db_connection()
+    if not conn:
+        return False
+    
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """UPDATE users SET subscription_tier = %s, stripe_customer_id = %s, stripe_subscription_id = %s 
+                   WHERE id = %s""",
+                (tier, stripe_customer_id, stripe_subscription_id, user_id)
+            )
+            conn.commit()
+            return True
+    except Exception:
+        return False
+    finally:
+        conn.close()
+
+
+def is_premium_user(user: Optional[Dict[str, Any]]) -> bool:
+    """Check if user has premium/paid subscription."""
+    if not user:
+        return False
+    tier = user.get('subscription_tier', 'free')
+    return tier in ('premium', 'pro', 'paid')
+
+
+def init_session_state():
+    """Initialize authentication session state."""
+    if 'user' not in st.session_state:
+        st.session_state.user = None
+    if 'logged_in' not in st.session_state:
+        st.session_state.logged_in = False
+
+
+def logout():
+    """Log out the current user."""
+    st.session_state.user = None
+    st.session_state.logged_in = False
+
+
+def get_current_user() -> Optional[Dict[str, Any]]:
+    """Get currently logged in user."""
+    init_session_state()
+    return st.session_state.user if st.session_state.logged_in else None
+
+
+def require_login() -> bool:
+    """Check if user is logged in, return False if not."""
+    init_session_state()
+    return st.session_state.logged_in
+
+
+def require_premium(feature_name: str = "this feature") -> bool:
+    """
+    Check if user has premium access.
+    Shows upgrade prompt if not.
+    Returns True if user can proceed, False otherwise.
+    """
+    user = get_current_user()
+    
+    if not user:
+        st.warning("Please log in to access this feature.")
+        return False
+    
+    if is_premium_user(user):
+        return True
+    
+    return False
+
+
+def render_login_page():
+    """Render the login/register page."""
+    init_session_state()
+    
+    st.markdown("""
+    <style>
+    .auth-container {
+        max-width: 400px;
+        margin: 0 auto;
+        padding: 2rem;
+    }
+    </style>
+    """, unsafe_allow_html=True)
+    
+    col1, col2, col3 = st.columns([1, 2, 1])
+    
+    with col2:
+        st.markdown("## 📈 PreMarketML")
+        st.markdown("*AI-Powered Stock Market Predictions*")
+        st.markdown("---")
+        
+        tab_login, tab_register = st.tabs(["🔑 Login", "📝 Register"])
+        
+        with tab_login:
+            with st.form("login_form"):
+                email = st.text_input("Email", placeholder="your@email.com")
+                password = st.text_input("Password", type="password", placeholder="••••••••")
+                submit = st.form_submit_button("Login", use_container_width=True)
+                
+                if submit:
+                    if email and password:
+                        result = login_user(email, password)
+                        if result['success']:
+                            st.session_state.user = result['user']
+                            st.session_state.logged_in = True
+                            st.success(result['message'])
+                            st.rerun()
+                        else:
+                            st.error(result['message'])
+                    else:
+                        st.error("Please enter email and password")
+        
+        with tab_register:
+            with st.form("register_form"):
+                new_email = st.text_input("Email", placeholder="your@email.com", key="reg_email")
+                new_password = st.text_input("Password", type="password", placeholder="Min 6 characters", key="reg_pass")
+                confirm_password = st.text_input("Confirm Password", type="password", placeholder="••••••••", key="reg_confirm")
+                register = st.form_submit_button("Create Account", use_container_width=True)
+                
+                if register:
+                    if not new_email or not new_password:
+                        st.error("Please fill in all fields")
+                    elif new_password != confirm_password:
+                        st.error("Passwords don't match")
+                    else:
+                        result = register_user(new_email, new_password)
+                        if result['success']:
+                            st.session_state.user = result['user']
+                            st.session_state.logged_in = True
+                            st.success(result['message'])
+                            st.rerun()
+                        else:
+                            st.error(result['message'])
+        
+        st.markdown("---")
+        st.markdown("### Free Features")
+        st.markdown("""
+        - 📊 Market Overview & Trending Stocks
+        - 📈 Technical Charts & Indicators  
+        - 📥 Data Fetching & Upload
+        - 💹 Options Calculator
+        """)
+        
+        st.markdown("### Premium Features (GPU Access)")
+        st.markdown("""
+        - 🤖 AI Model Training (LSTM/GRU/XGBoost)
+        - 🎯 Multi-day Price Predictions
+        - 🔍 Pattern Detection (YOLOv8)
+        - 🤖 AI Agent Analysis
+        - 📦 Batch Processing
+        """)
+
+
+def render_upgrade_prompt(feature_name: str = "GPU Training"):
+    """Render an upgrade prompt for premium features."""
+    st.warning(f"⚡ **{feature_name}** requires a Premium subscription for GPU server access.")
+    
+    col1, col2 = st.columns([2, 1])
+    
+    with col1:
+        st.markdown("""
+        **Premium Benefits:**
+        - Full GPU server access for fast training
+        - LSTM, GRU, BiLSTM, XGBoost models
+        - YOLOv8 pattern detection
+        - AI agent market analysis
+        - Priority processing
+        """)
+    
+    with col2:
+        st.markdown("### $19/month")
+        if st.button("🚀 Upgrade Now", use_container_width=True, type="primary"):
+            st.session_state.show_subscription_modal = True
+            st.rerun()
+
+
+def render_user_menu():
+    """Render user menu in sidebar."""
+    user = get_current_user()
+    if user:
+        tier_badge = "⭐ Premium" if is_premium_user(user) else "Free"
+        st.markdown(f"**{user['email']}**")
+        st.caption(f"Plan: {tier_badge}")
+        if st.button("Logout", use_container_width=True):
+            logout()
+            st.rerun()
