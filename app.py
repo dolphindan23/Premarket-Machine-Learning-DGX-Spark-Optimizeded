@@ -1033,6 +1033,7 @@ if st.session_state.active_tab == "📚 Quick Start":
     st.markdown("---")
     st.subheader("📧 Need Help?")
     st.info(f"**Contact Support:** {SUPPORT_EMAIL}")
+    st.markdown("🌐 **Website:** [dgxapps.com](https://dgxapps.com)")
 
 elif st.session_state.active_tab == "🌍 Market Overview":
     st.header("🌍 Market Overview")
