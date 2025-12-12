@@ -809,6 +809,11 @@ with st.sidebar:
         else:
             st.caption("⚪ LLM Server: Not configured")
         
+        st.markdown("**Fallback GPUs:**")
+        st.caption("🎮 Thor Jetson (Vision)")
+        st.caption("🎮 RTX 5060 Ti (Primary)")
+        st.caption("🎮 RTX A4500 (Secondary)")
+        
         st.markdown("---")
         st.caption("**How to Configure:**")
         st.caption("Go to **Settings → Compute Backends** to view health status and configure task routing.")
