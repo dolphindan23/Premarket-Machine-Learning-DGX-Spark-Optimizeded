@@ -1,0 +1,182 @@
+curl: (6) Could not resolve host: gpuservollama.croptech.ai
+gpu-serv@gpu-serv:~$ nvtop
+gpu-serv@gpu-serv:~$ # Check if cloudflared is running
+systemctl status cloudflared
+
+# View cloudflared tunnel logs
+journalctl -u cloudflared -f --no-pager -n 100
+
+# Or if using a config file
+cloudflared tunnel run gpuserv --loglevel debug
+● cloudflared.service - cloudflared
+     Loaded: loaded (/etc/systemd/system/cloudflared.service; enabled; preset: enabled)
+     Active: active (running) since Thu 2025-12-11 00:48:55 PST; 11min ago
+   Main PID: 11863 (cloudflared)
+      Tasks: 15 (limit: 76702)
+     Memory: 16.9M (peak: 21.7M)
+        CPU: 2.096s
+     CGroup: /system.slice/cloudflared.service
+             └─11863 /usr/bin/cloudflared --no-autoupdate tunnel run --token eyJhIjoiODI2NmNhNWNmYzYxYWQ3OGFkNmUwMmRiMDYwMGJmMjciLCJ0IjoiZTliYzYwMTMtN2M0OC00OT>
+
+Dec 11 00:48:55 gpu-serv cloudflared[11863]: 2025-12-11T08:48:55Z INF Updated to new configuration config="{\"ingress\":[{\"hostname\":\"gpuservollama.croptech>
+Dec 11 00:48:56 gpu-serv cloudflared[11863]: 2025-12-11T08:48:56Z INF Registered tunnel connection connIndex=1 connection=db7ee5eb-d6db-4adc-baab-bcfaa873af38 >
+Dec 11 00:48:56 gpu-serv cloudflared[11863]: 2025-12-11T08:48:56Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveP256] connIndex=2 event=0 ip=19>
+Dec 11 00:48:56 gpu-serv cloudflared[11863]: 2025-12-11T08:48:56Z INF Registered tunnel connection connIndex=2 connection=da933031-870e-4a4f-b6e2-833725ba3b47 >
+Dec 11 00:48:57 gpu-serv cloudflared[11863]: 2025-12-11T08:48:57Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveP256] connIndex=3 event=0 ip=19>
+Dec 11 00:48:57 gpu-serv cloudflared[11863]: 2025-12-11T08:48:57Z INF Registered tunnel connection connIndex=3 connection=3bfab5db-ce46-4a44-9569-5598a1b985d6 >
+Dec 11 00:50:44 gpu-serv cloudflared[11863]: 2025-12-11T08:50:44Z ERR  error="Unable to reach the origin service. The service may be down or it may not be resp>
+Dec 11 00:50:44 gpu-serv cloudflared[11863]: 2025-12-11T08:50:44Z ERR Request failed error="Unable to reach the origin service. The service may be down or it m>
+Dec 11 00:54:14 gpu-serv cloudflared[11863]: 2025-12-11T08:54:14Z ERR  error="Unable to reach the origin service. The service may be down or it may not be resp>
+Dec 11 00:54:14 gpu-serv cloudflared[11863]: 2025-12-11T08:54:14Z ERR Request failed error="Unable to reach the origin service. The service may be down or it m>
+...skipping...
+● cloudflared.service - cloudflared
+     Loaded: loaded (/etc/systemd/system/cloudflared.service; enabled; preset: enabled)
+     Active: active (running) since Thu 2025-12-11 00:48:55 PST; 11min ago
+   Main PID: 11863 (cloudflared)
+      Tasks: 15 (limit: 76702)
+     Memory: 16.9M (peak: 21.7M)
+        CPU: 2.096s
+     CGroup: /system.slice/cloudflared.service
+             └─11863 /usr/bin/cloudflared --no-autoupdate tunnel run --token eyJhIjoiODI2NmNhNWNmYzYxYWQ3OGFkNmUwMmRiMDYwMGJmMjciLCJ0IjoiZTliYzYwMTMtN2M0OC00OT>
+
+Dec 11 00:48:55 gpu-serv cloudflared[11863]: 2025-12-11T08:48:55Z INF Updated to new configuration config="{\"ingress\":[{\"hostname\":\"gpuservollama.croptech>
+Dec 11 00:48:56 gpu-serv cloudflared[11863]: 2025-12-11T08:48:56Z INF Registered tunnel connection connIndex=1 connection=db7ee5eb-d6db-4adc-baab-bcfaa873af38 >
+Dec 11 00:48:56 gpu-serv cloudflared[11863]: 2025-12-11T08:48:56Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveP256] connIndex=2 event=0 ip=19>
+Dec 11 00:48:56 gpu-serv cloudflared[11863]: 2025-12-11T08:48:56Z INF Registered tunnel connection connIndex=2 connection=da933031-870e-4a4f-b6e2-833725ba3b47 >
+Dec 11 00:48:57 gpu-serv cloudflared[11863]: 2025-12-11T08:48:57Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveP256] connIndex=3 event=0 ip=19>
+Dec 11 00:48:57 gpu-serv cloudflared[11863]: 2025-12-11T08:48:57Z INF Registered tunnel connection connIndex=3 connection=3bfab5db-ce46-4a44-9569-5598a1b985d6 >
+Dec 11 00:50:44 gpu-serv cloudflared[11863]: 2025-12-11T08:50:44Z ERR  error="Unable to reach the origin service. The service may be down or it may not be resp>
+Dec 11 00:50:44 gpu-serv cloudflared[11863]: 2025-12-11T08:50:44Z ERR Request failed error="Unable to reach the origin service. The service may be down or it m>
+Dec 11 00:54:14 gpu-serv cloudflared[11863]: 2025-12-11T08:54:14Z ERR  error="Unable to reach the origin service. The service may be down or it may not be resp>
+Dec 11 00:54:14 gpu-serv cloudflared[11863]: 2025-12-11T08:54:14Z ERR Request failed error="Unable to reach the origin service. The service may be down or it m>
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+
+Dec 10 22:20:57 gpu-serv cloudflared[7201]: 2025-12-11T06:20:57Z INF Tunnel server stopped
+Dec 10 22:20:57 gpu-serv cloudflared[7201]: 2025-12-11T06:20:57Z INF Metrics server stopped
+Dec 10 22:20:57 gpu-serv systemd[1]: cloudflared.service: Deactivated successfully.
+Dec 10 22:20:57 gpu-serv systemd[1]: Stopped cloudflared.service - cloudflared.
+Dec 10 22:20:57 gpu-serv systemd[1]: cloudflared.service: Consumed 2.223s CPU time, 23.2M memory peak, 0B memory swap peak.
+Dec 10 22:20:57 gpu-serv systemd[1]: Starting cloudflared.service - cloudflared...
+Dec 10 22:20:57 gpu-serv cloudflared[9006]: 2025-12-11T06:20:57Z INF Starting tunnel tunnelID=e9bc6013-7c48-4998-867c-600ed5c92bd2
+Dec 10 22:20:57 gpu-serv cloudflared[9006]: 2025-12-11T06:20:57Z INF Version 2025.11.1 (Checksum 83ea55259e419549817460d0c097f23ad1327364d0a63fab2c5463b9283251cb)
+Dec 10 22:20:57 gpu-serv cloudflared[9006]: 2025-12-11T06:20:57Z INF GOOS: linux, GOVersion: go1.24.9, GoArch: amd64
+Dec 10 22:20:57 gpu-serv cloudflared[9006]: 2025-12-11T06:20:57Z INF Settings: map[no-autoupdate:true token:*****]
+Dec 10 22:20:57 gpu-serv cloudflared[9006]: 2025-12-11T06:20:57Z INF cloudflared will not automatically update if installed by a package manager.
+Dec 10 22:20:57 gpu-serv cloudflared[9006]: 2025-12-11T06:20:57Z INF Generated Connector ID: 942b2978-099d-4dde-8d03-91fe5f837bc2
+Dec 10 22:20:57 gpu-serv cloudflared[9006]: 2025-12-11T06:20:57Z INF Initial protocol quic
+Dec 10 22:20:57 gpu-serv cloudflared[9006]: 2025-12-11T06:20:57Z INF ICMP proxy will use 192.168.8.139 as source for IPv4
+Dec 10 22:20:57 gpu-serv cloudflared[9006]: 2025-12-11T06:20:57Z INF ICMP proxy will use fe80::da43:aeff:fec1:46bb in zone enp4s0 as source for IPv6
+Dec 10 22:20:57 gpu-serv cloudflared[9006]: 2025-12-11T06:20:57Z WRN The user running cloudflared process has a GID (group ID) that is not within ping_group_range. You might need to add that user to a group within that range, or instead update the range to encompass a group the user is already in by modifying /proc/sys/net/ipv4/ping_group_range. Otherwise cloudflared will not be able to ping this network error="Group ID 0 is not between ping group 1 to 0"
+Dec 10 22:20:57 gpu-serv cloudflared[9006]: 2025-12-11T06:20:57Z WRN ICMP proxy feature is disabled error="cannot create ICMPv4 proxy: Group ID 0 is not between ping group 1 to 0 nor ICMPv6 proxy: socket: permission denied"
+Dec 10 22:20:57 gpu-serv cloudflared[9006]: 2025-12-11T06:20:57Z ERR Cannot determine default origin certificate path. No file cert.pem in [~/.cloudflared ~/.cloudflare-warp ~/cloudflare-warp /etc/cloudflared /usr/local/etc/cloudflared]. You need to specify the origin certificate path by specifying the origincert option in the configuration file, or set TUNNEL_ORIGIN_CERT environment variable originCertPath=
+Dec 10 22:20:57 gpu-serv cloudflared[9006]: 2025-12-11T06:20:57Z INF ICMP proxy will use 192.168.8.139 as source for IPv4
+Dec 10 22:20:57 gpu-serv cloudflared[9006]: 2025-12-11T06:20:57Z INF ICMP proxy will use fe80::da43:aeff:fec1:46bb in zone enp4s0 as source for IPv6
+Dec 10 22:20:57 gpu-serv cloudflared[9006]: 2025-12-11T06:20:57Z INF Starting metrics server on 127.0.0.1:20241/metrics
+Dec 10 22:20:57 gpu-serv cloudflared[9006]: 2025-12-11T06:20:57Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveP256] connIndex=0 event=0 ip=198.41.192.57
+Dec 10 22:20:58 gpu-serv cloudflared[9006]: 2025-12-11T06:20:58Z INF Registered tunnel connection connIndex=0 connection=dabcf005-25aa-4776-be67-95df5e4c4d6f event=0 ip=198.41.192.57 location=sjc01 protocol=quic
+Dec 10 22:20:58 gpu-serv cloudflared[9006]: 2025-12-11T06:20:58Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveP256] connIndex=1 event=0 ip=198.41.200.23
+Dec 10 22:20:58 gpu-serv systemd[1]: Started cloudflared.service - cloudflared.
+Dec 10 22:20:58 gpu-serv cloudflared[9006]: 2025-12-11T06:20:58Z INF Updated to new configuration config="{\"ingress\":[{\"hostname\":\"gpuserv.croptech.ai\",\"service\":\"http://localhost:8001\"},{\"service\":\"http_status:404\"}],\"warp-routing\":{\"enabled\":false}}" version=1
+Dec 10 22:20:58 gpu-serv cloudflared[9006]: 2025-12-11T06:20:58Z INF Registered tunnel connection connIndex=1 connection=e6b37a00-18e5-43d2-8e28-91f3c1f82cf1 event=0 ip=198.41.200.23 location=sjc07 protocol=quic
+Dec 10 22:20:59 gpu-serv cloudflared[9006]: 2025-12-11T06:20:59Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveP256] connIndex=2 event=0 ip=198.41.192.27
+Dec 10 22:20:59 gpu-serv cloudflared[9006]: 2025-12-11T06:20:59Z INF Registered tunnel connection connIndex=2 connection=ff24316a-31ed-4909-b58a-4cc3ced6bd5d event=0 ip=198.41.192.27 location=sjc01 protocol=quic
+Dec 10 22:21:00 gpu-serv cloudflared[9006]: 2025-12-11T06:21:00Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveP256] connIndex=3 event=0 ip=198.41.200.73
+Dec 10 22:21:00 gpu-serv cloudflared[9006]: 2025-12-11T06:21:00Z INF Registered tunnel connection connIndex=3 connection=e1e8f42e-5fa3-44dc-b4f7-c885d6934edc event=0 ip=198.41.200.73 location=sjc05 protocol=quic
+Dec 10 22:52:41 gpu-serv cloudflared[9006]: 2025-12-11T06:52:41Z ERR  error="Unable to reach the origin service. The service may be down or it may not be responding to traffic from cloudflared: dial tcp 127.0.0.1:8001: connect: connection refused" connIndex=3 event=1 ingressRule=0 originService=http://localhost:8001
+Dec 10 22:52:41 gpu-serv cloudflared[9006]: 2025-12-11T06:52:41Z ERR Request failed error="Unable to reach the origin service. The service may be down or it may not be responding to traffic from cloudflared: dial tcp 127.0.0.1:8001: connect: connection refused" connIndex=3 dest=https://gpuserv.croptech.ai/ event=0 ip=198.41.200.73 type=http
+Dec 10 22:57:30 gpu-serv cloudflared[9006]: 2025-12-11T06:57:30Z INF Updated to new configuration config="{\"ingress\":[{\"hostname\":\"gpuserv.croptech.ai\",\"originRequest\":{},\"service\":\"http://127.0.0.1:8001\"},{\"service\":\"http_status:404\"}],\"warp-routing\":{\"enabled\":false}}" version=2
+Dec 10 22:57:55 gpu-serv cloudflared[9006]: 2025-12-11T06:57:55Z ERR  error="Unable to reach the origin service. The service may be down or it may not be responding to traffic from cloudflared: dial tcp 127.0.0.1:8001: connect: connection refused" connIndex=2 event=1 ingressRule=0 originService=http://127.0.0.1:8001
+Dec 10 22:57:55 gpu-serv cloudflared[9006]: 2025-12-11T06:57:55Z ERR Request failed error="Unable to reach the origin service. The service may be down or it may not be responding to traffic from cloudflared: dial tcp 127.0.0.1:8001: connect: connection refused" connIndex=2 dest=https://gpuserv.croptech.ai/ event=0 ip=198.41.192.27 type=http
+Dec 10 23:21:41 gpu-serv cloudflared[9006]: 2025-12-11T07:21:41Z INF Updated to new configuration config="{\"ingress\":[{\"hostname\":\"gpuserv.croptech.ai\",\"originRequest\":{},\"service\":\"http://localhost:11434\"},{\"service\":\"http_status:404\"}],\"warp-routing\":{\"enabled\":false}}" version=3
+Dec 11 00:28:14 gpu-serv cloudflared[9006]: 2025-12-11T08:28:14Z INF Updated to new configuration config="{\"ingress\":[{\"hostname\":\"gpuserv.croptech.ai\",\"originRequest\":{},\"service\":\"http://localhost:11434\"},{\"service\":\"http_status:404\"}],\"warp-routing\":{\"enabled\":true}}" version=4
+Dec 11 00:30:09 gpu-serv cloudflared[9006]: 2025-12-11T08:30:09Z INF Updated to new configuration config="{\"ingress\":[{\"hostname\":\"gpuservollama.croptech.ai\",\"originRequest\":{},\"service\":\"http://localhost:11434\"},{\"service\":\"http_status:404\"}],\"warp-routing\":{\"enabled\":true}}" version=5
+Dec 11 00:31:21 gpu-serv cloudflared[9006]: 2025-12-11T08:31:21Z INF Updated to new configuration config="{\"ingress\":[{\"hostname\":\"gpuservollama.croptech.ai\",\"originRequest\":{},\"service\":\"http://localhost:11434\"},{\"hostname\":\"gpuserv.croptech.ai\",\"originRequest\":{},\"service\":\"http://localhost:8888\"},{\"service\":\"http_status:404\"}],\"warp-routing\":{\"enabled\":true}}" version=6
+Dec 11 00:40:34 gpu-serv systemd[1]: Stopping cloudflared.service - cloudflared...
+Dec 11 00:40:34 gpu-serv cloudflared[9006]: 2025-12-11T08:40:34Z INF Initiating graceful shutdown due to signal terminated ...
+Dec 11 00:40:34 gpu-serv cloudflared[9006]: 2025-12-11T08:40:34Z ERR failed to run the datagram handler error="Application error 0x0 (remote)" connIndex=0 event=0 ip=198.41.192.57
+Dec 11 00:40:34 gpu-serv cloudflared[9006]: 2025-12-11T08:40:34Z ERR failed to run the datagram handler error="context canceled" connIndex=3 event=0 ip=198.41.200.73
+Dec 11 00:40:34 gpu-serv cloudflared[9006]: 2025-12-11T08:40:34Z ERR failed to serve tunnel connection error="accept stream listener encountered a failure while serving" connIndex=0 event=0 ip=198.41.192.57
+Dec 11 00:40:34 gpu-serv cloudflared[9006]: 2025-12-11T08:40:34Z ERR Serve tunnel error error="accept stream listener encountered a failure while serving" connIndex=0 event=0 ip=198.41.192.57
+Dec 11 00:40:34 gpu-serv cloudflared[9006]: 2025-12-11T08:40:34Z ERR failed to serve tunnel connection error="accept stream listener encountered a failure while serving" connIndex=3 event=0 ip=198.41.200.73
+Dec 11 00:40:34 gpu-serv cloudflared[9006]: 2025-12-11T08:40:34Z INF Retrying connection in up to 1s connIndex=0 event=0 ip=198.41.192.57
+Dec 11 00:40:34 gpu-serv cloudflared[9006]: 2025-12-11T08:40:34Z ERR Serve tunnel error error="accept stream listener encountered a failure while serving" connIndex=3 event=0 ip=198.41.200.73
+Dec 11 00:40:34 gpu-serv cloudflared[9006]: 2025-12-11T08:40:34Z INF Retrying connection in up to 1s connIndex=3 event=0 ip=198.41.200.73
+Dec 11 00:40:34 gpu-serv cloudflared[9006]: 2025-12-11T08:40:34Z ERR Connection terminated connIndex=0
+Dec 11 00:40:34 gpu-serv cloudflared[9006]: 2025-12-11T08:40:34Z ERR Connection terminated connIndex=3
+Dec 11 00:40:34 gpu-serv cloudflared[9006]: 2025-12-11T08:40:34Z ERR failed to run the datagram handler error="context canceled" connIndex=2 event=0 ip=198.41.192.27
+Dec 11 00:40:34 gpu-serv cloudflared[9006]: 2025-12-11T08:40:34Z ERR failed to run the datagram handler error="context canceled" connIndex=1 event=0 ip=198.41.200.23
+Dec 11 00:40:34 gpu-serv cloudflared[9006]: 2025-12-11T08:40:34Z ERR failed to serve tunnel connection error="accept stream listener encountered a failure while serving" connIndex=1 event=0 ip=198.41.200.23
+Dec 11 00:40:34 gpu-serv cloudflared[9006]: 2025-12-11T08:40:34Z ERR Serve tunnel error error="accept stream listener encountered a failure while serving" connIndex=1 event=0 ip=198.41.200.23
+Dec 11 00:40:34 gpu-serv cloudflared[9006]: 2025-12-11T08:40:34Z INF Retrying connection in up to 1s connIndex=1 event=0 ip=198.41.200.23
+Dec 11 00:40:34 gpu-serv cloudflared[9006]: 2025-12-11T08:40:34Z ERR failed to serve tunnel connection error="accept stream listener encountered a failure while serving" connIndex=2 event=0 ip=198.41.192.27
+Dec 11 00:40:34 gpu-serv cloudflared[9006]: 2025-12-11T08:40:34Z ERR Connection terminated connIndex=1
+Dec 11 00:40:34 gpu-serv cloudflared[9006]: 2025-12-11T08:40:34Z ERR Serve tunnel error error="accept stream listener encountered a failure while serving" connIndex=2 event=0 ip=198.41.192.27
+Dec 11 00:40:34 gpu-serv cloudflared[9006]: 2025-12-11T08:40:34Z INF Retrying connection in up to 1s connIndex=2 event=0 ip=198.41.192.27
+Dec 11 00:40:34 gpu-serv cloudflared[9006]: 2025-12-11T08:40:34Z ERR Connection terminated connIndex=2
+Dec 11 00:40:34 gpu-serv cloudflared[9006]: 2025-12-11T08:40:34Z ERR no more connections active and exiting
+Dec 11 00:40:34 gpu-serv cloudflared[9006]: 2025-12-11T08:40:34Z INF Tunnel server stopped
+Dec 11 00:40:34 gpu-serv cloudflared[9006]: 2025-12-11T08:40:34Z INF Metrics server stopped
+Dec 11 00:40:34 gpu-serv systemd[1]: cloudflared.service: Deactivated successfully.
+Dec 11 00:40:34 gpu-serv systemd[1]: Stopped cloudflared.service - cloudflared.
+Dec 11 00:40:34 gpu-serv systemd[1]: cloudflared.service: Consumed 24.293s CPU time, 21.5M memory peak, 0B memory swap peak.
+Dec 11 00:48:55 gpu-serv systemd[1]: Starting cloudflared.service - cloudflared...
+Dec 11 00:48:55 gpu-serv cloudflared[11863]: 2025-12-11T08:48:55Z INF Starting tunnel tunnelID=e9bc6013-7c48-4998-867c-600ed5c92bd2
+Dec 11 00:48:55 gpu-serv cloudflared[11863]: 2025-12-11T08:48:55Z INF Version 2025.11.1 (Checksum 83ea55259e419549817460d0c097f23ad1327364d0a63fab2c5463b9283251cb)
+Dec 11 00:48:55 gpu-serv cloudflared[11863]: 2025-12-11T08:48:55Z INF GOOS: linux, GOVersion: go1.24.9, GoArch: amd64
+Dec 11 00:48:55 gpu-serv cloudflared[11863]: 2025-12-11T08:48:55Z INF Settings: map[no-autoupdate:true token:*****]
+Dec 11 00:48:55 gpu-serv cloudflared[11863]: 2025-12-11T08:48:55Z INF cloudflared will not automatically update if installed by a package manager.
+Dec 11 00:48:55 gpu-serv cloudflared[11863]: 2025-12-11T08:48:55Z INF Generated Connector ID: f919a5cd-4cdb-44b0-911c-d00eb174a65f
+Dec 11 00:48:55 gpu-serv cloudflared[11863]: 2025-12-11T08:48:55Z INF Initial protocol quic
+Dec 11 00:48:55 gpu-serv cloudflared[11863]: 2025-12-11T08:48:55Z INF ICMP proxy will use 192.168.8.139 as source for IPv4
+Dec 11 00:48:55 gpu-serv cloudflared[11863]: 2025-12-11T08:48:55Z INF ICMP proxy will use fe80::da43:aeff:fec1:46bb in zone enp4s0 as source for IPv6
+Dec 11 00:48:55 gpu-serv cloudflared[11863]: 2025-12-11T08:48:55Z WRN The user running cloudflared process has a GID (group ID) that is not within ping_group_range. You might need to add that user to a group within that range, or instead update the range to encompass a group the user is already in by modifying /proc/sys/net/ipv4/ping_group_range. Otherwise cloudflared will not be able to ping this network error="Group ID 0 is not between ping group 1 to 0"
+Dec 11 00:48:55 gpu-serv cloudflared[11863]: 2025-12-11T08:48:55Z WRN ICMP proxy feature is disabled error="cannot create ICMPv4 proxy: Group ID 0 is not between ping group 1 to 0 nor ICMPv6 proxy: socket: permission denied"
+Dec 11 00:48:55 gpu-serv cloudflared[11863]: 2025-12-11T08:48:55Z ERR Cannot determine default origin certificate path. No file cert.pem in [~/.cloudflared ~/.cloudflare-warp ~/cloudflare-warp /etc/cloudflared /usr/local/etc/cloudflared]. You need to specify the origin certificate path by specifying the origincert option in the configuration file, or set TUNNEL_ORIGIN_CERT environment variable originCertPath=
+Dec 11 00:48:55 gpu-serv cloudflared[11863]: 2025-12-11T08:48:55Z INF ICMP proxy will use 192.168.8.139 as source for IPv4
+Dec 11 00:48:55 gpu-serv cloudflared[11863]: 2025-12-11T08:48:55Z INF ICMP proxy will use fe80::da43:aeff:fec1:46bb in zone enp4s0 as source for IPv6
+Dec 11 00:48:55 gpu-serv cloudflared[11863]: 2025-12-11T08:48:55Z INF Starting metrics server on 127.0.0.1:20241/metrics
+Dec 11 00:48:55 gpu-serv cloudflared[11863]: 2025-12-11T08:48:55Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveP256] connIndex=0 event=0 ip=198.41.192.167
+Dec 11 00:48:55 gpu-serv cloudflared[11863]: 2025-12-11T08:48:55Z INF Registered tunnel connection connIndex=0 connection=2f5d6dde-e7b2-4e06-bb23-2cad840a83c0 event=0 ip=198.41.192.167 location=sjc06 protocol=quic
+Dec 11 00:48:55 gpu-serv cloudflared[11863]: 2025-12-11T08:48:55Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveP256] connIndex=1 event=0 ip=198.41.200.53
+Dec 11 00:48:55 gpu-serv systemd[1]: Started cloudflared.service - cloudflared.
+Dec 11 00:48:55 gpu-serv cloudflared[11863]: 2025-12-11T08:48:55Z INF Updated to new configuration config="{\"ingress\":[{\"hostname\":\"gpuservollama.croptech.ai\",\"originRequest\":{},\"service\":\"http://localhost:11434\"},{\"hostname\":\"gpuserv.croptech.ai\",\"originRequest\":{},\"service\":\"http://localhost:8888\"},{\"service\":\"http_status:404\"}],\"warp-routing\":{\"enabled\":true}}" version=6
+Dec 11 00:48:56 gpu-serv cloudflared[11863]: 2025-12-11T08:48:56Z INF Registered tunnel connection connIndex=1 connection=db7ee5eb-d6db-4adc-baab-bcfaa873af38 event=0 ip=198.41.200.53 location=sjc11 protocol=quic
+Dec 11 00:48:56 gpu-serv cloudflared[11863]: 2025-12-11T08:48:56Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveP256] connIndex=2 event=0 ip=198.41.200.113
+Dec 11 00:48:56 gpu-serv cloudflared[11863]: 2025-12-11T08:48:56Z INF Registered tunnel connection connIndex=2 connection=da933031-870e-4a4f-b6e2-833725ba3b47 event=0 ip=198.41.200.113 location=sjc11 protocol=quic
+Dec 11 00:48:57 gpu-serv cloudflared[11863]: 2025-12-11T08:48:57Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveP256] connIndex=3 event=0 ip=198.41.192.37
+Dec 11 00:48:57 gpu-serv cloudflared[11863]: 2025-12-11T08:48:57Z INF Registered tunnel connection connIndex=3 connection=3bfab5db-ce46-4a44-9569-5598a1b985d6 event=0 ip=198.41.192.37 location=sjc06 protocol=quic
+Dec 11 00:50:44 gpu-serv cloudflared[11863]: 2025-12-11T08:50:44Z ERR  error="Unable to reach the origin service. The service may be down or it may not be responding to traffic from cloudflared: dial tcp 127.0.0.1:8888: connect: connection refused" connIndex=3 event=1 ingressRule=1 originService=http://localhost:8888
+Dec 11 00:50:44 gpu-serv cloudflared[11863]: 2025-12-11T08:50:44Z ERR Request failed error="Unable to reach the origin service. The service may be down or it may not be responding to traffic from cloudflared: dial tcp 127.0.0.1:8888: connect: connection refused" connIndex=3 dest=https://gpuserv.croptech.ai/api/tags event=0 ip=198.41.192.37 type=http
+Dec 11 00:54:14 gpu-serv cloudflared[11863]: 2025-12-11T08:54:14Z ERR  error="Unable to reach the origin service. The service may be down or it may not be responding to traffic from cloudflared: dial tcp 127.0.0.1:8888: connect: connection refused" connIndex=0 event=1 ingressRule=1 originService=http://localhost:8888
+Dec 11 00:54:14 gpu-serv cloudflared[11863]: 2025-12-11T08:54:14Z ERR Request failed error="Unable to reach the origin service. The service may be down or it may not be responding to traffic from cloudflared: dial tcp 127.0.0.1:8888: connect: connection refused" connIndex=0 dest=https://gpuserv.croptech.ai/api/tags event=0 ip=198.41.192.167 type=http
+Dec 11 01:00:36 gpu-serv cloudflared[11863]: 2025-12-11T09:00:36Z ERR  error="Unable to reach the origin service. The service may be down or it may not be responding to traffic from cloudflared: dial tcp 127.0.0.1:8888: connect: connection refused" connIndex=3 event=1 ingressRule=1 originService=http://localhost:8888
+Dec 11 01:00:36 gpu-serv cloudflared[11863]: 2025-12-11T09:00:36Z ERR Request failed error="Unable to reach the origin service. The service may be down or it may not be responding to traffic from cloudflared: dial tcp 127.0.0.1:8888: connect: connection refused" connIndex=3 dest=https://gpuserv.croptech.ai/api/tags event=0 ip=198.41.192.37 type=http
+^C
+"cloudflared tunnel run" accepts only one argument, the ID or name of the tunnel to run.
+See 'cloudflared tunnel 

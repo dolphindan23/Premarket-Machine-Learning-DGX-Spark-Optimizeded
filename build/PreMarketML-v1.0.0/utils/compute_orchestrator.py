@@ -1,0 +1,404 @@
+"""
+Compute Orchestrator for PreMarketML
+Centralized compute backend management with hierarchical fallback.
+
+Backends:
+- DGX Spark (local): Primary when running locally with GPU
+- GPU Server (gpuserv-compute.croptech.ai): Remote ML training/predictions
+- Thor Jetson (ollama.croptech.ai): Remote Ollama for vision/agents
+- Replit CPU: Fallback when no GPU available
+"""
+
+import os
+import logging
+from enum import Enum
+from typing import Dict, Any, Optional, List
+from dataclasses import dataclass, field
+import httpx
+
+logger = logging.getLogger(__name__)
+
+
+class ComputeBackend(Enum):
+    DGX_LOCAL = "dgx_local"
+    GPU_SERVER = "gpu_server"
+    THOR_JETSON = "thor_jetson"
+    REPLIT_CPU = "replit_cpu"
+
+
+class TaskType(Enum):
+    TRAINING = "training"
+    PREDICTION = "prediction"
+    PATTERN_DETECTION = "pattern_detection"
+    LLM_AGENTS = "llm_agents"
+    VISION_ANALYSIS = "vision_analysis"
+
+
+@dataclass
+class BackendConfig:
+    """Configuration for a compute backend."""
+    name: str
+    backend_type: ComputeBackend
+    base_url: Optional[str] = None
+    api_token_env: Optional[str] = None
+    capabilities: List[TaskType] = field(default_factory=list)
+    priority: int = 0
+    is_local: bool = False
+    health_endpoint: str = "/health"
+    
+    @property
+    def api_token(self) -> Optional[str]:
+        if self.api_token_env:
+            return os.environ.get(self.api_token_env, "")
+        return None
+    
+    @property
+    def is_configured(self) -> bool:
+        if self.is_local:
+            return True
+        return bool(self.base_url)
+
+
+BACKEND_REGISTRY: Dict[ComputeBackend, BackendConfig] = {
+    ComputeBackend.DGX_LOCAL: BackendConfig(
+        name="DGX Spark (Local)",
+        backend_type=ComputeBackend.DGX_LOCAL,
+        capabilities=[
+            TaskType.TRAINING,
+            TaskType.PREDICTION,
+            TaskType.PATTERN_DETECTION,
+            TaskType.LLM_AGENTS,
+            TaskType.VISION_ANALYSIS
+        ],
+        priority=1,
+        is_local=True
+    ),
+    ComputeBackend.GPU_SERVER: BackendConfig(
+        name="GPU Server (Remote)",
+        backend_type=ComputeBackend.GPU_SERVER,
+        base_url=os.environ.get("REMOTE_COMPUTE_URL", "https://gpuserv-compute.croptech.ai"),
+        api_token_env="REMOTE_COMPUTE_TOKEN",
+        capabilities=[
+            TaskType.TRAINING,
+            TaskType.PREDICTION,
+            TaskType.PATTERN_DETECTION,
+            TaskType.LLM_AGENTS
+        ],
+        priority=2,
+        health_endpoint="/health"
+    ),
+    ComputeBackend.THOR_JETSON: BackendConfig(
+        name="Thor Jetson (Ollama)",
+        backend_type=ComputeBackend.THOR_JETSON,
+        base_url=os.environ.get("OLLAMA_THOR_URL", "https://ollama.croptech.ai"),
+        capabilities=[
+            TaskType.LLM_AGENTS,
+            TaskType.VISION_ANALYSIS
+        ],
+        priority=3,
+        health_endpoint="/api/tags"
+    ),
+    ComputeBackend.REPLIT_CPU: BackendConfig(
+        name="Replit CPU (Fallback)",
+        backend_type=ComputeBackend.REPLIT_CPU,
+        capabilities=[
+            TaskType.TRAINING,
+            TaskType.PREDICTION,
+            TaskType.LLM_AGENTS
+        ],
+        priority=99,
+        is_local=True
+    ),
+}
+
+
+class ComputeOrchestrator:
+    """
+    Central orchestrator for compute backend selection and routing.
+    
+    Detects environment (DGX local vs Replit) and routes tasks to appropriate
+    backends with automatic fallback.
+    """
+    
+    _instance = None
+    
+    def __new__(cls):
+        if cls._instance is None:
+            cls._instance = super().__new__(cls)
+            cls._instance._initialized = False
+        return cls._instance
+    
+    def __init__(self):
+        if self._initialized:
+            return
+        
+        self._initialized = True
+        self._health_cache: Dict[ComputeBackend, Dict[str, Any]] = {}
+        self._environment = self._detect_environment()
+        self._task_overrides: Dict[TaskType, ComputeBackend] = {}
+        self._default_backend: Optional[ComputeBackend] = None
+        
+        self._set_default_routing()
+        logger.info(f"ComputeOrchestrator initialized. Environment: {self._environment}")
+    
+    def _detect_environment(self) -> str:
+        """Detect if running on DGX Spark (local GPU) or Replit (cloud)."""
+        try:
+            import torch
+            if torch.cuda.is_available():
+                gpu_name = torch.cuda.get_device_name(0).lower()
+                if "grace" in gpu_name or "blackwell" in gpu_name or "gb10" in gpu_name:
+                    logger.info(f"Detected DGX Spark environment: {gpu_name}")
+                    return "dgx_local"
+                logger.info(f"Detected local GPU: {gpu_name}")
+                return "local_gpu"
+        except ImportError:
+            pass
+        except Exception as e:
+            logger.debug(f"GPU detection failed: {e}")
+        
+        if os.environ.get("REPL_ID") or os.environ.get("REPLIT_DEV_DOMAIN"):
+            logger.info("Detected Replit environment")
+            return "replit"
+        
+        return "unknown"
+    
+    def _set_default_routing(self):
+        """Set default compute routing based on environment."""
+        if self._environment in ("dgx_local", "local_gpu"):
+            self._default_backend = ComputeBackend.DGX_LOCAL
+            self._task_overrides = {}
+        else:
+            self._default_backend = ComputeBackend.GPU_SERVER
+            self._task_overrides = {
+                TaskType.TRAINING: ComputeBackend.GPU_SERVER,
+                TaskType.PREDICTION: ComputeBackend.GPU_SERVER,
+                TaskType.PATTERN_DETECTION: ComputeBackend.GPU_SERVER,
+                TaskType.LLM_AGENTS: ComputeBackend.THOR_JETSON,
+                TaskType.VISION_ANALYSIS: ComputeBackend.THOR_JETSON,
+            }
+    
+    @property
+    def environment(self) -> str:
+        return self._environment
+    
+    @property
+    def is_local_gpu_available(self) -> bool:
+        return self._environment in ("dgx_local", "local_gpu")
+    
+    @property
+    def is_replit(self) -> bool:
+        return self._environment == "replit"
+    
+    def get_backend_config(self, backend: ComputeBackend) -> Optional[BackendConfig]:
+        """Get configuration for a specific backend."""
+        return BACKEND_REGISTRY.get(backend)
+    
+    def check_backend_health(self, backend: ComputeBackend, force_refresh: bool = False) -> Dict[str, Any]:
+        """Check health status of a backend."""
+        if not force_refresh and backend in self._health_cache:
+            return self._health_cache[backend]
+        
+        config = BACKEND_REGISTRY.get(backend)
+        if not config:
+            return {"status": "unknown", "available": False}
+        
+        if config.is_local:
+            if backend == ComputeBackend.DGX_LOCAL:
+                available = self.is_local_gpu_available
+                return {
+                    "status": "healthy" if available else "no_gpu",
+                    "available": available,
+                    "backend": backend.value,
+                    "name": config.name
+                }
+            else:
+                return {
+                    "status": "healthy",
+                    "available": True,
+                    "backend": backend.value,
+                    "name": config.name
+                }
+        
+        if not config.base_url or config.base_url.strip() == "":
+            return {"status": "not_configured", "available": False, "backend": backend.value, "name": config.name}
+        
+        if config.api_token_env and not config.api_token:
+            return {"status": "not_configured", "available": False, "backend": backend.value, "name": config.name, "detail": "API token not set"}
+        
+        try:
+            headers = {}
+            if config.api_token:
+                headers["X-API-Token"] = config.api_token
+            
+            with httpx.Client(timeout=10.0) as client:
+                response = client.get(
+                    f"{config.base_url.rstrip('/')}{config.health_endpoint}",
+                    headers=headers
+                )
+                
+                if response.status_code == 200:
+                    data = response.json()
+                    result = {
+                        "status": "healthy",
+                        "available": True,
+                        "backend": backend.value,
+                        "name": config.name,
+                        **data
+                    }
+                    self._health_cache[backend] = result
+                    return result
+                else:
+                    return {
+                        "status": "error",
+                        "available": False,
+                        "backend": backend.value,
+                        "name": config.name,
+                        "detail": response.text
+                    }
+        except Exception as e:
+            logger.warning(f"Health check failed for {backend.value}: {e}")
+            return {
+                "status": "unreachable",
+                "available": False,
+                "backend": backend.value,
+                "name": config.name,
+                "detail": str(e)
+            }
+    
+    def get_all_backend_status(self, force_refresh: bool = False) -> Dict[ComputeBackend, Dict[str, Any]]:
+        """Get health status for all configured backends."""
+        status = {}
+        for backend in BACKEND_REGISTRY:
+            status[backend] = self.check_backend_health(backend, force_refresh)
+        return status
+    
+    def get_backend_for_task(self, task: TaskType, preferred: Optional[ComputeBackend] = None) -> ComputeBackend:
+        """
+        Get the best available backend for a task.
+        
+        Priority:
+        1. User-specified preference (if available and healthy)
+        2. Task-specific override
+        3. Default backend
+        4. Fallback through priority order
+        """
+        if preferred:
+            config = BACKEND_REGISTRY.get(preferred)
+            if config and task in config.capabilities:
+                health = self.check_backend_health(preferred)
+                if health.get("available"):
+                    return preferred
+                logger.warning(f"Preferred backend {preferred.value} unavailable, falling back")
+        
+        if task in self._task_overrides:
+            override = self._task_overrides[task]
+            health = self.check_backend_health(override)
+            if health.get("available"):
+                return override
+        
+        if self._default_backend:
+            config = BACKEND_REGISTRY.get(self._default_backend)
+            if config and task in config.capabilities:
+                health = self.check_backend_health(self._default_backend)
+                if health.get("available"):
+                    return self._default_backend
+        
+        capable_backends = [
+            (b, c) for b, c in BACKEND_REGISTRY.items()
+            if task in c.capabilities
+        ]
+        capable_backends.sort(key=lambda x: x[1].priority)
+        
+        for backend, config in capable_backends:
+            health = self.check_backend_health(backend)
+            if health.get("available"):
+                return backend
+        
+        return ComputeBackend.REPLIT_CPU
+    
+    def set_task_override(self, task: TaskType, backend: ComputeBackend):
+        """Set a specific backend for a task type."""
+        self._task_overrides[task] = backend
+        logger.info(f"Task override set: {task.value} -> {backend.value}")
+    
+    def clear_task_override(self, task: TaskType):
+        """Clear task-specific override."""
+        if task in self._task_overrides:
+            del self._task_overrides[task]
+    
+    def set_default_backend(self, backend: ComputeBackend):
+        """Set the default backend for all tasks."""
+        self._default_backend = backend
+        logger.info(f"Default backend set: {backend.value}")
+    
+    def get_task_overrides(self) -> Dict[TaskType, ComputeBackend]:
+        """Get current task overrides."""
+        return self._task_overrides.copy()
+    
+    def get_ollama_url(self, for_vision: bool = False) -> str:
+        """Get the appropriate Ollama URL for LLM/vision tasks."""
+        if for_vision:
+            backend = self.get_backend_for_task(TaskType.VISION_ANALYSIS)
+        else:
+            backend = self.get_backend_for_task(TaskType.LLM_AGENTS)
+        
+        if backend == ComputeBackend.THOR_JETSON:
+            return os.environ.get("OLLAMA_THOR_URL", "https://ollama.croptech.ai")
+        elif backend == ComputeBackend.GPU_SERVER:
+            return os.environ.get("OLLAMA_GPU_SERV_URL", "https://gpuserv.croptech.ai")
+        else:
+            return os.environ.get("OLLAMA_BASE_URL", "https://gpuserv.croptech.ai")
+    
+    def get_compute_url(self) -> Optional[str]:
+        """Get the URL for ML compute tasks."""
+        backend = self.get_backend_for_task(TaskType.TRAINING)
+        config = BACKEND_REGISTRY.get(backend)
+        
+        if config and not config.is_local:
+            return config.base_url
+        return None
+    
+    def should_use_remote_compute(self, task: TaskType = TaskType.TRAINING) -> bool:
+        """Check if remote compute should be used for a task."""
+        backend = self.get_backend_for_task(task)
+        
+        if backend not in (ComputeBackend.GPU_SERVER, ComputeBackend.THOR_JETSON):
+            return False
+        
+        health = self.check_backend_health(backend)
+        if not health.get("available", False):
+            logger.warning(f"Remote backend {backend.value} not available, will use local")
+            return False
+        
+        return True
+    
+    def reset_health_cache(self):
+        """Clear cached health status."""
+        self._health_cache.clear()
+
+
+_orchestrator: Optional[ComputeOrchestrator] = None
+
+
+def get_orchestrator() -> ComputeOrchestrator:
+    """Get the singleton ComputeOrchestrator instance."""
+    global _orchestrator
+    if _orchestrator is None:
+        _orchestrator = ComputeOrchestrator()
+    return _orchestrator
+
+
+def get_backend_for_task(task: TaskType, preferred: Optional[ComputeBackend] = None) -> ComputeBackend:
+    """Convenience function to get backend for a task."""
+    return get_orchestrator().get_backend_for_task(task, preferred)
+
+
+def should_use_remote(task: TaskType = TaskType.TRAINING) -> bool:
+    """Convenience function to check if remote compute should be used."""
+    return get_orchestrator().should_use_remote_compute(task)
+
+
+def get_ollama_url(for_vision: bool = False) -> str:
+    """Convenience function to get Ollama URL."""
+    return get_orchestrator().get_ollama_url(for_vision)
