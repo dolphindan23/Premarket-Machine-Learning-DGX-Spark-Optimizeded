@@ -1,8 +1,5 @@
 import pandas as pd
 import numpy as np
-import tensorflow as tf
-from tensorflow import keras
-from tensorflow.keras import layers
 from sklearn.preprocessing import MinMaxScaler
 from sklearn.ensemble import RandomForestRegressor
 import plotly.graph_objects as go
@@ -10,6 +7,17 @@ import json
 import os
 import logging
 import xgboost as xgb
+
+try:
+    import tensorflow as tf
+    from tensorflow import keras
+    from tensorflow.keras import layers
+    TF_AVAILABLE = True
+except ImportError:
+    tf = None
+    keras = None
+    layers = None
+    TF_AVAILABLE = False
 
 from utils.compute_orchestrator import (
     get_orchestrator, ComputeBackend, TaskType, should_use_remote

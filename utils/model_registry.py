@@ -261,8 +261,11 @@ class ModelRegistry:
             with open(model_path, 'rb') as f:
                 model = pickle.load(f)  # nosec B301 - trusted internal model files
         else:
-            from tensorflow import keras
-            model = keras.models.load_model(model_path)
+            try:
+                from tensorflow import keras
+                model = keras.models.load_model(model_path)
+            except ImportError:
+                raise ImportError("TensorFlow not available. Use remote compute for LSTM/GRU models.")
         
         with open(scaler_path, 'rb') as f:
             scaler = pickle.load(f)  # nosec B301 - trusted internal scaler files
