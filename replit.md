@@ -15,12 +15,25 @@ The application utilizes Streamlit for its reactive web interface, supporting bo
 All machine learning tasks, including LSTM/GRU model training and YOLOv8 chart pattern detection, are executed locally on DGX Spark using TensorFlow/Keras and PyTorch. Data preprocessing involves `MinMaxScaler` and a sliding window approach. The `PatternDetector` class performs multi-timeframe chart pattern analysis. Multi-agent market analysis is facilitated by local Ollama LLMs through an OpenAI-compatible API. The `utils/dgx_optimizer.py` module optimizes processing for NVIDIA DGX Spark GB10, incorporating `ThreadPoolExecutor` for parallel I/O and optional CuPy/cuDF for GPU acceleration.
 
 ### Access Control (December 2025 Update)
-**Email-based authentication with subscription tiers.** Users must register/login with email and password (bcrypt-hashed). 
+**Dual authentication system with subscription tiers:**
+
+1. **Replit Auth (Primary)** - Sign in with Google via Replit's built-in auth
+   - Uses `st.context.headers` to read `X-Replit-User-Id` and `X-Replit-User-Name`
+   - `utils/replit_auth.py` handles header parsing and user sync
+   - Users are auto-created in the database on first login
+   - Admin users defined in `ADMIN_USERNAMES` or `ADMIN_EMAILS` lists get auto-elevated
+
+2. **Email/Password (Fallback)** - Traditional login with bcrypt-hashed passwords
+   - `utils/auth.py` handles registration, login, and session management
 
 **User Tiers:**
 - **Free**: Market Overview, Charts, Data Fetching, Options Calculator, Full Reports
 - **Premium ($49.99/month)**: All free features + Model Training, Predictions, AI Agents, Batch Processing, Pattern Detection
 - **Admin**: Full access bypass for testing (tier='admin' and is_paid=true in database)
+
+**Admin Configuration:**
+- Edit `ADMIN_USERNAMES` in `utils/replit_auth.py` to add Replit usernames
+- Edit `ADMIN_EMAILS` in `utils/replit_auth.py` to add email addresses
 
 Premium features are gated in the UI with upgrade prompts. Admin accounts bypass all premium checks via `is_premium_user()` which checks for `is_paid=true` or `tier in ('premium', 'pro', 'paid', 'admin')`.
 
