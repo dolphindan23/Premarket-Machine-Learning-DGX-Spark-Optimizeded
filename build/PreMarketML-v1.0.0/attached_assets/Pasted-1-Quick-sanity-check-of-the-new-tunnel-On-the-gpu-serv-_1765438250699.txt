@@ -1,0 +1,161 @@
+1. Quick sanity check of the new tunnel
+
+On the gpu-serv machine you already have:
+
+cloudflared service: ✅
+
+Tunnel hostname: gpuserv.croptech.ai → http://localhost:11434 ✅
+
+Ollama service running: ✅
+
+Local test:
+
+curl http://localhost:11434/api/tags
+# -> {"models":[ ... ]}   (once you pull a model)
+
+
+From any external machine (Replit, laptop, etc.) you should be able to do:
+
+curl -s https://gpuserv.croptech.ai/api/tags
+
+
+If that prints {"models":[...]} you’re golden and ready for Replit.
+
+2. Secrets / env vars to add in Replit
+
+Open your Replit project → Secrets (Environment variables) and add these:
+
+# Jetson Thor (already working)
+OLLAMA_THOR_BASE_URL=https://ollama.croptech.ai
+
+# New Proxmox GPU server
+OLLAMA_GPU_SERV_BASE_URL=https://gpuserv.croptech.ai
+
+# Optional – per-server default models (pick whatever you’re using)
+OLLAMA_THOR_DEFAULT_MODEL=qwen2.5:7b
+OLLAMA_GPU_SERV_DEFAULT_MODEL=qwen2.5-coder:7b
+
+
+That’s literally what you paste in the Replit UI (name on left, value on right).
+
+3. Python config block to paste into your agent code
+
+In your Replit repo, find the file where you define the agent back-ends
+(probably something like config.py, agent_framework.py, or backends.py).
+
+Add this whole block near the top:
+
+import os
+
+# ---- OLLAMA BACKENDS ----
+
+OLLAMA_BACKENDS = {
+    "thor": {
+        "name": "Jetson Thor",
+        "base_url": os.getenv("OLLAMA_THOR_BASE_URL", "https://ollama.croptech.ai"),
+        "default_model": os.getenv("OLLAMA_THOR_DEFAULT_MODEL", "qwen2.5:7b"),
+    },
+    "gpu_serv": {
+        "name": "Proxmox GPU Server",
+        "base_url": os.getenv("OLLAMA_GPU_SERV_BASE_URL", "https://gpuserv.croptech.ai"),
+        "default_model": os.getenv("OLLAMA_GPU_SERV_DEFAULT_MODEL", "qwen2.5-coder:7b"),
+    },
+}
+
+
+Then create a tiny helper function (also paste this in the same file):
+
+import requests
+
+def ollama_chat(
+    backend: str,
+    messages,
+    model: str | None = None,
+    **kwargs,
+):
+    """
+    Call one of our remote Ollama servers by key:
+      backend = "thor" or "gpu_serv"
+    """
+    cfg = OLLAMA_BACKENDS[backend]
+    base_url = cfg["base_url"].rstrip("/")
+    model = model or cfg["default_model"]
+
+    payload = {
+        "model": model,
+        "messages": messages,
+        "stream": False,
+    }
+    payload.update(kwargs)
+
+    resp = requests.post(f"{base_url}/v1/chat/completions", json=payload, timeout=600)
+    resp.raise_for_status()
+    data = resp.json()
+    # Standard OpenAI-style response:
+    return data["choices"][0]["message"]["content"]
+
+4. How to use it inside your agents
+
+Wherever an agent currently does something like:
+
+# old single-backend call
+response = ollama_chat(messages=messages)
+
+
+change to:
+
+# Thor (vision / smaller models, etc.)
+response = ollama_chat("thor", messages)
+
+# or Proxmox A4500 (big models / heavy agents)
+response = ollama_chat("gpu_serv", messages)
+
+
+If your agents are defined in a list/dict, you can also “pin” each one to a backend, e.g.:
+
+AGENTS = {
+    "news_analyst": {
+        "backend": "thor",
+        "model": "qwen2.5:7b",
+    },
+    "options_screener": {
+        "backend": "gpu_serv",
+        "model": "llama3.1:70b",
+    },
+}
+
+
+Then when you call them:
+
+cfg = AGENTS[agent_name]
+content = ollama_chat(
+    backend=cfg["backend"],
+    model=cfg["model"],
+    messages=messages,
+)
+
+5. Quick end-to-end test from Replit
+
+In the Replit shell:
+
+# Test Thor
+curl -s "$OLLAMA_THOR_BASE_URL/api/tags"
+
+# Test GPU-serv
+curl -s "$OLLAMA_GPU_SERV_BASE_URL/api/tags"
+
+
+Then from a Python REPL in Replit:
+
+from agent_framework import ollama_chat  # or whatever file you put it in
+
+print(ollama_chat("gpu_serv", [
+    {"role": "user", "content": "Say hello from the Proxmox GPU server."}
+]))
+
+
+If that prints a normal response, your Replit agents can now fan out to both:
+
+Jetson Thor (ollama.croptech.ai)
+
+Proxmox GPU (gpuserv.croptech.ai)
