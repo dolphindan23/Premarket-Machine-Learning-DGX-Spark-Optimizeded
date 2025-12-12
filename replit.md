@@ -1,7 +1,7 @@
 # PreMarketML - Stock Market AI Predictor
 
 ## Overview
-PreMarketML is a Streamlit-based stock market prediction application designed for high-performance, local GPU-accelerated analysis, specifically optimized for NVIDIA DGX Spark GB10. It integrates LSTM neural networks for stock price prediction and YOLOv8 for chart pattern detection, leveraging the Grace Blackwell architecture for speed and data privacy. The project aims to provide a comprehensive, local tool for stock market analysis, offering features like live market data, multi-timeframe pattern detection, AI-powered insights, options pricing, and multi-agent market analysis.
+PreMarketML is a Streamlit-based stock market prediction application designed for high-performance, local GPU-accelerated analysis, specifically optimized for NVIDIA DGX Spark GB10. It integrates LSTM neural networks for stock price prediction, leveraging the Grace Blackwell architecture for speed and data privacy. The project aims to provide a comprehensive, local tool for stock market analysis, offering features like live market data, AI-powered insights, options pricing, and multi-agent market analysis.
 
 ## User Preferences
 Preferred communication style: Simple, everyday language.
@@ -12,7 +12,7 @@ Preferred communication style: Simple, everyday language.
 The application utilizes Streamlit for its reactive web interface, supporting both dark and light themes. It is organized into 11 main workspaces (e.g., Quick Start, Market Overview, Technical Charts, Predictions, Market Insights, Options Lab, AI Agents, Settings), each with sub-tabs and interactive Plotly visualizations, including candlestick charts with various technical indicators. `st.session_state` is used for managing application state.
 
 ### Backend - 100% Local Processing
-All machine learning tasks, including LSTM/GRU model training and YOLOv8 chart pattern detection, are executed locally on DGX Spark using TensorFlow/Keras and PyTorch. Data preprocessing involves `MinMaxScaler` and a sliding window approach. The `PatternDetector` class performs multi-timeframe chart pattern analysis. Multi-agent market analysis is facilitated by local Ollama LLMs through an OpenAI-compatible API. The `utils/dgx_optimizer.py` module optimizes processing for NVIDIA DGX Spark GB10, incorporating `ThreadPoolExecutor` for parallel I/O and optional CuPy/cuDF for GPU acceleration.
+All machine learning tasks, including LSTM/GRU model training, are executed locally on DGX Spark using TensorFlow/Keras. Data preprocessing involves `MinMaxScaler` and a sliding window approach. Multi-agent market analysis is facilitated by local Ollama LLMs through an OpenAI-compatible API. The `utils/dgx_optimizer.py` module optimizes processing for NVIDIA DGX Spark GB10, incorporating `ThreadPoolExecutor` for parallel I/O and optional CuPy/cuDF for GPU acceleration.
 
 ### Access Control (December 2025 Update)
 **Dual authentication system with subscription tiers:**
@@ -28,7 +28,7 @@ All machine learning tasks, including LSTM/GRU model training and YOLOv8 chart p
 
 **User Tiers:**
 - **Free**: Market Overview, Charts, Data Fetching, Options Calculator, Full Reports
-- **Premium ($49.99/month)**: All free features + Model Training, Predictions, AI Agents, Batch Processing, Pattern Detection
+- **Premium ($29.99/month)**: All free features + Model Training, Predictions, AI Agents, Batch Processing
 - **Admin**: Full access bypass for testing (tier='admin' and is_paid=true in database)
 
 **Admin Configuration:**
@@ -54,7 +54,6 @@ Live market data is sourced from Alpha Vantage and Kaggle datasets (S&P 500, MAA
 Key features include:
 - **Market Overview**: Dashboard with trending stocks, gainers/losers, sector heatmaps, and sentiment.
 - **Prediction System**: Utilizes LSTM/GRU/XGBoost/Random Forest/Ensemble models with Monte Carlo uncertainty quantification.
-- **Pattern Detection**: YOLOv8-based chart pattern detection across multiple timeframes with optional remote GPU compute support.
 - **Market Insights**: AI-driven analysis, narrative generation, and technical summaries.
 - **Options Lab**: Black-Scholes-Merton pricing, Greeks analysis, and strategy building with optional CuPy acceleration.
 - **Batch Lab**: A queue-based system for batch analysis of multiple stocks, with persistence via `batch_jobs.db` and a background worker. Supports 6 model types.
