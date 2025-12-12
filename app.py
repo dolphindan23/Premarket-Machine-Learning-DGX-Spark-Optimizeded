@@ -1051,6 +1051,15 @@ if st.session_state.active_tab == "📚 Quick Start":
         ("gallery/Screenshot_from_2025-12-09_00-01-10_1765529438221.png", "Generating Predictions"),
         ("gallery/Screenshot_from_2025-12-09_00-06-53_1765529438221.png", "Price Predictions Results"),
         ("gallery/Screenshot_from_2025-12-09_00-07-28_1765529438221.png", "Historical Predictions vs Actual"),
+        ("gallery/Screenshot_from_2025-12-09_00-08-23_1765529585191.png", "Market Insights & Analysis"),
+        ("gallery/Screenshot_from_2025-12-09_00-08-55_1765529585191.png", "Options Trading Dashboard"),
+        ("gallery/Screenshot_from_2025-12-09_00-09-48_1765529585191.png", "Options Strategy Builder"),
+        ("gallery/Screenshot_from_2025-12-09_00-18-01_1765529585191.png", "AI Agents - Multi-Agent Analysis"),
+        ("gallery/Screenshot_from_2025-12-09_00-18-58_1765529585191.png", "AI Agent Reports"),
+        ("gallery/Screenshot_from_2025-12-09_00-19-22_1765529585191.png", "Research Debate - Bull vs Bear"),
+        ("gallery/Screenshot_from_2025-12-09_00-19-54_1765529585191.png", "Risk Assessment"),
+        ("gallery/Screenshot_from_2025-12-09_00-20-22_1765529585191.png", "Batch Lab - Portfolio Analysis"),
+        ("gallery/Screenshot_from_2025-12-09_15-12-57_1765529585191.png", "AI Agents Interface"),
     ]
     
     valid_images = [(img, cap) for img, cap in gallery_images if os.path.exists(img)]
