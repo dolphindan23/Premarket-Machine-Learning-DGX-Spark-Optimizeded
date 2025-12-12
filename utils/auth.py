@@ -43,6 +43,7 @@ def register_user(email: str, password: str) -> Dict[str, Any]:
     Register a new user.
     Returns: {'success': bool, 'message': str, 'user': dict or None}
     """
+    import uuid
     email = email.lower().strip()
     
     if not email or '@' not in email:
@@ -62,15 +63,18 @@ def register_user(email: str, password: str) -> Dict[str, Any]:
                 return {'success': False, 'message': 'An account with this email already exists', 'user': None}
             
             password_hash = hash_password(password)
+            user_id = str(uuid.uuid4())
             cur.execute(
-                """INSERT INTO users (email, password_hash, subscription_tier, created_at) 
-                   VALUES (%s, %s, 'free', %s) RETURNING id, email, subscription_tier, created_at""",
-                (email, password_hash, datetime.utcnow())
+                """INSERT INTO users (user_id, email, password_hash, tier, is_paid, created_at) 
+                   VALUES (%s, %s, %s, 'free', false, %s) RETURNING id, user_id, email, tier, created_at""",
+                (user_id, email, password_hash, datetime.utcnow())
             )
             user = cur.fetchone()
             conn.commit()
             
-            return {'success': True, 'message': 'Account created successfully!', 'user': dict(user)}
+            user_data = dict(user)
+            user_data['subscription_tier'] = user_data.get('tier', 'free')
+            return {'success': True, 'message': 'Account created successfully!', 'user': user_data}
     except Exception as e:
         return {'success': False, 'message': f'Registration failed: {str(e)}', 'user': None}
     finally:
@@ -91,7 +95,7 @@ def login_user(email: str, password: str) -> Dict[str, Any]:
     try:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute(
-                "SELECT id, email, password_hash, subscription_tier, created_at FROM users WHERE email = %s",
+                "SELECT id, user_id, email, password_hash, tier, is_paid, created_at FROM users WHERE email = %s",
                 (email,)
             )
             user = cur.fetchone()
@@ -103,15 +107,17 @@ def login_user(email: str, password: str) -> Dict[str, Any]:
                 return {'success': False, 'message': 'Invalid email or password', 'user': None}
             
             cur.execute(
-                "UPDATE users SET last_login = %s WHERE id = %s",
+                "UPDATE users SET updated_at = %s WHERE id = %s",
                 (datetime.utcnow(), user['id'])
             )
             conn.commit()
             
             user_data = {
                 'id': user['id'],
+                'user_id': user['user_id'],
                 'email': user['email'],
-                'subscription_tier': user['subscription_tier'],
+                'subscription_tier': user['tier'] or 'free',
+                'is_paid': user['is_paid'] or False,
                 'created_at': user['created_at']
             }
             
@@ -167,6 +173,8 @@ def is_premium_user(user: Optional[Dict[str, Any]]) -> bool:
     """Check if user has premium/paid subscription."""
     if not user:
         return False
+    if user.get('is_paid'):
+        return True
     tier = user.get('subscription_tier', 'free')
     return tier in ('premium', 'pro', 'paid')
 
