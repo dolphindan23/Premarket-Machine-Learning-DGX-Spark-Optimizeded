@@ -932,6 +932,10 @@ tab_options = [
     "💡 Support"
 ]
 
+current_user = get_current_user()
+if current_user and current_user.get('email', '').lower() == 'danquevas@gmail.com':
+    tab_options.append("🔐 Admin")
+
 old_to_new_tab_mapping = {
     "📚 How to Use": "📚 Quick Start",
     "📡 Live Data Fetch": "📥 Get Data",
@@ -7018,6 +7022,176 @@ elif st.session_state.active_tab == "💡 Support":
         st.markdown("---")
         
         st.info("👋 **New to Discord?** Discord is a free chat platform where communities gather. You can use it in your browser or download the app!")
+
+elif st.session_state.active_tab == "🔐 Admin":
+    st.header("🔐 Admin Dashboard")
+    
+    admin_user = get_current_user()
+    if not admin_user or admin_user.get('email', '').lower() != 'danquevas@gmail.com':
+        st.error("Access denied. This page is only accessible to administrators.")
+        st.stop()
+    
+    st.success(f"Welcome, Admin! Logged in as: {admin_user.get('email')}")
+    st.markdown("---")
+    
+    admin_options = ["👥 User Management", "📊 System Stats", "🔧 Database Tools"]
+    if 'admin_subtab' not in st.session_state:
+        st.session_state.admin_subtab = admin_options[0]
+    admin_index = admin_options.index(st.session_state.admin_subtab) if st.session_state.admin_subtab in admin_options else 0
+    selected_admin = st.radio(
+        "Admin Options",
+        admin_options,
+        index=admin_index,
+        horizontal=True,
+        label_visibility='collapsed'
+    )
+    if selected_admin != st.session_state.admin_subtab:
+        st.session_state.admin_subtab = selected_admin
+        st.rerun()
+    st.markdown("---")
+    
+    if st.session_state.admin_subtab == "👥 User Management":
+        st.subheader("👥 User Management")
+        
+        conn = None
+        try:
+            import psycopg2
+            from psycopg2.extras import RealDictCursor
+            conn = psycopg2.connect(os.environ.get('DATABASE_URL'))
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute("SELECT id, email, username, tier, is_paid, created_at, updated_at FROM users ORDER BY created_at DESC")
+                users = cur.fetchall()
+                
+                st.markdown(f"**Total Users:** {len(users)}")
+                
+                if users:
+                    import pandas as pd
+                    df = pd.DataFrame(users)
+                    df['created_at'] = pd.to_datetime(df['created_at']).dt.strftime('%Y-%m-%d %H:%M')
+                    df['updated_at'] = pd.to_datetime(df['updated_at']).dt.strftime('%Y-%m-%d %H:%M')
+                    st.dataframe(df, use_container_width=True)
+                    
+                    st.markdown("---")
+                    st.subheader("🔧 Modify User")
+                    
+                    user_emails = [u['email'] for u in users]
+                    selected_user_email = st.selectbox("Select User", user_emails)
+                    
+                    col1, col2 = st.columns(2)
+                    with col1:
+                        new_tier = st.selectbox("Set Tier", ['free', 'premium', 'admin'], index=0)
+                    with col2:
+                        new_is_paid = st.checkbox("Is Paid", value=False)
+                    
+                    if st.button("Update User", type="primary"):
+                        cur.execute(
+                            "UPDATE users SET tier = %s, is_paid = %s, updated_at = NOW() WHERE email = %s",
+                            (new_tier, new_is_paid, selected_user_email)
+                        )
+                        conn.commit()
+                        st.success(f"Updated {selected_user_email} to tier={new_tier}, is_paid={new_is_paid}")
+                        st.rerun()
+        except Exception as e:
+            st.error(f"Database error: {e}")
+        finally:
+            if conn:
+                conn.close()
+    
+    elif st.session_state.admin_subtab == "📊 System Stats":
+        st.subheader("📊 System Statistics")
+        
+        col1, col2, col3 = st.columns(3)
+        
+        conn = None
+        try:
+            import psycopg2
+            from psycopg2.extras import RealDictCursor
+            conn = psycopg2.connect(os.environ.get('DATABASE_URL'))
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute("SELECT COUNT(*) as total FROM users")
+                total_users = cur.fetchone()['total']
+                
+                cur.execute("SELECT COUNT(*) as paid FROM users WHERE is_paid = true")
+                paid_users = cur.fetchone()['paid']
+                
+                cur.execute("SELECT COUNT(*) as admins FROM users WHERE tier = 'admin'")
+                admin_count = cur.fetchone()['admins']
+                
+                with col1:
+                    st.metric("Total Users", total_users)
+                with col2:
+                    st.metric("Paid Users", paid_users)
+                with col3:
+                    st.metric("Admin Users", admin_count)
+                
+                st.markdown("---")
+                st.subheader("📅 Recent Signups")
+                cur.execute("SELECT email, tier, created_at FROM users ORDER BY created_at DESC LIMIT 10")
+                recent = cur.fetchall()
+                if recent:
+                    for u in recent:
+                        st.markdown(f"- **{u['email']}** ({u['tier']}) - {u['created_at']}")
+        except Exception as e:
+            st.error(f"Database error: {e}")
+        finally:
+            if conn:
+                conn.close()
+    
+    elif st.session_state.admin_subtab == "🔧 Database Tools":
+        st.subheader("🔧 Database Tools")
+        st.warning("⚠️ Use these tools with caution!")
+        
+        st.markdown("### Run Custom SQL Query")
+        sql_query = st.text_area("SQL Query (SELECT only)", height=100, placeholder="SELECT * FROM users LIMIT 10;")
+        
+        if st.button("Execute Query"):
+            if sql_query.strip():
+                if any(kw in sql_query.upper() for kw in ['DROP', 'DELETE', 'UPDATE', 'INSERT', 'ALTER', 'TRUNCATE']):
+                    st.error("Only SELECT queries are allowed for safety.")
+                else:
+                    conn = None
+                    try:
+                        import psycopg2
+                        from psycopg2.extras import RealDictCursor
+                        conn = psycopg2.connect(os.environ.get('DATABASE_URL'))
+                        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                            cur.execute(sql_query)
+                            results = cur.fetchall()
+                            if results:
+                                import pandas as pd
+                                st.dataframe(pd.DataFrame(results), use_container_width=True)
+                            else:
+                                st.info("Query returned no results.")
+                    except Exception as e:
+                        st.error(f"Query error: {e}")
+                    finally:
+                        if conn:
+                            conn.close()
+        
+        st.markdown("---")
+        st.subheader("📊 Database Tables")
+        conn = None
+        try:
+            import psycopg2
+            from psycopg2.extras import RealDictCursor
+            conn = psycopg2.connect(os.environ.get('DATABASE_URL'))
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute("""
+                    SELECT table_name 
+                    FROM information_schema.tables 
+                    WHERE table_schema = 'public'
+                    ORDER BY table_name
+                """)
+                tables = cur.fetchall()
+                if tables:
+                    st.markdown("**Available Tables:**")
+                    for t in tables:
+                        st.markdown(f"- `{t['table_name']}`")
+        except Exception as e:
+            st.error(f"Error listing tables: {e}")
+        finally:
+            if conn:
+                conn.close()
 
 st.markdown("---")
 st.markdown("*Built with Streamlit • Powered by TensorFlow & OpenAI*")
