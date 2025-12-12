@@ -1,26 +1,14 @@
 import pandas as pd
 import numpy as np
 import plotly.graph_objects as go
-
-SKLEARN_AVAILABLE = False
-try:
-    from sklearn.preprocessing import MinMaxScaler
-    SKLEARN_AVAILABLE = True
-except ImportError:
-    MinMaxScaler = None
+from sklearn.preprocessing import MinMaxScaler
 
 class StockPredictor:
     def __init__(self):
-        if SKLEARN_AVAILABLE and MinMaxScaler:
-            self.scaler = MinMaxScaler()
-        else:
-            self.scaler = None
+        self.scaler = MinMaxScaler()
     
     def predict(self, model, df, config, scaler=None, days_ahead=1, mc_samples=30, progress_callback=None):
         try:
-            if not SKLEARN_AVAILABLE or MinMaxScaler is None:
-                raise RuntimeError("sklearn not available - predictions require remote GPU compute")
-            
             lookback = config.get('lookback', 60)
             
             data = df[['close']].values

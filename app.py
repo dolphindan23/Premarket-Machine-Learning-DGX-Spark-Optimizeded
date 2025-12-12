@@ -425,19 +425,7 @@ TERMINAL_CSS = """
 
 st.markdown(TERMINAL_CSS, unsafe_allow_html=True)
 
-# User authentication with Stripe payments
-from utils.auth import (
-    check_auth, render_login_page, render_user_status, 
-    render_upgrade_modal, handle_payment_callback, is_paid_user, require_paid
-)
-
-if not check_auth():
-    render_login_page()
-    st.stop()
-
-handle_payment_callback()
-render_user_status()
-render_upgrade_modal()
+# App is completely open - no authentication required
 
 if 'theme' not in st.session_state:
     st.session_state.theme = 'dark'
@@ -808,7 +796,7 @@ with st.sidebar:
         st.markdown("---")
         st.caption("**How to Configure:**")
         st.caption("Go to **Settings → Compute Backends** to view health status and configure task routing.")
-        st.caption("Set `REMOTE_COMPUTE_URL` and `REMOTE_COMPUTE_TOKEN` in your environment variables to enable GPU offloading.")
+        st.caption("Set `REMOTE_COMPUTE_URL` and `REMOTE_COMPUTE_TOKEN` in Replit Secrets to enable GPU offloading.")
     
     st.markdown("---")
     
@@ -974,7 +962,7 @@ if st.session_state.active_tab == "📚 Quick Start":
     
     st.subheader("🖥️ Compute Backend Architecture")
     st.markdown("""
-    This app uses a **hierarchical compute system** to offload heavy machine learning tasks to your personal GPU servers. This enables powerful AI predictions with full data privacy.
+    This app uses a **hierarchical compute system** to offload heavy machine learning tasks from Replit to your personal GPU servers. This keeps costs low while enabling powerful AI predictions.
     """)
     
     col_backends, col_routing = st.columns(2)
@@ -996,7 +984,7 @@ if st.session_state.active_tab == "📚 Quick Start":
 | **DGX Spark** | {'🟢 Active' if orch.environment == 'dgx_local' else '⚪ Not detected'} | Local GPU (when running locally) |
 | **GPU Server** | {'🟢 Configured' if gpu_url and gpu_token else '🟡 Not configured'} | Remote ML training & predictions |
 | **Thor Jetson** | {'🟢 Configured' if thor_url else '🟡 Not configured'} | Vision models & chart analysis |
-| **Local CPU** | 🟢 Available | Fallback for light tasks |
+| **Replit CPU** | 🟢 Available | Fallback for light tasks |
         """)
         
         st.caption(f"**Current Environment:** {orch.environment.replace('_', ' ').title()}")
@@ -1025,19 +1013,19 @@ if st.session_state.active_tab == "📚 Quick Start":
         **For GPU Server (ML Training & Predictions):**
         1. Deploy `remote_compute_server.py` to your GPU machine
         2. Expose via Cloudflare Tunnel: `cloudflared tunnel --hostname your-domain.com --url http://localhost:8001`
-        3. Add to your `.env` file or environment:
+        3. Add to Replit Secrets:
            - `REMOTE_COMPUTE_URL` = `https://your-domain.com`
            - `REMOTE_COMPUTE_TOKEN` = your secret token (must match server)
         
         **For Thor Ollama (AI Agents & Vision):**
         1. Run Ollama on your Jetson/GPU server
         2. Expose via tunnel: `cloudflared tunnel --hostname ollama.your-domain.com --url http://localhost:11434`
-        3. Add to your `.env` file:
+        3. Add to Replit Secrets:
            - `OLLAMA_THOR_URL` = `https://ollama.your-domain.com`
         
         **Benefits:**
         - 🚀 Faster training with real GPU acceleration
-        - 💰 Lower hosting costs (heavy compute on your hardware)
+        - 💰 Lower Replit costs (heavy compute on your hardware)
         - 🔒 Data privacy (your servers, your control)
         - 📈 Scalable (add more GPUs as needed)
         """)
@@ -1045,7 +1033,6 @@ if st.session_state.active_tab == "📚 Quick Start":
     st.markdown("---")
     st.subheader("📧 Need Help?")
     st.info(f"**Contact Support:** {SUPPORT_EMAIL}")
-    st.markdown("🌐 **Website:** [dgxapps.com](https://dgxapps.com)")
 
 elif st.session_state.active_tab == "🌍 Market Overview":
     st.header("🌍 Market Overview")
@@ -1382,7 +1369,7 @@ elif st.session_state.active_tab == "📥 Get Data":
             api_status = "✅ Connected"
         except AlphaVantageError as e:
             st.error(f"❌ API Error: {str(e)}")
-            st.info("Please add your ALPHAVANTAGE_API_KEY to your environment variables")
+            st.info("Please add your ALPHAVANTAGE_API_KEY to Replit Secrets")
             api_status = "❌ Not Connected"
             fetcher = None
         
@@ -1888,13 +1875,13 @@ elif st.session_state.active_tab == "📥 Get Data":
         
         if not kaggle_available:
             st.warning(f"⚠️ {kaggle_msg}")
-            st.info("Please add KAGGLE_USERNAME and KAGGLE_KEY to your environment variables (or via Settings tab)")
+            st.info("Please add KAGGLE_USERNAME and KAGGLE_KEY to your Replit Secrets (or via Settings tab)")
             with st.expander("How to get Kaggle API credentials", expanded=True):
                 st.markdown("""
                 1. Go to [kaggle.com/settings](https://www.kaggle.com/settings)
                 2. Scroll to API section
                 3. Click "Create New Token"
-                4. Copy the username and key to your `.env` file
+                4. Copy the username and key to Replit Secrets
                 """)
         
         st.markdown("---")
@@ -5517,7 +5504,7 @@ elif st.session_state.active_tab == "🤖 AI Agents":
         if selected_backend == 'openai':
             st.markdown("### 🤖 OpenAI Configuration")
             if has_openai:
-                st.success("✅ OpenAI API configured")
+                st.success("✅ OpenAI API configured via Replit AI Integrations")
                 
                 openai_models = ["gpt-4o-mini", "gpt-4o", "gpt-4-turbo", "gpt-3.5-turbo"]
                 current_model = st.session_state.llm_backend.get('model', 'gpt-4o-mini')
@@ -5646,7 +5633,7 @@ elif st.session_state.active_tab == "⚙️ Settings":
             if orchestrator.is_local_gpu_available:
                 st.success("🎮 Local GPU Available")
             elif orchestrator.is_replit:
-                st.info("☁️ Running on Cloud/Remote Host")
+                st.info("☁️ Running on Replit")
             else:
                 st.warning("💻 CPU Mode")
         
