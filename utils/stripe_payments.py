@@ -1,20 +1,39 @@
 """
 Stripe Payment Integration
 Handles checkout sessions and payment verification.
+Works on both Replit (via connector API) and standalone (via env vars).
 """
 import os
 import stripe
 from typing import Optional, Dict, Any
 
-PRICE_ID = os.environ.get('STRIPE_PRICE_ID', '')
 PRODUCT_NAME = "PreMarketML Pro"
 PRODUCT_PRICE = 4999
 
 def get_stripe_client():
-    """Get Stripe client with secret key from Replit connection API"""
+    """Get Stripe client - tries Replit connector first, then env var fallback"""
+    secret_key = os.environ.get('STRIPE_SECRET_KEY')
+    
+    if not secret_key:
+        try:
+            secret_key = _get_replit_stripe_key()
+        except:
+            pass
+    
+    if not secret_key:
+        raise Exception('Stripe secret key not configured. Set STRIPE_SECRET_KEY environment variable.')
+    
+    stripe.api_key = secret_key
+    return stripe
+
+def _get_replit_stripe_key() -> Optional[str]:
+    """Get Stripe key from Replit connector API"""
     import httpx
     
     hostname = os.environ.get('REPLIT_CONNECTORS_HOSTNAME')
+    if not hostname:
+        return None
+    
     repl_identity = os.environ.get('REPL_IDENTITY')
     web_repl_renewal = os.environ.get('WEB_REPL_RENEWAL')
     
@@ -23,7 +42,7 @@ def get_stripe_client():
     elif web_repl_renewal:
         x_replit_token = f'depl {web_repl_renewal}'
     else:
-        raise Exception('Replit token not found')
+        return None
     
     is_production = os.environ.get('REPLIT_DEPLOYMENT') == '1'
     target_environment = 'production' if is_production else 'development'
@@ -44,50 +63,7 @@ def get_stripe_client():
     connection = data.get('items', [{}])[0]
     settings = connection.get('settings', {})
     
-    secret_key = settings.get('secret')
-    if not secret_key:
-        raise Exception(f'Stripe {target_environment} connection not found')
-    
-    stripe.api_key = secret_key
-    return stripe
-
-def get_stripe_publishable_key() -> str:
-    """Get Stripe publishable key"""
-    import httpx
-    
-    hostname = os.environ.get('REPLIT_CONNECTORS_HOSTNAME')
-    repl_identity = os.environ.get('REPL_IDENTITY')
-    web_repl_renewal = os.environ.get('WEB_REPL_RENEWAL')
-    
-    if repl_identity:
-        x_replit_token = f'repl {repl_identity}'
-    elif web_repl_renewal:
-        x_replit_token = f'depl {web_repl_renewal}'
-    else:
-        return ''
-    
-    is_production = os.environ.get('REPLIT_DEPLOYMENT') == '1'
-    target_environment = 'production' if is_production else 'development'
-    
-    url = f"https://{hostname}/api/v2/connection"
-    params = {
-        'include_secrets': 'true',
-        'connector_names': 'stripe',
-        'environment': target_environment
-    }
-    
-    try:
-        response = httpx.get(url, params=params, headers={
-            'Accept': 'application/json',
-            'X_REPLIT_TOKEN': x_replit_token
-        })
-        
-        data = response.json()
-        connection = data.get('items', [{}])[0]
-        settings = connection.get('settings', {})
-        return settings.get('publishable', '')
-    except:
-        return ''
+    return settings.get('secret')
 
 def create_checkout_session(user_email: str, user_id: int, success_url: str, cancel_url: str) -> Optional[str]:
     """Create a Stripe checkout session for one-time payment"""
