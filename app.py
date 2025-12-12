@@ -722,6 +722,54 @@ if not require_login():
 
 current_user = get_current_user()
 
+query_params = st.query_params
+subscription_status = query_params.get('subscription', None)
+session_id = query_params.get('session_id', None)
+
+if subscription_status == 'success' and current_user and session_id:
+    from utils.auth import update_user_to_premium
+    from utils.stripe_client import verify_checkout_session
+    
+    verified_session = verify_checkout_session(session_id)
+    
+    if verified_session and verified_session.get('payment_status') == 'paid':
+        session_email = verified_session.get('customer_email', '').lower().strip()
+        current_email = current_user.get('email', '').lower().strip()
+        
+        if session_email and session_email != current_email:
+            st.error("⚠️ **Security Notice:** This payment was made for a different account.")
+            st.info(f"Please log in with the email used during checkout to activate your subscription.")
+            st.query_params.clear()
+        elif update_user_to_premium(
+            current_user['email'],
+            stripe_customer_id=verified_session.get('customer_id'),
+            stripe_subscription_id=verified_session.get('subscription_id')
+        ):
+            st.balloons()
+            st.success("🎉 **Welcome to PreMarketML Premium!** Your subscription is now active.")
+            st.info("You now have unlimited access to GPU training, predictions, AI agents, and batch processing.")
+            
+            st.session_state.user['subscription_tier'] = 'premium'
+            st.session_state.user['is_paid'] = True
+            
+            if 'checkout_url' in st.session_state:
+                del st.session_state.checkout_url
+            
+            st.query_params.clear()
+        else:
+            st.warning("Payment verified! Your account will be upgraded shortly. Please refresh the page.")
+    else:
+        st.warning("⏳ Payment is being processed. Please wait a moment and refresh the page.")
+        st.info("If you completed the payment, your account will be upgraded automatically.")
+
+elif subscription_status == 'success' and current_user and not session_id:
+    st.warning("⏳ Verifying your payment... Please wait.")
+    st.info("If you just completed checkout, your account will be upgraded shortly.")
+
+elif subscription_status == 'cancelled':
+    st.info("Checkout was cancelled. You can try again anytime from any premium feature.")
+    st.query_params.clear()
+
 with st.sidebar:
     st.title("📈 Stock AI Predictor")
     st.markdown("---")
