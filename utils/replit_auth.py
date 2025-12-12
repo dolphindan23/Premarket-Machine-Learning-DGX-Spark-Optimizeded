@@ -166,19 +166,35 @@ def get_authenticated_user() -> Optional[Dict[str, Any]]:
 
 def render_replit_login_button():
     """Render a login button that triggers Replit Auth."""
-    login_script = """
+    import os
+    
+    replit_domain = os.environ.get('REPLIT_DEV_DOMAIN', '')
+    if not replit_domain:
+        domains = os.environ.get('REPLIT_DOMAINS', '')
+        if domains:
+            replit_domain = domains.split(',')[0]
+    
+    login_script = f"""
     <script>
-        function loginWithReplit() {
+        function loginWithReplit() {{
+            var domain = "{replit_domain}";
+            if (!domain) {{
+                domain = window.parent.location.host || window.top.location.host || location.host;
+            }}
+            if (!domain) {{
+                alert("Unable to detect domain. Please try again or use email login.");
+                return;
+            }}
             window.addEventListener("message", authComplete);
-            var authWindow = window.open("https://replit.com/auth_with_repl_site?domain=" + location.host);
-            function authComplete(e) {
-                if (e.data === "auth_complete") {
+            var authWindow = window.open("https://replit.com/auth_with_repl_site?domain=" + encodeURIComponent(domain));
+            function authComplete(e) {{
+                if (e.data === "auth_complete") {{
                     window.removeEventListener("message", authComplete);
                     authWindow.close();
-                    location.reload();
-                }
-            }
-        }
+                    window.parent.location.reload();
+                }}
+            }}
+        }}
     </script>
     <div style="text-align: center; margin: 20px 0;">
         <button onclick="loginWithReplit()" style="
