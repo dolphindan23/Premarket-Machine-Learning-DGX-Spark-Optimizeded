@@ -766,6 +766,38 @@ with st.sidebar:
     except ImportError:
         pass
     
+    with st.expander("🖥️ Compute Backends", expanded=False):
+        from utils.compute_orchestrator import get_orchestrator, ComputeBackend
+        orch = get_orchestrator()
+        
+        st.caption(f"**Environment:** {orch.environment.replace('_', ' ').title()}")
+        
+        gpu_url = os.environ.get('REMOTE_COMPUTE_URL', '')
+        gpu_token = os.environ.get('REMOTE_COMPUTE_TOKEN', '')
+        thor_url = os.environ.get('OLLAMA_THOR_URL', '')
+        gpuserv_ollama = os.environ.get('OLLAMA_GPU_SERV_URL', '')
+        
+        st.markdown("**Remote Servers:**")
+        if gpu_url and gpu_token:
+            st.caption(f"✅ GPU Server: {gpu_url.split('//')[1] if '//' in gpu_url else gpu_url}")
+        else:
+            st.caption("⚪ GPU Server: Not configured")
+        
+        if thor_url:
+            st.caption(f"✅ Thor (Vision): {thor_url.split('//')[1] if '//' in thor_url else thor_url}")
+        else:
+            st.caption("⚪ Thor: Not configured")
+        
+        if gpuserv_ollama:
+            st.caption(f"✅ LLM Server: {gpuserv_ollama.split('//')[1] if '//' in gpuserv_ollama else gpuserv_ollama}")
+        else:
+            st.caption("⚪ LLM Server: Not configured")
+        
+        st.markdown("---")
+        st.caption("**How to Configure:**")
+        st.caption("Go to **Settings → Compute Backends** to view health status and configure task routing.")
+        st.caption("Set `REMOTE_COMPUTE_URL` and `REMOTE_COMPUTE_TOKEN` in Replit Secrets to enable GPU offloading.")
+    
     st.markdown("---")
     
     with st.expander("About & Features", expanded=False):
@@ -925,7 +957,78 @@ if st.session_state.active_tab == "📚 Quick Start":
         
         **Confidence:** Higher confidence % = more reliable prediction
         """)
+    
+    st.markdown("---")
+    
+    st.subheader("🖥️ Compute Backend Architecture")
+    st.markdown("""
+    This app uses a **hierarchical compute system** to offload heavy machine learning tasks from Replit to your personal GPU servers. This keeps costs low while enabling powerful AI predictions.
+    """)
+    
+    col_backends, col_routing = st.columns(2)
+    
+    with col_backends:
+        st.markdown("#### Available Backends")
         
+        from utils.compute_orchestrator import get_orchestrator
+        orch = get_orchestrator()
+        
+        gpu_url = os.environ.get('REMOTE_COMPUTE_URL', '')
+        gpu_token = os.environ.get('REMOTE_COMPUTE_TOKEN', '')
+        thor_url = os.environ.get('OLLAMA_THOR_URL', '')
+        gpuserv_ollama = os.environ.get('OLLAMA_GPU_SERV_URL', '')
+        
+        st.markdown(f"""
+| Backend | Status | Purpose |
+|---------|--------|---------|
+| **DGX Spark** | {'🟢 Active' if orch.environment == 'dgx_local' else '⚪ Not detected'} | Local GPU (when running locally) |
+| **GPU Server** | {'🟢 Configured' if gpu_url and gpu_token else '🟡 Not configured'} | Remote ML training & predictions |
+| **Thor Jetson** | {'🟢 Configured' if thor_url else '🟡 Not configured'} | Vision models & chart analysis |
+| **Replit CPU** | 🟢 Available | Fallback for light tasks |
+        """)
+        
+        st.caption(f"**Current Environment:** {orch.environment.replace('_', ' ').title()}")
+    
+    with col_routing:
+        st.markdown("#### Task Routing")
+        st.markdown("""
+        **How tasks are offloaded:**
+        
+        | Task Type | Primary Backend |
+        |-----------|-----------------|
+        | Model Training | GPU Server |
+        | Price Predictions | GPU Server |
+        | Pattern Detection | GPU Server |
+        | AI Agent Analysis | Thor Jetson |
+        | Vision/Chart Analysis | Thor Jetson |
+        | XGBoost/Random Forest | Local (fast) |
+        """)
+        
+        st.info("💡 **Tip:** Go to **Settings → Compute Backends** to view health status and customize routing.")
+    
+    st.markdown("---")
+    
+    with st.expander("🔧 How to Set Up Remote Compute", expanded=False):
+        st.markdown("""
+        **For GPU Server (ML Training & Predictions):**
+        1. Deploy `remote_compute_server.py` to your GPU machine
+        2. Expose via Cloudflare Tunnel: `cloudflared tunnel --hostname your-domain.com --url http://localhost:8001`
+        3. Add to Replit Secrets:
+           - `REMOTE_COMPUTE_URL` = `https://your-domain.com`
+           - `REMOTE_COMPUTE_TOKEN` = your secret token (must match server)
+        
+        **For Thor Ollama (AI Agents & Vision):**
+        1. Run Ollama on your Jetson/GPU server
+        2. Expose via tunnel: `cloudflared tunnel --hostname ollama.your-domain.com --url http://localhost:11434`
+        3. Add to Replit Secrets:
+           - `OLLAMA_THOR_URL` = `https://ollama.your-domain.com`
+        
+        **Benefits:**
+        - 🚀 Faster training with real GPU acceleration
+        - 💰 Lower Replit costs (heavy compute on your hardware)
+        - 🔒 Data privacy (your servers, your control)
+        - 📈 Scalable (add more GPUs as needed)
+        """)
     
     st.markdown("---")
     st.subheader("📧 Need Help?")
