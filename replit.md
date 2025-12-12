@@ -154,7 +154,8 @@ The app now features a hierarchical compute selection system via `utils/compute_
 | **DGX Spark (Local)** | Primary when running locally | Training, Predictions, Pattern Detection, LLM Agents, Vision |
 | **GPU Server (Remote)** | Remote ML compute via Cloudflare tunnel | Training, Predictions, Pattern Detection, LLM Agents |
 | **Thor Jetson (Remote)** | Remote Ollama for vision/agents | LLM Agents, Vision Analysis |
-| **Replit CPU (Fallback)** | Last resort when no GPU available | Training, Predictions, LLM Agents |
+| **RTX 5060 Ti (Fallback)** | Primary fallback GPU | Training, Predictions, LLM Agents |
+| **RTX A4500 (Fallback)** | Secondary fallback GPU | Training, Predictions, LLM Agents |
 
 ### Environment Detection
 

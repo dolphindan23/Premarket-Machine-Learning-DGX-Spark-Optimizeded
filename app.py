@@ -1000,7 +1000,8 @@ if st.session_state.active_tab == "📚 Quick Start":
 | **DGX Spark** | {'🟢 Active' if orch.environment == 'dgx_local' else '⚪ Not detected'} | Local GPU (when running locally) |
 | **GPU Server** | {'🟢 Configured' if gpu_url and gpu_token else '🟡 Not configured'} | Remote ML training & predictions |
 | **Thor Jetson** | {'🟢 Configured' if thor_url else '🟡 Not configured'} | Vision models & chart analysis |
-| **RTX A4500** | 🟢 Available | Fallback GPU for compute |
+| **RTX 5060 Ti** | 🟢 Available | Primary fallback GPU |
+| **RTX A4500** | 🟢 Available | Secondary fallback GPU |
         """)
         
         st.caption(f"**Current Environment:** {orch.environment.replace('_', ' ').title()}")
