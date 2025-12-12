@@ -713,6 +713,17 @@ with st.sidebar:
     st.title("📈 Stock AI Predictor")
     st.markdown("---")
     
+    try:
+        from utils.auth import init_auth, render_user_sidebar, is_authenticated, get_current_user
+        init_auth()
+        
+        with st.expander("👤 Account", expanded=True):
+            render_user_sidebar()
+    except Exception as e:
+        st.caption(f"Auth unavailable")
+    
+    st.markdown("---")
+    
     theme_toggle = st.toggle("Dark Mode", value=st.session_state.theme == 'dark', key='theme_toggle')
     if theme_toggle != (st.session_state.theme == 'dark'):
         st.session_state.theme = 'dark' if theme_toggle else 'light'
@@ -5598,7 +5609,7 @@ elif st.session_state.active_tab == "⚙️ Settings":
     st.markdown("Configure API keys and application settings for your local installation.")
     st.markdown("---")
     
-    settings_options = ["🔑 API Keys", "🖥️ Compute Backends", "🖥️ System Status"]
+    settings_options = ["🔑 API Keys", "⭐ Subscription", "🖥️ Compute Backends", "🖥️ System Status"]
     settings_index = settings_options.index(st.session_state.settings_subtab) if st.session_state.settings_subtab in settings_options else 0
     selected_settings = st.radio(
         "Settings Options",
@@ -5615,6 +5626,14 @@ elif st.session_state.active_tab == "⚙️ Settings":
     if st.session_state.settings_subtab == "🔑 API Keys":
         from utils.settings_manager import render_settings_ui
         render_settings_ui()
+    
+    elif st.session_state.settings_subtab == "⭐ Subscription":
+        try:
+            from utils.stripe_payments import render_upgrade_section, is_stripe_configured
+            render_upgrade_section()
+        except Exception as e:
+            st.warning("Subscription management is being configured.")
+            st.caption(f"Details: {e}")
     
     elif st.session_state.settings_subtab == "🖥️ Compute Backends":
         st.subheader("🖥️ Compute Backend Configuration")
