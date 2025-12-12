@@ -2126,7 +2126,6 @@ dependencies = [
     { name = "markdown" },
     { name = "numpy" },
     { name = "openai" },
-    { name = "opencv-python-headless" },
     { name = "openpyxl" },
     { name = "pandas" },
     { name = "pillow" },
@@ -2134,14 +2133,19 @@ dependencies = [
     { name = "psycopg2-binary" },
     { name = "pydantic" },
     { name = "python-multipart" },
-    { name = "scikit-learn" },
     { name = "streamlit" },
     { name = "stripe" },
     { name = "ta" },
-    { name = "tensorflow" },
     { name = "uvicorn" },
-    { name = "xgboost" },
     { name = "yfinance" },
+]
+
+[package.optional-dependencies]
+dgx = [
+    { name = "opencv-python-headless" },
+    { name = "scikit-learn" },
+    { name = "tensorflow" },
+    { name = "xgboost" },
 ]
 
 [package.metadata]
@@ -2156,7 +2160,7 @@ requires-dist = [
     { name = "markdown", specifier = ">=3.10" },
     { name = "numpy", specifier = ">=2.3.4" },
     { name = "openai", specifier = ">=2.8.0" },
-    { name = "opencv-python-headless", specifier = ">=4.11.0.86" },
+    { name = "opencv-python-headless", marker = "extra == 'dgx'", specifier = ">=4.11.0.86" },
     { name = "openpyxl", specifier = ">=3.1.5" },
     { name = "pandas", specifier = ">=2.3.3" },
     { name = "pillow", specifier = ">=12.0.0" },
@@ -2164,13 +2168,13 @@ requires-dist = [
     { name = "psycopg2-binary", specifier = ">=2.9.11" },
     { name = "pydantic", specifier = ">=2.12.4" },
     { name = "python-multipart", specifier = ">=0.0.20" },
-    { name = "scikit-learn", specifier = ">=1.7.2" },
+    { name = "scikit-learn", marker = "extra == 'dgx'", specifier = ">=1.7.2" },
     { name = "streamlit", specifier = ">=1.51.0" },
     { name = "stripe", specifier = ">=14.0.1" },
     { name = "ta", specifier = ">=0.11.0" },
-    { name = "tensorflow", specifier = ">=2.20.0" },
+    { name = "tensorflow", marker = "extra == 'dgx'", specifier = ">=2.20.0" },
     { name = "uvicorn", specifier = ">=0.38.0" },
-    { name = "xgboost", specifier = ">=3.1.1" },
+    { name = "xgboost", marker = "extra == 'dgx'", specifier = ">=3.1.1" },
     { name = "yfinance", specifier = ">=0.2.66" },
 ]
 provides-extras = ["dgx"]
