@@ -6023,6 +6023,33 @@ elif st.session_state.active_tab == "⚙️ Settings":
             st.error(f"Could not load system status: {e}")
             st.info("DGX optimizer module may not be available")
     
+    st.markdown("---")
+    with st.expander("🔑 Beta Tester Access"):
+        st.caption("Internal testers only")
+        tester_code = st.text_input("Enter tester code", type="password", key="tester_code_input")
+        if st.button("Activate", key="activate_tester"):
+            TESTER_SECRET = os.environ.get('TESTER_SECRET', 'premarketml2025')
+            if tester_code == TESTER_SECRET:
+                user = get_current_user()
+                if user and user.get('email'):
+                    try:
+                        import psycopg2
+                        conn = psycopg2.connect(os.environ.get('DATABASE_URL'))
+                        with conn.cursor() as cur:
+                            cur.execute("UPDATE users SET tier = 'premium', is_paid = true WHERE email = %s", (user['email'],))
+                            conn.commit()
+                        conn.close()
+                        st.success("Beta tester access activated! Refreshing...")
+                        st.session_state.user['tier'] = 'premium'
+                        st.session_state.user['is_paid'] = True
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"Error: {e}")
+                else:
+                    st.error("Please log in first")
+            else:
+                st.error("Invalid code")
+
 elif st.session_state.active_tab == "📦 Batch Lab":
     st.header("📦 Batch Lab - Portfolio Analysis Queue")
     st.markdown("*Create batches of stocks to analyze overnight. Come back later to see your results.*")
