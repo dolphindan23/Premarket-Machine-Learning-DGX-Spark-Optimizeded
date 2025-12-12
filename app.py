@@ -849,30 +849,12 @@ with st.sidebar:
         gpuserv_ollama = os.environ.get('OLLAMA_GPU_SERV_URL', '')
         
         st.markdown("**Remote Servers:**")
-        if gpu_url and gpu_token:
-            st.caption(f"✅ GPU Server: {gpu_url.split('//')[1] if '//' in gpu_url else gpu_url}")
-        else:
-            st.caption("⚪ GPU Server: Not configured")
-        
-        if thor_url:
-            st.caption(f"✅ Thor (Vision): {thor_url.split('//')[1] if '//' in thor_url else thor_url}")
-        else:
-            st.caption("⚪ Thor: Not configured")
-        
-        if gpuserv_ollama:
-            st.caption(f"✅ LLM Server: {gpuserv_ollama.split('//')[1] if '//' in gpuserv_ollama else gpuserv_ollama}")
-        else:
-            st.caption("⚪ LLM Server: Not configured")
-        
-        st.markdown("**Fallback GPUs:**")
-        st.caption("🎮 Thor Jetson (Vision)")
-        st.caption("🎮 RTX 5060 Ti (Primary)")
-        st.caption("🎮 RTX A4500 (Secondary)")
+        st.caption(f"{'✅' if gpu_url and gpu_token else '⚪'} GPU Server: {'Connected' if gpu_url and gpu_token else 'Not configured'}")
+        st.caption(f"{'✅' if thor_url else '⚪'} Vision Server: {'Connected' if thor_url else 'Not configured'}")
+        st.caption(f"{'✅' if gpuserv_ollama else '⚪'} LLM Server: {'Connected' if gpuserv_ollama else 'Not configured'}")
         
         st.markdown("---")
-        st.caption("**How to Configure:**")
-        st.caption("Go to **Settings → Compute Backends** to view health status and configure task routing.")
-        st.caption("Set `REMOTE_COMPUTE_URL` and `REMOTE_COMPUTE_TOKEN` in Replit Secrets to enable GPU offloading.")
+        st.caption("Go to **Settings → Compute Backends** for health status.")
     
     st.markdown("---")
     
@@ -1099,10 +1081,9 @@ if st.session_state.active_tab == "📚 Quick Start":
 | Backend | Status | Purpose |
 |---------|--------|---------|
 | **DGX Spark** | {'🟢 Active' if orch.environment == 'dgx_local' else '⚪ Not detected'} | Local GPU (when running locally) |
-| **GPU Server** | {'🟢 Configured' if gpu_url and gpu_token else '🟡 Not configured'} | Remote ML training & predictions |
-| **Thor Jetson** | {'🟢 Configured' if thor_url else '🟡 Not configured'} | Vision models & chart analysis |
-| **RTX 5060 Ti** | 🟢 Available | Primary fallback GPU |
-| **RTX A4500** | 🟢 Available | Secondary fallback GPU |
+| **GPU Server** | {'🟢 Connected' if gpu_url and gpu_token else '🟡 Not configured'} | Remote ML training & predictions |
+| **Vision Server** | {'🟢 Connected' if thor_url else '🟡 Not configured'} | Vision models & chart analysis |
+| **LLM Server** | {'🟢 Connected' if gpuserv_ollama else '🟡 Not configured'} | AI agent analysis |
         """)
         
         st.caption(f"**Current Environment:** {orch.environment.replace('_', ' ').title()}")
@@ -1128,24 +1109,17 @@ if st.session_state.active_tab == "📚 Quick Start":
     
     with st.expander("🔧 How to Set Up Remote Compute", expanded=False):
         st.markdown("""
-        **For GPU Server (ML Training & Predictions):**
-        1. Deploy `remote_compute_server.py` to your GPU machine
-        2. Expose via Cloudflare Tunnel: `cloudflared tunnel --hostname your-domain.com --url http://localhost:8001`
-        3. Add to Replit Secrets:
-           - `REMOTE_COMPUTE_URL` = `https://your-domain.com`
-           - `REMOTE_COMPUTE_TOKEN` = your secret token (must match server)
+        **Remote GPU Acceleration:**
         
-        **For Thor Ollama (AI Agents & Vision):**
-        1. Run Ollama on your Jetson/GPU server
-        2. Expose via tunnel: `cloudflared tunnel --hostname ollama.your-domain.com --url http://localhost:11434`
-        3. Add to Replit Secrets:
-           - `OLLAMA_THOR_URL` = `https://ollama.your-domain.com`
+        Premium subscribers can offload heavy ML tasks to dedicated GPU servers for faster training and predictions.
         
         **Benefits:**
         - 🚀 Faster training with real GPU acceleration
-        - 💰 Lower Replit costs (heavy compute on your hardware)
+        - 💰 Lower costs (heavy compute offloaded)
         - 🔒 Data privacy (your servers, your control)
-        - 📈 Scalable (add more GPUs as needed)
+        - 📈 Scalable architecture
+        
+        Contact support for setup assistance.
         """)
     
     st.markdown("---")
@@ -5859,21 +5833,20 @@ elif st.session_state.active_tab == "⚙️ Settings":
                     st.warning("No backends available")
         
         st.markdown("---")
-        st.markdown("### Backend URLs")
+        st.markdown("### Connection Status")
         
-        with st.expander("View configured URLs", expanded=False):
-            import os
-            st.code(f"""
-GPU Server (Training/Predictions):
-  URL: {os.environ.get('REMOTE_COMPUTE_URL', 'Not set')}
-  Token: {'✅ Set' if os.environ.get('REMOTE_COMPUTE_TOKEN') else '❌ Not set'}
-
-Thor Jetson (Vision/Agents):
-  URL: {os.environ.get('OLLAMA_THOR_URL', 'https://ollama.croptech.ai')}
-
-GPU Server Ollama (Heavy LLMs):
-  URL: {os.environ.get('OLLAMA_GPU_SERV_URL', 'https://gpuserv.croptech.ai')}
-            """)
+        import os
+        gpu_configured = bool(os.environ.get('REMOTE_COMPUTE_URL') and os.environ.get('REMOTE_COMPUTE_TOKEN'))
+        vision_configured = bool(os.environ.get('OLLAMA_THOR_URL'))
+        llm_configured = bool(os.environ.get('OLLAMA_GPU_SERV_URL'))
+        
+        col1, col2, col3 = st.columns(3)
+        with col1:
+            st.metric("GPU Server", "✅ Connected" if gpu_configured else "⚪ Not configured")
+        with col2:
+            st.metric("Vision Server", "✅ Connected" if vision_configured else "⚪ Not configured")
+        with col3:
+            st.metric("LLM Server", "✅ Connected" if llm_configured else "⚪ Not configured")
     
     elif st.session_state.settings_subtab == "🖥️ System Status":
         st.subheader("🖥️ DGX Spark System Status")

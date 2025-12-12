@@ -116,6 +116,7 @@ def login_user(email: str, password: str) -> Dict[str, Any]:
                 'id': user['id'],
                 'user_id': user['user_id'],
                 'email': user['email'],
+                'tier': user['tier'] or 'free',
                 'subscription_tier': user['tier'] or 'free',
                 'is_paid': user['is_paid'] or False,
                 'created_at': user['created_at']
@@ -195,13 +196,25 @@ def update_user_to_premium(email: str, stripe_customer_id: str = None, stripe_su
 
 
 def is_premium_user(user: Optional[Dict[str, Any]]) -> bool:
-    """Check if user has premium/paid subscription."""
+    """Check if user has premium/paid subscription or admin access."""
     if not user:
         return False
+    
+    # Check is_paid flag first
     if user.get('is_paid'):
         return True
-    tier = user.get('subscription_tier', 'free')
-    return tier in ('premium', 'pro', 'paid', 'admin')
+    
+    # Check both 'tier' and 'subscription_tier' for admin/premium
+    tier = user.get('subscription_tier', user.get('tier', 'free'))
+    if tier in ('premium', 'pro', 'paid', 'admin'):
+        return True
+    
+    # Also check the raw tier field
+    raw_tier = user.get('tier', '')
+    if raw_tier in ('premium', 'pro', 'paid', 'admin'):
+        return True
+    
+    return False
 
 
 def init_session_state():
