@@ -157,13 +157,38 @@ def update_subscription(user_id: int, tier: str, stripe_customer_id: str = None,
     try:
         with conn.cursor() as cur:
             cur.execute(
-                """UPDATE users SET subscription_tier = %s, stripe_customer_id = %s, stripe_subscription_id = %s 
+                """UPDATE users SET tier = %s, is_paid = %s, stripe_customer_id = %s, subscription_id = %s 
                    WHERE id = %s""",
-                (tier, stripe_customer_id, stripe_subscription_id, user_id)
+                (tier, tier in ('premium', 'pro', 'paid'), stripe_customer_id, stripe_subscription_id, user_id)
             )
             conn.commit()
             return True
     except Exception:
+        return False
+    finally:
+        conn.close()
+
+
+def update_user_to_premium(email: str, stripe_customer_id: str = None, stripe_subscription_id: str = None) -> bool:
+    """Update user to premium tier after successful payment."""
+    conn = get_db_connection()
+    if not conn:
+        return False
+    
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """UPDATE users SET tier = 'premium', is_paid = true, 
+                   stripe_customer_id = COALESCE(%s, stripe_customer_id), 
+                   subscription_id = COALESCE(%s, subscription_id),
+                   updated_at = NOW()
+                   WHERE email = %s""",
+                (stripe_customer_id, stripe_subscription_id, email.lower().strip())
+            )
+            conn.commit()
+            return cur.rowcount > 0
+    except Exception as e:
+        print(f"Error updating user to premium: {e}")
         return False
     finally:
         conn.close()
@@ -325,9 +350,51 @@ def render_upgrade_prompt(feature_name: str = "GPU Training"):
     with col2:
         st.markdown("### $49.99/month")
         st.caption("Unlimited GPU access")
-        if st.button("🚀 Upgrade Now", use_container_width=True, type="primary"):
-            st.session_state.show_subscription_modal = True
-            st.rerun()
+        
+        user = get_current_user()
+        if user:
+            if st.button("🚀 Upgrade Now", use_container_width=True, type="primary", key=f"upgrade_{feature_name}"):
+                try:
+                    from utils.stripe_client import create_checkout_session
+                    import os
+                    
+                    base_url = os.environ.get('REPLIT_DEV_DOMAIN', '')
+                    if base_url:
+                        base_url = f"https://{base_url}"
+                    else:
+                        domains = os.environ.get('REPLIT_DOMAINS', '')
+                        if domains:
+                            base_url = f"https://{domains.split(',')[0]}"
+                        else:
+                            base_url = "http://localhost:5000"
+                    
+                    success_url = f"{base_url}/?subscription=success"
+                    cancel_url = f"{base_url}/?subscription=cancelled"
+                    
+                    checkout_url = create_checkout_session(
+                        user_email=user['email'],
+                        user_id=str(user.get('user_id', user.get('id', ''))),
+                        success_url=success_url,
+                        cancel_url=cancel_url
+                    )
+                    
+                    if checkout_url:
+                        st.session_state.checkout_url = checkout_url
+                        st.rerun()
+                    else:
+                        st.error("Unable to create checkout session. Please try again.")
+                except Exception as e:
+                    st.error(f"Payment system error: {str(e)}")
+            
+            if 'checkout_url' in st.session_state and st.session_state.checkout_url:
+                st.markdown("---")
+                st.success("✅ Checkout session created!")
+                st.link_button("🔗 Complete Payment on Stripe", st.session_state.checkout_url, use_container_width=True, type="primary")
+                if st.button("Cancel", use_container_width=True):
+                    del st.session_state.checkout_url
+                    st.rerun()
+        else:
+            st.info("Please log in to upgrade")
 
 
 def render_user_menu():
