@@ -17,8 +17,15 @@ from utils.auth import (
     get_current_user, require_login, require_premium, is_premium_user,
     render_upgrade_prompt, logout
 )
+from utils.cache_manager import startup_cache_check
 
 SUPPORT_EMAIL = "cavemanlabs@outlook.com"
+
+if 'cache_checked' not in st.session_state:
+    cache_result = startup_cache_check()
+    st.session_state.cache_checked = True
+    if cache_result.get('cleanup_performed'):
+        st.session_state.cache_cleanup_result = cache_result
 
 @st.cache_resource(show_spinner=False)
 def get_cached_visualizer():
