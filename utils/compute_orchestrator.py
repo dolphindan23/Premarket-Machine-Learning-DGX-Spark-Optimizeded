@@ -22,6 +22,8 @@ logger = logging.getLogger(__name__)
 class ComputeBackend(Enum):
     DGX_LOCAL = "dgx_local"
     GPU_SERVER = "gpu_server"
+    GPU_5060TI = "gpu_5060ti"
+    GPU_A4500 = "gpu_a4500"
     THOR_JETSON = "thor_jetson"
     REPLIT_CPU = "replit_cpu"
 
@@ -83,7 +85,7 @@ BACKEND_REGISTRY: Dict[ComputeBackend, BackendConfig] = {
         health_endpoint="/api/tags"
     ),
     ComputeBackend.GPU_SERVER: BackendConfig(
-        name="GPU Server RTX A4500",
+        name="GPU Server (Dual GPU)",
         backend_type=ComputeBackend.GPU_SERVER,
         base_url=os.environ.get("REMOTE_COMPUTE_URL", "https://gpuserv-compute.croptech.ai"),
         api_token_env="REMOTE_COMPUTE_TOKEN",
@@ -93,7 +95,31 @@ BACKEND_REGISTRY: Dict[ComputeBackend, BackendConfig] = {
             TaskType.LLM_AGENTS,
             TaskType.VISION_ANALYSIS
         ],
-        priority=3,
+        priority=2,
+        health_endpoint="/health"
+    ),
+    ComputeBackend.GPU_5060TI: BackendConfig(
+        name="RTX 5060 Ti (Primary)",
+        backend_type=ComputeBackend.GPU_5060TI,
+        base_url=os.environ.get("REMOTE_COMPUTE_URL", "https://gpuserv-compute.croptech.ai"),
+        api_token_env="REMOTE_COMPUTE_TOKEN",
+        capabilities=[
+            TaskType.TRAINING,
+            TaskType.PREDICTION,
+        ],
+        priority=1,
+        health_endpoint="/health"
+    ),
+    ComputeBackend.GPU_A4500: BackendConfig(
+        name="RTX A4500 (Secondary)",
+        backend_type=ComputeBackend.GPU_A4500,
+        base_url=os.environ.get("REMOTE_COMPUTE_URL", "https://gpuserv-compute.croptech.ai"),
+        api_token_env="REMOTE_COMPUTE_TOKEN",
+        capabilities=[
+            TaskType.TRAINING,
+            TaskType.PREDICTION,
+        ],
+        priority=2,
         health_endpoint="/health"
     ),
     ComputeBackend.REPLIT_CPU: BackendConfig(
@@ -373,6 +399,97 @@ class ComputeOrchestrator:
     def reset_health_cache(self):
         """Clear cached health status."""
         self._health_cache.clear()
+    
+    def get_available_gpus(self, force_refresh: bool = False) -> List[Dict[str, Any]]:
+        """
+        Get list of available GPUs with their status.
+        Returns GPUs ordered by priority (5060 Ti first, then A4500).
+        """
+        health = self.check_backend_health(ComputeBackend.GPU_SERVER, force_refresh)
+        
+        if not health.get("available"):
+            return []
+        
+        gpus = health.get("gpus", [])
+        if not gpus:
+            return [{
+                "index": 0,
+                "name": health.get("gpu_name", "Unknown GPU"),
+                "available": True,
+                "backend": ComputeBackend.GPU_5060TI
+            }]
+        
+        result = []
+        for gpu in gpus:
+            idx = gpu.get("index", 0)
+            name = gpu.get("name", "Unknown")
+            memory_free = gpu.get("memory_free_gb", 0)
+            
+            is_5060ti = "5060" in name.lower() or "50" in name.lower()
+            is_a4500 = "a4500" in name.lower() or "a45" in name.lower()
+            
+            if is_5060ti:
+                backend = ComputeBackend.GPU_5060TI
+                priority = 1
+            elif is_a4500:
+                backend = ComputeBackend.GPU_A4500
+                priority = 2
+            else:
+                backend = ComputeBackend.GPU_SERVER
+                priority = 3
+            
+            available = memory_free >= 2.0
+            
+            result.append({
+                "index": idx,
+                "name": name,
+                "memory_free_gb": memory_free,
+                "available": available,
+                "backend": backend,
+                "priority": priority
+            })
+        
+        result.sort(key=lambda x: x["priority"])
+        return result
+    
+    def select_gpu_for_training(self, force_refresh: bool = False) -> int:
+        """
+        Select the best GPU for training.
+        Priority: 5060 Ti (index typically 0) > A4500 (index typically 1)
+        Returns GPU index (0 or 1).
+        """
+        gpus = self.get_available_gpus(force_refresh)
+        
+        for gpu in gpus:
+            if gpu.get("available", False):
+                return gpu.get("index", 0)
+        
+        return 0
+    
+    def get_gpus_for_parallel_batch(self, job_count: int, force_refresh: bool = False) -> List[int]:
+        """
+        Get GPU indices for parallel batch processing.
+        For 3+ jobs, distribute across both GPUs.
+        
+        Returns list of GPU indices to use for each job.
+        """
+        gpus = self.get_available_gpus(force_refresh)
+        available_gpus = [g for g in gpus if g.get("available", False)]
+        
+        if not available_gpus:
+            return [0] * job_count
+        
+        if job_count < 3 or len(available_gpus) < 2:
+            primary_gpu = available_gpus[0]["index"] if available_gpus else 0
+            return [primary_gpu] * job_count
+        
+        gpu_indices = [g["index"] for g in available_gpus[:2]]
+        
+        assignments = []
+        for i in range(job_count):
+            assignments.append(gpu_indices[i % len(gpu_indices)])
+        
+        return assignments
 
 
 _orchestrator: Optional[ComputeOrchestrator] = None

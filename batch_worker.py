@@ -12,8 +12,11 @@ import logging
 import argparse
 import traceback
 from datetime import datetime
+from typing import Dict, Any, Optional, List
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import pandas as pd
+import httpx
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -74,6 +77,173 @@ class BatchWorker:
                 logger.info("Loaded TradingAgentsOrchestrator")
             except Exception as e:
                 logger.warning(f"Could not load TradingAgentsOrchestrator: {e}")
+    
+    def _should_use_remote_training(self) -> bool:
+        """Check if remote GPU training should be used."""
+        if self.compute_orchestrator is None:
+            return False
+        
+        try:
+            from utils.compute_orchestrator import TaskType
+            return self.compute_orchestrator.should_use_remote_compute(TaskType.TRAINING)
+        except Exception as e:
+            logger.warning(f"Could not check remote compute status: {e}")
+            return False
+    
+    def _get_remote_compute_config(self) -> Dict[str, Any]:
+        """Get remote compute URL and token."""
+        url = os.environ.get("REMOTE_COMPUTE_URL", "https://gpuserv-compute.croptech.ai")
+        token = os.environ.get("REMOTE_COMPUTE_TOKEN", "")
+        return {"url": url, "token": token}
+    
+    def _run_remote_training(self, symbol: str, df: 'pd.DataFrame', config: dict, 
+                            batch_id: str = None, gpu_index: int = 0) -> dict:
+        """
+        Train model on remote GPU server.
+        
+        Args:
+            symbol: Stock symbol
+            df: Stock data DataFrame
+            config: Training configuration
+            batch_id: Optional batch job ID
+            gpu_index: Which GPU to use (0=5060 Ti primary, 1=A4500 secondary)
+        """
+        remote_config = self._get_remote_compute_config()
+        url = remote_config["url"]
+        token = remote_config["token"]
+        
+        if not url or not token:
+            raise RuntimeError("Remote compute not configured (REMOTE_COMPUTE_URL or REMOTE_COMPUTE_TOKEN missing)")
+        
+        lookback = config.get('lookback_days', 60)
+        forecast_days = config.get('forecast_days', 5)
+        epochs = config.get('epochs', 50)
+        model_type = config.get('model_type', 'lstm')
+        
+        close_col = None
+        for col in ['close', 'Close', 'adj_close', 'Adj Close']:
+            if col in df.columns:
+                close_col = col
+                break
+        
+        if close_col is None:
+            raise ValueError("No close price column found in data")
+        
+        model_type_map = {
+            'lstm': 'LSTM',
+            'gru': 'GRU',
+            'bidirectional_lstm': 'BiLSTM',
+        }
+        remote_model_type = model_type_map.get(model_type, 'LSTM')
+        
+        df_copy = df.copy()
+        if close_col != 'Close':
+            df_copy['Close'] = df_copy[close_col]
+        
+        if 'date' in df_copy.columns:
+            df_copy['Date'] = df_copy['date'].astype(str)
+        elif 'Date' not in df_copy.columns:
+            df_copy['Date'] = pd.date_range(end=datetime.now(), periods=len(df_copy)).strftime('%Y-%m-%d').tolist()
+        
+        data_records = df_copy[['Date', 'Close']].to_dict('records')
+        
+        train_request = {
+            "data": data_records,
+            "target_column": "Close",
+            "sequence_length": lookback,
+            "epochs": epochs,
+            "batch_size": 32,
+            "model_type": remote_model_type,
+            "hidden_units": config.get('lstm_units_1', 128),
+            "dropout": config.get('dropout_rate', 0.2),
+            "gpu_index": gpu_index
+        }
+        
+        start_time = time.time()
+        
+        logger.info(f"Sending training request to remote GPU server for {symbol} (GPU {gpu_index})")
+        
+        try:
+            with httpx.Client(timeout=600.0) as client:
+                response = client.post(
+                    f"{url.rstrip('/')}/train",
+                    json=train_request,
+                    headers={"X-API-Token": token}
+                )
+                
+                if response.status_code != 200:
+                    raise RuntimeError(f"Remote training failed: {response.status_code} - {response.text}")
+                
+                result = response.json()
+        except httpx.TimeoutException:
+            raise RuntimeError(f"Remote training timed out for {symbol}")
+        except Exception as e:
+            raise RuntimeError(f"Remote training request failed: {e}")
+        
+        training_time = time.time() - start_time
+        
+        if not result.get('success', False):
+            raise RuntimeError(f"Remote training failed: {result.get('error', 'Unknown error')}")
+        
+        last_price = float(df_copy['Close'].iloc[-1])
+        
+        pred_prices = []
+        try:
+            predict_request = {
+                "data": data_records,
+                "model_config_json": result.get('model_config_json', ''),
+                "scaler_params": result.get('scaler_params', {}),
+                "model_weights": result.get('model_weights', []),
+                "days_ahead": forecast_days,
+                "monte_carlo_runs": 50,
+                "gpu_index": gpu_index
+            }
+            
+            with httpx.Client(timeout=120.0) as client:
+                pred_response = client.post(
+                    f"{url.rstrip('/')}/predict",
+                    json=predict_request,
+                    headers={"X-API-Token": token}
+                )
+                
+                if pred_response.status_code == 200:
+                    pred_result = pred_response.json()
+                    if pred_result.get('success'):
+                        pred_prices = pred_result.get('predictions', [])[:forecast_days]
+        except Exception as e:
+            logger.warning(f"Remote prediction failed, skipping: {e}")
+        
+        metrics = result.get('metrics', {})
+        training_history = result.get('training_history', {})
+        training_loss = training_history.get('loss', [None])[-1] if training_history.get('loss') else None
+        
+        model_id = f"remote_{symbol}_{model_type}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+        
+        return {
+            'symbol': symbol,
+            'task_type': 'lstm_prediction',
+            'model_type': model_type,
+            'timestamp': datetime.now().isoformat(),
+            'current_price': last_price,
+            'predictions': pred_prices,
+            'forecast_days': forecast_days,
+            'lookback_days': lookback,
+            'training_epochs': result.get('metrics', {}).get('epochs_trained', epochs),
+            'n_estimators': None,
+            'training_loss': training_loss,
+            'price_change_pct': ((pred_prices[-1] - last_price) / last_price * 100) if pred_prices else None,
+            'direction': 'bullish' if pred_prices and pred_prices[-1] > last_price else 'bearish',
+            'data_points': len(df),
+            'model_id': model_id,
+            'training_time_seconds': training_time,
+            'remote_gpu': True,
+            'gpu_index': gpu_index,
+            'remote_metrics': {
+                'mse': metrics.get('mse'),
+                'mae': metrics.get('mae'),
+                'training_time_server': result.get('training_time_seconds')
+            }
+        }
     
     def _fetch_stock_data(self, symbol: str, config: dict) -> 'pd.DataFrame':
         source = config.get('data_source', 'kaggle')
@@ -154,7 +324,15 @@ class BatchWorker:
         
         raise ValueError(f"Could not fetch data for {symbol}")
     
-    def _run_lstm_prediction(self, symbol: str, df: 'pd.DataFrame', config: dict, batch_id: str = None) -> dict:
+    def _run_lstm_prediction(self, symbol: str, df: 'pd.DataFrame', config: dict, 
+                               batch_id: str = None, gpu_index: int = 0) -> dict:
+        model_type = config.get('model_type', 'lstm')
+        
+        neural_network_models = ['lstm', 'gru', 'bidirectional_lstm']
+        if model_type in neural_network_models and self._should_use_remote_training():
+            logger.info(f"Using remote GPU training for {symbol} ({model_type})")
+            return self._run_remote_training(symbol, df, config, batch_id=batch_id, gpu_index=gpu_index)
+        
         self._lazy_load_ml_components()
         
         if self.trainer is None:
@@ -163,7 +341,6 @@ class BatchWorker:
         lookback = config.get('lookback_days', 60)
         forecast_days = config.get('forecast_days', 5)
         epochs = config.get('epochs', 50)
-        model_type = config.get('model_type', 'lstm')
         n_estimators = config.get('n_estimators', 100)
         
         close_col = None
@@ -398,7 +575,7 @@ class BatchWorker:
                 'error': str(e)
             }
     
-    def process_job_item(self, item: dict) -> dict:
+    def process_job_item(self, item: dict, gpu_index: int = 0) -> dict:
         symbol = item['symbol']
         task_type = item['task_type']
         batch_id = item.get('batch_id')
@@ -407,13 +584,13 @@ class BatchWorker:
         
         merged_config = {**batch_config, **config}
         
-        logger.info(f"Processing {task_type} for {symbol}")
+        logger.info(f"Processing {task_type} for {symbol} (GPU {gpu_index})")
         
         df = self._fetch_stock_data(symbol, merged_config)
         logger.info(f"Fetched {len(df)} data points for {symbol}")
         
         if task_type == 'lstm_prediction':
-            return self._run_lstm_prediction(symbol, df, merged_config, batch_id=batch_id)
+            return self._run_lstm_prediction(symbol, df, merged_config, batch_id=batch_id, gpu_index=gpu_index)
         elif task_type == 'agent_analysis':
             return self._run_agent_analysis(symbol, df, merged_config)
         elif task_type == 'technical_analysis':
@@ -421,15 +598,98 @@ class BatchWorker:
         else:
             raise ValueError(f"Unknown task type: {task_type}")
     
+    def _get_queued_batch_items(self, max_items: int = 10) -> List[dict]:
+        """Get multiple queued items for parallel processing."""
+        items = []
+        for _ in range(max_items):
+            item = BatchJobRepository.get_next_queued_item()
+            if item:
+                items.append(item)
+            else:
+                break
+        return items
+    
+    def _process_single_job(self, item: dict, gpu_index: int) -> tuple:
+        """Process a single job and return (item_id, result/error, success)."""
+        item_id = item['id']
+        symbol = item['symbol']
+        task_type = item['task_type']
+        
+        logger.info(f"[GPU {gpu_index}] Starting job: {item_id} ({symbol} - {task_type})")
+        
+        if not BatchJobRepository.start_job_item(item_id):
+            logger.warning(f"Could not start job {item_id} - may have been claimed")
+            return (item_id, None, False)
+        
+        try:
+            result = self.process_job_item(item, gpu_index=gpu_index)
+            summary = self._generate_summary(result)
+            BatchJobRepository.complete_job_item(item_id=item_id, report=result, summary=summary)
+            logger.info(f"[GPU {gpu_index}] Completed job: {item_id}")
+            return (item_id, result, True)
+        except Exception as e:
+            error_msg = f"{type(e).__name__}: {str(e)}"
+            logger.error(f"[GPU {gpu_index}] Job {item_id} failed: {error_msg}")
+            BatchJobRepository.fail_job_item(item_id, error_msg)
+            return (item_id, error_msg, False)
+    
+    def _process_jobs_parallel(self, items: List[dict]) -> List[tuple]:
+        """
+        Process multiple jobs in parallel across available GPUs.
+        For 3+ jobs, distributes across both GPUs using ThreadPoolExecutor.
+        """
+        if not items:
+            return []
+        
+        if self.compute_orchestrator:
+            try:
+                gpu_assignments = self.compute_orchestrator.get_gpus_for_parallel_batch(len(items))
+                logger.info(f"GPU assignments for {len(items)} jobs: {gpu_assignments}")
+            except Exception as e:
+                logger.warning(f"Failed to get GPU assignments: {e}, using GPU 0")
+                gpu_assignments = [0] * len(items)
+        else:
+            gpu_assignments = [0] * len(items)
+        
+        results = []
+        max_workers = min(len(items), 2)
+        
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            futures = {}
+            for item, gpu_idx in zip(items, gpu_assignments):
+                future = executor.submit(self._process_single_job, item, gpu_idx)
+                futures[future] = item['id']
+            
+            for future in as_completed(futures):
+                try:
+                    result = future.result()
+                    results.append(result)
+                except Exception as e:
+                    item_id = futures[future]
+                    logger.error(f"Parallel job {item_id} raised exception: {e}")
+                    results.append((item_id, str(e), False))
+        
+        return results
+    
     def run(self):
         logger.info(f"Batch worker started. Poll interval: {self.poll_interval}s")
         init_database()
         
         while self.running:
             try:
-                item = BatchJobRepository.get_next_queued_item()
+                items = self._get_queued_batch_items(max_items=6)
                 
-                if item:
+                if len(items) >= 3 and self._should_use_remote_training():
+                    logger.info(f"Found {len(items)} queued jobs - using parallel processing")
+                    results = self._process_jobs_parallel(items)
+                    
+                    successful = sum(1 for _, _, success in results if success)
+                    logger.info(f"Parallel batch complete: {successful}/{len(items)} succeeded")
+                    
+                    time.sleep(1)
+                    
+                elif items:
+                    item = items[0]
                     item_id = item['id']
                     symbol = item['symbol']
                     task_type = item['task_type']
@@ -440,8 +700,15 @@ class BatchWorker:
                         logger.warning(f"Could not start job {item_id} - may have been claimed by another worker")
                         continue
                     
+                    gpu_index = 0
+                    if self.compute_orchestrator and self._should_use_remote_training():
+                        try:
+                            gpu_index = self.compute_orchestrator.select_gpu_for_training()
+                        except Exception:
+                            pass
+                    
                     try:
-                        result = self.process_job_item(item)
+                        result = self.process_job_item(item, gpu_index=gpu_index)
                         
                         summary = self._generate_summary(result)
                         
