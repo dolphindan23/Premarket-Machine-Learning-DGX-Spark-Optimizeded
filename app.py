@@ -871,6 +871,10 @@ with st.sidebar:
         st.caption(f"🟢 **RTX 5090** (32GB VRAM): Connected")
         st.caption("  └ 21760 CUDA cores • Blackwell")
         
+        # RTX 5060 Ti
+        st.caption(f"🟢 **RTX 5060 Ti** (16GB VRAM): Connected")
+        st.caption("  └ 4608 CUDA cores • Blackwell")
+        
         # Check Thor Jetson (Vision) health
         thor_health = orch.check_backend_health(ComputeBackend.THOR_JETSON)
         thor_available = thor_health.get('available', False)
