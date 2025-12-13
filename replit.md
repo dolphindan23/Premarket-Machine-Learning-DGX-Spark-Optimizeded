@@ -12,7 +12,16 @@ Preferred communication style: Simple, everyday language.
 The application utilizes Streamlit for its reactive web interface, supporting both dark and light themes. It is organized into 11 main workspaces (e.g., Quick Start, Market Overview, Technical Charts, Predictions, Market Insights, Options Lab, AI Agents, Settings), each with sub-tabs and interactive Plotly visualizations, including candlestick charts with various technical indicators. `st.session_state` is used for managing application state.
 
 ### Backend - 100% Local Processing
-All machine learning tasks, including LSTM/GRU model training, are executed locally on DGX Spark using TensorFlow/Keras. Data preprocessing involves `MinMaxScaler` and a sliding window approach. Multi-agent market analysis is facilitated by local Ollama LLMs through an OpenAI-compatible API. The `utils/dgx_optimizer.py` module optimizes processing for NVIDIA DGX Spark GB10, incorporating `ThreadPoolExecutor` for parallel I/O and optional CuPy/cuDF for GPU acceleration.
+All machine learning tasks, including LSTM/GRU model training, are executed locally on DGX Spark using TensorFlow/Keras. Data preprocessing uses `StandardScaler` (default, better for neural networks) or `MinMaxScaler` (fallback) with a sliding window approach. Multi-agent market analysis is facilitated by local Ollama LLMs through an OpenAI-compatible API. The `utils/dgx_optimizer.py` module optimizes processing for NVIDIA DGX Spark GB10, incorporating `ThreadPoolExecutor` for parallel I/O and optional CuPy/cuDF for GPU acceleration.
+
+### LSTM Improvements (December 2025)
+**Enhanced uncertainty quantification and training:**
+- **MCDropout**: Custom Dropout layer that stays active during inference for Monte Carlo uncertainty estimation
+- **mc_dropout_predict()**: Runs multiple forward passes to quantify prediction uncertainty
+- **Conv1D+LSTM+MC Architecture**: New `conv1d_lstm_mc` model type with BatchNormalization for improved training stability
+- **Time-Weighted Training**: Exponential decay gives more weight to recent market data (configurable via `use_time_weights` and `time_decay`)
+- **DGX Spark Batch Optimization**: `get_optimal_batch_size()` automatically selects batch sizes for 128GB unified memory
+- **Scaler-Aware Uncertainty**: `_convert_uncertainty_to_price()` correctly handles uncertainty conversion for both StandardScaler and MinMaxScaler
 
 ### Access Control (December 2025 Update)
 **Dual authentication system with subscription tiers:**
