@@ -5852,12 +5852,12 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     options=[
                         ("lstm_prediction", "🧠 LSTM Price Prediction"),
                         ("technical_analysis", "📊 Technical Analysis"),
-                        ("agent_analysis", "🤖 AI Agent Analysis")
                     ],
                     default=[("lstm_prediction", "🧠 LSTM Price Prediction"), ("technical_analysis", "📊 Technical Analysis")],
                     format_func=lambda x: x[1],
                     help="Choose which analysis to run for each stock"
                 )
+                st.caption("🚧 AI Agent Analysis temporarily disabled in batch mode")
             
             with col_opt2:
                 data_source = st.selectbox(
