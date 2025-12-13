@@ -146,6 +146,7 @@ class TrainRequest(BaseModel):
     model_type: str = "LSTM"
     hidden_units: int = 50
     dropout: float = 0.2
+    gpu_index: int = 0
 
 
 class TrainResponse(BaseModel):
@@ -178,7 +179,13 @@ async def train_model(request: TrainRequest):
         if gpus:
             for gpu in gpus:
                 tf.config.experimental.set_memory_growth(gpu, True)
-            logger.info(f"Training on {len(gpus)} GPU(s)")
+            
+            gpu_index = min(request.gpu_index, len(gpus) - 1)
+            if gpu_index >= 0 and gpu_index < len(gpus):
+                tf.config.set_visible_devices(gpus[gpu_index], 'GPU')
+                logger.info(f"Training on GPU {gpu_index}: {gpus[gpu_index].name}")
+            else:
+                logger.info(f"Training on {len(gpus)} GPU(s)")
         
         df = pd.DataFrame(request.data)
         
@@ -291,6 +298,7 @@ class PredictRequest(BaseModel):
     model_weights: Optional[List[Any]] = None
     days_ahead: int = 30
     monte_carlo_runs: int = 100
+    gpu_index: int = 0
 
 
 class PredictResponse(BaseModel):
@@ -316,6 +324,11 @@ async def predict(request: PredictRequest):
         if gpus:
             for gpu in gpus:
                 tf.config.experimental.set_memory_growth(gpu, True)
+            
+            gpu_index = min(request.gpu_index, len(gpus) - 1)
+            if gpu_index >= 0 and gpu_index < len(gpus):
+                tf.config.set_visible_devices(gpus[gpu_index], 'GPU')
+                logger.info(f"Predicting on GPU {gpu_index}")
         
         model = model_from_json(request.model_config_json)
         
