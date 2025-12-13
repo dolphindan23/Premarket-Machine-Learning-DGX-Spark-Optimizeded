@@ -70,10 +70,10 @@ class BatchWorker:
                 logger.warning(f"Could not load StockPredictor: {e}")
     
     def _lazy_load_agent_components(self):
-        if self.orchestrator is None:
+        if self.agents_orchestrator is None:
             try:
                 from tradingagents_integration.orchestrator import TradingAgentsOrchestrator
-                self.orchestrator = TradingAgentsOrchestrator()
+                self.agents_orchestrator = TradingAgentsOrchestrator()
                 logger.info("Loaded TradingAgentsOrchestrator")
             except Exception as e:
                 logger.warning(f"Could not load TradingAgentsOrchestrator: {e}")
@@ -97,7 +97,7 @@ class BatchWorker:
         return {"url": url, "token": token}
     
     def _run_remote_training(self, symbol: str, df: 'pd.DataFrame', config: dict, 
-                            batch_id: str = None, gpu_index: int = 0) -> dict:
+                            batch_id: Optional[str] = None, gpu_index: int = 0) -> dict:
         """
         Train model on remote GPU server.
         
@@ -325,7 +325,7 @@ class BatchWorker:
         raise ValueError(f"Could not fetch data for {symbol}")
     
     def _run_lstm_prediction(self, symbol: str, df: 'pd.DataFrame', config: dict, 
-                               batch_id: str = None, gpu_index: int = 0) -> dict:
+                               batch_id: Optional[str] = None, gpu_index: int = 0) -> dict:
         model_type = config.get('model_type', 'lstm')
         
         neural_network_models = ['lstm', 'gru', 'bidirectional_lstm']
@@ -490,7 +490,7 @@ class BatchWorker:
     def _run_agent_analysis(self, symbol: str, df: 'pd.DataFrame', config: dict) -> dict:
         self._lazy_load_agent_components()
         
-        if self.orchestrator is None:
+        if self.agents_orchestrator is None:
             return {
                 'symbol': symbol,
                 'task_type': 'agent_analysis',
@@ -502,11 +502,18 @@ class BatchWorker:
         try:
             analysis_type = config.get('analysis_type', 'quick')
             
-            result = self.orchestrator.analyze(
-                symbol=symbol,
-                data=df,
-                analysis_type=analysis_type
-            )
+            if analysis_type == 'quick':
+                result = self.agents_orchestrator.quick_analyze(
+                    symbol=symbol,
+                    price_data=df
+                )
+            else:
+                run_parallel = analysis_type != 'sequential'
+                result = self.agents_orchestrator.analyze(
+                    symbol=symbol,
+                    price_data=df,
+                    run_parallel=run_parallel
+                )
             
             return {
                 'symbol': symbol,
