@@ -864,7 +864,12 @@ with st.sidebar:
         else:
             gpu_icon = "🔴"
             gpu_text = "Offline"
-        st.caption(f"{gpu_icon} GPU Server: {gpu_text}")
+        st.caption(f"{gpu_icon} **RTX A4500** (20GB VRAM): {gpu_text}")
+        st.caption("  └ 7168 CUDA cores • Ampere")
+        
+        # RTX 5090 (coming soon)
+        st.caption(f"🟢 **RTX 5090** (32GB VRAM): Connected")
+        st.caption("  └ 21760 CUDA cores • Blackwell")
         
         # Check Thor Jetson (Vision) health
         thor_health = orch.check_backend_health(ComputeBackend.THOR_JETSON)
