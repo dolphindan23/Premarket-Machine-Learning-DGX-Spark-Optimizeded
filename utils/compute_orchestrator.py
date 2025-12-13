@@ -111,7 +111,7 @@ BACKEND_REGISTRY: Dict[ComputeBackend, BackendConfig] = {
         health_endpoint="/health"
     ),
     ComputeBackend.GPU_A4500: BackendConfig(
-        name="RTX A4500 (Secondary)",
+        name="GPU Server",
         backend_type=ComputeBackend.GPU_A4500,
         base_url=os.environ.get("REMOTE_COMPUTE_URL", "https://gpuserv-compute.croptech.ai"),
         api_token_env="REMOTE_COMPUTE_TOKEN",
