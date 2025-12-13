@@ -1,7 +1,51 @@
 import pandas as pd
 import numpy as np
 import plotly.graph_objects as go
-from sklearn.preprocessing import MinMaxScaler
+from sklearn.preprocessing import MinMaxScaler, StandardScaler
+
+# Import MC Dropout utilities for uncertainty quantification
+try:
+    from utils.ml_trainer import mc_dropout_predict, MCDropout
+except ImportError:
+    mc_dropout_predict = None
+    MCDropout = None
+
+
+def _is_standard_scaler(scaler):
+    """Check if scaler is StandardScaler (has mean_ attribute)."""
+    return hasattr(scaler, 'mean_') and scaler.mean_ is not None
+
+
+def _convert_uncertainty_to_price(pred_std, scaler):
+    """
+    Convert uncertainty from scaled space to price space.
+    
+    sklearn StandardScaler: X_scaled = (X - mean) / σ, where scale_ = σ (std dev)
+    sklearn MinMaxScaler: X_scaled = (X - min) * scale_, where scale_ = 1/(max-min)
+    
+    Args:
+        pred_std: Standard deviation in scaled space
+        scaler: Fitted scaler (StandardScaler or MinMaxScaler)
+        
+    Returns:
+        Uncertainty in price space
+    """
+    if _is_standard_scaler(scaler):
+        # StandardScaler: X_scaled = (X - mean) / scale_ where scale_ = σ
+        # To convert back: X = X_scaled * scale_ + mean
+        # For uncertainty: multiply by σ = scale_
+        return pred_std * scaler.scale_[0]
+    elif hasattr(scaler, 'scale_') and scaler.scale_ is not None:
+        # MinMaxScaler: scale_ = 1/(data_max - data_min)
+        # To convert uncertainty back: divide by scale_ = multiply by (max-min)
+        return pred_std / scaler.scale_[0]
+    else:
+        # Fallback for unfitted scaler
+        if hasattr(scaler, 'data_max_') and hasattr(scaler, 'data_min_'):
+            price_range = scaler.data_max_[0] - scaler.data_min_[0]
+            return pred_std * price_range
+        return pred_std  # No conversion possible
+
 
 class StockPredictor:
     def __init__(self):
@@ -65,11 +109,8 @@ class StockPredictor:
                 
                 pred_price = scaler.inverse_transform([[pred_mean]])[0][0]
                 
-                if hasattr(scaler, 'scale_') and scaler.scale_ is not None:
-                    uncertainty_in_price = pred_std / scaler.scale_[0]
-                else:
-                    price_range = scaler.data_max_[0] - scaler.data_min_[0]
-                    uncertainty_in_price = pred_std * price_range
+                # Convert uncertainty to price space using scaler-appropriate method
+                uncertainty_in_price = _convert_uncertainty_to_price(pred_std, scaler)
                 
                 actual_price = data[i][0]
                 
@@ -176,11 +217,8 @@ class StockPredictor:
             
             pred_price = scaler.inverse_transform([[pred_mean]])[0][0]
             
-            if hasattr(scaler, 'scale_') and scaler.scale_ is not None:
-                uncertainty_in_price = pred_std_adjusted / scaler.scale_[0]
-            else:
-                price_range = scaler.data_max_[0] - scaler.data_min_[0]
-                uncertainty_in_price = pred_std_adjusted * price_range
+            # Convert uncertainty to price space using scaler-appropriate method
+            uncertainty_in_price = _convert_uncertainty_to_price(pred_std_adjusted, scaler)
             
             future_predictions.append(pred_price)
             future_uncertainties.append(uncertainty_in_price)

@@ -1,6 +1,6 @@
 import pandas as pd
 import numpy as np
-from sklearn.preprocessing import MinMaxScaler
+from sklearn.preprocessing import StandardScaler, MinMaxScaler
 from sklearn.ensemble import RandomForestRegressor
 import plotly.graph_objects as go
 import json
@@ -24,6 +24,68 @@ from utils.compute_orchestrator import (
 )
 
 logger = logging.getLogger(__name__)
+
+# MC Dropout for uncertainty quantification
+if TF_AVAILABLE and layers is not None:
+    class MCDropout(layers.Dropout):
+        """Monte Carlo Dropout - keeps dropout active during inference for uncertainty estimation"""
+        def call(self, inputs, training=None):
+            return super().call(inputs, training=True)
+else:
+    MCDropout = None
+
+def mc_dropout_predict(model, X, n_samples=50):
+    """
+    Run multiple forward passes with dropout for uncertainty quantification.
+    
+    Args:
+        model: Trained Keras model with Dropout layers
+        X: Input data for prediction
+        n_samples: Number of Monte Carlo samples
+        
+    Returns:
+        tuple: (mean predictions, std predictions, all samples)
+    """
+    preds = np.array([model(X, training=True).numpy() for _ in range(n_samples)])
+    return preds.mean(axis=0), preds.std(axis=0), preds
+
+
+def get_optimal_batch_size(data_size, gpu_memory_gb=128, is_dgx_spark=None):
+    """
+    Calculate optimal batch size for DGX Spark GB10 with 128GB unified memory.
+    
+    Args:
+        data_size: Number of training samples
+        gpu_memory_gb: Available GPU memory (default 128GB for DGX Spark)
+        is_dgx_spark: Whether running on DGX Spark (auto-detected if None)
+        
+    Returns:
+        Optimal batch size for the hardware
+    """
+    if is_dgx_spark is None:
+        try:
+            from utils.dgx_optimizer import IS_DGX_SPARK
+            is_dgx_spark = IS_DGX_SPARK
+        except ImportError:
+            is_dgx_spark = False
+    
+    if is_dgx_spark:
+        # DGX Spark with 128GB UMA can handle much larger batches
+        # Larger batches improve GPU utilization and training stability
+        if data_size > 10000:
+            return 256  # Large dataset
+        elif data_size > 1000:
+            return 128  # Medium dataset
+        else:
+            return 64   # Small dataset
+    else:
+        # Standard GPU or CPU - use conservative batch sizes
+        if data_size > 10000:
+            return 64
+        elif data_size > 1000:
+            return 32
+        else:
+            return 16
 
 def get_xgboost_device():
     """
@@ -61,8 +123,11 @@ class ModelTrainer:
     - Remote GPU compute offloading support
     """
     
-    def __init__(self):
-        self.scaler = MinMaxScaler()
+    def __init__(self, use_standard_scaler=True):
+        # StandardScaler works better for LSTM/neural networks (zero mean, unit variance)
+        # MinMaxScaler available as fallback for specific use cases
+        self.scaler = StandardScaler() if use_standard_scaler else MinMaxScaler()
+        self.use_standard_scaler = use_standard_scaler
         self.model_type = 'lstm'
         self._configure_dgx_spark_optimizations()
         self._setup_remote_compute()
@@ -157,7 +222,13 @@ class ModelTrainer:
     def build_model(self, config, input_shape):
         model_type = config.get('model_type', 'lstm')
         
-        if model_type == 'gru':
+        if model_type == 'conv1d_lstm_mc':
+            # Advanced Conv1D + LSTM with MC Dropout and BatchNormalization
+            # Optimized for DGX Spark with uncertainty quantification
+            model = self._build_conv1d_lstm_mc_model(input_shape, config)
+            return model
+        
+        elif model_type == 'gru':
             model = keras.Sequential([
                 layers.Conv1D(filters=64, kernel_size=3, activation='relu', input_shape=input_shape),
                 layers.MaxPooling1D(pool_size=2),
@@ -214,6 +285,59 @@ class ModelTrainer:
         model.compile(
             optimizer=optimizer,
             loss=loss,
+            metrics=['mae']
+        )
+        
+        return model
+    
+    def _build_conv1d_lstm_mc_model(self, input_shape, config):
+        """
+        Build Conv1D + LSTM model with MC Dropout for DGX Spark.
+        
+        Features:
+        - Conv1D feature extraction with BatchNormalization
+        - MCDropout for uncertainty quantification during inference
+        - Optimized for mixed precision training on Grace Blackwell
+        
+        Args:
+            input_shape: Input tensor shape (timesteps, features)
+            config: Model configuration dict
+            
+        Returns:
+            Compiled Keras model
+        """
+        dropout_rate = config.get('dropout_rate', 0.2)
+        lstm_units_1 = config.get('lstm_units_1', 128)
+        lstm_units_2 = config.get('lstm_units_2', 64)
+        learning_rate = config.get('learning_rate', 0.001)
+        
+        # Use MCDropout if available, otherwise fall back to regular Dropout
+        DropoutLayer = MCDropout if MCDropout is not None else layers.Dropout
+        
+        model = keras.Sequential([
+            # Conv1D feature extraction
+            layers.Conv1D(64, 3, activation='relu', padding='same', input_shape=input_shape),
+            layers.BatchNormalization(),
+            DropoutLayer(dropout_rate),
+            
+            # First LSTM layer
+            layers.LSTM(lstm_units_1, return_sequences=True),
+            layers.BatchNormalization(),
+            DropoutLayer(dropout_rate),
+            
+            # Second LSTM layer
+            layers.LSTM(lstm_units_2),
+            layers.BatchNormalization(),
+            DropoutLayer(dropout_rate),
+            
+            # Dense layers
+            layers.Dense(32, activation='relu'),
+            layers.Dense(1, dtype='float32')  # Output always float32 for mixed precision
+        ])
+        
+        model.compile(
+            optimizer=keras.optimizers.Adam(learning_rate=learning_rate),
+            loss='mse',
             metrics=['mae']
         )
         
@@ -312,13 +436,38 @@ class ModelTrainer:
             
             scaler_params = result.get('scaler_params', {})
             if scaler_params:
-                self.scaler.data_min_ = np.array(scaler_params.get('data_min', [0]))
-                self.scaler.data_max_ = np.array(scaler_params.get('data_max', [1]))
-                self.scaler.scale_ = np.array(scaler_params.get('scale', [1]))
-                self.scaler.min_ = np.array(scaler_params.get('min', [0]))
-                self.scaler.n_features_in_ = 1
-                self.scaler.feature_range = (0, 1)
-                logger.info("Scaler reconstructed from remote training params")
+                # Check which type of scaler we have and what params are available
+                if self.use_standard_scaler:
+                    # StandardScaler needs mean_ and scale_ (and var_ = scale_^2)
+                    if 'mean' in scaler_params and 'scale' in scaler_params:
+                        scale_arr = np.array(scaler_params.get('scale', [1]))
+                        self.scaler.mean_ = np.array(scaler_params.get('mean', [0]))
+                        self.scaler.scale_ = scale_arr
+                        # var_ must be scale_^2 for StandardScaler consistency
+                        self.scaler.var_ = np.array(scaler_params.get('var', np.square(scale_arr)))
+                        self.scaler.n_features_in_ = 1
+                        self.scaler.n_samples_seen_ = scaler_params.get('n_samples_seen', 1)
+                        logger.info("StandardScaler reconstructed from remote training params")
+                    else:
+                        # Remote server sent MinMaxScaler params - fallback to MinMaxScaler
+                        logger.warning("Remote sent MinMaxScaler params, creating MinMaxScaler for compatibility")
+                        self.scaler = MinMaxScaler()
+                        self.use_standard_scaler = False  # Update flag to match actual scaler
+                        self.scaler.data_min_ = np.array(scaler_params.get('data_min', [0]))
+                        self.scaler.data_max_ = np.array(scaler_params.get('data_max', [1]))
+                        self.scaler.scale_ = np.array(scaler_params.get('scale', [1]))
+                        self.scaler.min_ = np.array(scaler_params.get('min', [0]))
+                        self.scaler.n_features_in_ = 1
+                        self.scaler.feature_range = (0, 1)
+                else:
+                    # MinMaxScaler needs data_min_, data_max_, scale_, min_
+                    self.scaler.data_min_ = np.array(scaler_params.get('data_min', [0]))
+                    self.scaler.data_max_ = np.array(scaler_params.get('data_max', [1]))
+                    self.scaler.scale_ = np.array(scaler_params.get('scale', [1]))
+                    self.scaler.min_ = np.array(scaler_params.get('min', [0]))
+                    self.scaler.n_features_in_ = 1
+                    self.scaler.feature_range = (0, 1)
+                    logger.info("MinMaxScaler reconstructed from remote training params")
             
             self._remote_scaler_params = scaler_params
             self._remote_model_weights = weights
@@ -341,14 +490,48 @@ class ModelTrainer:
                 status_text.text(f"Remote training failed, using local CPU...")
             return self._train_model_local(df, config, progress_bar, status_text)
     
+    def _compute_time_weights(self, n_samples, decay_factor=0.01):
+        """
+        Compute exponential time weights for training samples.
+        
+        More recent samples get higher weights, allowing the model to
+        prioritize learning from recent market patterns while still
+        benefiting from historical data.
+        
+        Args:
+            n_samples: Number of training samples
+            decay_factor: Controls decay rate (higher = more emphasis on recent)
+            
+        Returns:
+            numpy array of sample weights
+        """
+        # Exponential decay: weight = exp(-decay_factor * time_from_end)
+        # time_from_end goes from n_samples-1 (oldest) to 0 (newest)
+        time_indices = np.arange(n_samples)
+        time_from_end = n_samples - 1 - time_indices
+        weights = np.exp(-decay_factor * time_from_end)
+        
+        # Normalize so mean weight = 1 (preserves loss scale)
+        weights = weights / weights.mean()
+        
+        return weights
+    
     def _train_model_local(self, df, config, progress_bar=None, status_text=None):
-        """Train model locally."""
+        """Train model locally with optional time-weighted learning."""
         try:
             lookback = config.get('lookback', 60)
             epochs = config.get('epochs', 50)
             batch_size = config.get('batch_size', 32)
+            use_time_weights = config.get('use_time_weights', True)
+            time_decay = config.get('time_decay', 0.01)
             
             X_train, X_test, y_train, y_test = self.prepare_data(df, lookback)
+            
+            # Compute time weights for training samples
+            sample_weight = None
+            if use_time_weights:
+                sample_weight = self._compute_time_weights(len(y_train), time_decay)
+                logger.info(f"Using time-weighted training (decay={time_decay})")
             
             model = self.build_model(config, input_shape=(X_train.shape[1], 1))
             
@@ -383,6 +566,7 @@ class ModelTrainer:
                 epochs=epochs,
                 batch_size=batch_size,
                 validation_data=(X_test, y_test),
+                sample_weight=sample_weight,
                 callbacks=callbacks,
                 verbose=0
             )
