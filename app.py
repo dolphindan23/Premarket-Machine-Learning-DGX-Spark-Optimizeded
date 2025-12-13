@@ -838,18 +838,51 @@ with st.sidebar:
         
         st.caption(f"**Environment:** {orch.environment.replace('_', ' ').title()}")
         
-        gpu_url = os.environ.get('REMOTE_COMPUTE_URL', '')
-        gpu_token = os.environ.get('REMOTE_COMPUTE_TOKEN', '')
-        thor_url = os.environ.get('OLLAMA_THOR_URL', '')
-        gpuserv_ollama = os.environ.get('OLLAMA_GPU_SERV_URL', '')
+        # Check DGX Spark / Local GPU status
+        dgx_health = orch.check_backend_health(ComputeBackend.DGX_LOCAL)
+        dgx_available = dgx_health.get('available', False)
+        if dgx_available:
+            dgx_icon = "🟢"
+            dgx_text = "Active"
+        else:
+            dgx_icon = "⚪"
+            dgx_text = "Not detected"
+        st.caption(f"**Local GPU:** {dgx_icon} DGX Spark: {dgx_text}")
         
         st.markdown("**Remote Servers:**")
-        st.caption(f"{'✅' if gpu_url and gpu_token else '⚪'} GPU Server: {'Connected' if gpu_url and gpu_token else 'Not configured'}")
-        st.caption(f"{'✅' if thor_url else '⚪'} Vision Server: {'Connected' if thor_url else 'Not configured'}")
-        st.caption(f"{'✅' if gpuserv_ollama else '⚪'} LLM Server: {'Connected' if gpuserv_ollama else 'Not configured'}")
+        
+        # Check GPU Server health
+        gpu_health = orch.check_backend_health(ComputeBackend.GPU_SERVER)
+        gpu_available = gpu_health.get('available', False)
+        gpu_status = gpu_health.get('status', 'unknown')
+        if gpu_available:
+            gpu_icon = "🟢"
+            gpu_text = "Online"
+        elif gpu_status == 'not_configured':
+            gpu_icon = "⚪"
+            gpu_text = "Not configured"
+        else:
+            gpu_icon = "🔴"
+            gpu_text = "Offline"
+        st.caption(f"{gpu_icon} GPU Server: {gpu_text}")
+        
+        # Check Thor Jetson (Vision) health
+        thor_health = orch.check_backend_health(ComputeBackend.THOR_JETSON)
+        thor_available = thor_health.get('available', False)
+        thor_status = thor_health.get('status', 'unknown')
+        if thor_available:
+            thor_icon = "🟢"
+            thor_text = "Online"
+        elif thor_status == 'not_configured':
+            thor_icon = "⚪"
+            thor_text = "Not configured"
+        else:
+            thor_icon = "🔴"
+            thor_text = "Offline"
+        st.caption(f"{thor_icon} Thor Jetson: {thor_text}")
         
         st.markdown("---")
-        st.caption("Go to **Settings → Compute Backends** for health status.")
+        st.caption("Go to **Settings → Compute Backends** for details.")
     
     st.markdown("---")
     
