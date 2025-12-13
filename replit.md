@@ -193,6 +193,28 @@ Default routing when running on Replit:
 - Training/Predictions/Pattern Detection → GPU Server (gpuserv-compute.croptech.ai)
 - LLM Agents/Vision Analysis → Thor Jetson (ollama.croptech.ai)
 
+### Dual-GPU Batch Processing (December 2025)
+
+The batch worker supports parallel job distribution across multiple GPUs:
+
+**GPU Priority:**
+- **RTX 5060 Ti (GPU 0)**: Priority 1 - Primary GPU for training
+- **RTX A4500 (GPU 1)**: Priority 2 - Secondary GPU, used for parallel batches
+
+**Parallel Processing Logic:**
+- For 1-2 queued jobs: Uses best available GPU (5060 Ti preferred)
+- For 3+ queued jobs: Distributes across both GPUs using ThreadPoolExecutor
+- Jobs alternate between GPUs (e.g., jobs [0,1,2,3] → GPUs [0,1,0,1])
+
+**Key Methods:**
+- `compute_orchestrator.get_available_gpus()` - Returns GPUs ordered by priority with availability status
+- `compute_orchestrator.select_gpu_for_training()` - Returns best single GPU index
+- `compute_orchestrator.get_gpus_for_parallel_batch(job_count)` - Returns GPU index assignments for parallel processing
+
+**Remote Server GPU Selection:**
+- TrainRequest and PredictRequest accept `gpu_index` parameter
+- Server uses `tf.config.set_visible_devices()` to target specific GPU
+
 ### Settings UI
 
 Users can configure compute backends via **Settings → Compute Backends**:
