@@ -401,10 +401,13 @@ class OllamaClient:
         
         models_to_try = []
         
+        # Always try the primary model FIRST - this respects the agent's intended model
+        models_to_try.append(primary_model)
+        
+        # Add last_successful_model as FIRST FALLBACK (not before primary)
+        # This optimizes fallback by trying what worked recently
         if last_successful_model and last_successful_model != primary_model:
             models_to_try.append(last_successful_model)
-        
-        models_to_try.append(primary_model)
         
         for fallback in fallback_chain:
             if fallback not in models_to_try:
