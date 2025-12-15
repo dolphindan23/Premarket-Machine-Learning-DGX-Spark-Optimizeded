@@ -5894,28 +5894,20 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     options=[
                         ("lstm_prediction", "🧠 LSTM Price Prediction"),
                         ("technical_analysis", "📊 Technical Analysis"),
-                        ("agent_analysis", "🤖 AI Agent Analysis"),
+                        ("agent_quick", "⚡ Quick AI Analysis"),
+                        ("agent_debate", "🎭 Multi-Agent Debate"),
                     ],
                     default=[("lstm_prediction", "🧠 LSTM Price Prediction"), ("technical_analysis", "📊 Technical Analysis")],
                     format_func=lambda x: x[1],
                     help="Choose which analysis to run for each stock"
                 )
                 
-                has_agent_analysis = any(t[0] == 'agent_analysis' for t in analysis_types)
-                if has_agent_analysis:
-                    ai_analysis_mode = st.selectbox(
-                        "AI Agent Mode",
-                        options=["quick", "full"],
-                        index=0 if st.session_state.get('batch_ai_mode', 'quick') == 'quick' else 1,
-                        format_func=lambda x: "⚡ Quick Technical Analysis" if x == "quick" else "🎭 Multi-Agent Debate (slower, more thorough)",
-                        help="Quick = single LLM pass. Full = 8 agents debate and synthesize insights",
-                        key="batch_ai_mode_select"
-                    )
-                    st.session_state.batch_ai_mode = ai_analysis_mode
-                else:
-                    ai_analysis_mode = st.session_state.get('batch_ai_mode', 'quick')
+                has_quick = any(t[0] == 'agent_quick' for t in analysis_types)
+                has_debate = any(t[0] == 'agent_debate' for t in analysis_types)
+                if has_quick and has_debate:
+                    st.warning("Please select only one AI analysis type: Quick AI or Multi-Agent Debate (not both)")
                 
-                st.caption("💡 AI Agent Analysis uses local Ollama servers for market insights")
+                st.caption("💡 AI analysis uses local Ollama servers for market insights")
             
             with col_opt2:
                 data_source = st.selectbox(
@@ -5992,6 +5984,8 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     st.error("Please upload a CSV file for batch processing")
                 elif not analysis_types:
                     st.error("Please select at least one analysis type")
+                elif has_quick and has_debate:
+                    st.error("Please select only one AI analysis type (Quick AI or Multi-Agent Debate, not both)")
                 else:
                     symbols = []
                     csv_file_path = None
@@ -6043,8 +6037,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                             'forecast_days': forecast_days,
                             'epochs': epochs,
                             'model_type': ml_model_type[0],
-                            'n_estimators': n_estimators,
-                            'analysis_type': ai_analysis_mode
+                            'n_estimators': n_estimators
                         }
                         
                         try:
@@ -6183,7 +6176,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         for item in items:
                             item_status = item['status']
                             item_emoji = {'pending': '⏸️', 'queued': '⏳', 'running': '🔄', 'completed': '✅', 'failed': '❌', 'cancelled': '⏹️'}.get(item_status, '❓')
-                            task_display = {'lstm_prediction': '🧠 LSTM', 'technical_analysis': '📊 Tech', 'agent_analysis': '🤖 AI'}.get(item['task_type'], item['task_type'])
+                            task_display = {'lstm_prediction': '🧠 LSTM', 'technical_analysis': '📊 Tech', 'agent_analysis': '🤖 AI', 'agent_quick': '⚡ Quick AI', 'agent_debate': '🎭 Debate'}.get(item['task_type'], item['task_type'])
                             item_data.append({
                                 'Symbol': item['symbol'],
                                 'Task': task_display,
@@ -6246,8 +6239,8 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         with st.expander(f"📊 **{symbol}** - {len(symbol_results)} analysis results", expanded=False):
                             for result in symbol_results:
                                 task_type = result['task_type']
-                                task_emoji = {'lstm_prediction': '🧠', 'technical_analysis': '📊', 'agent_analysis': '🤖'}.get(task_type, '📋')
-                                task_name = {'lstm_prediction': 'LSTM Prediction', 'technical_analysis': 'Technical Analysis', 'agent_analysis': 'AI Agent Analysis'}.get(task_type, task_type)
+                                task_emoji = {'lstm_prediction': '🧠', 'technical_analysis': '📊', 'agent_analysis': '🤖', 'agent_quick': '⚡', 'agent_debate': '🎭'}.get(task_type, '📋')
+                                task_name = {'lstm_prediction': 'LSTM Prediction', 'technical_analysis': 'Technical Analysis', 'agent_analysis': 'AI Agent Analysis', 'agent_quick': 'Quick AI Analysis', 'agent_debate': 'Multi-Agent Debate'}.get(task_type, task_type)
                                 
                                 st.markdown(f"#### {task_emoji} {task_name}")
                                 st.caption(f"Generated: {result['created_at']}")

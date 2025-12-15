@@ -601,6 +601,12 @@ class BatchWorker:
             return self._run_lstm_prediction(symbol, df, merged_config, batch_id=batch_id, gpu_index=gpu_index)
         elif task_type == 'agent_analysis':
             return self._run_agent_analysis(symbol, df, merged_config)
+        elif task_type == 'agent_quick':
+            merged_config['analysis_type'] = 'quick'
+            return self._run_agent_analysis(symbol, df, merged_config)
+        elif task_type == 'agent_debate':
+            merged_config['analysis_type'] = 'full'
+            return self._run_agent_analysis(symbol, df, merged_config)
         elif task_type == 'technical_analysis':
             return self._run_technical_analysis(symbol, df, merged_config)
         else:
