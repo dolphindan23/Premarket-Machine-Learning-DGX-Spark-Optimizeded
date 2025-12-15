@@ -6240,6 +6240,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                     st.info(result['summary'])
                                 
                                 try:
+                                    import json
                                     report = json.loads(result.get('report_json', '{}'))
                                     
                                     if task_type == 'lstm_prediction':
