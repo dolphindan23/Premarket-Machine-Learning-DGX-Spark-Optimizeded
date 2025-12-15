@@ -2611,33 +2611,35 @@ elif st.session_state.active_tab == "🎯 Predictions":
             compute_col1, compute_col2 = st.columns([3, 1])
             with compute_col1:
                 status = orchestrator.get_all_backend_status()
-                capable_backends = [
-                    (b, c) for b, c in BACKEND_REGISTRY.items()
-                    if TaskType.TRAINING in c.capabilities and (status.get(b, {}).get("available", False) or c.is_local)
+                
+                simplified_options = [
+                    ("GPU Server (Remote)", ComputeBackend.GPU_SERVER),
+                    ("Local (DGX Spark)", ComputeBackend.DGX_LOCAL),
+                    ("Replit CPU (Fallback)", ComputeBackend.REPLIT_CPU),
                 ]
                 
-                if capable_backends:
-                    options = [c.name for _, c in capable_backends]
-                    backend_map = {c.name: b for b, c in capable_backends}
-                    
-                    current = orchestrator.get_task_overrides().get(TaskType.TRAINING)
-                    current_config = BACKEND_REGISTRY.get(current) if current else None
-                    current_name = current_config.name if current_config else options[0]
-                    default_idx = options.index(current_name) if current_name in options else 0
-                    
-                    selected_compute = st.selectbox(
-                        "🖥️ Compute Backend",
-                        options=options,
-                        index=default_idx,
-                        key="training_compute_backend",
-                        help="Choose where to run model training"
-                    )
-                    
-                    if selected_compute and backend_map.get(selected_compute):
-                        orchestrator.set_task_override(TaskType.TRAINING, backend_map[selected_compute])
-                else:
-                    st.warning("No compute backends available")
-                    selected_compute = "Local CPU"
+                options = [name for name, _ in simplified_options]
+                backend_map = {name: backend for name, backend in simplified_options}
+                
+                current = orchestrator.get_task_overrides().get(TaskType.TRAINING)
+                default_idx = 0
+                if current == ComputeBackend.GPU_SERVER or current in (ComputeBackend.GPU_5060TI, ComputeBackend.GPU_A4500):
+                    default_idx = 0
+                elif current == ComputeBackend.DGX_LOCAL:
+                    default_idx = 1
+                elif current == ComputeBackend.REPLIT_CPU:
+                    default_idx = 2
+                
+                selected_compute = st.selectbox(
+                    "🖥️ Compute Backend",
+                    options=options,
+                    index=default_idx,
+                    key="training_compute_backend",
+                    help="Choose where to run model training"
+                )
+                
+                if selected_compute and backend_map.get(selected_compute):
+                    orchestrator.set_task_override(TaskType.TRAINING, backend_map[selected_compute])
             
             with compute_col2:
                 selected_backend = orchestrator.get_backend_for_task(TaskType.TRAINING)
