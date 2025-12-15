@@ -313,4 +313,11 @@ def render_remote_compute_status():
             st.write("Set `REMOTE_COMPUTE_URL` and `REMOTE_COMPUTE_TOKEN` to enable.")
         else:
             st.error("❌ Unreachable")
-            st.write(f"Error: {health.get('detail', 'Unknown')}")
+            detail = health.get('detail', 'Unknown')
+            # Check if detail is HTML (Cloudflare error page) and show clean message
+            if detail and ('<html' in str(detail).lower() or '<!doctype' in str(detail).lower()):
+                st.write("Server is offline or tunnel is down")
+            else:
+                # Truncate long error messages
+                detail_str = str(detail)[:100] + "..." if len(str(detail)) > 100 else str(detail)
+                st.write(f"Error: {detail_str}")
