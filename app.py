@@ -5900,6 +5900,21 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     format_func=lambda x: x[1],
                     help="Choose which analysis to run for each stock"
                 )
+                
+                has_agent_analysis = any(t[0] == 'agent_analysis' for t in analysis_types)
+                if has_agent_analysis:
+                    ai_analysis_mode = st.selectbox(
+                        "AI Agent Mode",
+                        options=["quick", "full"],
+                        index=0 if st.session_state.get('batch_ai_mode', 'quick') == 'quick' else 1,
+                        format_func=lambda x: "⚡ Quick Technical Analysis" if x == "quick" else "🎭 Multi-Agent Debate (slower, more thorough)",
+                        help="Quick = single LLM pass. Full = 8 agents debate and synthesize insights",
+                        key="batch_ai_mode_select"
+                    )
+                    st.session_state.batch_ai_mode = ai_analysis_mode
+                else:
+                    ai_analysis_mode = st.session_state.get('batch_ai_mode', 'quick')
+                
                 st.caption("💡 AI Agent Analysis uses local Ollama servers for market insights")
             
             with col_opt2:
@@ -6028,7 +6043,8 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                             'forecast_days': forecast_days,
                             'epochs': epochs,
                             'model_type': ml_model_type[0],
-                            'n_estimators': n_estimators
+                            'n_estimators': n_estimators,
+                            'analysis_type': ai_analysis_mode
                         }
                         
                         try:
