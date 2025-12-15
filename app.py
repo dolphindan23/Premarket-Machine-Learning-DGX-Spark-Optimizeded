@@ -6088,7 +6088,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
     elif st.session_state.batch_subtab == "📊 Queue Monitor":
         st.subheader("Batch Job Queue Monitor")
         
-        col_refresh, col_auto, col_stats = st.columns([1, 1, 2])
+        col_refresh, col_auto, col_stop, col_stats = st.columns([1, 1, 1, 2])
         with col_refresh:
             if st.button("🔄 Refresh", use_container_width=True):
                 st.rerun()
@@ -6096,6 +6096,15 @@ elif st.session_state.active_tab == "📦 Batch Lab":
         with col_auto:
             auto_refresh = st.checkbox("Auto-refresh (10s)", value=st.session_state.get('batch_auto_refresh', False), key='batch_auto_refresh_toggle')
             st.session_state.batch_auto_refresh = auto_refresh
+        
+        with col_stop:
+            if st.button("🛑 Emergency Stop", use_container_width=True, type="primary"):
+                cancelled_count = BatchJobRepository.cancel_all_active_jobs()
+                st.session_state.batch_auto_refresh = False
+                if 'batch_auto_refresh_toggle' in st.session_state:
+                    del st.session_state['batch_auto_refresh_toggle']
+                st.success(f"Stopped {cancelled_count} active jobs")
+                st.rerun()
         
         with col_stats:
             stats = BatchJobRepository.get_queue_stats()

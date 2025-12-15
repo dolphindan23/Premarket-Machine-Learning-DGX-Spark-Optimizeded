@@ -515,12 +515,47 @@ class BatchWorker:
                     run_parallel=run_parallel
                 )
             
+            result_dict = result.to_dict() if hasattr(result, 'to_dict') else result
+            
+            summary_parts = []
+            
+            if hasattr(result, 'final_decision') and result.final_decision:
+                decision = result.final_decision
+                action_emoji = {'BUY': '🟢', 'SELL': '🔴', 'HOLD': '🟡'}.get(decision.action.upper(), '⚪')
+                summary_parts.append(f"{action_emoji} **{decision.action.upper()}** (Confidence: {decision.confidence:.0%})")
+                if decision.rationale:
+                    summary_parts.append(f"📋 {decision.rationale[:200]}...")
+                if decision.risk_approved:
+                    summary_parts.append("✅ Risk Approved")
+                else:
+                    summary_parts.append(f"⚠️ Risk Notes: {decision.risk_notes[:100]}..." if decision.risk_notes else "⚠️ Pending Risk Review")
+            
+            if hasattr(result, 'analyst_reports') and result.analyst_reports:
+                summary_parts.append(f"\n**Analyst Reports:** {len(result.analyst_reports)} agents contributed")
+                for report in result.analyst_reports[:2]:
+                    if hasattr(report, 'recommendation') and report.recommendation:
+                        summary_parts.append(f"• {report.agent_name}: {report.recommendation}")
+            
+            if hasattr(result, 'bull_reports') and result.bull_reports:
+                for report in result.bull_reports[:1]:
+                    if hasattr(report, 'key_points') and report.key_points:
+                        summary_parts.append(f"\n🐂 **Bull Case:** {report.key_points[0][:100]}...")
+            
+            if hasattr(result, 'bear_reports') and result.bear_reports:
+                for report in result.bear_reports[:1]:
+                    if hasattr(report, 'key_points') and report.key_points:
+                        summary_parts.append(f"\n🐻 **Bear Case:** {report.key_points[0][:100]}...")
+            
+            summary = "\n".join(summary_parts) if summary_parts else "Analysis complete"
+            
             return {
                 'symbol': symbol,
                 'task_type': 'agent_analysis',
                 'timestamp': datetime.now().isoformat(),
                 'analysis_type': analysis_type,
-                'result': result
+                'result': result_dict,
+                'summary': summary,
+                'total_latency_ms': result.total_latency_ms if hasattr(result, 'total_latency_ms') else None
             }
         except Exception as e:
             logger.error(f"Agent analysis failed for {symbol}: {e}")

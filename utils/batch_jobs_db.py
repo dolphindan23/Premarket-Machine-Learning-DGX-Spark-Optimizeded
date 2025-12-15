@@ -364,6 +364,26 @@ class BatchJobRepository:
             return cursor.rowcount > 0
     
     @staticmethod
+    def cancel_all_active_jobs() -> int:
+        """Emergency stop - cancel all queued and running jobs."""
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            
+            cursor.execute("""
+                UPDATE batch_job_items SET status = 'cancelled'
+                WHERE status IN ('pending', 'queued', 'running')
+            """)
+            cancelled_items = cursor.rowcount
+            
+            cursor.execute("""
+                UPDATE batch_jobs SET status = 'cancelled', completed_at = CURRENT_TIMESTAMP
+                WHERE status IN ('draft', 'queued', 'running')
+            """)
+            
+            conn.commit()
+            return cancelled_items
+    
+    @staticmethod
     def get_queue_stats() -> Dict:
         with get_connection() as conn:
             cursor = conn.cursor()
