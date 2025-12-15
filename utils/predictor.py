@@ -2,6 +2,9 @@ import pandas as pd
 import numpy as np
 import plotly.graph_objects as go
 from sklearn.preprocessing import MinMaxScaler, StandardScaler
+import logging
+
+logger = logging.getLogger(__name__)
 
 # Import MC Dropout utilities for uncertainty quantification
 try:
@@ -9,6 +12,17 @@ try:
 except ImportError:
     mc_dropout_predict = None
     MCDropout = None
+
+# Import compute orchestrator for backend selection
+try:
+    from utils.compute_orchestrator import get_orchestrator, TaskType, should_use_remote, ComputeBackend, BACKEND_REGISTRY
+    from utils.remote_compute_client import get_remote_compute_client
+    ORCHESTRATOR_AVAILABLE = True
+except ImportError:
+    ORCHESTRATOR_AVAILABLE = False
+    get_orchestrator = None
+    TaskType = None
+    should_use_remote = None
 
 
 def _is_standard_scaler(scaler):
@@ -50,8 +64,149 @@ def _convert_uncertainty_to_price(pred_std, scaler):
 class StockPredictor:
     def __init__(self):
         self.scaler = MinMaxScaler()
+        self._setup_remote_compute()
+    
+    def _setup_remote_compute(self):
+        """Setup remote compute client for GPU offloading."""
+        try:
+            if ORCHESTRATOR_AVAILABLE:
+                self.remote_client = get_remote_compute_client()
+                self.orchestrator = get_orchestrator()
+            else:
+                self.remote_client = None
+                self.orchestrator = None
+        except Exception as e:
+            logger.warning(f"Remote compute setup failed: {e}")
+            self.remote_client = None
+            self.orchestrator = None
+    
+    def get_current_backend_info(self):
+        """Get info about the currently selected prediction backend."""
+        if not ORCHESTRATOR_AVAILABLE or not self.orchestrator:
+            return {"name": "Local CPU", "backend": None, "is_remote": False}
+        
+        try:
+            backend = self.orchestrator.get_backend_for_task(TaskType.PREDICTION)
+            config = BACKEND_REGISTRY.get(backend)
+            name = config.name if config else "Unknown"
+            is_remote = backend in (ComputeBackend.GPU_SERVER, ComputeBackend.GPU_5060TI, ComputeBackend.GPU_A4500)
+            return {"name": name, "backend": backend, "is_remote": is_remote}
+        except Exception:
+            return {"name": "Local CPU", "backend": None, "is_remote": False}
+    
+    def _should_use_remote_prediction(self):
+        """Check if predictions should be routed to remote GPU."""
+        if not ORCHESTRATOR_AVAILABLE:
+            return False
+        try:
+            orchestrator = get_orchestrator()
+            return should_use_remote(TaskType.PREDICTION)
+        except Exception:
+            return False
     
     def predict(self, model, df, config, scaler=None, days_ahead=1, mc_samples=30, progress_callback=None):
+        """Run predictions using the trained model. Routes to remote GPU if selected."""
+        use_remote = self._should_use_remote_prediction()
+        
+        if use_remote:
+            try:
+                client = get_remote_compute_client() if ORCHESTRATOR_AVAILABLE else None
+                if client and client.is_available() and hasattr(model, 'to_json'):
+                    return self._predict_remote(model, df, config, scaler, days_ahead, mc_samples, progress_callback)
+            except Exception as e:
+                logger.warning(f"Remote prediction failed, falling back to local: {e}")
+        
+        return self._predict_local(model, df, config, scaler, days_ahead, mc_samples, progress_callback)
+    
+    def _predict_remote(self, model, df, config, scaler, days_ahead, mc_samples, progress_callback):
+        """Run predictions on remote GPU server."""
+        client = get_remote_compute_client()
+        
+        if scaler is None:
+            scaler = MinMaxScaler()
+            data = df[['close']].values
+            scaler.fit(data)
+        
+        model_config_json = model.to_json()
+        model_weights = [w.tolist() for w in model.get_weights()]
+        
+        scaler_params = {
+            "data_min": scaler.data_min_.tolist() if hasattr(scaler, 'data_min_') else [0],
+            "data_max": scaler.data_max_.tolist() if hasattr(scaler, 'data_max_') else [1],
+            "scale": scaler.scale_.tolist() if hasattr(scaler, 'scale_') else [1],
+            "min": scaler.min_.tolist() if hasattr(scaler, 'min_') else [0]
+        }
+        
+        df_clean = df.copy()
+        if 'date' in df_clean.columns:
+            df_clean['Date'] = df_clean['date'].astype(str)
+        elif 'Date' in df_clean.columns:
+            df_clean['Date'] = df_clean['Date'].astype(str)
+        
+        if 'close' in df_clean.columns:
+            df_clean['Close'] = df_clean['close']
+        
+        data_records = df_clean.to_dict('records')
+        
+        if progress_callback:
+            progress_callback(10)
+        
+        result = client.predict(
+            data=data_records,
+            model_config_json=model_config_json,
+            scaler_params=scaler_params,
+            days_ahead=days_ahead,
+            monte_carlo_runs=mc_samples,
+            model_weights=model_weights
+        )
+        
+        if progress_callback:
+            progress_callback(100)
+        
+        predictions = result.get('predictions', [])
+        prediction_dates = result.get('prediction_dates', [])
+        confidence = result.get('confidence_intervals', {})
+        upper_95 = confidence.get('upper_95', predictions)
+        lower_95 = confidence.get('lower_95', predictions)
+        
+        uncertainties = [(u - l) / 3.92 for u, l in zip(upper_95, lower_95)]
+        
+        results_df = pd.DataFrame({
+            'date': prediction_dates,
+            'predicted_price': predictions,
+            'uncertainty': uncertainties,
+            'upper_95': upper_95,
+            'lower_95': lower_95
+        })
+        
+        last_price = result.get('last_known_price', predictions[0] if predictions else 0)
+        prob_up = []
+        signals = []
+        for pred, unc in zip(predictions, uncertainties):
+            change_pct = (pred - last_price) / last_price if last_price else 0
+            prob = 0.5 + change_pct * 10
+            prob = max(0.05, min(0.95, prob))
+            prob_up.append(prob)
+            if prob > 0.6:
+                signals.append('BUY')
+            elif prob < 0.4:
+                signals.append('SELL')
+            else:
+                signals.append('HOLD')
+            last_price = pred
+        
+        results_df['prob_up'] = prob_up
+        results_df['signal'] = signals
+        
+        return {
+            'success': True,
+            'predictions_df': results_df,
+            'metrics': {'remote': True, 'days_ahead': days_ahead},
+            'future_df': results_df
+        }
+    
+    def _predict_local(self, model, df, config, scaler=None, days_ahead=1, mc_samples=30, progress_callback=None):
+        """Run predictions locally."""
         try:
             lookback = config.get('lookback', 60)
             

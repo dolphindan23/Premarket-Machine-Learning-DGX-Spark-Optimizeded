@@ -2639,7 +2639,9 @@ elif st.session_state.active_tab == "🎯 Predictions":
                 )
                 
                 if selected_compute and backend_map.get(selected_compute):
-                    orchestrator.set_task_override(TaskType.TRAINING, backend_map[selected_compute])
+                    selected_backend = backend_map[selected_compute]
+                    orchestrator.set_task_override(TaskType.TRAINING, selected_backend)
+                    orchestrator.set_task_override(TaskType.PREDICTION, selected_backend)
             
             with compute_col2:
                 selected_backend = orchestrator.get_backend_for_task(TaskType.TRAINING)
@@ -2843,7 +2845,18 @@ elif st.session_state.active_tab == "🎯 Predictions":
         if is_premium_user(current_user) and 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
             df = st.session_state.cleaned_df
             
-            st.info("🖥️ Running predictions on DGX Spark (Local GPU/CPU)")
+            from utils.compute_orchestrator import get_orchestrator, ComputeBackend, TaskType, BACKEND_REGISTRY, should_use_remote
+            orchestrator = get_orchestrator()
+            pred_backend = orchestrator.get_backend_for_task(TaskType.PREDICTION)
+            pred_config = BACKEND_REGISTRY.get(pred_backend)
+            backend_name = pred_config.name if pred_config else "Local CPU"
+            is_remote = pred_backend in (ComputeBackend.GPU_SERVER, ComputeBackend.GPU_5060TI, ComputeBackend.GPU_A4500)
+            
+            if is_remote:
+                st.success(f"🖥️ Compute Backend: **{backend_name}**")
+                st.caption("Remote predictions for newly trained models; saved models run locally")
+            else:
+                st.info(f"🖥️ Compute Backend: **{backend_name}**")
             
             st.markdown("---")
             st.markdown("### ⚙️ Prediction Settings")
