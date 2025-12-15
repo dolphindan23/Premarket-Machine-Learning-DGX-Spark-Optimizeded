@@ -360,7 +360,9 @@ class ModelTrainer:
         raw_model_type = config.get('model_type', 'LSTM')
         normalized_type = self._normalize_model_type(raw_model_type)
         
-        if self.use_remote and normalized_type in ['LSTM', 'GRU', 'BiLSTM']:
+        use_remote_now = should_use_remote(TaskType.TRAINING) if self.remote_client and self.remote_client.is_configured else False
+        
+        if use_remote_now and normalized_type in ['LSTM', 'GRU', 'BiLSTM']:
             return self._train_model_remote(df, config, progress_bar, status_text)
         else:
             return self._train_model_local(df, config, progress_bar, status_text)
