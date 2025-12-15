@@ -537,7 +537,8 @@ class BatchWorker:
             from utils.advanced_analysis import StockAnalyzer
             analyzer = StockAnalyzer()
             
-            summary = analyzer.generate_summary(df)
+            analysis_list = analyzer.generate_market_analysis(df, symbol)
+            summary = "\n".join(analysis_list) if isinstance(analysis_list, list) else str(analysis_list)
             
             close_col = None
             for col in ['close', 'Close', 'adj_close', 'Adj Close']:

@@ -5894,12 +5894,13 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     options=[
                         ("lstm_prediction", "🧠 LSTM Price Prediction"),
                         ("technical_analysis", "📊 Technical Analysis"),
+                        ("agent_analysis", "🤖 AI Agent Analysis"),
                     ],
                     default=[("lstm_prediction", "🧠 LSTM Price Prediction"), ("technical_analysis", "📊 Technical Analysis")],
                     format_func=lambda x: x[1],
                     help="Choose which analysis to run for each stock"
                 )
-                st.caption("🚧 AI Agent Analysis temporarily disabled in batch mode")
+                st.caption("💡 AI Agent Analysis uses local Ollama servers for market insights")
             
             with col_opt2:
                 data_source = st.selectbox(
@@ -6078,10 +6079,14 @@ elif st.session_state.active_tab == "📦 Batch Lab":
     elif st.session_state.batch_subtab == "📊 Queue Monitor":
         st.subheader("Batch Job Queue Monitor")
         
-        col_refresh, col_stats = st.columns([1, 3])
+        col_refresh, col_auto, col_stats = st.columns([1, 1, 2])
         with col_refresh:
-            if st.button("🔄 Refresh", width='stretch'):
+            if st.button("🔄 Refresh", use_container_width=True):
                 st.rerun()
+        
+        with col_auto:
+            auto_refresh = st.checkbox("Auto-refresh (10s)", value=st.session_state.get('batch_auto_refresh', False), key='batch_auto_refresh_toggle')
+            st.session_state.batch_auto_refresh = auto_refresh
         
         with col_stats:
             stats = BatchJobRepository.get_queue_stats()
@@ -6170,6 +6175,15 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                 'Error': item.get('error_message', '')[:50] if item.get('error_message') else ''
                             })
                         st.dataframe(item_data, width='stretch', hide_index=True)
+        
+        if st.session_state.get('batch_auto_refresh', False):
+            stats = BatchJobRepository.get_queue_stats()
+            if stats.get('running', 0) > 0 or stats.get('queued', 0) > 0:
+                import time as time_module
+                placeholder = st.empty()
+                placeholder.info("🔄 Auto-refreshing in 10 seconds...")
+                time_module.sleep(10)
+                st.rerun()
     
     elif st.session_state.batch_subtab == "📋 View Reports":
         st.subheader("Analysis Reports")
