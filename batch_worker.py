@@ -684,19 +684,10 @@ class BatchWorker:
         
         while self.running:
             try:
-                items = self._get_queued_batch_items(max_items=6)
+                # Process one job at a time (sequential) to avoid race conditions
+                item = BatchJobRepository.get_next_queued_item()
                 
-                if len(items) >= 3 and self._should_use_remote_training():
-                    logger.info(f"Found {len(items)} queued jobs - using parallel processing")
-                    results = self._process_jobs_parallel(items)
-                    
-                    successful = sum(1 for _, _, success in results if success)
-                    logger.info(f"Parallel batch complete: {successful}/{len(items)} succeeded")
-                    
-                    time.sleep(1)
-                    
-                elif items:
-                    item = items[0]
+                if item:
                     item_id = item['id']
                     symbol = item['symbol']
                     task_type = item['task_type']
