@@ -1,0 +1,178 @@
+Yep — Replit’s summary matches what you already have in PreMarketML: FastAPI exists (remote_compute_server.py), a batch queue exists (batch worker), Stripe + Postgres exist, and you already route compute through tunnels. 
+
+premarketml_replit
+
+Below is a detailed MVP task breakdown that turns your existing setup into the exact iOS → /analyze → job queue → TradingAgents → results flow (with credits + polling + optional streaming).
+
+MVP build plan (ordered so you can ship fast)
+Phase 1 — Database + credits ledger (foundation)
+
+Goal: every API call has a cost, and you can enforce it.
+
+Tables
+
+api_keys (or users + api_tokens): token hash, user_id, scopes, status
+
+credit_ledger: immutable entries (purchase, debit, refund, admin_grant)
+
+jobs: job status + metadata + cost + result pointer
+
+job_events (optional): streaming transcript/events for SSE
+
+Ledger logic
+
+balance = SUM(amount) per user
+
+reserve/debit credits at job submit time (or reserve then finalize)
+
+This fits your “PostgreSQL can store credit ledger and API usage” idea.
+
+Phase 2 — Auth / tokens for mobile (simple + strong)
+
+Goal: iOS can authenticate cleanly without Replit headers.
+
+Implement:
+
+POST /auth/token → returns JWT (short-lived) + refresh token OR just long-lived API key for MVP
+
+Middleware: checks JWT/API key, loads user_id, enforces scopes
+
+You already have dual auth patterns in-app (Replit Auth + email/pass fallback). For API, keep it token-only. 
+
+premarketml_replit
+
+Phase 3 — The Orchestrator endpoints (the real product)
+
+Goal: iOS submits ticker → gets a job id → polls/streams → receives structured JSON.
+
+Add endpoints (naming aligned with your Replit note):
+
+GET /credits/balance
+
+POST /credits/purchase (creates Stripe Checkout Session for credit pack)
+
+POST /agent/analyze
+
+validates ticker + mode
+
+checks/deducts credits
+
+builds “research packet” from your Kaggle store/cache (you already have Kaggle fetch + caching patterns). 
+
+premarketml_replit
+
+enqueues job into existing batch system
+
+returns { jobId, pollUrl, streamUrl }
+
+GET /job/{id} (polling)
+
+GET /job/{id}/stream (SSE transcript + status) optional MVP+
+
+Phase 4 — Job queue integration (reuse what you already built)
+
+Goal: minimal changes, maximum leverage.
+
+Extend your existing batch job schema to include:
+
+job_type = agent_analyze
+
+payload = {ticker, mode, packet, user_id}
+
+cost_credits
+
+In batch_worker.py add a handler:
+
+run_trading_agents(payload) (calls your existing TradingAgents service behind Cloudflare)
+
+Store:
+
+final result JSON into jobs.result_json
+
+transcript/events into job_events (if you’re doing SSE)
+
+This matches your “Batch queue system exists… handles async job processing” note.
+
+Phase 5 — TradingAgents adapter (the “bridge” module)
+
+Goal: one place to call your existing TradingAgents server cleanly.
+
+Create a small module, e.g. services/tradingagents_client.py:
+
+submit_run(ticker, packet, mode) -> run_id
+
+poll_run(run_id) -> status/result
+
+or stream_run(run_id) if your agent server supports it
+
+Because you already have tunnel-based services (remote compute + dual Ollama endpoints), this is the same pattern: authenticated HTTP calls to an internal hostname. 
+
+premarketml_replit
+
+Phase 6 — Stripe credit packs (MVP monetization)
+
+Goal: buy credits, add ledger entry, done.
+
+You already have Stripe integration patterns in utils/stripe_client.py for subscription verification. Reuse that style: verify server-side before granting credits. 
+
+premarketml_replit
+
+Implement:
+
+POST /credits/purchase → creates checkout session with {user_id, pack_id} in metadata
+
+POST /stripe/webhook:
+
+verify event signature
+
+on checkout.session.completed + paid → insert credit_ledger +N
+
+idempotency key = Stripe session id
+
+Credit pricing model (simple and works)
+
+Start with 2 modes (since you’re choosing “one repo for quickness”):
+
+Quick Analyze (short summary, fewer agent turns): 1–3 credits
+
+Debate (bull vs bear + risks + what-to-verify + transcript): 5–10 credits
+
+Optional add-on: “Include transcript” +2 credits (because it’s tokens)
+
+You can tune costs based on average runtime on your GPU/LLM stack.
+
+What I need from your codebase (no extra questions, just where to look)
+
+If you paste or upload these files, I can write the exact code edits as a patch-style plan:
+
+remote_compute_server.py (FastAPI patterns + auth header style)
+
+batch_worker.py / batch queue module
+
+DB models / migrations (or current schema)
+
+utils/stripe_client.py (so credit packs match your existing Stripe verification approach)
+
+If you want the fastest path
+
+Do polling only first:
+
+/agent/analyze → returns jobId
+
+/job/{id} → returns final JSON
+
+Then add /stream once the core is stable.
+
+If you upload those 3–4 files, I’ll produce:
+
+the Postgres tables + migration SQL
+
+the FastAPI routes
+
+the batch worker handler for agent_analyze
+
+the TradingAgents client adapter
+
+Stripe webhook + credit pack endpoints
+
+All tailored to your current “Cloudflare tunnel + existing TradingAgents server” setup.
