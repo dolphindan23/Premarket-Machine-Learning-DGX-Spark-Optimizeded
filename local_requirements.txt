@@ -19,6 +19,7 @@ plotly>=6.4.0
 psycopg2-binary>=2.9.11
 pydantic>=2.12.4
 PyJWT>=2.10.0
+python-dotenv>=1.0.0
 python-multipart>=0.0.20
 scikit-learn>=1.7.2
 streamlit>=1.51.0
