@@ -141,6 +141,23 @@ def init_api_tables():
             cur.execute("CREATE INDEX IF NOT EXISTS idx_api_jobs_status ON api_jobs(status)")
             cur.execute("CREATE INDEX IF NOT EXISTS idx_api_jobs_created ON api_jobs(created_at)")
             
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS analysis_cache (
+                    cache_key VARCHAR(128) PRIMARY KEY,
+                    ticker VARCHAR(20) NOT NULL,
+                    mode VARCHAR(30) NOT NULL,
+                    time_window VARCHAR(30),
+                    dataset_version VARCHAR(64),
+                    result_json TEXT NOT NULL,
+                    hit_count INTEGER DEFAULT 0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    expires_at TIMESTAMP NOT NULL
+                )
+            """)
+            
+            cur.execute("CREATE INDEX IF NOT EXISTS idx_analysis_cache_ticker ON analysis_cache(ticker)")
+            cur.execute("CREATE INDEX IF NOT EXISTS idx_analysis_cache_expires ON analysis_cache(expires_at)")
+            
             conn.commit()
             print("API tables initialized successfully")
             return True
@@ -590,6 +607,163 @@ class APIJobRepository:
         except Exception as e:
             print(f"Error listing jobs: {e}")
             return []
+        finally:
+            conn.close()
+
+
+class AnalysisCache:
+    """Repository for caching agent analysis results."""
+    
+    QUICK_TTL_HOURS = 12
+    DEBATE_TTL_HOURS = 48
+    
+    @staticmethod
+    def compute_cache_key(ticker: str, mode: str, time_window: str = None, dataset_version: str = None) -> str:
+        """Compute a deterministic cache key."""
+        key_parts = [
+            ticker.upper(),
+            mode,
+            time_window or 'default',
+            dataset_version or 'latest'
+        ]
+        key_str = ':'.join(key_parts)
+        return hashlib.sha256(key_str.encode()).hexdigest()[:64]
+    
+    @staticmethod
+    def get_cached(
+        ticker: str, 
+        mode: str, 
+        time_window: str = None,
+        dataset_version: str = None
+    ) -> Optional[Dict[str, Any]]:
+        """Get cached result if exists and not expired."""
+        import json
+        
+        conn = get_db_connection()
+        if not conn:
+            return None
+        
+        try:
+            cache_key = AnalysisCache.compute_cache_key(ticker, mode, time_window, dataset_version)
+            
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute("""
+                    SELECT result_json, hit_count, created_at
+                    FROM analysis_cache
+                    WHERE cache_key = %s AND expires_at > CURRENT_TIMESTAMP
+                """, (cache_key,))
+                
+                result = cur.fetchone()
+                
+                if result:
+                    cur.execute("""
+                        UPDATE analysis_cache 
+                        SET hit_count = hit_count + 1
+                        WHERE cache_key = %s
+                    """, (cache_key,))
+                    conn.commit()
+                    
+                    return {
+                        'result': json.loads(result['result_json']),
+                        'hit_count': result['hit_count'] + 1,
+                        'cached_at': result['created_at'].isoformat() if result['created_at'] else None,
+                        'from_cache': True
+                    }
+                
+                return None
+        except Exception as e:
+            print(f"Error getting cached result: {e}")
+            return None
+        finally:
+            conn.close()
+    
+    @staticmethod
+    def set_cached(
+        ticker: str,
+        mode: str,
+        result: Dict[str, Any],
+        time_window: str = None,
+        dataset_version: str = None
+    ) -> bool:
+        """Cache an analysis result with TTL based on mode."""
+        import json
+        
+        conn = get_db_connection()
+        if not conn:
+            return False
+        
+        try:
+            cache_key = AnalysisCache.compute_cache_key(ticker, mode, time_window, dataset_version)
+            result_json = json.dumps(result)
+            
+            ttl_hours = AnalysisCache.QUICK_TTL_HOURS if mode == 'quick' else AnalysisCache.DEBATE_TTL_HOURS
+            expires_at = datetime.utcnow() + timedelta(hours=ttl_hours)
+            
+            with conn.cursor() as cur:
+                cur.execute("""
+                    INSERT INTO analysis_cache 
+                    (cache_key, ticker, mode, time_window, dataset_version, result_json, expires_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (cache_key) DO UPDATE SET
+                        result_json = EXCLUDED.result_json,
+                        hit_count = 0,
+                        created_at = CURRENT_TIMESTAMP,
+                        expires_at = EXCLUDED.expires_at
+                """, (cache_key, ticker.upper(), mode, time_window, dataset_version, result_json, expires_at))
+                
+                conn.commit()
+                return True
+        except Exception as e:
+            print(f"Error caching result: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
+    
+    @staticmethod
+    def invalidate(ticker: str = None, mode: str = None) -> int:
+        """Invalidate cached results. Returns count of rows deleted."""
+        conn = get_db_connection()
+        if not conn:
+            return 0
+        
+        try:
+            with conn.cursor() as cur:
+                if ticker and mode:
+                    cur.execute("""
+                        DELETE FROM analysis_cache 
+                        WHERE ticker = %s AND mode = %s
+                    """, (ticker.upper(), mode))
+                elif ticker:
+                    cur.execute("""
+                        DELETE FROM analysis_cache WHERE ticker = %s
+                    """, (ticker.upper(),))
+                else:
+                    cur.execute("DELETE FROM analysis_cache WHERE expires_at < CURRENT_TIMESTAMP")
+                
+                conn.commit()
+                return cur.rowcount
+        except Exception as e:
+            print(f"Error invalidating cache: {e}")
+            return 0
+        finally:
+            conn.close()
+    
+    @staticmethod
+    def cleanup_expired() -> int:
+        """Remove expired cache entries. Returns count of rows deleted."""
+        conn = get_db_connection()
+        if not conn:
+            return 0
+        
+        try:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM analysis_cache WHERE expires_at < CURRENT_TIMESTAMP")
+                conn.commit()
+                return cur.rowcount
+        except Exception as e:
+            print(f"Error cleaning up cache: {e}")
+            return 0
         finally:
             conn.close()
 

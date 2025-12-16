@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from api.db import (
-    APITokenRepository, CreditLedger, APIJobRepository,
+    APITokenRepository, CreditLedger, APIJobRepository, AnalysisCache,
     JobStatus, JobType, LedgerEntryType, CREDIT_COSTS,
     init_api_tables
 )
@@ -110,6 +110,7 @@ class PredictRequest(BaseModel):
 class AnalyzeRequest(BaseModel):
     symbol: str = Field(..., description="Stock ticker symbol")
     mode: str = Field(default="quick", description="Analysis mode: 'quick' (3 credits) or 'debate' (10 credits)")
+    skip_cache: bool = Field(default=False, description="Skip cache and force fresh analysis (still costs credits)")
 
 
 class JobSubmitResponse(BaseModel):
@@ -133,6 +134,17 @@ class JobStatusResponse(BaseModel):
     completed_at: Optional[datetime] = None
     result: Optional[Dict[str, Any]] = None
     error_message: Optional[str] = None
+
+
+class CachedAnalysisResponse(BaseModel):
+    status: str = "completed"
+    symbol: str
+    mode: str
+    result: Dict[str, Any]
+    from_cache: bool = True
+    cached_at: Optional[str] = None
+    hit_count: int
+    cost_credits: int = 0
 
 
 CREDIT_PACKAGES = [
@@ -520,13 +532,36 @@ async def submit_prediction(
     )
 
 
-@app.post("/agent/analyze", response_model=JobSubmitResponse)
+@app.post("/agent/analyze")
 async def submit_analysis(
     request: AnalyzeRequest,
     user: Dict = Depends(get_current_user)
 ):
-    """Submit an AI market analysis job. Deducts credits immediately."""
-    cost_key = 'agent_debate' if request.mode == 'debate' else 'agent_quick'
+    """Submit an AI market analysis job. Returns cached result if available (0 credits) or creates a new job.
+    
+    Cache behavior:
+    - Quick mode: cached for 12 hours
+    - Debate mode: cached for 48 hours
+    - Use skip_cache=true to force fresh analysis (costs credits)
+    """
+    symbol = request.symbol.upper()
+    mode = request.mode
+    
+    if not request.skip_cache:
+        cached = AnalysisCache.get_cached(ticker=symbol, mode=mode)
+        if cached:
+            logger.info(f"Cache hit for {symbol} ({mode}) - hit #{cached['hit_count']}")
+            return CachedAnalysisResponse(
+                symbol=symbol,
+                mode=mode,
+                result=cached['result'],
+                from_cache=True,
+                cached_at=cached['cached_at'],
+                hit_count=cached['hit_count'],
+                cost_credits=0
+            )
+    
+    cost_key = 'agent_debate' if mode == 'debate' else 'agent_quick'
     cost = CREDIT_COSTS.get(cost_key, 3)
     
     balance = CreditLedger.get_balance(user['user_id'])
@@ -539,11 +574,12 @@ async def submit_analysis(
     job = APIJobRepository.create_job(
         user_id=user['user_id'],
         job_type=JobType.AGENT_ANALYZE.value,
-        symbol=request.symbol.upper(),
-        mode=request.mode,
+        symbol=symbol,
+        mode=mode,
         cost_credits=cost,
         config={
-            'analysis_type': request.mode
+            'analysis_type': mode,
+            'skip_cache': request.skip_cache
         }
     )
     
@@ -554,13 +590,13 @@ async def submit_analysis(
         user_id=user['user_id'],
         amount=cost,
         job_id=job['id'],
-        description=f"AI Analysis: {request.symbol} ({request.mode})"
+        description=f"AI Analysis: {symbol} ({mode})"
     )
     
     if not debit:
         raise HTTPException(status_code=402, detail="Failed to debit credits")
     
-    estimated_time = 120 if request.mode == 'quick' else 300
+    estimated_time = 120 if mode == 'quick' else 300
     
     return JobSubmitResponse(
         job_id=job['id'],
