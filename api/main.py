@@ -1,0 +1,621 @@
+"""
+PreMarketML API Service
+FastAPI-based credit API for stock predictions and AI analysis.
+"""
+
+import os
+import sys
+import json
+import logging
+from typing import Optional, Dict, Any, List
+from datetime import datetime
+
+from fastapi import FastAPI, HTTPException, Depends, Header, Request, BackgroundTasks
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from api.db import (
+    APITokenRepository, CreditLedger, APIJobRepository,
+    JobStatus, JobType, LedgerEntryType, CREDIT_COSTS,
+    init_api_tables
+)
+from api.auth import create_jwt_token, verify_jwt_token, create_refresh_token, verify_refresh_token
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+app = FastAPI(
+    title="PreMarketML API",
+    description="Credit-based stock prediction and AI market analysis API",
+    version="1.0.0",
+    docs_url="/docs",
+    redoc_url="/redoc"
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class LoginResponse(BaseModel):
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+    expires_in: int = 86400
+    user: Dict[str, Any]
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: str
+
+
+class APIKeyCreateRequest(BaseModel):
+    name: str = "API Key"
+
+
+class APIKeyResponse(BaseModel):
+    id: int
+    token: str
+    name: str
+    created_at: datetime
+    expires_at: datetime
+    message: str = "Save this token - it won't be shown again"
+
+
+class CreditBalanceResponse(BaseModel):
+    balance: int
+    user_id: int
+
+
+class CreditHistoryResponse(BaseModel):
+    transactions: List[Dict[str, Any]]
+
+
+class CreditPackage(BaseModel):
+    id: str
+    name: str
+    credits: int
+    price_cents: int
+    popular: bool = False
+
+
+class PurchaseRequest(BaseModel):
+    package_id: str
+
+
+class PurchaseResponse(BaseModel):
+    checkout_url: str
+    session_id: str
+
+
+class PredictRequest(BaseModel):
+    symbol: str = Field(..., description="Stock ticker symbol (e.g., AAPL, NVDA)")
+    mode: str = Field(default="quick", description="Prediction mode: 'quick' (2 credits) or 'full' (5 credits)")
+    forecast_days: int = Field(default=5, ge=1, le=30, description="Days to forecast")
+    model_type: str = Field(default="lstm", description="Model type: lstm, gru, xgboost, random_forest")
+
+
+class AnalyzeRequest(BaseModel):
+    symbol: str = Field(..., description="Stock ticker symbol")
+    mode: str = Field(default="quick", description="Analysis mode: 'quick' (3 credits) or 'debate' (10 credits)")
+
+
+class JobSubmitResponse(BaseModel):
+    job_id: str
+    status: str
+    symbol: str
+    mode: str
+    cost_credits: int
+    poll_url: str
+    estimated_seconds: int
+
+
+class JobStatusResponse(BaseModel):
+    job_id: str
+    status: str
+    symbol: str
+    job_type: str
+    mode: str
+    cost_credits: int
+    created_at: datetime
+    completed_at: Optional[datetime] = None
+    result: Optional[Dict[str, Any]] = None
+    error_message: Optional[str] = None
+
+
+CREDIT_PACKAGES = [
+    CreditPackage(id="starter", name="Starter Pack", credits=50, price_cents=499),
+    CreditPackage(id="pro", name="Pro Pack", credits=200, price_cents=1499, popular=True),
+    CreditPackage(id="power", name="Power Pack", credits=500, price_cents=2999),
+    CreditPackage(id="enterprise", name="Enterprise Pack", credits=2000, price_cents=9999),
+]
+
+
+async def get_current_user(
+    authorization: Optional[str] = Header(None),
+    x_api_key: Optional[str] = Header(None, alias="X-API-Key")
+) -> Dict[str, Any]:
+    """Authenticate user via JWT token or API key."""
+    
+    if x_api_key and x_api_key.startswith("pmml_"):
+        user_info = APITokenRepository.validate_token(x_api_key)
+        if user_info:
+            return {
+                'user_id': user_info['user_id'],
+                'email': user_info['email'],
+                'tier': user_info['tier'],
+                'is_paid': user_info['is_paid'],
+                'auth_type': 'api_key'
+            }
+        raise HTTPException(status_code=401, detail="Invalid or expired API key")
+    
+    if authorization and authorization.startswith("Bearer "):
+        token = authorization[7:]
+        payload = verify_jwt_token(token)
+        if payload:
+            return {
+                'user_id': payload['user_id'],
+                'email': payload['email'],
+                'scopes': payload.get('scopes', []),
+                'auth_type': 'jwt'
+            }
+        raise HTTPException(status_code=401, detail="Invalid or expired JWT token")
+    
+    raise HTTPException(
+        status_code=401, 
+        detail="Authentication required. Provide 'Authorization: Bearer <token>' or 'X-API-Key: <key>' header"
+    )
+
+
+@app.get("/")
+async def root():
+    """API health check and info."""
+    return {
+        "service": "PreMarketML API",
+        "version": "1.0.0",
+        "status": "healthy",
+        "docs": "/docs",
+        "endpoints": {
+            "auth": "/auth/token",
+            "credits": "/credits/balance",
+            "predict": "/predict",
+            "analyze": "/agent/analyze",
+            "jobs": "/job/{job_id}"
+        }
+    }
+
+
+@app.get("/health")
+async def health_check():
+    """Health check endpoint."""
+    return {"status": "healthy", "timestamp": datetime.utcnow().isoformat()}
+
+
+@app.post("/auth/token", response_model=LoginResponse)
+async def login(request: LoginRequest):
+    """Authenticate with email/password and get JWT tokens."""
+    try:
+        from utils.auth import login_user
+        
+        result = login_user(request.email, request.password)
+        
+        if not result['success']:
+            raise HTTPException(status_code=401, detail=result['message'])
+        
+        user = result['user']
+        access_token = create_jwt_token(user['id'], user['email'])
+        refresh_token = create_refresh_token(user['id'])
+        
+        return LoginResponse(
+            access_token=access_token,
+            refresh_token=refresh_token,
+            user={
+                'id': user['id'],
+                'email': user['email'],
+                'tier': user.get('tier', 'free')
+            }
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Login error: {e}")
+        raise HTTPException(status_code=500, detail="Authentication service error")
+
+
+@app.post("/auth/refresh")
+async def refresh_token(request: RefreshRequest):
+    """Refresh an access token using a refresh token."""
+    payload = verify_refresh_token(request.refresh_token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired refresh token")
+    
+    try:
+        from utils.auth import get_user_by_id
+        
+        user = get_user_by_id(payload['user_id'])
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+        
+        access_token = create_jwt_token(user['id'], user['email'])
+        
+        return {
+            "access_token": access_token,
+            "token_type": "bearer",
+            "expires_in": 86400
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Refresh error: {e}")
+        raise HTTPException(status_code=500, detail="Token refresh failed")
+
+
+@app.post("/auth/api-key", response_model=APIKeyResponse)
+async def create_api_key(
+    request: APIKeyCreateRequest,
+    user: Dict = Depends(get_current_user)
+):
+    """Create a new API key for programmatic access."""
+    result = APITokenRepository.create_token(user['user_id'], request.name)
+    if not result:
+        raise HTTPException(status_code=500, detail="Failed to create API key")
+    
+    return APIKeyResponse(**result)
+
+
+@app.get("/auth/api-keys")
+async def list_api_keys(user: Dict = Depends(get_current_user)):
+    """List all API keys for the authenticated user."""
+    tokens = APITokenRepository.list_tokens(user['user_id'])
+    return {"api_keys": tokens}
+
+
+@app.delete("/auth/api-key/{key_id}")
+async def revoke_api_key(key_id: int, user: Dict = Depends(get_current_user)):
+    """Revoke an API key."""
+    success = APITokenRepository.revoke_token(key_id, user['user_id'])
+    if not success:
+        raise HTTPException(status_code=404, detail="API key not found")
+    return {"message": "API key revoked"}
+
+
+@app.get("/credits/balance", response_model=CreditBalanceResponse)
+async def get_credit_balance(user: Dict = Depends(get_current_user)):
+    """Get current credit balance."""
+    balance = CreditLedger.get_balance(user['user_id'])
+    return CreditBalanceResponse(balance=balance, user_id=user['user_id'])
+
+
+@app.get("/credits/history", response_model=CreditHistoryResponse)
+async def get_credit_history(
+    limit: int = 50,
+    user: Dict = Depends(get_current_user)
+):
+    """Get credit transaction history."""
+    transactions = CreditLedger.get_history(user['user_id'], limit)
+    return CreditHistoryResponse(transactions=transactions)
+
+
+@app.get("/credits/packages")
+async def get_credit_packages():
+    """Get available credit packages."""
+    return {"packages": [p.model_dump() for p in CREDIT_PACKAGES]}
+
+
+@app.get("/credits/pricing")
+async def get_pricing():
+    """Get credit costs for different operations."""
+    return {
+        "operations": {
+            "predict_quick": {"credits": CREDIT_COSTS['predict_quick'], "description": "Quick LSTM prediction (5-day forecast)"},
+            "predict_full": {"credits": CREDIT_COSTS['predict_full'], "description": "Full prediction with multiple models"},
+            "agent_quick": {"credits": CREDIT_COSTS['agent_quick'], "description": "Quick AI market analysis"},
+            "agent_debate": {"credits": CREDIT_COSTS['agent_debate'], "description": "Full bull vs bear debate with transcript"}
+        },
+        "packages": [p.model_dump() for p in CREDIT_PACKAGES]
+    }
+
+
+@app.post("/credits/purchase", response_model=PurchaseResponse)
+async def purchase_credits(
+    request: PurchaseRequest,
+    user: Dict = Depends(get_current_user)
+):
+    """Start a Stripe checkout session to purchase credits."""
+    package = next((p for p in CREDIT_PACKAGES if p.id == request.package_id), None)
+    if not package:
+        raise HTTPException(status_code=400, detail="Invalid package ID")
+    
+    try:
+        import stripe
+        from utils.stripe_client import init_stripe
+        
+        if not init_stripe():
+            raise HTTPException(status_code=503, detail="Payment service unavailable")
+        
+        base_url = os.environ.get('REPLIT_DEV_DOMAIN', 'localhost:5000')
+        if not base_url.startswith('http'):
+            base_url = f"https://{base_url}"
+        
+        session = stripe.checkout.Session.create(
+            payment_method_types=['card'],
+            line_items=[{
+                'price_data': {
+                    'currency': 'usd',
+                    'unit_amount': package.price_cents,
+                    'product_data': {
+                        'name': f"PreMarketML {package.name}",
+                        'description': f"{package.credits} API credits"
+                    }
+                },
+                'quantity': 1
+            }],
+            mode='payment',
+            success_url=f"{base_url}/api/credits/success?session_id={{CHECKOUT_SESSION_ID}}",
+            cancel_url=f"{base_url}/api/credits/cancel",
+            metadata={
+                'user_id': str(user['user_id']),
+                'package_id': package.id,
+                'credits': str(package.credits),
+                'type': 'credit_purchase'
+            }
+        )
+        
+        return PurchaseResponse(checkout_url=session.url, session_id=session.id)
+    except Exception as e:
+        logger.error(f"Stripe checkout error: {e}")
+        raise HTTPException(status_code=500, detail="Failed to create checkout session")
+
+
+@app.get("/credits/success")
+async def credits_success(session_id: str):
+    """Handle successful credit purchase callback."""
+    try:
+        import stripe
+        from utils.stripe_client import init_stripe
+        
+        init_stripe()
+        session = stripe.checkout.Session.retrieve(session_id)
+        
+        if session.payment_status != 'paid':
+            return JSONResponse({"status": "pending", "message": "Payment not yet confirmed"})
+        
+        user_id = int(session.metadata.get('user_id'))
+        credits = int(session.metadata.get('credits'))
+        package_id = session.metadata.get('package_id')
+        
+        result = CreditLedger.add_credits(
+            user_id=user_id,
+            amount=credits,
+            entry_type=LedgerEntryType.PURCHASE.value,
+            description=f"Purchased {package_id} pack",
+            stripe_session_id=session_id,
+            idempotency_key=f"purchase_{session_id}"
+        )
+        
+        if result:
+            new_balance = CreditLedger.get_balance(user_id)
+            return JSONResponse({
+                "status": "success",
+                "message": f"Added {credits} credits to your account",
+                "credits_added": credits,
+                "new_balance": new_balance
+            })
+        else:
+            return JSONResponse({"status": "already_processed", "message": "Credits already added"})
+    except Exception as e:
+        logger.error(f"Credits success error: {e}")
+        return JSONResponse({"status": "error", "message": "Failed to process payment"}, status_code=500)
+
+
+@app.post("/stripe/webhook")
+async def stripe_webhook(request: Request):
+    """Handle Stripe webhook events for credit purchases."""
+    try:
+        import stripe
+        from utils.stripe_client import init_stripe
+        
+        init_stripe()
+        payload = await request.body()
+        sig_header = request.headers.get('stripe-signature')
+        webhook_secret = os.environ.get('STRIPE_WEBHOOK_SECRET')
+        
+        if webhook_secret and sig_header:
+            try:
+                event = stripe.Webhook.construct_event(payload, sig_header, webhook_secret)
+            except stripe.error.SignatureVerificationError:
+                raise HTTPException(status_code=400, detail="Invalid signature")
+        else:
+            event = json.loads(payload)
+        
+        if event['type'] == 'checkout.session.completed':
+            session = event['data']['object']
+            
+            if session.get('metadata', {}).get('type') == 'credit_purchase':
+                if session['payment_status'] == 'paid':
+                    user_id = int(session['metadata']['user_id'])
+                    credits = int(session['metadata']['credits'])
+                    
+                    CreditLedger.add_credits(
+                        user_id=user_id,
+                        amount=credits,
+                        entry_type=LedgerEntryType.PURCHASE.value,
+                        description=f"Webhook: purchased {session['metadata']['package_id']} pack",
+                        stripe_session_id=session['id'],
+                        idempotency_key=f"webhook_{session['id']}"
+                    )
+                    logger.info(f"Added {credits} credits to user {user_id} via webhook")
+        
+        return {"received": True}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Webhook error: {e}")
+        return {"received": True, "error": str(e)}
+
+
+@app.post("/predict", response_model=JobSubmitResponse)
+async def submit_prediction(
+    request: PredictRequest,
+    user: Dict = Depends(get_current_user)
+):
+    """Submit a stock prediction job. Deducts credits immediately."""
+    cost_key = 'predict_full' if request.mode == 'full' else 'predict_quick'
+    cost = CREDIT_COSTS.get(cost_key, 2)
+    
+    balance = CreditLedger.get_balance(user['user_id'])
+    if balance < cost:
+        raise HTTPException(
+            status_code=402, 
+            detail=f"Insufficient credits. Required: {cost}, Available: {balance}"
+        )
+    
+    job = APIJobRepository.create_job(
+        user_id=user['user_id'],
+        job_type=JobType.PREDICT.value,
+        symbol=request.symbol.upper(),
+        mode=request.mode,
+        cost_credits=cost,
+        config={
+            'forecast_days': request.forecast_days,
+            'model_type': request.model_type
+        }
+    )
+    
+    if not job:
+        raise HTTPException(status_code=500, detail="Failed to create job")
+    
+    debit = CreditLedger.debit_credits(
+        user_id=user['user_id'],
+        amount=cost,
+        job_id=job['id'],
+        description=f"Prediction: {request.symbol} ({request.mode})"
+    )
+    
+    if not debit:
+        raise HTTPException(status_code=402, detail="Failed to debit credits")
+    
+    estimated_time = 60 if request.mode == 'quick' else 180
+    
+    return JobSubmitResponse(
+        job_id=job['id'],
+        status=job['status'],
+        symbol=job['symbol'],
+        mode=job['mode'],
+        cost_credits=cost,
+        poll_url=f"/job/{job['id']}",
+        estimated_seconds=estimated_time
+    )
+
+
+@app.post("/agent/analyze", response_model=JobSubmitResponse)
+async def submit_analysis(
+    request: AnalyzeRequest,
+    user: Dict = Depends(get_current_user)
+):
+    """Submit an AI market analysis job. Deducts credits immediately."""
+    cost_key = 'agent_debate' if request.mode == 'debate' else 'agent_quick'
+    cost = CREDIT_COSTS.get(cost_key, 3)
+    
+    balance = CreditLedger.get_balance(user['user_id'])
+    if balance < cost:
+        raise HTTPException(
+            status_code=402,
+            detail=f"Insufficient credits. Required: {cost}, Available: {balance}"
+        )
+    
+    job = APIJobRepository.create_job(
+        user_id=user['user_id'],
+        job_type=JobType.AGENT_ANALYZE.value,
+        symbol=request.symbol.upper(),
+        mode=request.mode,
+        cost_credits=cost,
+        config={
+            'analysis_type': request.mode
+        }
+    )
+    
+    if not job:
+        raise HTTPException(status_code=500, detail="Failed to create job")
+    
+    debit = CreditLedger.debit_credits(
+        user_id=user['user_id'],
+        amount=cost,
+        job_id=job['id'],
+        description=f"AI Analysis: {request.symbol} ({request.mode})"
+    )
+    
+    if not debit:
+        raise HTTPException(status_code=402, detail="Failed to debit credits")
+    
+    estimated_time = 120 if request.mode == 'quick' else 300
+    
+    return JobSubmitResponse(
+        job_id=job['id'],
+        status=job['status'],
+        symbol=job['symbol'],
+        mode=job['mode'],
+        cost_credits=cost,
+        poll_url=f"/job/{job['id']}",
+        estimated_seconds=estimated_time
+    )
+
+
+@app.get("/job/{job_id}", response_model=JobStatusResponse)
+async def get_job_status(
+    job_id: str,
+    user: Dict = Depends(get_current_user)
+):
+    """Get the status and results of a job."""
+    job = APIJobRepository.get_job(job_id, user['user_id'])
+    
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    
+    return JobStatusResponse(
+        job_id=job['id'],
+        status=job['status'],
+        symbol=job['symbol'],
+        job_type=job['job_type'],
+        mode=job['mode'],
+        cost_credits=job['cost_credits'],
+        created_at=job['created_at'],
+        completed_at=job.get('completed_at'),
+        result=job.get('result'),
+        error_message=job.get('error_message')
+    )
+
+
+@app.get("/jobs")
+async def list_jobs(
+    limit: int = 20,
+    user: Dict = Depends(get_current_user)
+):
+    """List recent jobs for the authenticated user."""
+    jobs = APIJobRepository.list_user_jobs(user['user_id'], limit)
+    return {"jobs": jobs}
+
+
+@app.on_event("startup")
+async def startup_event():
+    """Initialize API on startup."""
+    logger.info("Initializing PreMarketML API...")
+    init_api_tables()
+    logger.info("API ready")
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8001)
