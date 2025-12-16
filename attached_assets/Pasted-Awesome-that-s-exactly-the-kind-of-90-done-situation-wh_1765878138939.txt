@@ -1,0 +1,80 @@
+Awesome — that’s exactly the kind of “90% done” situation where you should move forward with iOS now, and only make a couple surgical backend improvements so you don’t get bitten later.
+
+Yes: start building the iOS app now
+
+Your API is stable enough: normalized schema v1, JWT/API key auth, credits + Stripe, polling flow, cache hits returning instantly. That’s everything you need to ship a v1 client.
+
+What to build first (MVP screens):
+
+Login → get JWT
+
+Credits → show balance + “Buy credits” (Stripe link/checkout)
+
+Analyze → ticker + mode (quick/debate) → submit → poll /job/{id}
+
+Results → render summary, bull/bear, risks, what-to-verify, confidence
+
+Polling tip: start at 2s interval for ~10s, then back off to 5s, then 10s (mobile-friendly).
+
+GPUs/models: don’t run “lots of small models” for the debate core
+
+Your Replit note is directionally right: hybrid is best. The nuance is:
+
+Best default: one strong reasoning model per “mode”
+
+Quick mode: one small/fast model (e.g., 7B–14B class)
+
+Debate mode: one medium/strong model (13B–34B class)
+
+Agents as “roles” can reuse the same model with different prompts. You don’t need a separate model per agent role.
+
+Where multiple small models do help
+
+Use them for cheap helpers:
+
+summarizer
+
+formatter / schema enforcer
+
+evidence extractor
+
+risk classifier
+
+But keep the core debate reasoning on a stronger model or you’ll get shallow/looping debates.
+
+With your RTX 5060 Ti 16GB + RTX A4500 20GB (typical)
+
+A sane “always-hot” layout is:
+
+GPU A: quick model kept warm
+
+GPU B: debate model kept warm
+Everything else runs opportunistically (or not at all) to avoid VRAM thrash.
+
+If you keep swapping many small models in/out, you’ll lose time to reloads and increase OOM risk when concurrent jobs hit.
+
+Two backend fixes you should do before iOS hard-depends on behavior
+
+You already identified the gaps — I’d prioritize these:
+
+1) Add engine_version (or model+prompt hash) into the cache key
+
+Right now key = ticker:mode:time_window:dataset_version.
+Add one more dimension like:
+
+agent_version="agents_v1" (manual bump whenever prompts/models change)
+
+This prevents “old cached results” after you tweak your debate prompts or switch models.
+
+2) Add “in-flight dedupe” (optional but high value)
+
+If two users request AAPL quick at the same time, you’ll create two jobs. If that’s okay, skip it.
+If you want to save compute, add a simple check:
+
+if there’s already a running job for the same cache_key, return that jobId instead of creating a new one.
+
+Daily cleanup
+
+You already have cleanup_expired() — just schedule it once daily (cron/systemd timer) and you’re done. Not urgent for iOS, but good hygiene.
+
+If you want, I can give you a copy-paste iOS client spec (Expo Router + React Query, or native Swift) with exact request/response types matching your schema v1 and the polling/backoff logic, so you can start coding immediately.
