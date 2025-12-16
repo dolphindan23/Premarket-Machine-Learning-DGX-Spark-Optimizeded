@@ -5449,12 +5449,58 @@ elif st.session_state.active_tab == "🤖 AI Agents":
             st.text_input("GPU Server URL", value=gpu_url, disabled=True, key="gpu_serv_url_display")
             st.caption(f"Purpose: {OLLAMA_BACKENDS['gpu_serv']['purpose']}")
             
+            st.markdown("#### Model Selection")
+            st.caption("Choose different models for quick vs deep analysis")
+            
+            default_gpu_models = ["qwen3:14b", "qwen3:8b", "llama3.1:8b", "mistral:latest", "gemma2:latest"]
+            stored_gpu_models = st.session_state.ollama_config.get('gpu_serv_models', [])
+            gpu_models = list(stored_gpu_models) if stored_gpu_models else list(default_gpu_models)
+            
+            col_deep_gpu, col_quick_gpu = st.columns(2)
+            
+            with col_deep_gpu:
+                current_deep = st.session_state.ollama_config.get('gpu_serv_deep_model', gpu_models[0])
+                deep_options = list(gpu_models)
+                if current_deep and current_deep not in deep_options:
+                    deep_options.insert(0, current_deep)
+                deep_idx = deep_options.index(current_deep) if current_deep in deep_options else 0
+                selected_deep = st.selectbox(
+                    "🧠 Deep Analysis Model",
+                    deep_options,
+                    index=deep_idx,
+                    key="gpu_serv_deep_model",
+                    help="Used for comprehensive multi-agent analysis"
+                )
+                st.session_state.ollama_config['gpu_serv_deep_model'] = selected_deep
+            
+            with col_quick_gpu:
+                current_quick = st.session_state.ollama_config.get('gpu_serv_quick_model', gpu_models[0])
+                quick_options = list(gpu_models)
+                if current_quick and current_quick not in quick_options:
+                    quick_options.insert(0, current_quick)
+                quick_idx = quick_options.index(current_quick) if current_quick in quick_options else 0
+                selected_quick = st.selectbox(
+                    "⚡ Quick Analysis Model",
+                    quick_options,
+                    index=quick_idx,
+                    key="gpu_serv_quick_model",
+                    help="Used for fast technical summaries"
+                )
+                st.session_state.ollama_config['gpu_serv_quick_model'] = selected_quick
+            
+            st.caption(f"**Current Setup:** Deep: `{selected_deep}` | Quick: `{selected_quick}`")
+            
             if st.button("🔌 Test GPU Server Connection", key="test_gpu_serv_ollama"):
                 with st.spinner("Connecting to GPU Server..."):
                     status = check_ollama_health(gpu_url)
                     if status['status'] == 'connected':
                         st.session_state.llm_backend['connected'] = True
-                        st.success(f"✅ GPU Server connected! {status['model_count']} models: {', '.join(status['models'][:5])}")
+                        fetched_models = status.get('models', [])
+                        st.session_state.ollama_config['gpu_serv_models'] = fetched_models
+                        st.success(f"✅ GPU Server connected! {status['model_count']} models available")
+                        if fetched_models:
+                            with st.expander("Available models on GPU Server"):
+                                st.write(fetched_models)
                     else:
                         st.error(f"❌ GPU Server: {status.get('error', 'Connection failed')}")
         
@@ -5465,6 +5511,47 @@ elif st.session_state.active_tab == "🤖 AI Agents":
             local_url = "http://localhost:11434"
             st.session_state.ollama_config['server_url'] = local_url
             
+            st.markdown("#### Model Selection")
+            st.caption("Choose different models for quick vs deep analysis")
+            
+            default_local_models = ["llama3.2:latest", "qwen3:8b", "phi4-mini-reasoning:3.8b", "gemma2:latest", "mistral:latest"]
+            stored_local_models = st.session_state.ollama_config.get('local_models', [])
+            local_models = list(stored_local_models) if stored_local_models else list(default_local_models)
+            
+            col_deep_local, col_quick_local = st.columns(2)
+            
+            with col_deep_local:
+                current_deep = st.session_state.ollama_config.get('local_deep_model', local_models[0])
+                deep_options = list(local_models)
+                if current_deep and current_deep not in deep_options:
+                    deep_options.insert(0, current_deep)
+                deep_idx = deep_options.index(current_deep) if current_deep in deep_options else 0
+                selected_deep = st.selectbox(
+                    "🧠 Deep Analysis Model",
+                    deep_options,
+                    index=deep_idx,
+                    key="local_deep_model",
+                    help="Used for comprehensive multi-agent analysis"
+                )
+                st.session_state.ollama_config['local_deep_model'] = selected_deep
+            
+            with col_quick_local:
+                current_quick = st.session_state.ollama_config.get('local_quick_model', local_models[0])
+                quick_options = list(local_models)
+                if current_quick and current_quick not in quick_options:
+                    quick_options.insert(0, current_quick)
+                quick_idx = quick_options.index(current_quick) if current_quick in quick_options else 0
+                selected_quick = st.selectbox(
+                    "⚡ Quick Analysis Model",
+                    quick_options,
+                    index=quick_idx,
+                    key="local_quick_model",
+                    help="Used for fast technical summaries"
+                )
+                st.session_state.ollama_config['local_quick_model'] = selected_quick
+            
+            st.caption(f"**Current Setup:** Deep: `{selected_deep}` | Quick: `{selected_quick}`")
+            
             if st.button("🔌 Test Local Connection", key="test_local_ollama"):
                 with st.spinner("Connecting to local Ollama..."):
                     try:
@@ -5474,9 +5561,13 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                         
                         if status['status'] == 'connected':
                             st.session_state.ollama_config['connected'] = True
-                            st.session_state.ollama_config['models'] = status.get('models', [])
+                            fetched_models = status.get('models', [])
+                            st.session_state.ollama_config['local_models'] = fetched_models
                             st.session_state.llm_backend['connected'] = True
-                            st.success(f"✅ Connected! Found {len(status.get('models', []))} models")
+                            st.success(f"✅ Connected! Found {len(fetched_models)} models")
+                            if fetched_models:
+                                with st.expander("Available models on Local Ollama"):
+                                    st.write(fetched_models)
                         else:
                             st.error(f"❌ Local Ollama not running. Start with: `ollama serve`")
                     except Exception as e:
