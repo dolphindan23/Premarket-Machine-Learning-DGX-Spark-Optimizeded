@@ -27,17 +27,18 @@ def _inject_google_oauth_config():
     try:
         from streamlit.runtime.secrets import secrets_singleton
         
-        auth_secrets = {
-            "auth": {
-                "redirect_uri": redirect_uri,
-                "cookie_secret": cookie_secret,
-                "client_id": client_id,
-                "client_secret": client_secret,
-                "server_metadata_url": "https://accounts.google.com/.well-known/openid-configuration",
-            }
+        auth_config = {
+            "redirect_uri": redirect_uri,
+            "cookie_secret": cookie_secret,
+            "client_id": client_id,
+            "client_secret": client_secret,
+            "server_metadata_url": "https://accounts.google.com/.well-known/openid-configuration",
         }
         
-        secrets_singleton._secrets = auth_secrets
+        if secrets_singleton._secrets is None:
+            secrets_singleton._secrets = {}
+        
+        secrets_singleton._secrets["auth"] = auth_config
         return True
     except Exception as e:
         print(f"Failed to inject OAuth config: {e}")
