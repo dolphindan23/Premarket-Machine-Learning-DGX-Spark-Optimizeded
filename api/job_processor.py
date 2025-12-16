@@ -15,7 +15,7 @@ import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from api.db import APIJobRepository, JobStatus, JobType
+from api.db import APIJobRepository, JobStatus, JobType, AnalysisCache
 
 logging.basicConfig(
     level=logging.INFO,
@@ -204,9 +204,13 @@ class APIJobProcessor:
         }
     
     def _run_agent_analysis(self, job: Dict[str, Any]) -> Dict[str, Any]:
-        """Run an AI agent analysis job."""
+        """Run an AI agent analysis job with result normalization and caching."""
+        from utils.result_normalizer import normalize_agent_result
+        
         symbol = job['symbol']
         mode = job.get('mode', 'quick')
+        config = job.get('config', {})
+        skip_cache = config.get('skip_cache', False)
         
         logger.info(f"Running agent analysis for {symbol} (mode={mode})")
         
@@ -214,14 +218,29 @@ class APIJobProcessor:
         if df is None or df.empty:
             raise ValueError(f"Could not fetch data for {symbol}")
         
+        as_of = None
+        if hasattr(df, 'index') and len(df.index) > 0:
+            last_date = df.index[-1]
+            if hasattr(last_date, 'strftime'):
+                as_of = last_date.strftime('%Y-%m-%d')
+        
         self._lazy_load_agents()
         
         if self.agents_orchestrator is None:
-            return {
+            raw_result = {
                 'symbol': symbol,
                 'error': 'TradingAgents orchestrator not available',
-                'timestamp': datetime.utcnow().isoformat()
+                'summary': 'Analysis engine unavailable',
+                'action': 'hold',
+                'confidence': 0.0
             }
+            return normalize_agent_result(
+                raw_result,
+                ticker=symbol,
+                mode=mode,
+                engine='unavailable',
+                as_of=as_of
+            )
         
         try:
             if mode == 'quick':
@@ -236,29 +255,52 @@ class APIJobProcessor:
                     run_parallel=True
                 )
             
-            result_dict = result.to_dict() if hasattr(result, 'to_dict') else result
+            raw_result = result.to_dict() if hasattr(result, 'to_dict') else result
             
-            summary = ""
             if hasattr(result, 'final_decision') and result.final_decision:
                 decision = result.final_decision
-                summary = f"{decision.action.upper()} (Confidence: {decision.confidence:.0%})"
-                if decision.rationale:
-                    summary += f" - {decision.rationale[:200]}"
+                if hasattr(decision, 'action'):
+                    raw_result['action'] = decision.action
+                if hasattr(decision, 'confidence'):
+                    raw_result['confidence'] = decision.confidence
+                if hasattr(decision, 'rationale'):
+                    raw_result['summary'] = decision.rationale
             
-            return {
-                'symbol': symbol,
-                'mode': mode,
-                'summary': summary,
-                'analysis': result_dict,
-                'timestamp': datetime.utcnow().isoformat()
-            }
+            normalized = normalize_agent_result(
+                raw_result,
+                ticker=symbol,
+                mode=mode,
+                engine='multi_agent_orchestrator',
+                as_of=as_of
+            )
+            
+            if not skip_cache:
+                AnalysisCache.set_cached(
+                    ticker=symbol,
+                    mode=mode,
+                    result=normalized
+                )
+                logger.info(f"Cached analysis result for {symbol} ({mode})")
+            else:
+                logger.info(f"Skipping cache for {symbol} ({mode}) as requested")
+            
+            return normalized
+            
         except Exception as e:
             logger.error(f"Agent analysis failed for {symbol}: {e}")
-            return {
-                'symbol': symbol,
+            error_result = {
                 'error': str(e),
-                'timestamp': datetime.utcnow().isoformat()
+                'summary': f"Analysis failed: {str(e)[:100]}",
+                'action': 'hold',
+                'confidence': 0.0
             }
+            return normalize_agent_result(
+                error_result,
+                ticker=symbol,
+                mode=mode,
+                engine='error',
+                as_of=as_of
+            )
     
     def process_job(self, job: Dict[str, Any]) -> bool:
         """Process a single job."""
