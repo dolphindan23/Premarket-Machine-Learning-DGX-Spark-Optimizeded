@@ -34,6 +34,8 @@ logger = logging.getLogger(__name__)
 
 class BatchWorker:
     
+    CACHE_CLEANUP_INTERVAL_SECONDS = 3600
+    
     def __init__(self, poll_interval: int = 30):
         self.poll_interval = poll_interval
         self.running = True
@@ -41,6 +43,7 @@ class BatchWorker:
         self.trainer = None
         self.agents_orchestrator = None
         self.compute_orchestrator = None
+        self.last_cache_cleanup = 0
         self._setup_compute_orchestrator()
     
     def _setup_compute_orchestrator(self):
@@ -77,6 +80,22 @@ class BatchWorker:
                 logger.info("Loaded TradingAgentsOrchestrator")
             except Exception as e:
                 logger.warning(f"Could not load TradingAgentsOrchestrator: {e}")
+    
+    def _maybe_run_cache_cleanup(self):
+        """Run API analysis cache cleanup if enough time has passed."""
+        now = time.time()
+        if now - self.last_cache_cleanup < self.CACHE_CLEANUP_INTERVAL_SECONDS:
+            return
+        
+        try:
+            from api.db import AnalysisCache
+            deleted = AnalysisCache.cleanup_expired()
+            if deleted > 0:
+                logger.info(f"Cache cleanup: removed {deleted} expired entries")
+            self.last_cache_cleanup = now
+        except Exception as e:
+            logger.warning(f"Cache cleanup failed: {e}")
+            self.last_cache_cleanup = now - self.CACHE_CLEANUP_INTERVAL_SECONDS + 300
     
     def _should_use_remote_training(self) -> bool:
         """Check if remote GPU training should be used."""
@@ -726,6 +745,8 @@ class BatchWorker:
         
         while self.running:
             try:
+                self._maybe_run_cache_cleanup()
+                
                 # Process one job at a time (sequential) to avoid race conditions
                 item = BatchJobRepository.get_next_queued_item()
                 

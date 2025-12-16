@@ -159,15 +159,15 @@ def normalize_agent_result(
         "engine": engine,
         "as_of": as_of,
         "generated_at": now,
-        "action": action,
+        "action": action or "hold",
         "summary": summary,
         "confidence": confidence,
         "bull_case": bull_points[:10],
         "bear_case": bear_points[:10],
         "risk_notes": risk_points[:10],
         "what_to_verify": verify_points[:10],
-        "sources": sources[:10],
-        "transcript": transcript if mode == 'debate' else None,
+        "sources": sources[:10] if sources else [],
+        "transcript": transcript[:50] if (mode == 'debate' and transcript) else [],
     }
     
     if include_raw:
