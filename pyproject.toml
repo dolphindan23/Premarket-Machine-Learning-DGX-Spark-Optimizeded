@@ -4,7 +4,6 @@ version = "0.1.0"
 description = "Stock Market AI Predictor - DGX Spark GB10 Edition"
 requires-python = ">=3.11"
 dependencies = [
-    "authlib>=1.6.6",
     "bcrypt>=5.0.0",
     "curl-cffi==0.13.0",
     "fastapi>=0.121.2",

@@ -1,7 +1,6 @@
 """
 Simple email/password authentication for PreMarketML.
 Stores users in PostgreSQL with bcrypt password hashing.
-Supports Google OAuth via Streamlit's native st.login().
 """
 
 import os
@@ -13,97 +12,6 @@ from typing import Optional, Dict, Any
 import streamlit as st
 
 DATABASE_URL = os.environ.get('DATABASE_URL')
-
-def _inject_google_oauth_config():
-    """Inject Google OAuth config from environment variables into st.secrets."""
-    client_id = os.environ.get('GOOGLE_CLIENT_ID')
-    client_secret = os.environ.get('GOOGLE_CLIENT_SECRET')
-    cookie_secret = os.environ.get('GOOGLE_COOKIE_SECRET')
-    redirect_uri = os.environ.get('GOOGLE_REDIRECT_URI', 'https://premarketml.com/oauth2callback')
-    
-    if not all([client_id, client_secret, cookie_secret]):
-        return False
-    
-    try:
-        from streamlit.runtime.secrets import secrets_singleton
-        
-        auth_config = {
-            "redirect_uri": redirect_uri,
-            "cookie_secret": cookie_secret,
-            "client_id": client_id,
-            "client_secret": client_secret,
-            "server_metadata_url": "https://accounts.google.com/.well-known/openid-configuration",
-        }
-        
-        if secrets_singleton._secrets is None:
-            secrets_singleton._secrets = {}
-        
-        secrets_singleton._secrets["auth"] = auth_config
-        return True
-    except Exception as e:
-        print(f"Failed to inject OAuth config: {e}")
-        return False
-
-
-def _is_google_oauth_configured():
-    """Check if Google OAuth is properly configured."""
-    return all([
-        os.environ.get('GOOGLE_CLIENT_ID'),
-        os.environ.get('GOOGLE_CLIENT_SECRET'),
-        os.environ.get('GOOGLE_COOKIE_SECRET'),
-    ])
-
-
-def sync_google_user_to_db(email: str, name: str = None) -> Optional[Dict[str, Any]]:
-    """
-    Sync a Google OAuth user to the database.
-    Creates user if doesn't exist, returns user data.
-    """
-    import uuid
-    email = email.lower().strip()
-    
-    conn = get_db_connection()
-    if not conn:
-        return None
-    
-    try:
-        with conn.cursor(cursor_factory=RealDictCursor) as cur:
-            cur.execute(
-                "SELECT id, user_id, email, tier, is_paid, created_at FROM users WHERE email = %s",
-                (email,)
-            )
-            user = cur.fetchone()
-            
-            if user:
-                cur.execute(
-                    "UPDATE users SET updated_at = %s WHERE id = %s",
-                    (datetime.utcnow(), user['id'])
-                )
-                conn.commit()
-                user_data = dict(user)
-                user_data['subscription_tier'] = user_data.get('tier', 'free')
-                user_data['username'] = name
-                return user_data
-            else:
-                user_id = str(uuid.uuid4())
-                cur.execute(
-                    """INSERT INTO users (user_id, email, tier, is_paid, created_at) 
-                       VALUES (%s, %s, 'free', false, %s) RETURNING id, user_id, email, tier, created_at""",
-                    (user_id, email, datetime.utcnow())
-                )
-                new_user = cur.fetchone()
-                conn.commit()
-                
-                user_data = dict(new_user)
-                user_data['subscription_tier'] = 'free'
-                user_data['is_paid'] = False
-                user_data['username'] = name
-                return user_data
-    except Exception as e:
-        print(f"Error syncing Google user: {e}")
-        return None
-    finally:
-        conn.close()
 
 
 def get_db_connection():
@@ -317,22 +225,6 @@ def init_session_state():
         st.session_state.logged_in = False
     
     if not st.session_state.logged_in:
-        if _is_google_oauth_configured():
-            _inject_google_oauth_config()
-            try:
-                if hasattr(st, 'user') and st.user.is_logged_in:
-                    google_user = sync_google_user_to_db(
-                        email=st.user.email,
-                        name=st.user.name
-                    )
-                    if google_user:
-                        st.session_state.user = google_user
-                        st.session_state.logged_in = True
-                        st.session_state.auth_method = 'google'
-                        return
-            except Exception:
-                pass
-        
         try:
             from utils.replit_auth import get_authenticated_user
             replit_user = get_authenticated_user()
@@ -346,38 +238,14 @@ def init_session_state():
 
 def logout():
     """Log out the current user."""
-    auth_method = st.session_state.get('auth_method')
     st.session_state.user = None
     st.session_state.logged_in = False
     st.session_state.auth_method = None
-    
-    if auth_method == 'google':
-        try:
-            if hasattr(st, 'logout'):
-                st.logout()
-        except Exception:
-            pass
 
 
 def get_current_user() -> Optional[Dict[str, Any]]:
-    """Get currently logged in user (supports Google OAuth, Replit Auth, and email/password)."""
+    """Get currently logged in user (supports both Replit Auth and email/password)."""
     init_session_state()
-    
-    if _is_google_oauth_configured():
-        _inject_google_oauth_config()
-        try:
-            if hasattr(st, 'user') and st.user.is_logged_in:
-                google_user = sync_google_user_to_db(
-                    email=st.user.email,
-                    name=st.user.name
-                )
-                if google_user:
-                    st.session_state.user = google_user
-                    st.session_state.logged_in = True
-                    st.session_state.auth_method = 'google'
-                    return google_user
-        except Exception:
-            pass
     
     try:
         from utils.replit_auth import get_authenticated_user
@@ -418,11 +286,8 @@ def require_premium(feature_name: str = "this feature") -> bool:
 
 
 def render_login_page():
-    """Render the login/register page with Google OAuth as primary option."""
+    """Render the login/register page with Replit Auth as primary option."""
     init_session_state()
-    
-    if _is_google_oauth_configured():
-        _inject_google_oauth_config()
     
     st.markdown("""
     <style>
@@ -442,16 +307,6 @@ def render_login_page():
         st.markdown("---")
         
         st.markdown("### Sign In")
-        
-        if _is_google_oauth_configured():
-            if st.button("Sign in with Google", use_container_width=True, type="primary"):
-                try:
-                    st.login()
-                except Exception as e:
-                    st.error(f"Google sign-in failed: {str(e)}")
-            
-            st.markdown("---")
-            st.caption("Or use email/password:")
         
         tab_login, tab_register = st.tabs(["🔑 Login", "📝 Register"])
         
