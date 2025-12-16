@@ -543,6 +543,9 @@ async def submit_analysis(
     - Quick mode: cached for 12 hours
     - Debate mode: cached for 48 hours
     - Use skip_cache=true to force fresh analysis (costs credits)
+    
+    Deduplication:
+    - If another job for the same ticker/mode is already running, returns that job (0 credits)
     """
     symbol = request.symbol.upper()
     mode = request.mode
@@ -559,6 +562,24 @@ async def submit_analysis(
                 cached_at=cached['cached_at'],
                 hit_count=cached['hit_count'],
                 cost_credits=0
+            )
+        
+        in_flight = APIJobRepository.find_in_flight_job(
+            job_type=JobType.AGENT_ANALYZE.value,
+            symbol=symbol,
+            mode=mode
+        )
+        if in_flight:
+            logger.info(f"In-flight job found for {symbol} ({mode}) - reusing job {in_flight['id']}")
+            estimated_time = 120 if mode == 'quick' else 300
+            return JobSubmitResponse(
+                job_id=in_flight['id'],
+                status=in_flight['status'],
+                symbol=symbol,
+                mode=mode,
+                cost_credits=0,
+                poll_url=f"/job/{in_flight['id']}",
+                estimated_seconds=estimated_time
             )
     
     cost_key = 'agent_debate' if mode == 'debate' else 'agent_quick'

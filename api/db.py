@@ -609,6 +609,57 @@ class APIJobRepository:
             return []
         finally:
             conn.close()
+    
+    @staticmethod
+    def find_in_flight_job(
+        job_type: str,
+        symbol: str,
+        mode: str,
+        max_age_minutes: int = 30
+    ) -> Optional[Dict[str, Any]]:
+        """Find an existing processing job for the same ticker/mode.
+        
+        Used for deduplication - if a job is already running for the same
+        analysis, return it instead of creating a duplicate.
+        
+        Only matches 'processing' jobs (not 'pending') to ensure credit debit
+        has already completed for the matched job.
+        
+        Args:
+            job_type: Type of job (e.g., 'agent_analyze')
+            symbol: Stock symbol
+            mode: Analysis mode ('quick' or 'debate')
+            max_age_minutes: Only consider jobs created within this window
+        
+        Returns:
+            The in-flight job dict if found, None otherwise
+        """
+        conn = get_db_connection()
+        if not conn:
+            return None
+        
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute("""
+                    SELECT j.id, j.user_id, j.job_type, j.symbol, j.mode, j.status, j.cost_credits, j.created_at
+                    FROM api_jobs j
+                    INNER JOIN credit_ledger cl ON cl.job_id = j.id
+                    WHERE j.job_type = %s 
+                      AND j.symbol = %s 
+                      AND j.mode = %s
+                      AND j.status = 'processing'
+                      AND j.created_at > CURRENT_TIMESTAMP - (%s * INTERVAL '1 minute')
+                    ORDER BY j.created_at ASC
+                    LIMIT 1
+                """, (job_type, symbol.upper(), mode, max_age_minutes))
+                
+                result = cur.fetchone()
+                return dict(result) if result else None
+        except Exception as e:
+            print(f"Error finding in-flight job: {e}")
+            return None
+        finally:
+            conn.close()
 
 
 class AnalysisCache:
@@ -617,14 +668,34 @@ class AnalysisCache:
     QUICK_TTL_HOURS = 12
     DEBATE_TTL_HOURS = 48
     
+    AGENT_VERSION = "agents_v1"
+    
     @staticmethod
-    def compute_cache_key(ticker: str, mode: str, time_window: str = None, dataset_version: str = None) -> str:
-        """Compute a deterministic cache key."""
+    def compute_cache_key(
+        ticker: str, 
+        mode: str, 
+        time_window: str = None, 
+        dataset_version: str = None,
+        agent_version: str = None,
+        provider: str = None
+    ) -> str:
+        """Compute a deterministic cache key including agent/model versioning.
+        
+        Args:
+            ticker: Stock symbol
+            mode: 'quick' or 'debate'
+            time_window: Optional time window for data
+            dataset_version: Version of the dataset
+            agent_version: Version of prompts/models (e.g., 'agents_v1')
+            provider: Which backend ran the analysis ('thor', 'gpu_serv', etc.)
+        """
         key_parts = [
             ticker.upper(),
             mode,
             time_window or 'default',
-            dataset_version or 'latest'
+            dataset_version or 'latest',
+            agent_version or AnalysisCache.AGENT_VERSION,
+            provider or 'default'
         ]
         key_str = ':'.join(key_parts)
         return hashlib.sha256(key_str.encode()).hexdigest()[:64]
@@ -634,7 +705,9 @@ class AnalysisCache:
         ticker: str, 
         mode: str, 
         time_window: str = None,
-        dataset_version: str = None
+        dataset_version: str = None,
+        agent_version: str = None,
+        provider: str = None
     ) -> Optional[Dict[str, Any]]:
         """Get cached result if exists and not expired."""
         import json
@@ -644,7 +717,9 @@ class AnalysisCache:
             return None
         
         try:
-            cache_key = AnalysisCache.compute_cache_key(ticker, mode, time_window, dataset_version)
+            cache_key = AnalysisCache.compute_cache_key(
+                ticker, mode, time_window, dataset_version, agent_version, provider
+            )
             
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
                 cur.execute("""
@@ -683,7 +758,9 @@ class AnalysisCache:
         mode: str,
         result: Dict[str, Any],
         time_window: str = None,
-        dataset_version: str = None
+        dataset_version: str = None,
+        agent_version: str = None,
+        provider: str = None
     ) -> bool:
         """Cache an analysis result with TTL based on mode."""
         import json
@@ -693,7 +770,9 @@ class AnalysisCache:
             return False
         
         try:
-            cache_key = AnalysisCache.compute_cache_key(ticker, mode, time_window, dataset_version)
+            cache_key = AnalysisCache.compute_cache_key(
+                ticker, mode, time_window, dataset_version, agent_version, provider
+            )
             result_json = json.dumps(result)
             
             ttl_hours = AnalysisCache.QUICK_TTL_HOURS if mode == 'quick' else AnalysisCache.DEBATE_TTL_HOURS
