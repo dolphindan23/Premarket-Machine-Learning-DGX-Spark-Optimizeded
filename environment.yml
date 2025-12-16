@@ -1,0 +1,37 @@
+# PreMarketML Conda Environment
+# Create with: conda env create -f environment.yml
+# Activate with: conda activate premarketml
+
+name: premarketml
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  - python=3.11
+  - pip
+  - numpy
+  - pandas
+  - scikit-learn
+  - plotly
+  - pillow
+  - openpyxl
+  - psycopg2
+  - pip:
+    - bcrypt>=5.0.0
+    - curl-cffi==0.13.0
+    - fastapi>=0.121.2
+    - httpx>=0.27.0
+    - kaggle>=1.8.2
+    - kagglehub>=0.3.13
+    - kaleido>=1.2.0
+    - markdown>=3.10
+    - openai>=2.8.0
+    - pydantic>=2.12.4
+    - python-multipart>=0.0.20
+    - streamlit>=1.51.0
+    - stripe>=14.0.1
+    - ta>=0.11.0
+    - tensorflow>=2.20.0
+    - uvicorn>=0.38.0
+    - xgboost>=3.1.1
+    - yfinance>=0.2.66
