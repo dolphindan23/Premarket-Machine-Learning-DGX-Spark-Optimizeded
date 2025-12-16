@@ -112,7 +112,7 @@ class BatchWorker:
     def _get_remote_compute_config(self) -> Dict[str, Any]:
         """Get remote compute URL and token."""
         url = os.environ.get("REMOTE_COMPUTE_URL", "https://gpuserv-compute.croptech.ai")
-        token = os.environ.get("REMOTE_COMPUTE_TOKEN", "")
+        token = os.environ.get("REMOTE_COMPUTE_TOKEN", "01d2f3bd9aa0a7a41abefb4df1f4d0c743ec6637145992ceb67f65d12789e71d")
         return {"url": url, "token": token}
     
     def _run_remote_training(self, symbol: str, df: 'pd.DataFrame', config: dict, 
