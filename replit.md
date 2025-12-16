@@ -24,15 +24,22 @@ All machine learning tasks, including LSTM/GRU model training, are executed loca
 - **Scaler-Aware Uncertainty**: `_convert_uncertainty_to_price()` correctly handles uncertainty conversion for both StandardScaler and MinMaxScaler
 
 ### Access Control (December 2025 Update)
-**Dual authentication system with subscription tiers:**
+**Triple authentication system with subscription tiers:**
 
-1. **Replit Auth (Primary)** - Sign in with Google via Replit's built-in auth
+1. **Google OAuth (Primary)** - Sign in with Google via Streamlit's native `st.login()`
+   - Uses `st.user` to access authenticated user info (email, name)
+   - `utils/auth.py` injects OAuth config from environment variables into `st.secrets`
+   - Users are auto-created in the database on first login via `sync_google_user_to_db()`
+   - Redirect URI: `https://premarketml.com/oauth2callback`
+   - Required secrets: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_COOKIE_SECRET`, `GOOGLE_REDIRECT_URI`
+
+2. **Replit Auth (Fallback)** - Sign in with Google via Replit's built-in auth
    - Uses `st.context.headers` to read `X-Replit-User-Id` and `X-Replit-User-Name`
    - `utils/replit_auth.py` handles header parsing and user sync
    - Users are auto-created in the database on first login
    - Admin users defined in `ADMIN_USERNAMES` or `ADMIN_EMAILS` lists get auto-elevated
 
-2. **Email/Password (Fallback)** - Traditional login with bcrypt-hashed passwords
+3. **Email/Password (Fallback)** - Traditional login with bcrypt-hashed passwords
    - `utils/auth.py` handles registration, login, and session management
 
 **User Tiers:**
