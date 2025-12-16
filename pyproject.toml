@@ -21,6 +21,7 @@ dependencies = [
     "psycopg2-binary>=2.9.11",
     "pydantic>=2.12.4",
     "pyjwt>=2.10.1",
+    "python-dotenv>=1.2.1",
     "python-multipart>=0.0.20",
     "scikit-learn>=1.7.2",
     "streamlit>=1.51.0",
