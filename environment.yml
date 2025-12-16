@@ -37,6 +37,7 @@ dependencies:
     - markdown>=3.10
     - openai>=2.8.0
     - pydantic>=2.12.4
+    - PyJWT>=2.10.0
     - python-multipart>=0.0.20
     - streamlit>=1.51.0
     - stripe>=14.0.1

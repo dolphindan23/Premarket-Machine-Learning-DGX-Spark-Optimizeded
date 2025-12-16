@@ -27,6 +27,10 @@ args = "streamlit-app"
 task = "workflow.run"
 args = "batch-worker"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "api-server"
+
 [[workflows.workflow]]
 name = "streamlit-app"
 author = "agent"
@@ -50,9 +54,29 @@ args = "python batch_worker.py --poll-interval 30"
 [workflows.workflow.metadata]
 outputType = "console"
 
+[[workflows.workflow]]
+name = "api-server"
+author = "agent"
+
+[workflows.workflow.metadata]
+outputType = "console"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "python -m uvicorn api.main:app --host 0.0.0.0 --port 8000"
+waitForPort = 8000
+
 [[ports]]
 localPort = 5000
 externalPort = 80
+
+[[ports]]
+localPort = 8000
+externalPort = 8000
+
+[[ports]]
+localPort = 8001
+externalPort = 3001
 
 [userenv]
 
