@@ -6675,16 +6675,14 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         manifest = {
                             "bundle_version": "1.0",
                             "schema_version": 1,
+                            "schedule_name": schedule_name,
+                            "run_key": run_key,
                             "generated_at": dt_now.now().isoformat() + "Z",
                             "generator": "PreMarketML Quick Export",
-                            "run": {
-                                "schedule_name": schedule_name,
-                                "run_key": run_key,
-                                "tickers": qe_parsed_tickers,
-                                "task_types": [qe_analysis_type[0]]
-                            },
+                            "tickers": qe_parsed_tickers,
+                            "task_types": [qe_analysis_type[0]],
                             "contents": {
-                                "tickers": len(qe_parsed_tickers),
+                                "ticker_count": len(qe_parsed_tickers),
                                 "expected_files_per_ticker": ["report.json"]
                             }
                         }
