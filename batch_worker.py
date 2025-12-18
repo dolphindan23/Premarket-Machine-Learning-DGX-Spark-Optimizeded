@@ -779,6 +779,44 @@ class BatchWorker:
                 'error': str(e)
             }
     
+    def _resolve_compute_backend(self, config: dict) -> str:
+        """
+        Resolve which compute backend to use based on config and fallback chain.
+        
+        Fallback order for 'auto': gpu_server -> thor_jetson -> dgx_local -> replit_cpu
+        """
+        backend = config.get('compute_backend', 'auto')
+        
+        if backend == 'auto':
+            if self.compute_orchestrator:
+                try:
+                    from utils.compute_orchestrator import TaskType, ComputeBackend
+                    
+                    for try_backend in [ComputeBackend.GPU_SERVER, ComputeBackend.THOR_JETSON, 
+                                       ComputeBackend.DGX_LOCAL, ComputeBackend.REPLIT_CPU]:
+                        if self.compute_orchestrator.is_backend_available(try_backend):
+                            logger.info(f"Auto-selected compute backend: {try_backend.value}")
+                            return try_backend.value
+                except Exception as e:
+                    logger.warning(f"Error checking backend availability: {e}")
+            return 'replit_cpu'
+        
+        return backend
+    
+    def _get_ollama_config_for_backend(self, config: dict) -> dict:
+        """Get Ollama URL and model based on config settings."""
+        llm_model = config.get('llm_model', 'qwen3:8b')
+        vision_model = config.get('vision_model', 'llava:latest')
+        
+        from tradingagents_integration.llm_backend_manager import OLLAMA_BACKENDS
+        
+        return {
+            'llm_url': OLLAMA_BACKENDS['gpu_serv']['base_url'],
+            'llm_model': llm_model,
+            'vision_url': OLLAMA_BACKENDS['thor']['base_url'],
+            'vision_model': vision_model
+        }
+    
     def process_job_item(self, item: dict, gpu_index: int = 0) -> dict:
         symbol = item['symbol']
         task_type = item['task_type']
@@ -788,7 +826,12 @@ class BatchWorker:
         
         merged_config = {**batch_config, **config}
         
-        logger.info(f"Processing {task_type} for {symbol} (GPU {gpu_index})")
+        resolved_backend = self._resolve_compute_backend(merged_config)
+        ollama_config = self._get_ollama_config_for_backend(merged_config)
+        merged_config['_resolved_backend'] = resolved_backend
+        merged_config['_ollama_config'] = ollama_config
+        
+        logger.info(f"Processing {task_type} for {symbol} (GPU {gpu_index}, backend: {resolved_backend})")
         
         df = self._fetch_stock_data(symbol, merged_config)
         logger.info(f"Fetched {len(df)} data points for {symbol}")
