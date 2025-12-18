@@ -28,7 +28,8 @@ Key LSTM improvements include:
 - **Market Insights**: AI-driven analysis, narrative generation, and technical summaries.
 - **Options Lab**: Black-Scholes-Merton pricing, Greeks analysis, and strategy building with optional CuPy acceleration.
 - **Batch Lab**: A queue-based system for batch analysis of multiple stocks, with persistence via `batch_jobs.db` and a background worker supporting 6 model types.
-- **Batch Lab Scheduler**: Admin-only scheduling system with 4 run templates (daily_top25, daily_debate, hourly_hotlist, weekly_sample). Generates polished PDF/HTML/JSON report packages to `reports/{schedule_name}/{run_key}/{TICKER}/` with deterministic file paths for Alpha Insight mobile app integration.
+- **Batch Lab Scheduler**: Admin-only scheduling system with 4 run templates (daily_top25, daily_debate, hourly_hotlist, weekly_sample). Generates polished PDF/HTML/JSON report packages to `reports/{schedule_name}/{run_key}/{TICKER}/` with deterministic file paths. Includes approval workflow (admin-only `approved_at`/`approved_by` gating), retention controls per template, and stable ZIP bundle export format.
+- **Export Bundle System**: Generates versioned ZIP bundles (`bundles/{schedule_name}_{run_key}.zip`) with `manifest.json`, `run_summary.json`, and ticker folders containing `report.json`, `report.html`, `report.pdf`. Bundles are only available for admin-approved runs.
 - **Full Report**: Generates investor-friendly PDF/HTML/Markdown reports.
 - **Model Registry System**: SQLite-based storage for trained model metadata and versioning.
 - **Remote Compute Offloading**: Supports offloading heavy ML workloads to a personal FastAPI backend server.
