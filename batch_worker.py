@@ -97,6 +97,127 @@ class BatchWorker:
             logger.warning(f"Cache cleanup failed: {e}")
             self.last_cache_cleanup = now - self.CACHE_CLEANUP_INTERVAL_SECONDS + 300
     
+    def _write_report_artifact(
+        self,
+        item: dict,
+        result: dict,
+        success: bool,
+        error_message: str = None,
+        processing_time: float = None
+    ):
+        """Write job result to report_artifacts table in Postgres."""
+        try:
+            config = json.loads(item.get('config_json', '{}') or '{}')
+            report_run_id = config.get('report_run_id')
+            
+            if not report_run_id:
+                return
+            
+            from api.db import ReportArtifactRepository, ReportRunRepository
+            
+            symbol = item['symbol']
+            task_type = item['task_type']
+            
+            action = None
+            direction = None
+            confidence = None
+            summary = None
+            engine = None
+            
+            if success and result:
+                if task_type in ['agent_quick', 'agent_debate', 'agent_analysis']:
+                    agent_result = result.get('result', {})
+                    if isinstance(agent_result, dict):
+                        final_decision = agent_result.get('final_decision', {})
+                        if isinstance(final_decision, dict):
+                            action = final_decision.get('action')
+                            confidence = final_decision.get('confidence')
+                    summary = result.get('summary', '')[:500] if result.get('summary') else None
+                    engine = 'multi_agent_orchestrator'
+                    
+                elif task_type == 'lstm_prediction':
+                    direction = result.get('direction')
+                    summary = f"{result.get('direction', 'neutral').upper()} ({result.get('price_change_pct', 0):+.2f}%)"
+                    engine = result.get('model_type', 'lstm')
+                    
+                elif task_type == 'technical_analysis':
+                    rsi = result.get('indicators', {}).get('rsi')
+                    if rsi:
+                        if rsi > 70:
+                            direction = 'overbought'
+                        elif rsi < 30:
+                            direction = 'oversold'
+                        else:
+                            direction = 'neutral'
+                        summary = f"RSI {rsi:.1f}"
+                    engine = 'technical_analysis'
+            
+            status = 'completed' if success else 'failed'
+            mode = config.get('analysis_type', 'quick') if task_type in ['agent_quick', 'agent_debate'] else None
+            
+            ReportArtifactRepository.upsert_artifact(
+                run_id=report_run_id,
+                ticker=symbol,
+                task_type=task_type,
+                status=status,
+                result_json=result if success else None,
+                error_message=error_message,
+                action=action,
+                direction=direction,
+                confidence=confidence,
+                summary=summary,
+                engine=engine,
+                agent_version=config.get('prompt_version', 'agents_v1'),
+                provider=config.get('provider'),
+                processing_time_seconds=processing_time,
+                batch_item_id=item.get('id'),
+                mode=mode
+            )
+            
+            if success:
+                ReportRunRepository.increment_completed(report_run_id)
+            else:
+                ReportRunRepository.increment_failed(report_run_id)
+            
+            self._check_run_completion(report_run_id)
+            
+            logger.debug(f"Wrote artifact for {symbol}/{task_type} to report_run {report_run_id}")
+            
+        except Exception as e:
+            logger.warning(f"Failed to write report artifact: {e}")
+    
+    def _check_run_completion(self, report_run_id: str):
+        """Check if all items in a report run are done and update status."""
+        try:
+            from api.db import ReportRunRepository, ReportRunStatus
+            
+            run = ReportRunRepository.get_run(report_run_id)
+            if not run:
+                return
+            
+            total = run.get('total_items', 0)
+            completed = run.get('completed_items', 0)
+            failed = run.get('failed_items', 0)
+            
+            if (completed + failed) >= total and total > 0:
+                if failed == 0:
+                    status = ReportRunStatus.COMPLETED.value
+                elif completed == 0:
+                    status = ReportRunStatus.FAILED.value
+                else:
+                    status = ReportRunStatus.PARTIAL.value
+                
+                ReportRunRepository.update_run_status(
+                    run_id=report_run_id,
+                    status=status,
+                    completed_items=completed,
+                    failed_items=failed
+                )
+                logger.info(f"Report run {report_run_id} completed with status: {status}")
+                
+        except Exception as e:
+            logger.warning(f"Failed to check run completion: {e}")
+    
     def _should_use_remote_training(self) -> bool:
         """Check if remote GPU training should be used."""
         if self.compute_orchestrator is None:
@@ -689,16 +810,37 @@ class BatchWorker:
             logger.warning(f"Could not start job {item_id} - may have been claimed")
             return (item_id, None, False)
         
+        start_time = time.time()
+        
         try:
             result = self.process_job_item(item, gpu_index=gpu_index)
+            processing_time = time.time() - start_time
             summary = self._generate_summary(result)
             BatchJobRepository.complete_job_item(item_id=item_id, report=result, summary=summary)
+            
+            self._write_report_artifact(
+                item=item,
+                result=result,
+                success=True,
+                processing_time=processing_time
+            )
+            
             logger.info(f"[GPU {gpu_index}] Completed job: {item_id}")
             return (item_id, result, True)
         except Exception as e:
+            processing_time = time.time() - start_time
             error_msg = f"{type(e).__name__}: {str(e)}"
             logger.error(f"[GPU {gpu_index}] Job {item_id} failed: {error_msg}")
             BatchJobRepository.fail_job_item(item_id, error_msg)
+            
+            self._write_report_artifact(
+                item=item,
+                result=None,
+                success=False,
+                error_message=error_msg,
+                processing_time=processing_time
+            )
+            
             return (item_id, error_msg, False)
     
     def _process_jobs_parallel(self, items: List[dict]) -> List[tuple]:
@@ -768,9 +910,12 @@ class BatchWorker:
                         except Exception:
                             pass
                     
+                    start_time = time.time()
+                    
                     try:
                         result = self.process_job_item(item, gpu_index=gpu_index)
                         
+                        processing_time = time.time() - start_time
                         summary = self._generate_summary(result)
                         
                         BatchJobRepository.complete_job_item(
@@ -779,14 +924,30 @@ class BatchWorker:
                             summary=summary
                         )
                         
+                        self._write_report_artifact(
+                            item=item,
+                            result=result,
+                            success=True,
+                            processing_time=processing_time
+                        )
+                        
                         logger.info(f"Completed job: {item_id}")
                         
                     except Exception as e:
+                        processing_time = time.time() - start_time
                         error_msg = f"{type(e).__name__}: {str(e)}"
                         logger.error(f"Job {item_id} failed: {error_msg}")
                         logger.error(traceback.format_exc())
                         
                         BatchJobRepository.fail_job_item(item_id, error_msg)
+                        
+                        self._write_report_artifact(
+                            item=item,
+                            result=None,
+                            success=False,
+                            error_message=error_msg,
+                            processing_time=processing_time
+                        )
                     
                     time.sleep(1)
                 else:

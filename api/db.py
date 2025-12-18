@@ -847,4 +847,699 @@ class AnalysisCache:
             conn.close()
 
 
+class ReportRunStatus(str, Enum):
+    QUEUED = 'queued'
+    RUNNING = 'running'
+    COMPLETED = 'completed'
+    FAILED = 'failed'
+    PARTIAL = 'partial'
+
+
+class ReportArtifactStatus(str, Enum):
+    PENDING = 'pending'
+    COMPLETED = 'completed'
+    FAILED = 'failed'
+
+
+def init_scheduler_tables():
+    """Initialize scheduler-specific database tables (report_runs, report_artifacts)."""
+    conn = get_db_connection()
+    if not conn:
+        print("Cannot initialize scheduler tables: no database connection")
+        return False
+    
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS report_runs (
+                    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    schedule_name TEXT NOT NULL,
+                    run_key TEXT NOT NULL,
+                    as_of TIMESTAMPTZ NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'queued',
+                    
+                    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+                    rerun_of UUID REFERENCES report_runs(id),
+                    rerun_reason TEXT,
+                    
+                    tickers JSONB NOT NULL DEFAULT '[]'::jsonb,
+                    task_types JSONB NOT NULL DEFAULT '[]'::jsonb,
+                    
+                    data_source TEXT,
+                    kaggle_dataset TEXT,
+                    lookback_days INTEGER,
+                    forecast_days INTEGER,
+                    epochs INTEGER,
+                    model_type TEXT,
+                    prompt_version TEXT,
+                    engine TEXT,
+                    
+                    config JSONB NOT NULL DEFAULT '{}'::jsonb,
+                    
+                    batch_id TEXT,
+                    
+                    total_items INTEGER NOT NULL DEFAULT 0,
+                    completed_items INTEGER NOT NULL DEFAULT 0,
+                    failed_items INTEGER NOT NULL DEFAULT 0,
+                    
+                    error_message TEXT,
+                    
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    started_at TIMESTAMPTZ,
+                    completed_at TIMESTAMPTZ,
+                    published_at TIMESTAMPTZ,
+                    duration_seconds DOUBLE PRECISION
+                )
+            """)
+            
+            cur.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS report_runs_idempotent_idx 
+                    ON report_runs(schedule_name, run_key) WHERE is_active = TRUE
+            """)
+            cur.execute("""
+                CREATE INDEX IF NOT EXISTS report_runs_schedule_date_idx 
+                    ON report_runs(schedule_name, created_at DESC)
+            """)
+            cur.execute("""
+                CREATE INDEX IF NOT EXISTS report_runs_status_idx 
+                    ON report_runs(status)
+            """)
+            cur.execute("""
+                CREATE INDEX IF NOT EXISTS report_runs_rerun_idx 
+                    ON report_runs(rerun_of) WHERE rerun_of IS NOT NULL
+            """)
+            
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS report_artifacts (
+                    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    run_id UUID NOT NULL REFERENCES report_runs(id) ON DELETE CASCADE,
+                    
+                    ticker TEXT NOT NULL,
+                    task_type TEXT NOT NULL,
+                    mode TEXT,
+                    
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    error_message TEXT,
+                    
+                    schema_version INTEGER NOT NULL DEFAULT 1,
+                    
+                    action TEXT,
+                    direction TEXT,
+                    confidence DOUBLE PRECISION,
+                    summary TEXT,
+                    
+                    result_json JSONB,
+                    
+                    html_path TEXT,
+                    md_path TEXT,
+                    pdf_path TEXT,
+                    
+                    engine TEXT,
+                    agent_version TEXT,
+                    provider TEXT,
+                    
+                    batch_item_id TEXT,
+                    
+                    processing_time_seconds DOUBLE PRECISION,
+                    generated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                )
+            """)
+            
+            cur.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS report_artifacts_unique_idx 
+                    ON report_artifacts(run_id, ticker, task_type)
+            """)
+            cur.execute("""
+                CREATE INDEX IF NOT EXISTS report_artifacts_ticker_idx 
+                    ON report_artifacts(ticker)
+            """)
+            cur.execute("""
+                CREATE INDEX IF NOT EXISTS report_artifacts_task_idx 
+                    ON report_artifacts(task_type)
+            """)
+            cur.execute("""
+                CREATE INDEX IF NOT EXISTS report_artifacts_run_idx 
+                    ON report_artifacts(run_id)
+            """)
+            cur.execute("""
+                CREATE INDEX IF NOT EXISTS report_artifacts_generated_idx 
+                    ON report_artifacts(generated_at DESC)
+            """)
+            cur.execute("""
+                CREATE INDEX IF NOT EXISTS report_artifacts_ticker_task_date_idx 
+                    ON report_artifacts(ticker, task_type, generated_at DESC)
+            """)
+            cur.execute("""
+                CREATE INDEX IF NOT EXISTS report_artifacts_status_idx 
+                    ON report_artifacts(status) WHERE status != 'completed'
+            """)
+            
+            conn.commit()
+            print("Scheduler tables initialized successfully")
+            return True
+    except Exception as e:
+        print(f"Error initializing scheduler tables: {e}")
+        conn.rollback()
+        return False
+    finally:
+        conn.close()
+
+
+class ReportRunRepository:
+    """Repository for managing scheduled report runs."""
+    
+    @staticmethod
+    def create_run(
+        schedule_name: str,
+        run_key: str,
+        as_of: datetime,
+        tickers: List[str],
+        task_types: List[str],
+        config: Dict[str, Any] = None,
+        batch_id: str = None,
+        rerun_of: str = None,
+        rerun_reason: str = None
+    ) -> Optional[Dict[str, Any]]:
+        """Create a new report run. Returns None if already exists (idempotency)."""
+        import json
+        
+        conn = get_db_connection()
+        if not conn:
+            return None
+        
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                config = config or {}
+                
+                cur.execute("""
+                    INSERT INTO report_runs (
+                        schedule_name, run_key, as_of, tickers, task_types,
+                        data_source, kaggle_dataset, lookback_days, forecast_days,
+                        epochs, model_type, prompt_version, engine, config,
+                        batch_id, total_items, rerun_of, rerun_reason
+                    ) VALUES (
+                        %s, %s, %s, %s, %s,
+                        %s, %s, %s, %s,
+                        %s, %s, %s, %s, %s,
+                        %s, %s, %s, %s
+                    )
+                    ON CONFLICT (schedule_name, run_key) WHERE is_active = TRUE DO NOTHING
+                    RETURNING id, schedule_name, run_key, as_of, status, created_at
+                """, (
+                    schedule_name, run_key, as_of, 
+                    json.dumps(tickers), json.dumps(task_types),
+                    config.get('data_source'), config.get('kaggle_dataset'),
+                    config.get('lookback_days'), config.get('forecast_days'),
+                    config.get('epochs'), config.get('model_type'),
+                    config.get('prompt_version'), config.get('engine'),
+                    json.dumps(config), batch_id,
+                    len(tickers) * len(task_types),
+                    rerun_of, rerun_reason
+                ))
+                
+                result = cur.fetchone()
+                conn.commit()
+                
+                if result:
+                    return dict(result)
+                return None
+        except Exception as e:
+            print(f"Error creating report run: {e}")
+            conn.rollback()
+            return None
+        finally:
+            conn.close()
+    
+    @staticmethod
+    def get_run(run_id: str) -> Optional[Dict[str, Any]]:
+        """Get a report run by ID."""
+        import json
+        
+        conn = get_db_connection()
+        if not conn:
+            return None
+        
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute("SELECT * FROM report_runs WHERE id = %s", (run_id,))
+                result = cur.fetchone()
+                if result:
+                    run = dict(result)
+                    if run.get('tickers'):
+                        run['tickers'] = json.loads(run['tickers']) if isinstance(run['tickers'], str) else run['tickers']
+                    if run.get('task_types'):
+                        run['task_types'] = json.loads(run['task_types']) if isinstance(run['task_types'], str) else run['task_types']
+                    if run.get('config'):
+                        run['config'] = json.loads(run['config']) if isinstance(run['config'], str) else run['config']
+                    return run
+                return None
+        except Exception as e:
+            print(f"Error getting report run: {e}")
+            return None
+        finally:
+            conn.close()
+    
+    @staticmethod
+    def update_run_status(
+        run_id: str,
+        status: str,
+        error_message: str = None,
+        completed_items: int = None,
+        failed_items: int = None
+    ) -> bool:
+        """Update report run status."""
+        conn = get_db_connection()
+        if not conn:
+            return False
+        
+        try:
+            with conn.cursor() as cur:
+                if status == ReportRunStatus.RUNNING.value:
+                    cur.execute("""
+                        UPDATE report_runs 
+                        SET status = %s, started_at = COALESCE(started_at, now())
+                        WHERE id = %s
+                    """, (status, run_id))
+                elif status in [ReportRunStatus.COMPLETED.value, ReportRunStatus.FAILED.value, ReportRunStatus.PARTIAL.value]:
+                    cur.execute("""
+                        UPDATE report_runs 
+                        SET status = %s, 
+                            completed_at = now(),
+                            duration_seconds = EXTRACT(EPOCH FROM (now() - started_at)),
+                            error_message = COALESCE(%s, error_message),
+                            completed_items = COALESCE(%s, completed_items),
+                            failed_items = COALESCE(%s, failed_items)
+                        WHERE id = %s
+                    """, (status, error_message, completed_items, failed_items, run_id))
+                else:
+                    cur.execute("UPDATE report_runs SET status = %s WHERE id = %s", (status, run_id))
+                
+                conn.commit()
+                return cur.rowcount > 0
+        except Exception as e:
+            print(f"Error updating run status: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
+    
+    @staticmethod
+    def increment_completed(run_id: str) -> bool:
+        """Increment completed_items count for a run."""
+        conn = get_db_connection()
+        if not conn:
+            return False
+        
+        try:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    UPDATE report_runs 
+                    SET completed_items = completed_items + 1
+                    WHERE id = %s
+                """, (run_id,))
+                conn.commit()
+                return cur.rowcount > 0
+        except Exception as e:
+            print(f"Error incrementing completed: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
+    
+    @staticmethod
+    def increment_failed(run_id: str) -> bool:
+        """Increment failed_items count for a run."""
+        conn = get_db_connection()
+        if not conn:
+            return False
+        
+        try:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    UPDATE report_runs 
+                    SET failed_items = failed_items + 1
+                    WHERE id = %s
+                """, (run_id,))
+                conn.commit()
+                return cur.rowcount > 0
+        except Exception as e:
+            print(f"Error incrementing failed: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
+    
+    @staticmethod
+    def publish_run(run_id: str) -> bool:
+        """Mark a run as published (triggers portal visibility + email)."""
+        conn = get_db_connection()
+        if not conn:
+            return False
+        
+        try:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    UPDATE report_runs SET published_at = now()
+                    WHERE id = %s AND published_at IS NULL
+                """, (run_id,))
+                conn.commit()
+                return cur.rowcount > 0
+        except Exception as e:
+            print(f"Error publishing run: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
+    
+    @staticmethod
+    def deactivate_for_rerun(schedule_name: str, run_key: str) -> bool:
+        """Deactivate existing run to allow a rerun with the same schedule/key."""
+        conn = get_db_connection()
+        if not conn:
+            return False
+        
+        try:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    UPDATE report_runs SET is_active = FALSE
+                    WHERE schedule_name = %s AND run_key = %s AND is_active = TRUE
+                """, (schedule_name, run_key))
+                conn.commit()
+                return True
+        except Exception as e:
+            print(f"Error deactivating run: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
+    
+    @staticmethod
+    def list_runs(
+        schedule_name: str = None,
+        status: str = None,
+        limit: int = 50
+    ) -> List[Dict[str, Any]]:
+        """List recent report runs."""
+        import json
+        
+        conn = get_db_connection()
+        if not conn:
+            return []
+        
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                query = "SELECT * FROM report_runs WHERE is_active = TRUE"
+                params = []
+                
+                if schedule_name:
+                    query += " AND schedule_name = %s"
+                    params.append(schedule_name)
+                if status:
+                    query += " AND status = %s"
+                    params.append(status)
+                
+                query += " ORDER BY created_at DESC LIMIT %s"
+                params.append(limit)
+                
+                cur.execute(query, params)
+                runs = []
+                for row in cur.fetchall():
+                    run = dict(row)
+                    if run.get('tickers'):
+                        run['tickers'] = json.loads(run['tickers']) if isinstance(run['tickers'], str) else run['tickers']
+                    if run.get('task_types'):
+                        run['task_types'] = json.loads(run['task_types']) if isinstance(run['task_types'], str) else run['task_types']
+                    runs.append(run)
+                return runs
+        except Exception as e:
+            print(f"Error listing runs: {e}")
+            return []
+        finally:
+            conn.close()
+
+
+class ReportArtifactRepository:
+    """Repository for managing report artifacts."""
+    
+    @staticmethod
+    def create_artifact(
+        run_id: str,
+        ticker: str,
+        task_type: str,
+        mode: str = None,
+        batch_item_id: str = None
+    ) -> Optional[Dict[str, Any]]:
+        """Create a pending artifact record."""
+        conn = get_db_connection()
+        if not conn:
+            return None
+        
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute("""
+                    INSERT INTO report_artifacts (run_id, ticker, task_type, mode, batch_item_id, status)
+                    VALUES (%s, %s, %s, %s, %s, 'pending')
+                    ON CONFLICT (run_id, ticker, task_type) DO NOTHING
+                    RETURNING id, run_id, ticker, task_type, status, generated_at
+                """, (run_id, ticker.upper(), task_type, mode, batch_item_id))
+                
+                result = cur.fetchone()
+                conn.commit()
+                
+                if result:
+                    return dict(result)
+                return None
+        except Exception as e:
+            print(f"Error creating artifact: {e}")
+            conn.rollback()
+            return None
+        finally:
+            conn.close()
+    
+    @staticmethod
+    def complete_artifact(
+        run_id: str,
+        ticker: str,
+        task_type: str,
+        result_json: Dict[str, Any],
+        action: str = None,
+        direction: str = None,
+        confidence: float = None,
+        summary: str = None,
+        html_path: str = None,
+        md_path: str = None,
+        pdf_path: str = None,
+        engine: str = None,
+        agent_version: str = None,
+        provider: str = None,
+        processing_time_seconds: float = None
+    ) -> bool:
+        """Complete an artifact with results."""
+        import json
+        
+        conn = get_db_connection()
+        if not conn:
+            return False
+        
+        try:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    UPDATE report_artifacts SET
+                        status = 'completed',
+                        result_json = %s,
+                        action = %s,
+                        direction = %s,
+                        confidence = %s,
+                        summary = %s,
+                        html_path = %s,
+                        md_path = %s,
+                        pdf_path = %s,
+                        engine = %s,
+                        agent_version = %s,
+                        provider = %s,
+                        processing_time_seconds = %s,
+                        generated_at = now()
+                    WHERE run_id = %s AND ticker = %s AND task_type = %s
+                """, (
+                    json.dumps(result_json), action, direction, confidence, summary,
+                    html_path, md_path, pdf_path, engine, agent_version, provider,
+                    processing_time_seconds, run_id, ticker.upper(), task_type
+                ))
+                conn.commit()
+                return cur.rowcount > 0
+        except Exception as e:
+            print(f"Error completing artifact: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
+    
+    @staticmethod
+    def fail_artifact(
+        run_id: str,
+        ticker: str,
+        task_type: str,
+        error_message: str,
+        processing_time_seconds: float = None
+    ) -> bool:
+        """Mark an artifact as failed."""
+        conn = get_db_connection()
+        if not conn:
+            return False
+        
+        try:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    UPDATE report_artifacts SET
+                        status = 'failed',
+                        error_message = %s,
+                        processing_time_seconds = %s,
+                        generated_at = now()
+                    WHERE run_id = %s AND ticker = %s AND task_type = %s
+                """, (error_message, processing_time_seconds, run_id, ticker.upper(), task_type))
+                conn.commit()
+                return cur.rowcount > 0
+        except Exception as e:
+            print(f"Error failing artifact: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
+    
+    @staticmethod
+    def upsert_artifact(
+        run_id: str,
+        ticker: str,
+        task_type: str,
+        status: str,
+        result_json: Dict[str, Any] = None,
+        error_message: str = None,
+        action: str = None,
+        direction: str = None,
+        confidence: float = None,
+        summary: str = None,
+        html_path: str = None,
+        engine: str = None,
+        agent_version: str = None,
+        provider: str = None,
+        processing_time_seconds: float = None,
+        batch_item_id: str = None,
+        mode: str = None
+    ) -> bool:
+        """Insert or update an artifact (useful when worker completes a job)."""
+        import json
+        
+        conn = get_db_connection()
+        if not conn:
+            return False
+        
+        try:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    INSERT INTO report_artifacts (
+                        run_id, ticker, task_type, mode, status, result_json, error_message,
+                        action, direction, confidence, summary, html_path,
+                        engine, agent_version, provider, processing_time_seconds, batch_item_id
+                    ) VALUES (
+                        %s, %s, %s, %s, %s, %s, %s,
+                        %s, %s, %s, %s, %s,
+                        %s, %s, %s, %s, %s
+                    )
+                    ON CONFLICT (run_id, ticker, task_type) DO UPDATE SET
+                        status = EXCLUDED.status,
+                        result_json = COALESCE(EXCLUDED.result_json, report_artifacts.result_json),
+                        error_message = EXCLUDED.error_message,
+                        action = COALESCE(EXCLUDED.action, report_artifacts.action),
+                        direction = COALESCE(EXCLUDED.direction, report_artifacts.direction),
+                        confidence = COALESCE(EXCLUDED.confidence, report_artifacts.confidence),
+                        summary = COALESCE(EXCLUDED.summary, report_artifacts.summary),
+                        html_path = COALESCE(EXCLUDED.html_path, report_artifacts.html_path),
+                        engine = COALESCE(EXCLUDED.engine, report_artifacts.engine),
+                        agent_version = COALESCE(EXCLUDED.agent_version, report_artifacts.agent_version),
+                        provider = COALESCE(EXCLUDED.provider, report_artifacts.provider),
+                        processing_time_seconds = COALESCE(EXCLUDED.processing_time_seconds, report_artifacts.processing_time_seconds),
+                        generated_at = now()
+                """, (
+                    run_id, ticker.upper(), task_type, mode, status,
+                    json.dumps(result_json) if result_json else None, error_message,
+                    action, direction, confidence, summary, html_path,
+                    engine, agent_version, provider, processing_time_seconds, batch_item_id
+                ))
+                conn.commit()
+                return True
+        except Exception as e:
+            print(f"Error upserting artifact: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
+    
+    @staticmethod
+    def get_artifacts_for_run(run_id: str) -> List[Dict[str, Any]]:
+        """Get all artifacts for a report run."""
+        import json
+        
+        conn = get_db_connection()
+        if not conn:
+            return []
+        
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute("""
+                    SELECT * FROM report_artifacts 
+                    WHERE run_id = %s
+                    ORDER BY ticker, task_type
+                """, (run_id,))
+                
+                artifacts = []
+                for row in cur.fetchall():
+                    artifact = dict(row)
+                    if artifact.get('result_json'):
+                        artifact['result_json'] = json.loads(artifact['result_json']) if isinstance(artifact['result_json'], str) else artifact['result_json']
+                    artifacts.append(artifact)
+                return artifacts
+        except Exception as e:
+            print(f"Error getting artifacts: {e}")
+            return []
+        finally:
+            conn.close()
+    
+    @staticmethod
+    def get_latest_artifact(
+        ticker: str,
+        task_type: str
+    ) -> Optional[Dict[str, Any]]:
+        """Get the most recent completed artifact for a ticker/task_type."""
+        import json
+        
+        conn = get_db_connection()
+        if not conn:
+            return None
+        
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute("""
+                    SELECT ra.*, rr.schedule_name, rr.run_key
+                    FROM report_artifacts ra
+                    JOIN report_runs rr ON ra.run_id = rr.id
+                    WHERE ra.ticker = %s AND ra.task_type = %s AND ra.status = 'completed'
+                    ORDER BY ra.generated_at DESC
+                    LIMIT 1
+                """, (ticker.upper(), task_type))
+                
+                result = cur.fetchone()
+                if result:
+                    artifact = dict(result)
+                    if artifact.get('result_json'):
+                        artifact['result_json'] = json.loads(artifact['result_json']) if isinstance(artifact['result_json'], str) else artifact['result_json']
+                    return artifact
+                return None
+        except Exception as e:
+            print(f"Error getting latest artifact: {e}")
+            return None
+        finally:
+            conn.close()
+
+
 init_api_tables()
+init_scheduler_tables()
