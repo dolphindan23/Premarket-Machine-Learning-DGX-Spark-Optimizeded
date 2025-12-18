@@ -6452,6 +6452,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         st.markdown(f"**Tasks:** {', '.join(tasks)}")
                         st.markdown(f"**Schedule:** `{template.get('schedule_cron', 'Not set')}`")
                         st.markdown(f"**Model:** {template.get('model_type', 'lstm').upper()} | Lookback: {template.get('lookback_days', 60)}d | Forecast: {template.get('forecast_days', 5)}d")
+                        st.markdown(f"**Retention:** {template.get('retention_days', 90)} days")
                     
                     with col2:
                         enabled = template.get('is_enabled', False)
@@ -6550,11 +6551,15 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                 backend = run.get('compute_backend', 'auto')
                 backend_short = {'auto': '🔄', 'gpu_server': '🖥️', 'thor_jetson': '🤖', 'dgx_local': '⚡', 'replit_cpu': '💻'}.get(backend, '❓')
                 
+                approved_at = run.get('approved_at')
+                approval_status = '✅' if approved_at else '⏳'
+                
                 run_data.append({
                     'Schedule': run.get('schedule_name', 'N/A'),
                     'Run Key': run.get('run_key', 'N/A'),
                     'Status': f"{status_emoji} {status}",
                     'Progress': progress,
+                    'Approved': approval_status,
                     'Backend': backend_short,
                     'Scheduled': scheduled_str,
                     'Bundle': '📁' if run.get('bundle_path') else '-',
@@ -6568,31 +6573,86 @@ elif st.session_state.active_tab == "📦 Batch Lab":
             run_ids = [(str(r['id']), f"{r['schedule_name']} - {r['run_key']}") for r in recent_runs]
             selected_run = st.selectbox("Select Run", options=[r[0] for r in run_ids], format_func=lambda x: next((r[1] for r in run_ids if r[0] == x), x))
             
-            col1, col2, col3 = st.columns(3)
+            selected_run_info = next((r for r in recent_runs if str(r['id']) == selected_run), None)
+            is_completed = selected_run_info and selected_run_info.get('status') in ('completed', 'partial')
+            is_approved = selected_run_info and selected_run_info.get('approved_at') is not None
+            has_bundle = selected_run_info and selected_run_info.get('bundle_path')
+            
+            col1, col2, col3, col4 = st.columns(4)
             
             with col1:
-                if st.button("📁 Publish Reports", key="publish_selected"):
-                    try:
-                        from utils.report_publisher import publish_completed_run
-                        bundle = publish_completed_run(selected_run)
-                        if bundle:
-                            st.success(f"Published to: {bundle}")
-                        else:
-                            st.error("Failed to publish. Check run status.")
-                    except Exception as e:
-                        st.error(f"Error: {e}")
+                if is_approved:
+                    st.success("✅ Approved")
+                    if selected_run_info.get('approved_by'):
+                        st.caption(f"by {selected_run_info['approved_by']}")
+                elif is_completed:
+                    if is_admin:
+                        if st.button("✅ Approve Run", key="approve_run", type="primary"):
+                            username = current_user.get('username', 'admin') if current_user else 'admin'
+                            if ReportRunRepository.approve_run(selected_run, username):
+                                st.success("Run approved!")
+                                st.rerun()
+                            else:
+                                st.error("Failed to approve run")
+                    else:
+                        st.warning("⏳ Awaiting admin approval")
+                else:
+                    st.info("⏳ Pending completion")
             
             with col2:
+                if st.button("📁 Publish Reports", key="publish_selected", disabled=not is_approved):
+                    if not is_approved:
+                        st.warning("Run must be approved before publishing")
+                    else:
+                        try:
+                            from utils.report_publisher import publish_completed_run
+                            bundle = publish_completed_run(selected_run)
+                            if bundle:
+                                st.success(f"Published to: {bundle}")
+                            else:
+                                st.error("Failed to publish. Check run status.")
+                        except Exception as e:
+                            st.error(f"Error: {e}")
+            
+            with col3:
                 if st.button("🔄 Retry Failed", key="retry_failed"):
                     st.info("Retry failed items - coming soon")
             
-            with col3:
-                if st.button("📥 Download Bundle", key="download_bundle"):
-                    run_info = next((r for r in recent_runs if str(r['id']) == selected_run), None)
-                    if run_info and run_info.get('bundle_path'):
-                        st.info(f"Bundle path: {run_info['bundle_path']}")
+            with col4:
+                if st.button("📥 Download Bundle", key="download_bundle", disabled=not is_approved):
+                    if not is_approved:
+                        st.warning("Run must be approved before downloading")
+                    elif has_bundle:
+                        bundle_path = selected_run_info.get('bundle_path')
+                        if os.path.exists(bundle_path):
+                            with open(bundle_path, 'rb') as f:
+                                st.download_button(
+                                    "📥 Download ZIP",
+                                    f.read(),
+                                    file_name=os.path.basename(bundle_path),
+                                    mime="application/zip",
+                                    key="download_zip_btn"
+                                )
+                        else:
+                            st.warning("Bundle file not found. Regenerating...")
+                            from utils.export_bundle import generate_bundle_for_run
+                            new_bundle = generate_bundle_for_run(selected_run_info)
+                            if new_bundle:
+                                ReportRunRepository.set_bundle_path(selected_run, new_bundle)
+                                st.success(f"Bundle regenerated: {new_bundle}")
+                                st.rerun()
+                            else:
+                                st.error("Failed to generate bundle")
                     else:
-                        st.warning("No bundle available. Publish the run first.")
+                        from utils.export_bundle import generate_bundle_for_run
+                        with st.spinner("Generating bundle..."):
+                            new_bundle = generate_bundle_for_run(selected_run_info)
+                            if new_bundle:
+                                ReportRunRepository.set_bundle_path(selected_run, new_bundle)
+                                st.success(f"Bundle created: {new_bundle}")
+                                st.rerun()
+                            else:
+                                st.error("Failed to generate bundle")
 
 elif st.session_state.active_tab == "📄 Full Report":
     st.header("📄 Full Report - Stock Analysis Summary")

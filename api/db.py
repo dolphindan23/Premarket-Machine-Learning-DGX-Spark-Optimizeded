@@ -1082,6 +1082,18 @@ def init_scheduler_tables():
             cur.execute("""
                 ALTER TABLE report_runs ADD COLUMN IF NOT EXISTS scheduled_start_time TIMESTAMPTZ
             """)
+            cur.execute("""
+                ALTER TABLE report_runs ADD COLUMN IF NOT EXISTS approved_at TIMESTAMPTZ
+            """)
+            cur.execute("""
+                ALTER TABLE report_runs ADD COLUMN IF NOT EXISTS approved_by TEXT
+            """)
+            cur.execute("""
+                ALTER TABLE report_runs ADD COLUMN IF NOT EXISTS retention_days INTEGER DEFAULT 90
+            """)
+            cur.execute("""
+                ALTER TABLE schedule_templates ADD COLUMN IF NOT EXISTS retention_days INTEGER DEFAULT 90
+            """)
             
             conn.commit()
             print("Scheduler tables initialized successfully")
@@ -1302,6 +1314,72 @@ class ReportRunRepository:
                 return cur.rowcount > 0
         except Exception as e:
             print(f"Error publishing run: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
+    
+    @staticmethod
+    def approve_run(run_id: str, approved_by: str) -> bool:
+        """Approve a completed run for export/publishing. Admin-only action."""
+        conn = get_db_connection()
+        if not conn:
+            return False
+        
+        try:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    UPDATE report_runs 
+                    SET approved_at = now(), approved_by = %s
+                    WHERE id = %s AND status IN ('completed', 'partial') AND approved_at IS NULL
+                """, (approved_by, run_id))
+                conn.commit()
+                return cur.rowcount > 0
+        except Exception as e:
+            print(f"Error approving run: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
+    
+    @staticmethod
+    def is_approved(run_id: str) -> bool:
+        """Check if a run has been approved."""
+        conn = get_db_connection()
+        if not conn:
+            return False
+        
+        try:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    SELECT approved_at IS NOT NULL as is_approved
+                    FROM report_runs WHERE id = %s
+                """, (run_id,))
+                row = cur.fetchone()
+                return row[0] if row else False
+        except Exception as e:
+            print(f"Error checking approval: {e}")
+            return False
+        finally:
+            conn.close()
+    
+    @staticmethod
+    def set_bundle_path(run_id: str, bundle_path: str) -> bool:
+        """Set the bundle path for a run after ZIP generation."""
+        conn = get_db_connection()
+        if not conn:
+            return False
+        
+        try:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    UPDATE report_runs SET bundle_path = %s
+                    WHERE id = %s
+                """, (bundle_path, run_id))
+                conn.commit()
+                return cur.rowcount > 0
+        except Exception as e:
+            print(f"Error setting bundle path: {e}")
             conn.rollback()
             return False
         finally:
