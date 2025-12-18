@@ -342,6 +342,11 @@ class ComputeOrchestrator:
             status[backend] = self.check_backend_health(backend, force_refresh)
         return status
     
+    def is_backend_available(self, backend: ComputeBackend, force_refresh: bool = False) -> bool:
+        """Check if a specific backend is available."""
+        health = self.check_backend_health(backend, force_refresh)
+        return health.get("available", False)
+    
     def get_backend_for_task(self, task: TaskType, preferred: Optional[ComputeBackend] = None) -> ComputeBackend:
         """
         Get the best available backend for a task.

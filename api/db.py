@@ -1070,6 +1070,18 @@ def init_scheduler_tables():
             cur.execute("""
                 ALTER TABLE report_runs ADD COLUMN IF NOT EXISTS visibility TEXT DEFAULT 'draft'
             """)
+            cur.execute("""
+                ALTER TABLE report_runs ADD COLUMN IF NOT EXISTS compute_backend TEXT DEFAULT 'auto'
+            """)
+            cur.execute("""
+                ALTER TABLE report_runs ADD COLUMN IF NOT EXISTS llm_model TEXT
+            """)
+            cur.execute("""
+                ALTER TABLE report_runs ADD COLUMN IF NOT EXISTS vision_model TEXT
+            """)
+            cur.execute("""
+                ALTER TABLE report_runs ADD COLUMN IF NOT EXISTS scheduled_start_time TIMESTAMPTZ
+            """)
             
             conn.commit()
             print("Scheduler tables initialized successfully")
@@ -1095,7 +1107,11 @@ class ReportRunRepository:
         config: Dict[str, Any] = None,
         batch_id: str = None,
         rerun_of: str = None,
-        rerun_reason: str = None
+        rerun_reason: str = None,
+        compute_backend: str = 'auto',
+        llm_model: str = None,
+        vision_model: str = None,
+        scheduled_start_time: datetime = None
     ) -> Optional[Dict[str, Any]]:
         """Create a new report run. Returns None if already exists (idempotency)."""
         import json
@@ -1113,11 +1129,13 @@ class ReportRunRepository:
                         schedule_name, run_key, as_of, tickers, task_types,
                         data_source, kaggle_dataset, lookback_days, forecast_days,
                         epochs, model_type, prompt_version, engine, config,
-                        batch_id, total_items, rerun_of, rerun_reason
+                        batch_id, total_items, rerun_of, rerun_reason,
+                        compute_backend, llm_model, vision_model, scheduled_start_time
                     ) VALUES (
                         %s, %s, %s, %s, %s,
                         %s, %s, %s, %s,
                         %s, %s, %s, %s, %s,
+                        %s, %s, %s, %s,
                         %s, %s, %s, %s
                     )
                     ON CONFLICT (schedule_name, run_key) WHERE is_active = TRUE DO NOTHING
@@ -1131,7 +1149,8 @@ class ReportRunRepository:
                     config.get('prompt_version'), config.get('engine'),
                     json.dumps(config), batch_id,
                     len(tickers) * len(task_types),
-                    rerun_of, rerun_reason
+                    rerun_of, rerun_reason,
+                    compute_backend, llm_model, vision_model, scheduled_start_time
                 ))
                 
                 result = cur.fetchone()

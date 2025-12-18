@@ -6353,8 +6353,76 @@ elif st.session_state.active_tab == "📦 Batch Lab":
         st.markdown("*Manage scheduled report runs and templates.*")
         
         from api.db import ScheduleTemplateRepository, ReportRunRepository
-        from datetime import datetime as dt
+        from datetime import datetime as dt, timedelta
         
+        st.markdown("### Compute & Model Settings")
+        
+        compute_col1, compute_col2 = st.columns(2)
+        
+        with compute_col1:
+            compute_backends = {
+                'auto': '🔄 Auto (GPU Server → Thor → DGX Local)',
+                'gpu_server': '🖥️ Remote GPU Server (RTX 5060 Ti + A4500)',
+                'thor_jetson': '🤖 Thor Jetson (128GB Unified)',
+                'dgx_local': '⚡ DGX Spark (Local)',
+                'replit_cpu': '💻 Replit CPU (Fallback)'
+            }
+            selected_compute = st.selectbox(
+                "Compute Backend",
+                options=list(compute_backends.keys()),
+                format_func=lambda x: compute_backends.get(x, x),
+                index=0,
+                help="Select which compute backend to use for ML training and inference"
+            )
+        
+        with compute_col2:
+            llm_models = [
+                'qwen3:8b',
+                'qwen2.5:14b',
+                'llama3.2:latest',
+                'llama3.1:70b',
+                'deepseek-r1:32b',
+                'phi4-mini-reasoning:3.8b',
+                'mistral:latest'
+            ]
+            selected_llm = st.selectbox(
+                "LLM Model (AI Agents)",
+                options=llm_models,
+                index=0,
+                help="Ollama model for AI agent analysis and debate tasks"
+            )
+        
+        vision_col1, vision_col2 = st.columns(2)
+        
+        with vision_col1:
+            vision_models = [
+                'llava:latest',
+                'llava:7b',
+                'moondream:latest',
+                'bakllava:latest'
+            ]
+            selected_vision = st.selectbox(
+                "Vision Model (Chart Analysis)",
+                options=vision_models,
+                index=0,
+                help="Vision model for chart pattern recognition (runs on Thor Jetson)"
+            )
+        
+        with vision_col2:
+            st.markdown("**Schedule for Later**")
+            schedule_enabled = st.checkbox("Schedule run for specific time", value=False)
+        
+        if schedule_enabled:
+            sched_col1, sched_col2 = st.columns(2)
+            with sched_col1:
+                scheduled_date = st.date_input("Run Date", value=dt.utcnow().date())
+            with sched_col2:
+                scheduled_time = st.time_input("Run Time (UTC)", value=dt.utcnow().time())
+            scheduled_start = dt.combine(scheduled_date, scheduled_time)
+        else:
+            scheduled_start = None
+        
+        st.markdown("---")
         st.markdown("### Run Templates")
         
         templates = ScheduleTemplateRepository.get_all()
@@ -6393,9 +6461,13 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                             ScheduleTemplateRepository.toggle_enabled(template['id'], not enabled)
                             st.rerun()
                         
-                        if st.button("▶️ Run Now", key=f"run_{template['id']}", type="primary"):
+                        run_button_label = "🕐 Schedule" if scheduled_start else "▶️ Run Now"
+                        if st.button(run_button_label, key=f"run_{template['id']}", type="primary"):
                             try:
-                                run_key = dt.utcnow().strftime('%Y-%m-%d')
+                                if scheduled_start:
+                                    run_key = scheduled_start.strftime('%Y-%m-%dT%H')
+                                else:
+                                    run_key = dt.utcnow().strftime('%Y-%m-%d')
                                 
                                 run = ReportRunRepository.create_run(
                                     schedule_name=template['id'],
@@ -6409,8 +6481,14 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                         'epochs': template.get('epochs', 50),
                                         'model_type': template.get('model_type', 'lstm'),
                                         'data_source': 'kaggle',
-                                        'kaggle_dataset': 'sp500'
-                                    }
+                                        'kaggle_dataset': 'sp500',
+                                        'llm_model': selected_llm,
+                                        'vision_model': selected_vision
+                                    },
+                                    compute_backend=selected_compute,
+                                    llm_model=selected_llm,
+                                    vision_model=selected_vision,
+                                    scheduled_start_time=scheduled_start
                                 )
                                 
                                 if run:
@@ -6420,7 +6498,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                     for ticker in tickers_list:
                                         for task_type in task_types_list:
                                             mode = 'quick' if task_type == 'agent_quick' else ('debate' if task_type == 'agent_debate' else None)
-                                            BatchJobRepository.add_batch_item(
+                                            BatchJobRepository.add_job_item(
                                                 batch_id=run['id'] if isinstance(run['id'], str) else str(run['id']),
                                                 symbol=ticker,
                                                 task_type=task_type,
@@ -6430,11 +6508,18 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                                     'epochs': template.get('epochs', 50),
                                                     'model_type': template.get('model_type', 'lstm'),
                                                     'data_source': 'kaggle',
-                                                    'mode': mode
+                                                    'mode': mode,
+                                                    'compute_backend': selected_compute,
+                                                    'llm_model': selected_llm,
+                                                    'vision_model': selected_vision,
+                                                    'report_run_id': str(run['id'])
                                                 }
                                             )
                                     
-                                    st.success(f"Created run {run['id']} with {len(tickers_list) * len(task_types_list)} jobs!")
+                                    if scheduled_start:
+                                        st.success(f"Scheduled run {run['id']} for {scheduled_start.strftime('%Y-%m-%d %H:%M')} UTC with {len(tickers_list) * len(task_types_list)} jobs!")
+                                    else:
+                                        st.success(f"Created run {run['id']} with {len(tickers_list) * len(task_types_list)} jobs!")
                                     st.session_state.batch_subtab = "📊 Queue Monitor"
                                     st.rerun()
                                 else:
@@ -6460,12 +6545,18 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                 failed = run.get('failed_items', 0)
                 progress = f"{completed}/{total}" if total > 0 else "0/0"
                 
+                scheduled_time = run.get('scheduled_start_time')
+                scheduled_str = scheduled_time.strftime('%m/%d %H:%M') if scheduled_time else '-'
+                backend = run.get('compute_backend', 'auto')
+                backend_short = {'auto': '🔄', 'gpu_server': '🖥️', 'thor_jetson': '🤖', 'dgx_local': '⚡', 'replit_cpu': '💻'}.get(backend, '❓')
+                
                 run_data.append({
                     'Schedule': run.get('schedule_name', 'N/A'),
                     'Run Key': run.get('run_key', 'N/A'),
                     'Status': f"{status_emoji} {status}",
                     'Progress': progress,
-                    'Failed': failed,
+                    'Backend': backend_short,
+                    'Scheduled': scheduled_str,
                     'Bundle': '📁' if run.get('bundle_path') else '-',
                     'ID': str(run.get('id', ''))[:8] + '...'
                 })
