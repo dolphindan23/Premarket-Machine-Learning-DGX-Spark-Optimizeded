@@ -5896,719 +5896,501 @@ elif st.session_state.active_tab == "📦 Batch Lab":
     
     if st.session_state.batch_subtab == "📝 Create Batch":
         st.subheader("Create a New Analysis Batch")
+        st.caption("Follow the steps below to configure and submit your batch analysis job")
         
         from api.db import ScheduleTemplateRepository, ReportRunRepository
         from datetime import datetime as dt, date as dt_date, time as dt_time_cls, timedelta as dt_timedelta
-        
-        if 'batch_mode' not in st.session_state:
-            st.session_state.batch_mode = "custom"
-        
-        mode_col1, mode_col2 = st.columns(2)
-        with mode_col1:
-            if st.button("📝 Custom Batch", type="primary" if st.session_state.batch_mode == "custom" else "secondary", use_container_width=True):
-                st.session_state.batch_mode = "custom"
-                st.rerun()
-        with mode_col2:
-            if st.button("📋 Use Template (Admin)", type="primary" if st.session_state.batch_mode == "template" else "secondary", use_container_width=True, disabled=not is_admin):
-                st.session_state.batch_mode = "template"
-                st.rerun()
+        import re
         
         st.markdown("---")
         
-        if st.session_state.batch_mode == "template" and is_admin:
-            st.markdown("### 📋 Run from Template")
-            
-            st.info("""
-            **What are Templates?** Templates are pre-configured analysis profiles that define:
-            - Which stocks to analyze (ticker list)
-            - What analysis types to run (LSTM, Technical, AI Debate, etc.)
-            - ML model settings (lookback days, epochs, forecast range)
-            - How long to keep reports (retention days)
-            
-            Use templates for recurring analysis workflows. Create your own templates below or use the built-in ones.
-            """)
-            
-            st.markdown("#### Scheduling")
-            templ_sched_col1, templ_sched_col2, templ_sched_col3 = st.columns([2, 2, 2])
-            
-            with templ_sched_col1:
-                template_run_timing = st.radio(
-                    "When to run template",
-                    options=["now", "scheduled"],
-                    format_func=lambda x: "▶️ Run Immediately" if x == "now" else "🗓️ Schedule for Later",
-                    horizontal=True,
-                    key="template_run_timing",
-                    help="Run the template now or schedule it for a specific date and time"
-                )
-            
-            if template_run_timing == "scheduled":
-                with templ_sched_col2:
-                    template_schedule_date = st.date_input(
-                        "Date",
-                        value=dt_date.today() + dt_timedelta(days=1),
-                        min_value=dt_date.today(),
-                        key="template_sched_date",
-                        help="Select the date to run this template"
-                    )
-                
-                with templ_sched_col3:
-                    templ_time_options = []
-                    for hour in range(24):
-                        for minute in [0, 15, 30, 45]:
-                            templ_time_options.append(dt_time_cls(hour, minute))
-                    
-                    template_schedule_time = st.selectbox(
-                        "Time",
-                        options=templ_time_options,
-                        format_func=lambda t: t.strftime("%I:%M %p"),
-                        index=36,
-                        key="template_sched_time",
-                        help="Select the time to run (15-minute increments)"
-                    )
-            else:
-                template_schedule_date = None
-                template_schedule_time = None
-            
-            st.markdown("---")
-            st.markdown("#### Compute & Model Settings")
-            compute_col1, compute_col2 = st.columns(2)
-            
-            with compute_col1:
-                compute_backends = {
-                    'auto': '🔄 Auto (GPU Server → Thor → DGX Local)',
-                    'gpu_server': '🖥️ Remote GPU Server (RTX 5060 Ti + A4500)',
-                    'thor_jetson': '🤖 Thor Jetson (128GB Unified)',
-                    'dgx_local': '⚡ DGX Spark (Local)',
-                    'replit_cpu': '💻 Replit CPU (Fallback)'
-                }
-                selected_compute = st.selectbox(
-                    "Compute Backend",
-                    options=list(compute_backends.keys()),
-                    format_func=lambda x: compute_backends.get(x, x),
-                    index=0,
-                    help="Select which compute backend to use for ML training and inference"
-                )
-            
-            with compute_col2:
-                llm_models = [
-                    'qwen3:8b', 'qwen2.5:14b', 'llama3.2:latest',
-                    'llama3.1:70b', 'deepseek-r1:32b', 'phi4-mini-reasoning:3.8b', 'mistral:latest'
-                ]
-                selected_llm = st.selectbox(
-                    "LLM Model (AI Agents)",
-                    options=llm_models,
-                    index=0,
-                    help="Ollama model for AI agent analysis and debate tasks"
-                )
-            
-            vision_models = ['llava:latest', 'llava:7b', 'moondream:latest', 'bakllava:latest']
-            selected_vision = st.selectbox(
-                "Vision Model (Chart Analysis)",
-                options=vision_models,
-                index=0,
-                help="Vision model for chart pattern recognition"
+        # ===== STEP 1: Batch Overview =====
+        st.markdown("### Step 1: Batch Overview")
+        
+        step1_col1, step1_col2 = st.columns([2, 1])
+        
+        with step1_col1:
+            batch_name = st.text_input(
+                "Batch Name *",
+                placeholder="e.g., Tech Stocks Weekly Analysis",
+                help="Give your batch a descriptive name",
+                key="batch_name_input"
             )
             
-            st.markdown("---")
-            st.markdown("#### Select Template")
-            
-            templates = ScheduleTemplateRepository.get_all()
-            
-            if not templates:
-                st.warning("No templates found. Templates should auto-seed on startup.")
-            else:
-                for template in templates:
-                    with st.expander(f"{'🟢' if template.get('is_enabled') else '⚪'} **{template['name']}**", expanded=False):
-                        col1, col2 = st.columns([3, 1])
-                        
-                        with col1:
-                            st.markdown(f"**{template.get('description', 'N/A')}**")
-                            st.markdown(f"**Tickers:** {len(template.get('tickers', []))} stocks")
-                            tickers_preview = ', '.join(template.get('tickers', [])[:10])
-                            if len(template.get('tickers', [])) > 10:
-                                tickers_preview += f"... +{len(template['tickers']) - 10} more"
-                            st.caption(tickers_preview)
-                            
-                            task_labels = {
-                                'technical_analysis': '📊 Tech Analysis',
-                                'lstm_prediction': '🧠 LSTM',
-                                'agent_quick': '⚡ Quick AI',
-                                'agent_debate': '🎭 Debate'
-                            }
-                            tasks = [task_labels.get(t, t) for t in template.get('task_types', [])]
-                            st.markdown(f"**Tasks:** {', '.join(tasks)}")
-                            st.markdown(f"**Model:** {template.get('model_type', 'lstm').upper()} | Lookback: {template.get('lookback_days', 60)}d | Forecast: {template.get('forecast_days', 5)}d | Retention: {template.get('retention_days', 90)}d")
-                        
-                        with col2:
-                            enabled = template.get('is_enabled', False)
-                            if st.button(f"{'🔴 Disable' if enabled else '🟢 Enable'}", key=f"toggle_{template['id']}"):
-                                ScheduleTemplateRepository.toggle_enabled(template['id'], not enabled)
-                                st.rerun()
-                            
-                            run_btn_label = "🗓️ Schedule" if template_run_timing == "scheduled" else "▶️ Run Now"
-                            if st.button(run_btn_label, key=f"run_{template['id']}", type="primary"):
-                                try:
-                                    template_sched_datetime = None
-                                    if template_run_timing == "scheduled" and template_schedule_date and template_schedule_time:
-                                        from datetime import datetime as dt_combine
-                                        template_sched_datetime = dt_combine.combine(template_schedule_date, template_schedule_time)
-                                        run_key = template_sched_datetime.strftime('%Y-%m-%d_%H%M')
-                                    else:
-                                        run_key = dt.utcnow().strftime('%Y-%m-%d')
-                                    
-                                    run = ReportRunRepository.create_run(
-                                        schedule_name=template['id'],
-                                        run_key=run_key,
-                                        as_of=template_sched_datetime or dt.utcnow(),
-                                        tickers=template.get('tickers', []),
-                                        task_types=template.get('task_types', []),
-                                        config={
-                                            'lookback_days': template.get('lookback_days', 60),
-                                            'forecast_days': template.get('forecast_days', 5),
-                                            'epochs': template.get('epochs', 50),
-                                            'model_type': template.get('model_type', 'lstm'),
-                                            'data_source': 'kaggle',
-                                            'kaggle_dataset': 'sp500',
-                                            'llm_model': selected_llm,
-                                            'vision_model': selected_vision,
-                                            'compute_backend': selected_compute,
-                                            'scheduled_at': template_sched_datetime.isoformat() if template_sched_datetime else None
-                                        },
-                                        compute_backend=selected_compute,
-                                        llm_model=selected_llm,
-                                        vision_model=selected_vision
-                                    )
-                                    
-                                    if run:
-                                        tickers_list = template.get('tickers', [])
-                                        task_types_list = template.get('task_types', [])
-                                        
-                                        batch_id_str = run['id'] if isinstance(run['id'], str) else str(run['id'])
-                                        
-                                        batch_id = BatchJobRepository.create_batch(
-                                            name=f"{template['name']} - {run_key}",
-                                            owner='admin',
-                                            config={'report_run_id': str(run['id'])},
-                                            scheduled_at=template_sched_datetime
-                                        )
-                                        
-                                        for ticker in tickers_list:
-                                            for task_type in task_types_list:
-                                                mode = 'quick' if task_type == 'agent_quick' else ('debate' if task_type == 'agent_debate' else None)
-                                                BatchJobRepository.add_job_item(
-                                                    batch_id=batch_id,
-                                                    symbol=ticker,
-                                                    task_type=task_type,
-                                                    config={
-                                                        'lookback_days': template.get('lookback_days', 60),
-                                                        'forecast_days': template.get('forecast_days', 5),
-                                                        'epochs': template.get('epochs', 50),
-                                                        'model_type': template.get('model_type', 'lstm'),
-                                                        'data_source': 'kaggle',
-                                                        'mode': mode,
-                                                        'compute_backend': selected_compute,
-                                                        'llm_model': selected_llm,
-                                                        'vision_model': selected_vision,
-                                                        'report_run_id': str(run['id'])
-                                                    }
-                                                )
-                                        
-                                        BatchJobRepository.queue_batch(batch_id)
-                                        
-                                        if template_sched_datetime:
-                                            st.success(f"🗓️ Scheduled {template['name']} for {template_sched_datetime.strftime('%b %d, %Y at %I:%M %p')}")
-                                        else:
-                                            st.success(f"Created run {run['id']} with {len(tickers_list) * len(task_types_list)} jobs!")
-                                        st.session_state.batch_subtab = "📊 Queue Monitor"
-                                        st.rerun()
-                                    else:
-                                        st.warning(f"Run already exists for {template['id']} on {run_key}")
-                                except Exception as e:
-                                    st.error(f"Error creating run: {e}")
-            
-            st.markdown("---")
-            st.markdown("### Create New Template")
-            st.caption("Define a reusable analysis profile for your recurring workflows")
-            
-            with st.expander("➕ Add New Template", expanded=False):
-                with st.form("create_template_form"):
-                    new_tmpl_col1, new_tmpl_col2 = st.columns(2)
-                    
-                    with new_tmpl_col1:
-                        new_template_name = st.text_input(
-                            "Template Name",
-                            placeholder="e.g., Weekly Tech Analysis",
-                            help="A descriptive name for this template"
-                        )
-                        
-                        new_template_desc = st.text_area(
-                            "Description",
-                            placeholder="What this template is for...",
-                            height=80,
-                            help="Brief description of the template's purpose"
-                        )
-                    
-                    with new_tmpl_col2:
-                        new_template_tickers = st.text_area(
-                            "Tickers (one per line or comma-separated)",
-                            placeholder="AAPL\nMSFT\nGOOGL\nNVDA",
-                            height=120,
-                            help="List of stock symbols to analyze"
-                        )
-                    
-                    st.markdown("#### Analysis Settings")
-                    task_col1, task_col2 = st.columns(2)
-                    
-                    with task_col1:
-                        new_template_tasks = st.multiselect(
-                            "Task Types",
-                            options=[
-                                ("lstm_prediction", "🧠 LSTM Price Prediction"),
-                                ("technical_analysis", "📊 Technical Analysis"),
-                                ("agent_quick", "⚡ Quick AI Analysis"),
-                                ("agent_debate", "🎭 Multi-Agent Debate")
-                            ],
-                            default=[("lstm_prediction", "🧠 LSTM Price Prediction"), ("technical_analysis", "📊 Technical Analysis")],
-                            format_func=lambda x: x[1],
-                            help="Analysis types to run for each ticker"
-                        )
-                        
-                        new_template_model = st.selectbox(
-                            "ML Model",
-                            options=["lstm", "gru", "bidirectional_lstm", "xgboost", "random_forest", "ensemble"],
-                            format_func=lambda x: {
-                                "lstm": "🧠 LSTM", "gru": "🔄 GRU", "bidirectional_lstm": "↔️ Bi-LSTM",
-                                "xgboost": "🚀 XGBoost", "random_forest": "🌲 Random Forest", "ensemble": "🎯 Ensemble"
-                            }.get(x, x),
-                            help="Machine learning model for predictions"
-                        )
-                    
-                    with task_col2:
-                        new_template_lookback = st.slider("Lookback Days", 30, 120, 60, help="Historical days for training")
-                        new_template_forecast = st.slider("Forecast Days", 1, 30, 5, help="Days ahead to predict")
-                        new_template_epochs = st.slider("Training Epochs", 10, 100, 50, help="Training iterations")
-                        new_template_retention = st.slider("Retention Days", 7, 365, 90, help="How long to keep reports")
-                    
-                    create_template_btn = st.form_submit_button("✅ Create Template", type="primary", use_container_width=True)
-                    
-                    if create_template_btn:
-                        if not new_template_name:
-                            st.error("Please enter a template name")
-                        elif not new_template_tickers.strip():
-                            st.error("Please enter at least one ticker")
-                        elif not new_template_tasks:
-                            st.error("Please select at least one task type")
-                        else:
-                            import re
-                            template_id = re.sub(r'[^a-z0-9_]', '_', new_template_name.lower().strip())
-                            template_id = re.sub(r'_+', '_', template_id).strip('_')
-                            
-                            tickers_list = []
-                            for line in new_template_tickers.replace(',', '\n').split('\n'):
-                                ticker = line.strip().upper()
-                                if ticker and len(ticker) <= 10:
-                                    tickers_list.append(ticker)
-                            tickers_list = list(dict.fromkeys(tickers_list))
-                            
-                            task_types_list = [t[0] for t in new_template_tasks]
-                            
-                            try:
-                                success = ScheduleTemplateRepository.create(
-                                    template_id=template_id,
-                                    name=new_template_name.strip(),
-                                    description=new_template_desc.strip(),
-                                    tickers=tickers_list,
-                                    tickers_source="manual",
-                                    task_types=task_types_list,
-                                    lookback_days=new_template_lookback,
-                                    forecast_days=new_template_forecast,
-                                    epochs=new_template_epochs,
-                                    model_type=new_template_model,
-                                    is_enabled=True,
-                                    retention_days=new_template_retention
-                                )
-                                
-                                if success:
-                                    st.success(f"✅ Created template '{new_template_name}' with {len(tickers_list)} tickers!")
-                                    st.rerun()
-                                else:
-                                    st.error("Failed to create template. It may already exist.")
-                            except Exception as e:
-                                st.error(f"Error creating template: {e}")
-            
-            st.markdown("---")
-            st.markdown("### Recent Scheduled Runs")
-            
-            recent_runs = ReportRunRepository.list_runs(limit=10)
-            
-            if not recent_runs:
-                st.info("No scheduled runs yet. Use 'Run Now' on a template to create one.")
-            else:
-                run_data = []
-                for run in recent_runs:
-                    status = run.get('status', 'unknown')
-                    status_emoji = {'queued': '⏳', 'running': '🔄', 'completed': '✅', 'partial': '⚠️', 'failed': '❌'}.get(status, '❓')
-                    
-                    total = run.get('total_items', 0)
-                    completed = run.get('completed_items', 0)
-                    progress = f"{completed}/{total}" if total > 0 else "0/0"
-                    
-                    backend = run.get('compute_backend', 'auto')
-                    backend_short = {'auto': '🔄', 'gpu_server': '🖥️', 'thor_jetson': '🤖', 'dgx_local': '⚡', 'replit_cpu': '💻'}.get(backend, '❓')
-                    
-                    approved_at = run.get('approved_at')
-                    approval_status = '✅' if approved_at else '⏳'
-                    
-                    run_data.append({
-                        'Schedule': run.get('schedule_name', 'N/A'),
-                        'Run Key': run.get('run_key', 'N/A'),
-                        'Status': f"{status_emoji} {status}",
-                        'Progress': progress,
-                        'Approved': approval_status,
-                        'Backend': backend_short,
-                        'ID': str(run.get('id', ''))[:8] + '...'
-                    })
-                
-                st.dataframe(run_data, use_container_width=True, hide_index=True)
-                
-                st.markdown("#### Run Actions")
-                
-                run_ids = [(str(r['id']), f"{r['schedule_name']} - {r['run_key']}") for r in recent_runs]
-                selected_run = st.selectbox("Select Run", options=[r[0] for r in run_ids], format_func=lambda x: next((r[1] for r in run_ids if r[0] == x), x), key="template_run_select")
-                
-                selected_run_info = next((r for r in recent_runs if str(r['id']) == selected_run), None)
-                is_completed = selected_run_info and selected_run_info.get('status') in ('completed', 'partial')
-                is_approved = selected_run_info and selected_run_info.get('approved_at') is not None
-                has_bundle = selected_run_info and selected_run_info.get('bundle_path')
-                
-                col1, col2, col3 = st.columns(3)
-                
-                with col1:
-                    if is_approved:
-                        st.success("✅ Approved")
-                        if selected_run_info.get('approved_by'):
-                            st.caption(f"by {selected_run_info['approved_by']}")
-                    elif is_completed:
-                        if is_admin:
-                            if st.button("✅ Approve Run", key="approve_template_run", type="primary"):
-                                username = current_user.get('username', 'admin') if current_user else 'admin'
-                                if ReportRunRepository.approve_run(selected_run, username):
-                                    st.success("Run approved!")
-                                    st.rerun()
-                                else:
-                                    st.error("Failed to approve run")
-                        else:
-                            st.warning("⏳ Awaiting admin approval")
-                    else:
-                        st.info("⏳ Pending completion")
-                
-                with col2:
-                    if st.button("📁 Publish Reports", key="publish_template_run", disabled=not is_approved):
-                        if is_approved:
-                            try:
-                                from utils.report_publisher import publish_completed_run
-                                bundle = publish_completed_run(selected_run)
-                                if bundle:
-                                    st.success(f"Published to: {bundle}")
-                                else:
-                                    st.error("Failed to publish. Check run status.")
-                            except Exception as e:
-                                st.error(f"Error: {e}")
-                
-                with col3:
-                    if st.button("📥 Download Bundle", key="download_template_bundle", disabled=not is_approved):
-                        if is_approved:
-                            if has_bundle:
-                                bundle_path = selected_run_info.get('bundle_path')
-                                if os.path.exists(bundle_path):
-                                    with open(bundle_path, 'rb') as f:
-                                        st.download_button(
-                                            "📥 Download ZIP",
-                                            f.read(),
-                                            file_name=os.path.basename(bundle_path),
-                                            mime="application/zip",
-                                            key="download_template_zip_btn"
-                                        )
-                                else:
-                                    from utils.export_bundle import generate_bundle_for_run
-                                    new_bundle = generate_bundle_for_run(selected_run_info)
-                                    if new_bundle:
-                                        ReportRunRepository.set_bundle_path(selected_run, new_bundle)
-                                        st.success(f"Bundle regenerated: {new_bundle}")
-                                        st.rerun()
-                            else:
-                                from utils.export_bundle import generate_bundle_for_run
-                                with st.spinner("Generating bundle..."):
-                                    new_bundle = generate_bundle_for_run(selected_run_info)
-                                    if new_bundle:
-                                        ReportRunRepository.set_bundle_path(selected_run, new_bundle)
-                                        st.success(f"Bundle created: {new_bundle}")
-                                        st.rerun()
+            batch_description = st.text_input(
+                "Description (optional)",
+                placeholder="Brief notes about this analysis run",
+                help="Add any notes or context for this batch",
+                key="batch_description_input"
+            )
         
-        else:
-            with st.form("batch_creation_form"):
-                batch_name = st.text_input(
-                    "Batch Name",
-                    placeholder="e.g., Tech Stocks Analysis, Q4 Portfolio Review",
-                    help="Give your batch a descriptive name"
+        with step1_col2:
+            st.markdown("**Load Preset**")
+            templates = ScheduleTemplateRepository.get_all()
+            preset_options = [("none", "-- Start Fresh --")] + [(t['id'], f"📋 {t['name']}") for t in templates]
+            
+            selected_preset = st.selectbox(
+                "Load from preset",
+                options=[p[0] for p in preset_options],
+                format_func=lambda x: next((p[1] for p in preset_options if p[0] == x), x),
+                help="Load settings from a saved preset, or start with a blank slate",
+                key="preset_selector",
+                label_visibility="collapsed"
+            )
+            
+            # Initialize preset values
+            preset_tickers = ""
+            preset_tasks = []
+            preset_lookback = 60
+            preset_forecast = 5
+            preset_epochs = 50
+            preset_model = "lstm"
+            preset_retention = 90
+            
+            if selected_preset != "none":
+                selected_template = next((t for t in templates if t['id'] == selected_preset), None)
+                if selected_template:
+                    preset_tickers = "\n".join(selected_template.get('tickers', []))
+                    preset_tasks = selected_template.get('task_types', [])
+                    preset_lookback = selected_template.get('lookback_days', 60)
+                    preset_forecast = selected_template.get('forecast_days', 5)
+                    preset_epochs = selected_template.get('epochs', 50)
+                    preset_model = selected_template.get('model_type', 'lstm')
+                    preset_retention = selected_template.get('retention_days', 90)
+                    st.success(f"Loaded: {selected_template['name']}")
+        
+        st.markdown("---")
+        
+        # ===== STEP 2: Stock Symbols & Data Source =====
+        st.markdown("### Step 2: Stock Symbols & Data Source")
+        
+        step2_col1, step2_col2 = st.columns([2, 1])
+        
+        with step2_col1:
+            symbols_input = st.text_area(
+                "Stock Symbols *",
+                value=preset_tickers,
+                placeholder="Enter symbols (one per line or comma-separated):\nAAPL\nMSFT\nGOOGL\nNVDA",
+                height=150,
+                help="Enter ticker symbols. You can paste from Excel or type manually.",
+                key="symbols_input_area"
+            )
+            
+            # Parse and show count
+            if symbols_input.strip():
+                parsed_symbols = []
+                for line in symbols_input.replace(',', '\n').split('\n'):
+                    sym = line.strip().upper()
+                    if sym and len(sym) <= 10:
+                        parsed_symbols.append(sym)
+                parsed_symbols = list(dict.fromkeys(parsed_symbols))
+                st.caption(f"📊 {len(parsed_symbols)} valid symbols detected")
+        
+        with step2_col2:
+            data_source = st.selectbox(
+                "Data Source",
+                options=["kaggle", "alphavantage", "csv"],
+                format_func=lambda x: {
+                    "kaggle": "📁 Kaggle Datasets",
+                    "alphavantage": "🌐 Alpha Vantage API",
+                    "csv": "📤 CSV File Upload"
+                }.get(x, x),
+                help="Where to fetch stock data from",
+                key="data_source_select"
+            )
+            
+            kaggle_dataset = None
+            if data_source == "kaggle":
+                kaggle_dataset = st.selectbox(
+                    "Dataset",
+                    options=["sp500", "nasdaq", "maanng"],
+                    format_func=lambda x: {"sp500": "S&P 500", "nasdaq": "NASDAQ", "maanng": "MAANNG"}.get(x, x),
+                    key="kaggle_dataset_select"
                 )
-                
-                st.markdown("#### Add Stocks to Analyze")
-                
-                symbols_input = st.text_area(
-                    "Enter Stock Symbols (one per line or comma-separated)",
-                    placeholder="AAPL\nMSFT\nGOOGL\nAMZN\nNVDA",
-                    height=120,
-                    help="Enter ticker symbols. You can paste a list from Excel or enter them manually."
+            
+            if data_source == "csv":
+                batch_csv_file = st.file_uploader(
+                    "Upload CSV",
+                    type=["csv"],
+                    help="CSV with columns: symbol, date, open, high, low, close, volume",
+                    key="batch_csv_uploader"
                 )
+                if batch_csv_file:
+                    st.success(f"✓ {batch_csv_file.name}")
+                    st.session_state['batch_csv_file'] = batch_csv_file
+        
+        st.markdown("---")
+        
+        # ===== STEP 3: Analysis Types =====
+        st.markdown("### Step 3: Analysis Types")
+        
+        task_type_options = [
+            ("lstm_prediction", "🧠 LSTM Price Prediction", "Neural network forecasting with uncertainty quantification"),
+            ("technical_analysis", "📊 Technical Analysis", "RSI, MACD, Bollinger Bands, and trend indicators"),
+            ("agent_quick", "⚡ Quick AI Analysis", "Fast AI-powered market sentiment summary"),
+            ("agent_debate", "🎭 Multi-Agent Debate", "Multiple AI agents debate bullish/bearish positions")
+        ]
+        
+        # Build default selection from preset
+        default_tasks = []
+        for task_id, label, desc in task_type_options:
+            if task_id in preset_tasks:
+                default_tasks.append((task_id, label))
+        if not default_tasks:
+            default_tasks = [("lstm_prediction", "🧠 LSTM Price Prediction"), ("technical_analysis", "📊 Technical Analysis")]
+        
+        analysis_types = st.multiselect(
+            "Select Analysis Types *",
+            options=[(t[0], t[1]) for t in task_type_options],
+            default=default_tasks,
+            format_func=lambda x: x[1],
+            help="Choose which analysis to run for each stock",
+            key="analysis_types_multi"
+        )
+        
+        # Show descriptions
+        step3_desc_col1, step3_desc_col2 = st.columns(2)
+        with step3_desc_col1:
+            for task_id, label, desc in task_type_options[:2]:
+                if any(t[0] == task_id for t in analysis_types):
+                    st.caption(f"{label}: {desc}")
+        with step3_desc_col2:
+            for task_id, label, desc in task_type_options[2:]:
+                if any(t[0] == task_id for t in analysis_types):
+                    st.caption(f"{label}: {desc}")
+        
+        # Validation
+        has_quick = any(t[0] == 'agent_quick' for t in analysis_types)
+        has_debate = any(t[0] == 'agent_debate' for t in analysis_types)
+        if has_quick and has_debate:
+            st.warning("⚠️ Select only one AI analysis type (Quick AI or Multi-Agent Debate)")
+        
+        st.markdown("---")
+        
+        # ===== STEP 4: Model & Compute Settings =====
+        st.markdown("### Step 4: Model & Compute Settings")
+        
+        step4_row1_col1, step4_row1_col2, step4_row1_col3 = st.columns(3)
+        
+        with step4_row1_col1:
+            ml_model_options = [
+                ("lstm", "🧠 LSTM"),
+                ("gru", "🔄 GRU"),
+                ("bidirectional_lstm", "↔️ Bi-LSTM"),
+                ("xgboost", "🚀 XGBoost"),
+                ("random_forest", "🌲 Random Forest"),
+                ("ensemble", "🎯 Ensemble")
+            ]
+            model_index = next((i for i, m in enumerate(ml_model_options) if m[0] == preset_model), 0)
+            
+            ml_model_type = st.selectbox(
+                "ML Model",
+                options=ml_model_options,
+                index=model_index,
+                format_func=lambda x: x[1],
+                help="Neural networks for sequential patterns; tree models for feature-based predictions",
+                key="ml_model_select"
+            )
+        
+        with step4_row1_col2:
+            compute_backends = {
+                'auto': '🔄 Auto (Best Available)',
+                'gpu_server': '🖥️ Remote GPU Server',
+                'thor_jetson': '🤖 Thor Jetson',
+                'dgx_local': '⚡ DGX Spark Local',
+                'replit_cpu': '💻 Replit CPU'
+            }
+            selected_compute = st.selectbox(
+                "Compute Backend",
+                options=list(compute_backends.keys()),
+                format_func=lambda x: compute_backends.get(x, x),
+                help="Where to run ML training and inference",
+                key="compute_backend_select"
+            )
+        
+        with step4_row1_col3:
+            llm_models = ['qwen3:8b', 'qwen2.5:14b', 'llama3.2:latest', 'llama3.1:70b', 'deepseek-r1:32b', 'phi4-mini-reasoning:3.8b', 'mistral:latest']
+            selected_llm = st.selectbox(
+                "LLM Model (AI Agents)",
+                options=llm_models,
+                help="Ollama model for AI analysis tasks",
+                key="llm_model_select"
+            )
+        
+        step4_row2_col1, step4_row2_col2, step4_row2_col3, step4_row2_col4 = st.columns(4)
+        
+        with step4_row2_col1:
+            lookback_days = st.slider("Lookback Days", 30, 120, preset_lookback, help="Historical days for training", key="lookback_slider")
+        with step4_row2_col2:
+            forecast_days = st.slider("Forecast Days", 1, 30, preset_forecast, help="Days ahead to predict", key="forecast_slider")
+        with step4_row2_col3:
+            epochs = st.slider("Training Epochs", 10, 100, preset_epochs, help="Training iterations", key="epochs_slider")
+        with step4_row2_col4:
+            retention_days = st.slider("Retention Days", 7, 365, preset_retention, help="How long to keep reports", key="retention_slider")
+        
+        # Tree model settings
+        n_estimators = 100
+        if ml_model_type[0] in ['xgboost', 'random_forest', 'ensemble']:
+            n_estimators = st.slider("Number of Trees", 50, 500, 100, help="More trees = better accuracy but slower", key="n_estimators_slider")
+        
+        st.markdown("---")
+        
+        # ===== STEP 5: Scheduling =====
+        st.markdown("### Step 5: Scheduling")
+        
+        step5_col1, step5_col2, step5_col3 = st.columns([2, 2, 2])
+        
+        with step5_col1:
+            run_timing = st.radio(
+                "When to run",
+                options=["now", "scheduled"],
+                format_func=lambda x: "▶️ Run Immediately" if x == "now" else "🗓️ Schedule for Later",
+                horizontal=True,
+                help="Run now or schedule for a specific date/time",
+                key="run_timing_radio"
+            )
+        
+        schedule_date = None
+        schedule_time = None
+        
+        if run_timing == "scheduled":
+            with step5_col2:
+                schedule_date = st.date_input(
+                    "Date",
+                    value=dt_date.today() + dt_timedelta(days=1),
+                    min_value=dt_date.today(),
+                    help="Select the run date",
+                    key="schedule_date_input"
+                )
+            
+            with step5_col3:
+                time_options = []
+                for hour in range(24):
+                    for minute in [0, 15, 30, 45]:
+                        time_options.append(dt_time_cls(hour, minute))
                 
-                st.markdown("#### Scheduling")
-                sched_col1, sched_col2, sched_col3 = st.columns([2, 2, 2])
+                schedule_time = st.selectbox(
+                    "Time",
+                    options=time_options,
+                    format_func=lambda t: t.strftime("%I:%M %p"),
+                    index=36,
+                    help="15-minute increments",
+                    key="schedule_time_select"
+                )
+        
+        st.markdown("---")
+        
+        # ===== STEP 6: Review & Submit =====
+        st.markdown("### Step 6: Review & Submit")
+        
+        # Build summary
+        parsed_symbols_final = []
+        if symbols_input.strip():
+            for line in symbols_input.replace(',', '\n').split('\n'):
+                sym = line.strip().upper()
+                if sym and len(sym) <= 10:
+                    parsed_symbols_final.append(sym)
+            parsed_symbols_final = list(dict.fromkeys(parsed_symbols_final))
+        
+        total_jobs = len(parsed_symbols_final) * len(analysis_types)
+        
+        summary_col1, summary_col2 = st.columns(2)
+        
+        with summary_col1:
+            st.markdown("**Batch Summary**")
+            st.markdown(f"- **Name:** {batch_name or '(not set)'}")
+            st.markdown(f"- **Symbols:** {len(parsed_symbols_final)} stocks")
+            st.markdown(f"- **Analysis Types:** {len(analysis_types)}")
+            st.markdown(f"- **Total Jobs:** {total_jobs}")
+        
+        with summary_col2:
+            st.markdown("**Settings**")
+            st.markdown(f"- **Model:** {ml_model_type[1]}")
+            st.markdown(f"- **Lookback:** {lookback_days}d | Forecast: {forecast_days}d")
+            st.markdown(f"- **Backend:** {compute_backends.get(selected_compute, selected_compute)}")
+            if run_timing == "scheduled" and schedule_date and schedule_time:
+                st.markdown(f"- **Scheduled:** {schedule_date.strftime('%b %d, %Y')} at {schedule_time.strftime('%I:%M %p')}")
+            else:
+                st.markdown("- **Execution:** Immediate")
+        
+        # Save as Preset option
+        st.markdown("---")
+        save_preset_col1, save_preset_col2 = st.columns([1, 2])
+        with save_preset_col1:
+            save_as_preset = st.checkbox("Save as new preset", key="save_as_preset_check")
+        with save_preset_col2:
+            preset_name = ""
+            if save_as_preset:
+                preset_name = st.text_input("Preset name", placeholder="e.g., Weekly Tech Analysis", key="new_preset_name")
+        
+        # Validation
+        validation_errors = []
+        if not batch_name:
+            validation_errors.append("Batch name is required")
+        if not parsed_symbols_final and data_source != "csv":
+            validation_errors.append("At least one stock symbol is required")
+        if data_source == "csv" and 'batch_csv_file' not in st.session_state:
+            validation_errors.append("Please upload a CSV file")
+        if not analysis_types:
+            validation_errors.append("Select at least one analysis type")
+        if has_quick and has_debate:
+            validation_errors.append("Select only one AI analysis type")
+        if save_as_preset and not preset_name:
+            validation_errors.append("Preset name is required to save as preset")
+        
+        if validation_errors:
+            st.warning("Please fix the following: " + ", ".join(validation_errors))
+        
+        # Submit button
+        submit_col1, submit_col2, submit_col3 = st.columns([1, 2, 1])
+        with submit_col2:
+            submitted = st.button(
+                "📦 Create Batch Job" if run_timing == "now" else "🗓️ Schedule Batch Job",
+                type="primary",
+                use_container_width=True,
+                disabled=len(validation_errors) > 0,
+                key="submit_batch_btn"
+            )
+        
+        # Handle form submission
+        if submitted and len(validation_errors) == 0:
+            try:
+                symbols = parsed_symbols_final
+                csv_file_path = None
                 
-                with sched_col1:
-                    run_timing = st.radio(
-                        "When to run",
-                        options=["now", "scheduled"],
-                        format_func=lambda x: "▶️ Run Immediately" if x == "now" else "🗓️ Schedule for Later",
-                        horizontal=True,
-                        help="Run the batch now or schedule it for a specific date and time"
-                    )
-                
-                if run_timing == "scheduled":
-                    with sched_col2:
-                        schedule_date = st.date_input(
-                            "Date",
-                            value=dt_date.today() + dt_timedelta(days=1),
-                            min_value=dt_date.today(),
-                            help="Select the date to run this batch"
-                        )
+                # Handle CSV file upload
+                if data_source == "csv" and 'batch_csv_file' in st.session_state:
+                    import os
+                    csv_dir = "batch_uploads"
+                    if not os.path.exists(csv_dir):
+                        os.makedirs(csv_dir)
                     
-                    with sched_col3:
-                        time_options = []
-                        for hour in range(24):
-                            for minute in [0, 15, 30, 45]:
-                                time_options.append(dt_time_cls(hour, minute))
+                    csv_file = st.session_state['batch_csv_file']
+                    csv_file_path = os.path.join(csv_dir, f"batch_{int(time.time())}_{csv_file.name}")
+                    with open(csv_file_path, 'wb') as f:
+                        f.write(csv_file.getbuffer())
+                    
+                    try:
+                        csv_df = pd.read_csv(csv_file_path)
+                        symbol_col = None
+                        for col in ['symbol', 'Symbol', 'ticker', 'Ticker', 'SYMBOL', 'TICKER']:
+                            if col in csv_df.columns:
+                                symbol_col = col
+                                break
                         
-                        schedule_time = st.selectbox(
-                            "Time",
-                            options=time_options,
-                            format_func=lambda t: t.strftime("%I:%M %p"),
-                            index=36,
-                            help="Select the time to run (15-minute increments)"
-                        )
+                        if symbol_col:
+                            symbols = csv_df[symbol_col].dropna().unique().tolist()
+                            symbols = [str(s).strip().upper() for s in symbols if s]
+                        else:
+                            symbols = ['CSV_DATA'] if not symbols else symbols
+                    except Exception as e:
+                        st.warning(f"Could not parse symbols from CSV: {e}")
+                        symbols = ['CSV_DATA'] if not symbols else symbols
+                
+                if not symbols:
+                    st.error("No valid symbols found")
                 else:
-                    schedule_date = None
-                    schedule_time = None
-                
-                st.markdown("#### Analysis Options")
-                col_opt1, col_opt2 = st.columns(2)
-                
-                with col_opt1:
-                    analysis_types = st.multiselect(
-                        "Select Analysis Types",
-                        options=[
-                            ("lstm_prediction", "🧠 LSTM Price Prediction"),
-                            ("technical_analysis", "📊 Technical Analysis"),
-                            ("agent_quick", "⚡ Quick AI Analysis"),
-                            ("agent_debate", "🎭 Multi-Agent Debate"),
-                        ],
-                        default=[("lstm_prediction", "🧠 LSTM Price Prediction"), ("technical_analysis", "📊 Technical Analysis")],
-                        format_func=lambda x: x[1],
-                        help="Choose which analysis to run for each stock"
+                    # Build config
+                    config = {
+                        'data_source': data_source,
+                        'kaggle_dataset': kaggle_dataset,
+                        'csv_file_path': csv_file_path,
+                        'lookback_days': lookback_days,
+                        'forecast_days': forecast_days,
+                        'epochs': epochs,
+                        'model_type': ml_model_type[0],
+                        'n_estimators': n_estimators,
+                        'compute_backend': selected_compute,
+                        'llm_model': selected_llm,
+                        'retention_days': retention_days,
+                        'description': batch_description
+                    }
+                    
+                    # Calculate scheduled datetime
+                    scheduled_datetime = None
+                    if run_timing == "scheduled" and schedule_date and schedule_time:
+                        from datetime import datetime as datetime_mod
+                        scheduled_datetime = datetime_mod.combine(schedule_date, schedule_time)
+                    
+                    # Create the batch
+                    batch_id = BatchJobRepository.create_batch(
+                        name=batch_name,
+                        owner=None,
+                        config=config,
+                        scheduled_at=scheduled_datetime
                     )
                     
-                    has_quick = any(t[0] == 'agent_quick' for t in analysis_types)
-                    has_debate = any(t[0] == 'agent_debate' for t in analysis_types)
-                    if has_quick and has_debate:
-                        st.warning("Please select only one AI analysis type: Quick AI or Multi-Agent Debate (not both)")
+                    # Add job items
+                    for symbol in symbols:
+                        for task_type, _ in analysis_types:
+                            mode = 'quick' if task_type == 'agent_quick' else ('debate' if task_type == 'agent_debate' else None)
+                            BatchJobRepository.add_job_item(
+                                batch_id=batch_id,
+                                symbol=symbol,
+                                task_type=task_type,
+                                config={**config, 'mode': mode},
+                                priority=50
+                            )
                     
-                    st.caption("💡 AI analysis uses local Ollama servers for market insights")
-                
-                with col_opt2:
-                    data_source = st.selectbox(
-                        "Data Source",
-                        options=["kaggle", "alphavantage", "csv"],
-                        format_func=lambda x: {"kaggle": "Kaggle Datasets", "alphavantage": "Alpha Vantage API", "csv": "CSV File Upload"}.get(x, x),
-                        help="Where to fetch stock data from"
-                    )
+                    # Queue the batch
+                    BatchJobRepository.queue_batch(batch_id)
                     
-                    if data_source == "kaggle":
-                        kaggle_dataset = st.selectbox(
-                            "Kaggle Dataset",
-                            options=["sp500", "nasdaq", "maanng"],
-                            format_func=lambda x: {"sp500": "S&P 500", "nasdaq": "NASDAQ", "maanng": "MAANNG"}.get(x, x)
-                        )
-                    else:
-                        kaggle_dataset = None
-                
-                if data_source == "csv":
-                    st.markdown("#### 📤 Upload CSV File")
-                    batch_csv_file = st.file_uploader(
-                        "Upload a CSV file with stock data",
-                        type=["csv"],
-                        help="CSV should have columns: symbol/ticker, date, open, high, low, close, volume"
-                    )
-                    if batch_csv_file:
-                        st.success(f"File uploaded: {batch_csv_file.name}")
-                        st.session_state['batch_csv_file'] = batch_csv_file
-                    else:
-                        st.info("Upload a CSV file containing stock data. The file will be cleaned and processed for batch analysis.")
-                
-                st.markdown("#### ML Model Settings")
-                col_ml1, col_ml2 = st.columns(2)
-                
-                with col_ml1:
-                    ml_model_type = st.selectbox(
-                        "Machine Learning Model",
-                        options=[
-                            ("lstm", "🧠 LSTM - Long Short-Term Memory"),
-                            ("gru", "🔄 GRU - Gated Recurrent Unit"),
-                            ("bidirectional_lstm", "↔️ Bidirectional LSTM"),
-                            ("xgboost", "🚀 XGBoost - Gradient Boosting"),
-                            ("random_forest", "🌲 Random Forest"),
-                            ("ensemble", "🎯 Ensemble (LSTM + XGBoost)")
-                        ],
-                        format_func=lambda x: x[1],
-                        help="Select the ML model type for predictions. Neural networks (LSTM, GRU) are better for sequential patterns; XGBoost/Random Forest for feature-based predictions."
-                    )
-                
-                with col_ml2:
-                    if ml_model_type[0] in ['xgboost', 'random_forest', 'ensemble']:
-                        n_estimators = st.slider("Number of Trees", 50, 500, 100, help="More trees = better accuracy but slower")
-                    else:
-                        n_estimators = 100
-                
-                st.markdown("#### Prediction Settings")
-                col_set1, col_set2, col_set3 = st.columns(3)
-                
-                with col_set1:
-                    lookback_days = st.slider("Lookback Days", 30, 120, 60, help="Historical days for training")
-                with col_set2:
-                    forecast_days = st.slider("Forecast Days", 1, 30, 5, help="Days ahead to predict")
-                with col_set3:
-                    epochs = st.slider("Training Epochs", 10, 100, 50, help="More epochs = better model but slower (neural networks only)")
-                
-                submitted = st.form_submit_button("📦 Create Batch Job", type="primary", use_container_width=True)
-                
-                if submitted:
-                    if not batch_name:
-                        st.error("Please enter a batch name")
-                    elif not symbols_input.strip() and data_source != "csv":
-                        st.error("Please enter at least one stock symbol")
-                    elif data_source == "csv" and 'batch_csv_file' not in st.session_state:
-                        st.error("Please upload a CSV file for batch processing")
-                    elif not analysis_types:
-                        st.error("Please select at least one analysis type")
-                    elif has_quick and has_debate:
-                        st.error("Please select only one AI analysis type (Quick AI or Multi-Agent Debate, not both)")
-                    else:
-                        symbols = []
-                        csv_file_path = None
+                    # Save as preset if requested
+                    if save_as_preset and preset_name:
+                        preset_id = re.sub(r'[^a-z0-9_]', '_', preset_name.lower().strip())
+                        preset_id = re.sub(r'_+', '_', preset_id).strip('_')
                         
-                        if data_source == "csv" and 'batch_csv_file' in st.session_state:
-                            import os
-                            csv_dir = "batch_uploads"
-                            if not os.path.exists(csv_dir):
-                                os.makedirs(csv_dir)
-                            
-                            csv_file = st.session_state['batch_csv_file']
-                            csv_file_path = os.path.join(csv_dir, f"batch_{int(time.time())}_{csv_file.name}")
-                            with open(csv_file_path, 'wb') as f:
-                                f.write(csv_file.getbuffer())
-                            
-                            try:
-                                csv_df = pd.read_csv(csv_file_path)
-                                symbol_col = None
-                                for col in ['symbol', 'Symbol', 'ticker', 'Ticker', 'SYMBOL', 'TICKER']:
-                                    if col in csv_df.columns:
-                                        symbol_col = col
-                                        break
-                                
-                                if symbol_col:
-                                    symbols = csv_df[symbol_col].dropna().unique().tolist()
-                                    symbols = [str(s).strip().upper() for s in symbols if s]
-                                else:
-                                    symbols = symbols_input.replace(',', '\n').split('\n') if symbols_input.strip() else ['CSV_DATA']
-                                    symbols = [s.strip().upper() for s in symbols if s.strip()]
-                            except Exception as e:
-                                st.warning(f"Could not parse symbols from CSV: {e}. Using manual input.")
-                                symbols = ['CSV_DATA']
-                        else:
-                            for line in symbols_input.replace(',', '\n').split('\n'):
-                                sym = line.strip().upper()
-                                if sym and len(sym) <= 10:
-                                    symbols.append(sym)
+                        task_types_list = [t[0] for t in analysis_types]
                         
-                        symbols = list(dict.fromkeys(symbols))
-                        
-                        if not symbols:
-                            st.error("No valid symbols found")
-                        else:
-                            config = {
-                                'data_source': data_source,
-                                'kaggle_dataset': kaggle_dataset,
-                                'csv_file_path': csv_file_path,
-                                'lookback_days': lookback_days,
-                                'forecast_days': forecast_days,
-                                'epochs': epochs,
-                                'model_type': ml_model_type[0],
-                                'n_estimators': n_estimators
-                            }
-                            
-                            try:
-                                job_priority = 50
-                                
-                                scheduled_datetime = None
-                                if run_timing == "scheduled" and schedule_date and schedule_time:
-                                    from datetime import datetime as datetime_mod
-                                    scheduled_datetime = datetime_mod.combine(schedule_date, schedule_time)
-                                
-                                batch_id = BatchJobRepository.create_batch(
-                                    name=batch_name,
-                                    owner=None,
-                                    config=config,
-                                    scheduled_at=scheduled_datetime
-                                )
-                                
-                                for symbol in symbols:
-                                    for task_type, _ in analysis_types:
-                                        BatchJobRepository.add_job_item(
-                                            batch_id=batch_id,
-                                            symbol=symbol,
-                                            task_type=task_type,
-                                            config=config,
-                                            priority=job_priority
-                                        )
-                                
-                                BatchJobRepository.queue_batch(batch_id)
-                                
-                                total_jobs = len(symbols) * len(analysis_types)
-                                if scheduled_datetime:
-                                    st.success(f"🗓️ Scheduled batch '{batch_name}' with {total_jobs} jobs for {scheduled_datetime.strftime('%b %d, %Y at %I:%M %p')}")
-                                    st.info("The batch will run automatically at the scheduled time. Check the Queue Monitor to track status.")
-                                else:
-                                    st.success(f"✅ Created batch '{batch_name}' with {total_jobs} jobs for {len(symbols)} stocks!")
-                                    st.info("The batch worker will process these jobs in the background. Check the Queue Monitor to track progress.")
-                                
-                                st.session_state.batch_subtab = "📊 Queue Monitor"
-                                st.rerun()
-                                
-                            except Exception as e:
-                                st.error(f"Failed to create batch: {e}")
-            
-            st.markdown("---")
-            st.markdown("""
-            **How Batch Analysis Works:**
-            1. Add your list of stocks and select analysis types
-            2. The system queues your jobs for background processing
-            3. A worker process runs each analysis (may take minutes to hours depending on size)
-            4. Come back anytime to check progress or view completed reports
-            
-            **Tips:**
-            - For fastest results, limit batches to 10-20 stocks
-            - LSTM predictions take longer than technical analysis
-            - AI Agent analysis requires the Ollama server to be running
-            """)
+                        try:
+                            ScheduleTemplateRepository.create(
+                                template_id=preset_id,
+                                name=preset_name.strip(),
+                                description=batch_description or f"Created from batch: {batch_name}",
+                                tickers=symbols,
+                                tickers_source="manual",
+                                task_types=task_types_list,
+                                lookback_days=lookback_days,
+                                forecast_days=forecast_days,
+                                epochs=epochs,
+                                model_type=ml_model_type[0],
+                                is_enabled=True,
+                                retention_days=retention_days
+                            )
+                            st.info(f"Saved as preset: {preset_name}")
+                        except Exception as e:
+                            st.warning(f"Could not save preset: {e}")
+                    
+                    # Show success message
+                    total_jobs = len(symbols) * len(analysis_types)
+                    if scheduled_datetime:
+                        st.success(f"🗓️ Scheduled batch '{batch_name}' with {total_jobs} jobs for {scheduled_datetime.strftime('%b %d, %Y at %I:%M %p')}")
+                        st.info("The batch will run automatically at the scheduled time.")
+                    else:
+                        st.success(f"✅ Created batch '{batch_name}' with {total_jobs} jobs for {len(symbols)} stocks!")
+                        st.info("The batch worker will process these jobs in the background.")
+                    
+                    st.session_state.batch_subtab = "📊 Queue Monitor"
+                    st.rerun()
+                    
+            except Exception as e:
+                st.error(f"Failed to create batch: {e}")
+        
+        # Tips section
+        st.markdown("---")
+        st.markdown("""
+        **How Batch Analysis Works:**
+        1. Configure your batch using the steps above
+        2. The system queues your jobs for background processing
+        3. A worker process runs each analysis (may take minutes to hours)
+        4. Check the Queue Monitor tab to track progress
+        
+        **Tips:**
+        - For fastest results, limit batches to 10-20 stocks
+        - LSTM predictions take longer than technical analysis
+        - AI Agent analysis requires the Ollama server running
+        - Use presets to save and reuse your favorite configurations
+        """)
     
     elif st.session_state.batch_subtab == "📊 Queue Monitor":
         st.subheader("Batch Job Queue Monitor")
