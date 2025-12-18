@@ -5875,7 +5875,10 @@ elif st.session_state.active_tab == "📦 Batch Lab":
     from utils.batch_jobs_db import BatchJobRepository, init_database
     init_database()
     
+    is_admin = current_user and current_user.get('tier') == 'admin'
     batch_options = ["📝 Create Batch", "📊 Queue Monitor", "📋 View Reports"]
+    if is_admin:
+        batch_options.append("🗓️ Scheduler")
     if 'batch_subtab' not in st.session_state:
         st.session_state.batch_subtab = batch_options[0]
     batch_index = batch_options.index(st.session_state.batch_subtab) if st.session_state.batch_subtab in batch_options else 0
@@ -6344,6 +6347,161 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                     st.error(f"Error parsing report: {e}")
                                 
                                 st.markdown("---")
+
+    elif st.session_state.batch_subtab == "🗓️ Scheduler" and is_admin:
+        st.subheader("🗓️ Batch Scheduler - Admin Controls")
+        st.markdown("*Manage scheduled report runs and templates.*")
+        
+        from api.db import ScheduleTemplateRepository, ReportRunRepository
+        from datetime import datetime as dt
+        
+        st.markdown("### Run Templates")
+        
+        templates = ScheduleTemplateRepository.get_all()
+        
+        if not templates:
+            st.warning("No templates found. Templates should auto-seed on startup.")
+        else:
+            for template in templates:
+                with st.expander(f"{'🟢' if template.get('is_enabled') else '⚪'} **{template['name']}** - {template['id']}", expanded=False):
+                    col1, col2 = st.columns([3, 1])
+                    
+                    with col1:
+                        st.markdown(f"**Description:** {template.get('description', 'N/A')}")
+                        st.markdown(f"**Tickers:** {len(template.get('tickers', []))} stocks")
+                        tickers_preview = ', '.join(template.get('tickers', [])[:10])
+                        if len(template.get('tickers', [])) > 10:
+                            tickers_preview += f"... +{len(template['tickers']) - 10} more"
+                        st.caption(tickers_preview)
+                        
+                        task_labels = {
+                            'technical_analysis': '📊 Tech Analysis',
+                            'lstm_prediction': '🧠 LSTM',
+                            'agent_quick': '⚡ Quick AI',
+                            'agent_debate': '🎭 Debate'
+                        }
+                        tasks = [task_labels.get(t, t) for t in template.get('task_types', [])]
+                        st.markdown(f"**Tasks:** {', '.join(tasks)}")
+                        st.markdown(f"**Schedule:** `{template.get('schedule_cron', 'Not set')}`")
+                        st.markdown(f"**Model:** {template.get('model_type', 'lstm').upper()} | Lookback: {template.get('lookback_days', 60)}d | Forecast: {template.get('forecast_days', 5)}d")
+                    
+                    with col2:
+                        enabled = template.get('is_enabled', False)
+                        toggle_label = "Enabled" if enabled else "Disabled"
+                        
+                        if st.button(f"{'🔴 Disable' if enabled else '🟢 Enable'}", key=f"toggle_{template['id']}"):
+                            ScheduleTemplateRepository.toggle_enabled(template['id'], not enabled)
+                            st.rerun()
+                        
+                        if st.button("▶️ Run Now", key=f"run_{template['id']}", type="primary"):
+                            try:
+                                run_key = dt.utcnow().strftime('%Y-%m-%d')
+                                
+                                run = ReportRunRepository.create_run(
+                                    schedule_name=template['id'],
+                                    run_key=run_key,
+                                    as_of=dt.utcnow(),
+                                    tickers=template.get('tickers', []),
+                                    task_types=template.get('task_types', []),
+                                    config={
+                                        'lookback_days': template.get('lookback_days', 60),
+                                        'forecast_days': template.get('forecast_days', 5),
+                                        'epochs': template.get('epochs', 50),
+                                        'model_type': template.get('model_type', 'lstm'),
+                                        'data_source': 'kaggle',
+                                        'kaggle_dataset': 'sp500'
+                                    }
+                                )
+                                
+                                if run:
+                                    tickers_list = template.get('tickers', [])
+                                    task_types_list = template.get('task_types', [])
+                                    
+                                    for ticker in tickers_list:
+                                        for task_type in task_types_list:
+                                            mode = 'quick' if task_type == 'agent_quick' else ('debate' if task_type == 'agent_debate' else None)
+                                            BatchJobRepository.add_batch_item(
+                                                batch_id=run['id'] if isinstance(run['id'], str) else str(run['id']),
+                                                symbol=ticker,
+                                                task_type=task_type,
+                                                config={
+                                                    'lookback_days': template.get('lookback_days', 60),
+                                                    'forecast_days': template.get('forecast_days', 5),
+                                                    'epochs': template.get('epochs', 50),
+                                                    'model_type': template.get('model_type', 'lstm'),
+                                                    'data_source': 'kaggle',
+                                                    'mode': mode
+                                                }
+                                            )
+                                    
+                                    st.success(f"Created run {run['id']} with {len(tickers_list) * len(task_types_list)} jobs!")
+                                    st.session_state.batch_subtab = "📊 Queue Monitor"
+                                    st.rerun()
+                                else:
+                                    st.warning(f"Run already exists for {template['id']} on {run_key}")
+                            except Exception as e:
+                                st.error(f"Error creating run: {e}")
+        
+        st.markdown("---")
+        st.markdown("### Recent Scheduled Runs")
+        
+        recent_runs = ReportRunRepository.list_runs(limit=10)
+        
+        if not recent_runs:
+            st.info("No scheduled runs yet. Use 'Run Now' on a template to create one.")
+        else:
+            run_data = []
+            for run in recent_runs:
+                status = run.get('status', 'unknown')
+                status_emoji = {'queued': '⏳', 'running': '🔄', 'completed': '✅', 'partial': '⚠️', 'failed': '❌'}.get(status, '❓')
+                
+                total = run.get('total_items', 0)
+                completed = run.get('completed_items', 0)
+                failed = run.get('failed_items', 0)
+                progress = f"{completed}/{total}" if total > 0 else "0/0"
+                
+                run_data.append({
+                    'Schedule': run.get('schedule_name', 'N/A'),
+                    'Run Key': run.get('run_key', 'N/A'),
+                    'Status': f"{status_emoji} {status}",
+                    'Progress': progress,
+                    'Failed': failed,
+                    'Bundle': '📁' if run.get('bundle_path') else '-',
+                    'ID': str(run.get('id', ''))[:8] + '...'
+                })
+            
+            st.dataframe(run_data, use_container_width=True, hide_index=True)
+            
+            st.markdown("#### Run Actions")
+            
+            run_ids = [(str(r['id']), f"{r['schedule_name']} - {r['run_key']}") for r in recent_runs]
+            selected_run = st.selectbox("Select Run", options=[r[0] for r in run_ids], format_func=lambda x: next((r[1] for r in run_ids if r[0] == x), x))
+            
+            col1, col2, col3 = st.columns(3)
+            
+            with col1:
+                if st.button("📁 Publish Reports", key="publish_selected"):
+                    try:
+                        from utils.report_publisher import publish_completed_run
+                        bundle = publish_completed_run(selected_run)
+                        if bundle:
+                            st.success(f"Published to: {bundle}")
+                        else:
+                            st.error("Failed to publish. Check run status.")
+                    except Exception as e:
+                        st.error(f"Error: {e}")
+            
+            with col2:
+                if st.button("🔄 Retry Failed", key="retry_failed"):
+                    st.info("Retry failed items - coming soon")
+            
+            with col3:
+                if st.button("📥 Download Bundle", key="download_bundle"):
+                    run_info = next((r for r in recent_runs if str(r['id']) == selected_run), None)
+                    if run_info and run_info.get('bundle_path'):
+                        st.info(f"Bundle path: {run_info['bundle_path']}")
+                    else:
+                        st.warning("No bundle available. Publish the run first.")
 
 elif st.session_state.active_tab == "📄 Full Report":
     st.header("📄 Full Report - Stock Analysis Summary")

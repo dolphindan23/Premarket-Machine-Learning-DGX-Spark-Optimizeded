@@ -217,8 +217,27 @@ class BatchWorker:
                 )
                 logger.info(f"Report run {report_run_id} completed with status: {status}")
                 
+                if status in (ReportRunStatus.COMPLETED.value, ReportRunStatus.PARTIAL.value):
+                    self._publish_run_artifacts(report_run_id)
+                
         except Exception as e:
             logger.warning(f"Failed to check run completion: {e}")
+    
+    def _publish_run_artifacts(self, report_run_id: str):
+        """Publish all artifacts for a completed run to disk."""
+        try:
+            from utils.report_publisher import publish_completed_run
+            
+            logger.info(f"Publishing artifacts for run {report_run_id}...")
+            bundle_path = publish_completed_run(report_run_id)
+            
+            if bundle_path:
+                logger.info(f"Run {report_run_id} published to: {bundle_path}")
+            else:
+                logger.warning(f"Failed to publish run {report_run_id}")
+                
+        except Exception as e:
+            logger.error(f"Error publishing run artifacts: {e}")
     
     def _should_use_remote_training(self) -> bool:
         """Check if remote GPU training should be used."""

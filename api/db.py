@@ -948,7 +948,11 @@ def init_scheduler_tables():
                     started_at TIMESTAMPTZ,
                     completed_at TIMESTAMPTZ,
                     published_at TIMESTAMPTZ,
-                    duration_seconds DOUBLE PRECISION
+                    duration_seconds DOUBLE PRECISION,
+                    
+                    -- Bundle output paths
+                    bundle_path TEXT,
+                    visibility TEXT NOT NULL DEFAULT 'draft'
                 )
             """)
             
@@ -1032,6 +1036,39 @@ def init_scheduler_tables():
             cur.execute("""
                 CREATE INDEX IF NOT EXISTS report_artifacts_status_idx 
                     ON report_artifacts(status) WHERE status != 'completed'
+            """)
+            
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS schedule_templates (
+                    id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    description TEXT,
+                    
+                    tickers JSONB NOT NULL DEFAULT '[]'::jsonb,
+                    tickers_source TEXT DEFAULT 'manual',
+                    
+                    task_types JSONB NOT NULL DEFAULT '[]'::jsonb,
+                    
+                    lookback_days INTEGER DEFAULT 60,
+                    forecast_days INTEGER DEFAULT 5,
+                    epochs INTEGER DEFAULT 50,
+                    model_type TEXT DEFAULT 'lstm',
+                    
+                    backend_routing JSONB DEFAULT '{}'::jsonb,
+                    
+                    schedule_cron TEXT,
+                    is_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+                    
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                )
+            """)
+            
+            cur.execute("""
+                ALTER TABLE report_runs ADD COLUMN IF NOT EXISTS bundle_path TEXT
+            """)
+            cur.execute("""
+                ALTER TABLE report_runs ADD COLUMN IF NOT EXISTS visibility TEXT DEFAULT 'draft'
             """)
             
             conn.commit()
@@ -1665,5 +1702,211 @@ class ReportArtifactRepository:
             conn.close()
 
 
+DEFAULT_TEMPLATES = {
+    'daily_top25': {
+        'name': 'Daily Top 25',
+        'description': 'Top 25 S&P 500 stocks - daily technical + LSTM + quick agent analysis',
+        'tickers': ['AAPL', 'MSFT', 'NVDA', 'GOOGL', 'AMZN', 'META', 'TSLA', 'BRK-B', 'UNH', 'XOM',
+                    'JNJ', 'JPM', 'V', 'PG', 'MA', 'HD', 'CVX', 'MRK', 'ABBV', 'LLY',
+                    'PEP', 'KO', 'AVGO', 'COST', 'TMO'],
+        'tickers_source': 'manual',
+        'task_types': ['technical_analysis', 'lstm_prediction', 'agent_quick'],
+        'lookback_days': 60,
+        'forecast_days': 5,
+        'epochs': 50,
+        'model_type': 'lstm',
+        'backend_routing': {'agent_quick': 'gpuserv', 'lstm_prediction': 'local'},
+        'schedule_cron': '0 6 * * 1-5',
+        'is_enabled': False
+    },
+    'daily_debate': {
+        'name': 'Daily Debate',
+        'description': 'Top 10 stocks with full multi-agent debate analysis',
+        'tickers': ['AAPL', 'MSFT', 'NVDA', 'GOOGL', 'AMZN', 'META', 'TSLA', 'JPM', 'V', 'UNH'],
+        'tickers_source': 'manual',
+        'task_types': ['technical_analysis', 'lstm_prediction', 'agent_debate'],
+        'lookback_days': 90,
+        'forecast_days': 5,
+        'epochs': 75,
+        'model_type': 'lstm',
+        'backend_routing': {'agent_debate': 'gpuserv', 'lstm_prediction': 'local'},
+        'schedule_cron': '0 7 * * 1-5',
+        'is_enabled': False
+    },
+    'hourly_hotlist': {
+        'name': 'Hourly Hotlist',
+        'description': 'Fast technical analysis of volatile stocks every hour',
+        'tickers': ['NVDA', 'TSLA', 'AMD', 'COIN', 'MSTR', 'PLTR', 'SMCI', 'ARM', 'AVGO', 'MU'],
+        'tickers_source': 'manual',
+        'task_types': ['technical_analysis', 'agent_quick'],
+        'lookback_days': 30,
+        'forecast_days': 1,
+        'epochs': 30,
+        'model_type': 'lstm',
+        'backend_routing': {'agent_quick': 'gpuserv'},
+        'schedule_cron': '0 * * * 1-5',
+        'is_enabled': False
+    },
+    'weekly_sample': {
+        'name': 'Weekly Sample',
+        'description': 'Weekly deep analysis of a sample portfolio',
+        'tickers': ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'SPY'],
+        'tickers_source': 'manual',
+        'task_types': ['technical_analysis', 'lstm_prediction', 'agent_quick', 'agent_debate'],
+        'lookback_days': 120,
+        'forecast_days': 10,
+        'epochs': 100,
+        'model_type': 'lstm',
+        'backend_routing': {'agent_debate': 'gpuserv', 'agent_quick': 'gpuserv', 'lstm_prediction': 'local'},
+        'schedule_cron': '0 8 * * 0',
+        'is_enabled': False
+    }
+}
+
+
+class ScheduleTemplateRepository:
+    """Repository for managing schedule templates."""
+    
+    @staticmethod
+    def seed_defaults():
+        """Seed default templates if they don't exist."""
+        import json
+        
+        conn = get_db_connection()
+        if not conn:
+            return False
+        
+        try:
+            with conn.cursor() as cur:
+                for template_id, template in DEFAULT_TEMPLATES.items():
+                    cur.execute("""
+                        INSERT INTO schedule_templates (
+                            id, name, description, tickers, tickers_source, task_types,
+                            lookback_days, forecast_days, epochs, model_type,
+                            backend_routing, schedule_cron, is_enabled
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        ON CONFLICT (id) DO NOTHING
+                    """, (
+                        template_id, template['name'], template['description'],
+                        json.dumps(template['tickers']), template['tickers_source'],
+                        json.dumps(template['task_types']),
+                        template['lookback_days'], template['forecast_days'],
+                        template['epochs'], template['model_type'],
+                        json.dumps(template['backend_routing']),
+                        template['schedule_cron'], template['is_enabled']
+                    ))
+                conn.commit()
+                return True
+        except Exception as e:
+            print(f"Error seeding templates: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
+    
+    @staticmethod
+    def get_all() -> List[Dict[str, Any]]:
+        """Get all schedule templates."""
+        conn = get_db_connection()
+        if not conn:
+            return []
+        
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute("SELECT * FROM schedule_templates ORDER BY name")
+                return [dict(row) for row in cur.fetchall()]
+        except Exception as e:
+            print(f"Error getting templates: {e}")
+            return []
+        finally:
+            conn.close()
+    
+    @staticmethod
+    def get_by_id(template_id: str) -> Optional[Dict[str, Any]]:
+        """Get a template by ID."""
+        conn = get_db_connection()
+        if not conn:
+            return None
+        
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute("SELECT * FROM schedule_templates WHERE id = %s", (template_id,))
+                row = cur.fetchone()
+                return dict(row) if row else None
+        except Exception as e:
+            print(f"Error getting template: {e}")
+            return None
+        finally:
+            conn.close()
+    
+    @staticmethod
+    def update(template_id: str, updates: Dict[str, Any]) -> bool:
+        """Update a template."""
+        import json
+        
+        conn = get_db_connection()
+        if not conn:
+            return False
+        
+        try:
+            with conn.cursor() as cur:
+                set_clauses = []
+                values = []
+                
+                for key, value in updates.items():
+                    if key in ['tickers', 'task_types', 'backend_routing']:
+                        set_clauses.append(f"{key} = %s")
+                        values.append(json.dumps(value))
+                    elif key in ['name', 'description', 'tickers_source', 'schedule_cron', 
+                                 'model_type', 'is_enabled', 'lookback_days', 'forecast_days', 'epochs']:
+                        set_clauses.append(f"{key} = %s")
+                        values.append(value)
+                
+                if not set_clauses:
+                    return False
+                
+                set_clauses.append("updated_at = now()")
+                values.append(template_id)
+                
+                cur.execute(f"""
+                    UPDATE schedule_templates 
+                    SET {', '.join(set_clauses)}
+                    WHERE id = %s
+                """, values)
+                
+                conn.commit()
+                return cur.rowcount > 0
+        except Exception as e:
+            print(f"Error updating template: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
+    
+    @staticmethod
+    def toggle_enabled(template_id: str, enabled: bool) -> bool:
+        """Enable or disable a template."""
+        conn = get_db_connection()
+        if not conn:
+            return False
+        
+        try:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    UPDATE schedule_templates 
+                    SET is_enabled = %s, updated_at = now()
+                    WHERE id = %s
+                """, (enabled, template_id))
+                conn.commit()
+                return cur.rowcount > 0
+        except Exception as e:
+            print(f"Error toggling template: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
+
+
 init_api_tables()
 init_scheduler_tables()
+ScheduleTemplateRepository.seed_defaults()
