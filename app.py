@@ -4651,7 +4651,7 @@ elif st.session_state.active_tab == "🤖 AI Agents":
     
     if 'ollama_config' not in st.session_state:
         import os
-        local_url = os.environ.get('OLLAMA_LOCAL_URL', 'http://localhost:11434')
+        local_url = os.environ.get('OLLAMA_LOCAL_URL', 'http://127.0.0.1:11434')
         st.session_state.ollama_config = {
             'server_url': local_url,
             'deep_model': 'llama3.2:latest',
@@ -4884,7 +4884,7 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                         st.error(f"❌ {backend_name}: {status.get('error', 'Connection failed')}")
             else:
                 import os
-                local_url = os.environ.get('OLLAMA_LOCAL_URL', 'http://localhost:11434')
+                local_url = os.environ.get('OLLAMA_LOCAL_URL', 'http://127.0.0.1:11434')
                 with st.spinner("Connecting to Local DGX Spark Ollama..."):
                     try:
                         import httpx
@@ -4973,7 +4973,7 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                         quick_model = st.session_state.ollama_config.get('gpu_serv_quick_model', 'phi4-mini-reasoning:3.8b')
                     else:
                         import os
-                        server_url = os.environ.get('OLLAMA_LOCAL_URL', 'http://localhost:11434')
+                        server_url = os.environ.get('OLLAMA_LOCAL_URL', 'http://127.0.0.1:11434')
                         deep_model = st.session_state.ollama_config.get('local_deep_model', 'llama3.2:latest')
                         quick_model = st.session_state.ollama_config.get('local_quick_model', 'llama3.2:latest')
                     
@@ -5287,6 +5287,7 @@ elif st.session_state.active_tab == "🤖 AI Agents":
             "Local DGX Spark": "ollama_local",
             "Thor Jetson - AI Analysis": "ollama_thor",
             "GPU Server - Heavy LLMs": "ollama_gpu_serv",
+            "Custom Backend": "ollama_custom",
         }
         
         current_backend = st.session_state.llm_backend.get('type', 'ollama_local')
@@ -5321,7 +5322,7 @@ elif st.session_state.active_tab == "🤖 AI Agents":
             st.info("Connect to Ollama running locally on your DGX Spark or workstation.")
             
             import os
-            local_url = os.environ.get('OLLAMA_LOCAL_URL', 'http://localhost:11434')
+            local_url = os.environ.get('OLLAMA_LOCAL_URL', 'http://127.0.0.1:11434')
             st.session_state.ollama_config['server_url'] = local_url
             
             st.text_input("Local Ollama URL", value=local_url, disabled=True, key="local_url_display")
@@ -5507,6 +5508,89 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                     else:
                         st.error(f"❌ GPU Server: {status.get('error', 'Connection failed')}")
         
+        elif selected_backend == 'ollama_custom':
+            st.markdown("### 🔧 Custom Backend")
+            st.info("Connect to any Ollama-compatible server using a custom IP or URL.")
+            
+            import os
+            
+            default_custom_url = st.session_state.ollama_config.get('custom_url', 'http://127.0.0.1:11434')
+            
+            custom_url = st.text_input(
+                "Custom Ollama URL",
+                value=default_custom_url,
+                placeholder="http://192.168.1.100:11434",
+                help="Enter the full URL including protocol and port (e.g., http://192.168.1.100:11434)",
+                key="custom_url_input"
+            )
+            
+            if custom_url != default_custom_url:
+                st.session_state.ollama_config['custom_url'] = custom_url
+                st.session_state.ollama_config['server_url'] = custom_url
+            
+            st.session_state.ollama_config['server_url'] = custom_url
+            
+            st.markdown("#### Model Selection")
+            st.caption("Choose different models for quick vs deep analysis")
+            
+            default_custom_models = ["llama3.2:latest", "qwen3:8b", "phi4-mini-reasoning:3.8b", "gemma2:latest", "mistral:latest"]
+            stored_custom_models = st.session_state.ollama_config.get('custom_models', [])
+            custom_models = list(stored_custom_models) if stored_custom_models else list(default_custom_models)
+            
+            col_deep_custom, col_quick_custom = st.columns(2)
+            
+            with col_deep_custom:
+                current_deep = st.session_state.ollama_config.get('custom_deep_model', custom_models[0])
+                deep_options = list(custom_models)
+                if current_deep and current_deep not in deep_options:
+                    deep_options.insert(0, current_deep)
+                deep_idx = deep_options.index(current_deep) if current_deep in deep_options else 0
+                selected_deep = st.selectbox(
+                    "🧠 Deep Analysis Model",
+                    deep_options,
+                    index=deep_idx,
+                    key="custom_deep_model",
+                    help="Used for comprehensive multi-agent analysis"
+                )
+                st.session_state.ollama_config['custom_deep_model'] = selected_deep
+            
+            with col_quick_custom:
+                current_quick = st.session_state.ollama_config.get('custom_quick_model', custom_models[0])
+                quick_options = list(custom_models)
+                if current_quick and current_quick not in quick_options:
+                    quick_options.insert(0, current_quick)
+                quick_idx = quick_options.index(current_quick) if current_quick in quick_options else 0
+                selected_quick = st.selectbox(
+                    "⚡ Quick Analysis Model",
+                    quick_options,
+                    index=quick_idx,
+                    key="custom_quick_model",
+                    help="Used for fast technical summaries"
+                )
+                st.session_state.ollama_config['custom_quick_model'] = selected_quick
+            
+            st.caption(f"**Current Setup:** Deep: `{selected_deep}` | Quick: `{selected_quick}`")
+            
+            if st.button("🔌 Test Custom Connection", key="test_custom_ollama"):
+                with st.spinner(f"Connecting to {custom_url}..."):
+                    try:
+                        import httpx
+                        resp = httpx.get(f"{custom_url}/api/tags", timeout=10)
+                        if resp.status_code == 200:
+                            models = resp.json().get('models', [])
+                            model_names = [m.get('name', 'unknown') for m in models]
+                            st.session_state.ollama_config['custom_models'] = model_names
+                            st.session_state.llm_backend['connected'] = True
+                            st.session_state.ollama_config['connected'] = True
+                            st.success(f"✅ Custom backend connected! {len(models)} models available")
+                            if model_names:
+                                with st.expander("Available models"):
+                                    st.write(model_names)
+                        else:
+                            st.error(f"❌ Failed to connect (Status: {resp.status_code})")
+                    except Exception as e:
+                        st.error(f"❌ Connection failed: {e}")
+        
         st.markdown("---")
         st.markdown("### Backend Comparison")
         st.markdown("""
@@ -5515,6 +5599,7 @@ elif st.session_state.active_tab == "🤖 AI Agents":
         | **Local DGX Spark** | Offline use | 100% private, no latency |
         | **Thor Jetson** | AI Analysis | Edge device, private |
         | **GPU Server** | Heavy LLMs | RTX A4500, long-context |
+        | **Custom** | Any Ollama server | Flexible IP/URL configuration |
         """)
 
 elif st.session_state.active_tab == "⚙️ Settings":
