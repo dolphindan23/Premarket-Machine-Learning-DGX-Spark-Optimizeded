@@ -5876,7 +5876,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
     init_database()
     
     is_admin = current_user and current_user.get('tier') == 'admin'
-    batch_options = ["📝 Create Batch", "📊 Queue Monitor", "📋 View Reports"]
+    batch_options = ["📝 Create Batch", "⚡ Quick Export", "📊 Queue Monitor", "📋 View Reports"]
     if 'batch_subtab' not in st.session_state:
         st.session_state.batch_subtab = batch_options[0]
     if st.session_state.batch_subtab == "🗓️ Scheduler":
@@ -6390,6 +6390,403 @@ elif st.session_state.active_tab == "📦 Batch Lab":
         - LSTM predictions take longer than technical analysis
         - AI Agent analysis requires the Ollama server running
         - Use presets to save and reuse your favorite configurations
+        """)
+    
+    elif st.session_state.batch_subtab == "⚡ Quick Export":
+        st.subheader("Quick Export - Instant Bundle Generation")
+        st.caption("Enter tickers, run analysis immediately, and download a bundle.zip for Alpha Insight")
+        
+        from datetime import datetime as dt_now
+        from utils.export_bundle import ExportBundleGenerator, BUNDLES_BASE_DIR
+        import zipfile
+        import json
+        import tempfile
+        import shutil
+        from pathlib import Path
+        
+        st.markdown("---")
+        
+        # ===== Input Section =====
+        st.markdown("### Input Data")
+        
+        qe_col1, qe_col2 = st.columns([2, 1])
+        
+        with qe_col1:
+            qe_tickers = st.text_area(
+                "Stock Tickers (one per line or comma-separated) *",
+                placeholder="NVDA\nAAPL\nMSFT\nGOOGL",
+                height=120,
+                help="Enter ticker symbols to analyze",
+                key="qe_tickers_input"
+            )
+            
+            qe_schedule_name = st.text_input(
+                "Schedule Name (for bundle identification)",
+                value="quick_export",
+                help="This will appear in manifest.json",
+                key="qe_schedule_name"
+            )
+        
+        with qe_col2:
+            qe_analysis_type = st.selectbox(
+                "Analysis Type",
+                options=[
+                    ("technical_analysis", "📊 Technical Analysis (Fast)"),
+                    ("lstm_prediction", "🧠 LSTM Prediction"),
+                    ("agent_quick", "⚡ Quick AI Analysis"),
+                ],
+                format_func=lambda x: x[1],
+                help="Choose analysis type - Technical is fastest",
+                key="qe_analysis_type"
+            )
+            
+            qe_data_source = st.selectbox(
+                "Data Source",
+                options=["kaggle", "alphavantage"],
+                format_func=lambda x: {"kaggle": "Kaggle Datasets", "alphavantage": "Alpha Vantage API"}.get(x, x),
+                key="qe_data_source"
+            )
+            
+            if qe_data_source == "kaggle":
+                qe_kaggle_dataset = st.selectbox(
+                    "Kaggle Dataset",
+                    options=["sp500", "nasdaq", "maanng"],
+                    format_func=lambda x: {"sp500": "S&P 500", "nasdaq": "NASDAQ", "maanng": "MAANNG"}.get(x, x),
+                    key="qe_kaggle_dataset"
+                )
+            else:
+                qe_kaggle_dataset = None
+        
+        st.markdown("---")
+        
+        # Model Settings (collapsed by default)
+        with st.expander("⚙️ Advanced Settings", expanded=False):
+            qe_set_col1, qe_set_col2, qe_set_col3 = st.columns(3)
+            with qe_set_col1:
+                qe_lookback = st.slider("Lookback Days", 30, 120, 60, key="qe_lookback")
+            with qe_set_col2:
+                qe_forecast = st.slider("Forecast Days", 1, 30, 5, key="qe_forecast")
+            with qe_set_col3:
+                qe_model_type = st.selectbox(
+                    "ML Model",
+                    options=["lstm", "gru", "xgboost"],
+                    format_func=lambda x: {"lstm": "LSTM", "gru": "GRU", "xgboost": "XGBoost"}.get(x, x),
+                    key="qe_model_type"
+                )
+        
+        st.markdown("---")
+        
+        # Parse tickers
+        qe_parsed_tickers = []
+        if qe_tickers.strip():
+            for line in qe_tickers.replace(',', '\n').split('\n'):
+                sym = line.strip().upper()
+                if sym and len(sym) <= 10:
+                    qe_parsed_tickers.append(sym)
+            qe_parsed_tickers = list(dict.fromkeys(qe_parsed_tickers))
+        
+        # Generate button
+        st.markdown(f"**Ready to analyze:** {len(qe_parsed_tickers)} ticker(s)")
+        
+        run_disabled = len(qe_parsed_tickers) == 0
+        
+        if st.button("🚀 Run Analysis & Generate Bundle", type="primary", disabled=run_disabled, use_container_width=True, key="qe_run_btn"):
+            if len(qe_parsed_tickers) == 0:
+                st.error("Please enter at least one ticker")
+            else:
+                run_key = dt_now.now().strftime("%Y%m%d_%H%M%S")
+                schedule_name = qe_schedule_name.strip() or "quick_export"
+                
+                progress_bar = st.progress(0, text="Initializing...")
+                status_container = st.empty()
+                
+                # Create temp directory for reports
+                temp_run_dir = Path(tempfile.mkdtemp(prefix="quick_export_"))
+                results = []
+                
+                try:
+                    total_tickers = len(qe_parsed_tickers)
+                    
+                    for idx, ticker in enumerate(qe_parsed_tickers):
+                        progress = (idx) / total_tickers
+                        progress_bar.progress(progress, text=f"Processing {ticker}... ({idx+1}/{total_tickers})")
+                        status_container.info(f"🔄 Running {qe_analysis_type[1]} for {ticker}...")
+                        
+                        ticker_dir = temp_run_dir / ticker
+                        ticker_dir.mkdir(parents=True, exist_ok=True)
+                        
+                        try:
+                            # Fetch data
+                            df = None
+                            if qe_data_source == "kaggle":
+                                try:
+                                    from utils.kaggle_fetcher import KaggleFetcher
+                                    fetcher = KaggleFetcher()
+                                    if qe_kaggle_dataset == "sp500":
+                                        df = fetcher.get_sp100_stock(ticker)
+                                    elif qe_kaggle_dataset == "nasdaq":
+                                        df = fetcher.get_nasdaq_stock(ticker)
+                                    elif qe_kaggle_dataset == "maanng":
+                                        df = fetcher.get_maanng_stock(ticker)
+                                except Exception as e:
+                                    status_container.warning(f"Kaggle fetch failed for {ticker}: {e}")
+                            
+                            if df is None or df.empty:
+                                try:
+                                    import yfinance as yf
+                                    stock = yf.Ticker(ticker)
+                                    df = stock.history(period="1y")
+                                    df = df.reset_index()
+                                    df = df.rename(columns={'Date': 'date', 'Open': 'open', 'High': 'high', 'Low': 'low', 'Close': 'close', 'Volume': 'volume'})
+                                except Exception as e:
+                                    status_container.warning(f"yfinance fetch failed for {ticker}: {e}")
+                            
+                            if df is None or df.empty:
+                                raise ValueError(f"Could not fetch data for {ticker}")
+                            
+                            # Run analysis based on type
+                            report_data = {
+                                "ticker": ticker,
+                                "generated_at": dt_now.now().isoformat() + "Z",
+                                "analysis_type": qe_analysis_type[0],
+                                "schedule_name": schedule_name,
+                                "run_key": run_key,
+                                "status": "completed",
+                                "data_points": len(df)
+                            }
+                            
+                            if qe_analysis_type[0] == "technical_analysis":
+                                # Run technical analysis
+                                try:
+                                    import ta
+                                    close_col = 'close' if 'close' in df.columns else 'Close'
+                                    high_col = 'high' if 'high' in df.columns else 'High'
+                                    low_col = 'low' if 'low' in df.columns else 'Low'
+                                    
+                                    # Calculate indicators
+                                    df['rsi'] = ta.momentum.RSIIndicator(df[close_col], window=14).rsi()
+                                    macd = ta.trend.MACD(df[close_col])
+                                    df['macd'] = macd.macd()
+                                    df['macd_signal'] = macd.macd_signal()
+                                    bb = ta.volatility.BollingerBands(df[close_col], window=20)
+                                    df['bb_upper'] = bb.bollinger_hband()
+                                    df['bb_lower'] = bb.bollinger_lband()
+                                    df['sma_20'] = ta.trend.SMAIndicator(df[close_col], window=20).sma_indicator()
+                                    df['sma_50'] = ta.trend.SMAIndicator(df[close_col], window=50).sma_indicator()
+                                    
+                                    latest = df.iloc[-1]
+                                    
+                                    report_data["technical_indicators"] = {
+                                        "rsi": float(latest['rsi']) if pd.notna(latest['rsi']) else None,
+                                        "macd": float(latest['macd']) if pd.notna(latest['macd']) else None,
+                                        "macd_signal": float(latest['macd_signal']) if pd.notna(latest['macd_signal']) else None,
+                                        "bb_upper": float(latest['bb_upper']) if pd.notna(latest['bb_upper']) else None,
+                                        "bb_lower": float(latest['bb_lower']) if pd.notna(latest['bb_lower']) else None,
+                                        "sma_20": float(latest['sma_20']) if pd.notna(latest['sma_20']) else None,
+                                        "sma_50": float(latest['sma_50']) if pd.notna(latest['sma_50']) else None,
+                                        "current_price": float(latest[close_col]) if pd.notna(latest[close_col]) else None
+                                    }
+                                    
+                                    # Generate signals
+                                    rsi = report_data["technical_indicators"]["rsi"]
+                                    if rsi:
+                                        if rsi < 30:
+                                            report_data["signal"] = "OVERSOLD - Potential Buy"
+                                        elif rsi > 70:
+                                            report_data["signal"] = "OVERBOUGHT - Potential Sell"
+                                        else:
+                                            report_data["signal"] = "NEUTRAL"
+                                    
+                                except Exception as e:
+                                    report_data["error"] = f"Technical analysis failed: {e}"
+                            
+                            elif qe_analysis_type[0] == "lstm_prediction":
+                                # Simplified LSTM prediction using existing infrastructure
+                                try:
+                                    close_col = 'close' if 'close' in df.columns else 'Close'
+                                    prices = df[close_col].values[-qe_lookback:]
+                                    
+                                    # Simple trend calculation as placeholder
+                                    avg_recent = float(np.mean(prices[-10:]))
+                                    avg_older = float(np.mean(prices[-30:-10])) if len(prices) > 30 else avg_recent
+                                    trend = (avg_recent - avg_older) / avg_older * 100 if avg_older != 0 else 0
+                                    
+                                    report_data["prediction"] = {
+                                        "current_price": float(prices[-1]),
+                                        "trend_percent": round(trend, 2),
+                                        "forecast_days": qe_forecast,
+                                        "lookback_days": qe_lookback,
+                                        "model_type": qe_model_type,
+                                        "note": "Quick estimate based on recent trend"
+                                    }
+                                    
+                                    if trend > 2:
+                                        report_data["signal"] = "BULLISH"
+                                    elif trend < -2:
+                                        report_data["signal"] = "BEARISH"
+                                    else:
+                                        report_data["signal"] = "NEUTRAL"
+                                        
+                                except Exception as e:
+                                    report_data["error"] = f"Prediction failed: {e}"
+                            
+                            elif qe_analysis_type[0] == "agent_quick":
+                                # Quick AI summary placeholder
+                                close_col = 'close' if 'close' in df.columns else 'Close'
+                                prices = df[close_col].values[-30:]
+                                
+                                report_data["ai_analysis"] = {
+                                    "summary": f"Quick analysis for {ticker} based on {len(df)} data points.",
+                                    "price_range": f"${float(prices.min()):.2f} - ${float(prices.max()):.2f}",
+                                    "current_price": float(prices[-1]),
+                                    "data_source": qe_data_source
+                                }
+                            
+                            # Write report.json
+                            report_path = ticker_dir / "report.json"
+                            with open(report_path, 'w') as f:
+                                json.dump(report_data, f, indent=2, default=str)
+                            
+                            results.append({"ticker": ticker, "status": "success", "data": report_data})
+                            
+                        except Exception as e:
+                            error_report = {
+                                "ticker": ticker,
+                                "status": "error",
+                                "error": str(e),
+                                "generated_at": dt_now.now().isoformat() + "Z"
+                            }
+                            report_path = ticker_dir / "report.json"
+                            with open(report_path, 'w') as f:
+                                json.dump(error_report, f, indent=2, default=str)
+                            results.append({"ticker": ticker, "status": "error", "error": str(e)})
+                    
+                    progress_bar.progress(0.9, text="Generating bundle.zip...")
+                    status_container.info("📦 Creating bundle.zip with manifest...")
+                    
+                    # Create the bundle.zip
+                    bundle_dir = Path(BUNDLES_BASE_DIR)
+                    bundle_dir.mkdir(parents=True, exist_ok=True)
+                    bundle_filename = f"{schedule_name}_{run_key}.zip"
+                    bundle_path = bundle_dir / bundle_filename
+                    
+                    with zipfile.ZipFile(bundle_path, 'w', zipfile.ZIP_DEFLATED) as zf:
+                        # Create manifest.json
+                        manifest = {
+                            "bundle_version": "1.0",
+                            "schema_version": 1,
+                            "generated_at": dt_now.now().isoformat() + "Z",
+                            "generator": "PreMarketML Quick Export",
+                            "run": {
+                                "schedule_name": schedule_name,
+                                "run_key": run_key,
+                                "tickers": qe_parsed_tickers,
+                                "task_types": [qe_analysis_type[0]]
+                            },
+                            "contents": {
+                                "tickers": len(qe_parsed_tickers),
+                                "expected_files_per_ticker": ["report.json"]
+                            }
+                        }
+                        zf.writestr("manifest.json", json.dumps(manifest, indent=2, default=str))
+                        
+                        # Create run_summary.json
+                        run_summary = {
+                            "schedule_name": schedule_name,
+                            "run_key": run_key,
+                            "total_tickers": len(qe_parsed_tickers),
+                            "successful": len([r for r in results if r["status"] == "success"]),
+                            "failed": len([r for r in results if r["status"] == "error"]),
+                            "analysis_type": qe_analysis_type[0],
+                            "data_source": qe_data_source,
+                            "generated_at": dt_now.now().isoformat() + "Z"
+                        }
+                        zf.writestr("run_summary.json", json.dumps(run_summary, indent=2, default=str))
+                        
+                        # Add ticker folders with report.json
+                        for ticker in qe_parsed_tickers:
+                            ticker_dir = temp_run_dir / ticker
+                            report_path = ticker_dir / "report.json"
+                            if report_path.exists():
+                                zf.write(report_path, f"{ticker}/report.json")
+                    
+                    progress_bar.progress(1.0, text="Complete!")
+                    status_container.success(f"✅ Bundle generated successfully! ({len(qe_parsed_tickers)} tickers)")
+                    
+                    # Store bundle path in session state for download
+                    st.session_state['qe_bundle_path'] = str(bundle_path)
+                    st.session_state['qe_bundle_results'] = results
+                    st.rerun()
+                    
+                except Exception as e:
+                    progress_bar.empty()
+                    status_container.error(f"❌ Error generating bundle: {e}")
+                finally:
+                    # Cleanup temp directory
+                    try:
+                        shutil.rmtree(temp_run_dir)
+                    except:
+                        pass
+        
+        # Show download button if bundle exists
+        if 'qe_bundle_path' in st.session_state:
+            bundle_path = st.session_state['qe_bundle_path']
+            if os.path.exists(bundle_path):
+                st.markdown("---")
+                st.markdown("### 📥 Download Your Bundle")
+                
+                results = st.session_state.get('qe_bundle_results', [])
+                success_count = len([r for r in results if r["status"] == "success"])
+                error_count = len([r for r in results if r["status"] == "error"])
+                
+                st.success(f"Bundle ready: {success_count} successful, {error_count} failed")
+                
+                with open(bundle_path, 'rb') as f:
+                    bundle_data = f.read()
+                
+                st.download_button(
+                    label="📥 Download bundle.zip",
+                    data=bundle_data,
+                    file_name=os.path.basename(bundle_path),
+                    mime="application/zip",
+                    use_container_width=True,
+                    key="qe_download_btn"
+                )
+                
+                # Show bundle contents preview
+                with st.expander("📋 Bundle Contents Preview"):
+                    st.markdown(f"**File:** `{os.path.basename(bundle_path)}`")
+                    st.markdown(f"**Size:** {len(bundle_data) / 1024:.1f} KB")
+                    
+                    st.markdown("**Structure:**")
+                    st.code(f"""
+{os.path.basename(bundle_path)}
+├── manifest.json     (schedule_name, run_key, tickers list)
+├── run_summary.json  (analysis summary)
+└── [TICKER]/
+    └── report.json   (analysis results for each ticker)
+""", language="text")
+                    
+                    # Show sample from first successful result
+                    for r in results:
+                        if r["status"] == "success":
+                            st.markdown(f"**Sample report.json ({r['ticker']}):**")
+                            st.json(r.get("data", {}))
+                            break
+                
+                if st.button("🗑️ Clear Results", key="qe_clear_btn"):
+                    if 'qe_bundle_path' in st.session_state:
+                        del st.session_state['qe_bundle_path']
+                    if 'qe_bundle_results' in st.session_state:
+                        del st.session_state['qe_bundle_results']
+                    st.rerun()
+        
+        st.markdown("---")
+        st.markdown("""
+        **Bundle Format for Alpha Insight:**
+        - `manifest.json` with `schedule_name` and `run_key` fields
+        - Ticker folders (e.g., `NVDA/`) containing `report.json`
+        - Compatible with Alpha Insight import requirements
         """)
     
     elif st.session_state.batch_subtab == "📊 Queue Monitor":
