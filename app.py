@@ -6194,12 +6194,21 @@ elif st.session_state.active_tab == "📦 Batch Lab":
             )
         
         with step4_row1_col3:
-            llm_models = ['qwen3:8b', 'qwen2.5:14b', 'llama3.2:latest', 'llama3.1:70b', 'deepseek-r1:32b', 'phi4-mini-reasoning:3.8b', 'mistral:latest']
-            selected_llm = st.selectbox(
-                "LLM Model (AI Agents)",
-                options=llm_models,
-                help="Ollama model for AI analysis tasks",
-                key="llm_model_select"
+            st.markdown("**AI Agent Models**")
+            deep_thinking_models = ['deepseek-r1:32b', 'qwen2.5:14b', 'llama3.1:70b', 'qwen3:8b']
+            quick_thinking_models = ['qwen3:8b', 'phi4-mini-reasoning:3.8b', 'llama3.2:latest', 'mistral:latest', 'qwen2.5:7b']
+            
+            selected_deep_llm = st.selectbox(
+                "🧠 Deep Thinking Model",
+                options=deep_thinking_models,
+                help="Slow, thorough reasoning for complex analysis",
+                key="deep_llm_model_select"
+            )
+            selected_quick_llm = st.selectbox(
+                "⚡ Quick Thinking Model",
+                options=quick_thinking_models,
+                help="Fast responses for quick summaries",
+                key="quick_llm_model_select"
             )
         
         step4_row2_col1, step4_row2_col2, step4_row2_col3, step4_row2_col4 = st.columns(4)
@@ -6556,6 +6565,37 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     format_func=lambda x: {"lstm": "LSTM", "gru": "GRU", "xgboost": "XGBoost"}.get(x, x),
                     key="qe_model_type"
                 )
+            
+            st.markdown("---")
+            st.markdown("**Compute Backend**")
+            qe_compute_col1, qe_compute_col2 = st.columns(2)
+            with qe_compute_col1:
+                qe_compute_backends = {
+                    'dgx_local': '⚡ DGX Spark Local (127.0.0.1:11434)',
+                    'gpu_server': '🖥️ GPU Server (Remote)',
+                    'custom': '🔧 Custom Backend'
+                }
+                qe_compute_backend = st.selectbox(
+                    "Compute Backend",
+                    options=list(qe_compute_backends.keys()),
+                    format_func=lambda x: qe_compute_backends.get(x, x),
+                    help="Select where to run AI/ML computations",
+                    key="qe_compute_backend"
+                )
+            with qe_compute_col2:
+                if qe_compute_backend == 'custom':
+                    qe_custom_backend_url = st.text_input(
+                        "Custom Backend URL",
+                        value="http://192.168.1.100:11434",
+                        help="Enter the full URL for your custom Ollama backend",
+                        key="qe_custom_backend_url"
+                    )
+                else:
+                    qe_custom_backend_url = None
+                    if qe_compute_backend == 'dgx_local':
+                        st.caption("🔗 127.0.0.1:11434")
+                    elif qe_compute_backend == 'gpu_server':
+                        st.caption("🔗 Uses configured GPU Server URL")
         
         st.markdown("---")
         
@@ -6659,7 +6699,9 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                 "schedule_name": schedule_name,
                                 "run_key": run_key,
                                 "status": "completed",
-                                "data_points": len(df)
+                                "data_points": len(df),
+                                "compute_backend": qe_compute_backend,
+                                "compute_backend_url": qe_custom_backend_url if qe_compute_backend == 'custom' else None
                             }
                             
                             for analysis_type, analysis_label in qe_selected_types:
@@ -6822,6 +6864,8 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                             "failed": len([r for r in results if r["status"] == "error"]),
                             "analysis_types": [t[0] for t in qe_selected_types],
                             "data_source": qe_data_source,
+                            "compute_backend": qe_compute_backend,
+                            "compute_backend_url": qe_custom_backend_url if qe_compute_backend == 'custom' else None,
                             "generated_at": dt_now.now().isoformat() + "Z"
                         }
                         zf.writestr("run_summary.json", json.dumps(run_summary, indent=2, default=str))
