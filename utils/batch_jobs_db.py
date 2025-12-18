@@ -43,6 +43,7 @@ def init_database():
                 status TEXT DEFAULT 'draft',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 queued_at TIMESTAMP,
+                scheduled_at TIMESTAMP,
                 started_at TIMESTAMP,
                 completed_at TIMESTAMP,
                 total_items INTEGER DEFAULT 0,
@@ -52,6 +53,11 @@ def init_database():
                 config_json TEXT
             )
         """)
+        
+        try:
+            cursor.execute("ALTER TABLE batch_jobs ADD COLUMN scheduled_at TIMESTAMP")
+        except sqlite3.OperationalError:
+            pass
         
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS batch_job_items (
@@ -100,14 +106,14 @@ def init_database():
 class BatchJobRepository:
     
     @staticmethod
-    def create_batch(name: str, owner: str = None, config: Dict = None) -> str:
+    def create_batch(name: str, owner: str = None, config: Dict = None, scheduled_at: datetime = None) -> str:
         batch_id = str(uuid.uuid4())[:8]
         with get_connection() as conn:
             cursor = conn.cursor()
             cursor.execute("""
-                INSERT INTO batch_jobs (id, name, owner, status, config_json)
-                VALUES (?, ?, ?, 'draft', ?)
-            """, (batch_id, name, owner, json.dumps(config or {})))
+                INSERT INTO batch_jobs (id, name, owner, status, config_json, scheduled_at)
+                VALUES (?, ?, ?, 'draft', ?, ?)
+            """, (batch_id, name, owner, json.dumps(config or {}), scheduled_at))
             conn.commit()
         return batch_id
     
@@ -134,17 +140,62 @@ class BatchJobRepository:
     def queue_batch(batch_id: str) -> bool:
         with get_connection() as conn:
             cursor = conn.cursor()
+            
+            cursor.execute("SELECT scheduled_at FROM batch_jobs WHERE id = ?", (batch_id,))
+            row = cursor.fetchone()
+            scheduled_at = row['scheduled_at'] if row else None
+            
+            if scheduled_at:
+                cursor.execute("""
+                    UPDATE batch_jobs 
+                    SET status = 'scheduled', queued_at = CURRENT_TIMESTAMP
+                    WHERE id = ? AND status = 'draft'
+                """, (batch_id,))
+                # Leave job items as 'pending' until batch is activated
+            else:
+                cursor.execute("""
+                    UPDATE batch_jobs 
+                    SET status = 'queued', queued_at = CURRENT_TIMESTAMP
+                    WHERE id = ? AND status = 'draft'
+                """, (batch_id,))
+                
+                cursor.execute("""
+                    UPDATE batch_job_items 
+                    SET status = 'queued'
+                    WHERE batch_id = ? AND status = 'pending'
+                """, (batch_id,))
+            
+            conn.commit()
+            return cursor.rowcount > 0
+    
+    @staticmethod
+    def get_scheduled_batches_ready() -> List[Dict]:
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT * FROM batch_jobs 
+                WHERE status = 'scheduled' 
+                AND scheduled_at <= CURRENT_TIMESTAMP
+                ORDER BY scheduled_at ASC
+            """)
+            return [dict(row) for row in cursor.fetchall()]
+    
+    @staticmethod
+    def activate_scheduled_batch(batch_id: str) -> bool:
+        with get_connection() as conn:
+            cursor = conn.cursor()
             cursor.execute("""
                 UPDATE batch_jobs 
-                SET status = 'queued', queued_at = CURRENT_TIMESTAMP
-                WHERE id = ? AND status = 'draft'
+                SET status = 'queued'
+                WHERE id = ? AND status = 'scheduled'
             """, (batch_id,))
             
-            cursor.execute("""
-                UPDATE batch_job_items 
-                SET status = 'queued'
-                WHERE batch_id = ? AND status = 'pending'
-            """, (batch_id,))
+            if cursor.rowcount > 0:
+                cursor.execute("""
+                    UPDATE batch_job_items 
+                    SET status = 'queued'
+                    WHERE batch_id = ? AND status = 'pending'
+                """, (batch_id,))
             
             conn.commit()
             return cursor.rowcount > 0
