@@ -50,6 +50,46 @@ CREDIT_COSTS = {
 }
 
 
+def normalize_direction(direction: str) -> str:
+    """Normalize direction to canonical enum: up|down|neutral.
+    
+    Maps:
+        bullish, bull, long, buy, oversold -> up (price expected to rise)
+        bearish, bear, short, sell, overbought -> down (price expected to fall)
+        neutral, hold, flat, sideways -> neutral
+    
+    RSI context:
+        - Overbought (RSI > 70) suggests price may fall -> down
+        - Oversold (RSI < 30) suggests price may rise -> up
+    
+    Returns the canonical direction string.
+    """
+    if not direction:
+        return 'neutral'
+    
+    direction_lower = direction.lower().strip()
+    
+    up_terms = {'bullish', 'bull', 'long', 'buy', 'up', 'positive', 'oversold'}
+    down_terms = {'bearish', 'bear', 'short', 'sell', 'down', 'negative', 'overbought'}
+    neutral_terms = {'neutral', 'hold', 'flat', 'sideways', 'mixed'}
+    
+    if direction_lower in up_terms:
+        return 'up'
+    elif direction_lower in down_terms:
+        return 'down'
+    elif direction_lower in neutral_terms:
+        return 'neutral'
+    
+    for term in up_terms:
+        if term in direction_lower:
+            return 'up'
+    for term in down_terms:
+        if term in direction_lower:
+            return 'down'
+    
+    return 'neutral'
+
+
 def get_db_connection():
     """Get a PostgreSQL database connection."""
     if not DATABASE_URL:
@@ -1276,6 +1316,43 @@ class ReportRunRepository:
             return []
         finally:
             conn.close()
+    
+    @staticmethod
+    def get_latest_completed_run(schedule_name: str) -> Optional[Dict[str, Any]]:
+        """Get the most recent completed run for a schedule."""
+        import json
+        
+        conn = get_db_connection()
+        if not conn:
+            return None
+        
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute("""
+                    SELECT * FROM report_runs 
+                    WHERE schedule_name = %s 
+                      AND status = 'completed'
+                      AND is_active = TRUE
+                    ORDER BY completed_at DESC
+                    LIMIT 1
+                """, (schedule_name,))
+                
+                result = cur.fetchone()
+                if result:
+                    run = dict(result)
+                    if run.get('tickers'):
+                        run['tickers'] = json.loads(run['tickers']) if isinstance(run['tickers'], str) else run['tickers']
+                    if run.get('task_types'):
+                        run['task_types'] = json.loads(run['task_types']) if isinstance(run['task_types'], str) else run['task_types']
+                    if run.get('config'):
+                        run['config'] = json.loads(run['config']) if isinstance(run['config'], str) else run['config']
+                    return run
+                return None
+        except Exception as e:
+            print(f"Error getting latest completed run: {e}")
+            return None
+        finally:
+            conn.close()
 
 
 class ReportArtifactRepository:
@@ -1537,6 +1614,53 @@ class ReportArtifactRepository:
         except Exception as e:
             print(f"Error getting latest artifact: {e}")
             return None
+        finally:
+            conn.close()
+    
+    @staticmethod
+    def get_artifacts_for_ticker(
+        ticker: str,
+        limit: int = 30,
+        task_type: str = None
+    ) -> List[Dict[str, Any]]:
+        """Get recent artifacts for a specific ticker."""
+        import json
+        
+        conn = get_db_connection()
+        if not conn:
+            return []
+        
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                if task_type:
+                    cur.execute("""
+                        SELECT ra.id, ra.run_id, ra.ticker, ra.task_type, ra.mode,
+                               ra.status, ra.action, ra.direction, ra.confidence, 
+                               ra.summary, ra.engine, ra.processing_time_seconds,
+                               ra.generated_at, rr.schedule_name, rr.run_key
+                        FROM report_artifacts ra
+                        JOIN report_runs rr ON ra.run_id = rr.id
+                        WHERE ra.ticker = %s AND ra.task_type = %s
+                        ORDER BY ra.generated_at DESC
+                        LIMIT %s
+                    """, (ticker.upper(), task_type, limit))
+                else:
+                    cur.execute("""
+                        SELECT ra.id, ra.run_id, ra.ticker, ra.task_type, ra.mode,
+                               ra.status, ra.action, ra.direction, ra.confidence, 
+                               ra.summary, ra.engine, ra.processing_time_seconds,
+                               ra.generated_at, rr.schedule_name, rr.run_key
+                        FROM report_artifacts ra
+                        JOIN report_runs rr ON ra.run_id = rr.id
+                        WHERE ra.ticker = %s
+                        ORDER BY ra.generated_at DESC
+                        LIMIT %s
+                    """, (ticker.upper(), limit))
+                
+                return [dict(row) for row in cur.fetchall()]
+        except Exception as e:
+            print(f"Error getting artifacts for ticker: {e}")
+            return []
         finally:
             conn.close()
 

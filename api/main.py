@@ -20,7 +20,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from api.db import (
     APITokenRepository, CreditLedger, APIJobRepository, AnalysisCache,
     JobStatus, JobType, LedgerEntryType, CREDIT_COSTS,
-    init_api_tables
+    init_api_tables, init_scheduler_tables,
+    ReportRunRepository, ReportArtifactRepository, normalize_direction
 )
 from api.auth import create_jwt_token, verify_jwt_token, create_refresh_token, verify_refresh_token
 
@@ -145,6 +146,63 @@ class CachedAnalysisResponse(BaseModel):
     cached_at: Optional[str] = None
     hit_count: int
     cost_credits: int = 0
+
+
+class ReportRunResponse(BaseModel):
+    id: str
+    schedule_name: str
+    run_key: str
+    status: str
+    total_items: int
+    completed_items: int
+    failed_items: int
+    tickers: List[str]
+    task_types: List[str]
+    created_at: Optional[datetime] = None
+    started_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+    duration_seconds: Optional[float] = None
+    progress_pct: float = 0.0
+
+
+class ReportArtifactResponse(BaseModel):
+    id: str
+    run_id: str
+    ticker: str
+    task_type: str
+    mode: Optional[str] = None
+    status: str
+    direction: Optional[str] = None
+    confidence: Optional[float] = None
+    summary: Optional[str] = None
+    engine: Optional[str] = None
+    processing_time_seconds: Optional[float] = None
+    generated_at: Optional[datetime] = None
+    schedule_name: Optional[str] = None
+    run_key: Optional[str] = None
+
+
+class LatestRunResponse(BaseModel):
+    id: str
+    schedule_name: str
+    run_key: str
+    status: str
+    total_items: int
+    completed_items: int
+    failed_items: int
+    completed_at: Optional[datetime] = None
+
+
+class ArtifactListResponse(BaseModel):
+    run_id: str
+    total: int
+    artifacts: List[ReportArtifactResponse]
+
+
+class TickerArtifactsResponse(BaseModel):
+    ticker: str
+    total: int
+    artifacts: List[ReportArtifactResponse]
 
 
 CREDIT_PACKAGES = [
@@ -665,11 +723,151 @@ async def list_jobs(
     return {"jobs": jobs}
 
 
+@app.get("/reports/runs/{run_id}", response_model=ReportRunResponse)
+async def get_report_run(run_id: str):
+    """Get a report run with progress, counters, status, and ticker/task lists.
+    
+    Public endpoint - no authentication required for scheduled report data.
+    """
+    run = ReportRunRepository.get_run(run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Report run not found")
+    
+    total = run.get('total_items', 0) or 0
+    completed = run.get('completed_items', 0) or 0
+    progress_pct = (completed / total * 100) if total > 0 else 0.0
+    
+    return ReportRunResponse(
+        id=str(run['id']),
+        schedule_name=run.get('schedule_name', ''),
+        run_key=run.get('run_key', ''),
+        status=run.get('status', 'unknown'),
+        total_items=total,
+        completed_items=completed,
+        failed_items=run.get('failed_items', 0) or 0,
+        tickers=run.get('tickers', []) or [],
+        task_types=run.get('task_types', []) or [],
+        created_at=run.get('created_at'),
+        started_at=run.get('started_at'),
+        completed_at=run.get('completed_at'),
+        duration_seconds=run.get('duration_seconds'),
+        progress_pct=round(progress_pct, 1)
+    )
+
+
+@app.get("/reports/runs/{run_id}/artifacts", response_model=ArtifactListResponse)
+async def get_report_run_artifacts(run_id: str, limit: int = 100, offset: int = 0):
+    """Get artifacts for a report run with status and summary fields.
+    
+    Public endpoint - no authentication required for scheduled report data.
+    """
+    run = ReportRunRepository.get_run(run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Report run not found")
+    
+    artifacts = ReportArtifactRepository.get_artifacts_for_run(run_id)
+    
+    artifact_responses = []
+    for a in artifacts[offset:offset + limit]:
+        direction = normalize_direction(a.get('direction')) if a.get('direction') else None
+        artifact_responses.append(ReportArtifactResponse(
+            id=str(a['id']),
+            run_id=str(a['run_id']),
+            ticker=a.get('ticker', ''),
+            task_type=a.get('task_type', ''),
+            mode=a.get('mode'),
+            status=a.get('status', 'pending'),
+            direction=direction,
+            confidence=a.get('confidence'),
+            summary=a.get('summary'),
+            engine=a.get('engine'),
+            processing_time_seconds=a.get('processing_time_seconds'),
+            generated_at=a.get('generated_at')
+        ))
+    
+    return ArtifactListResponse(
+        run_id=run_id,
+        total=len(artifacts),
+        artifacts=artifact_responses
+    )
+
+
+@app.get("/reports/latest", response_model=LatestRunResponse)
+async def get_latest_report_run(schedule_name: str):
+    """Get the latest completed run for a schedule.
+    
+    Public endpoint - no authentication required for scheduled report data.
+    """
+    run = ReportRunRepository.get_latest_completed_run(schedule_name)
+    if not run:
+        raise HTTPException(status_code=404, detail=f"No completed runs found for schedule '{schedule_name}'")
+    
+    return LatestRunResponse(
+        id=str(run['id']),
+        schedule_name=run.get('schedule_name', ''),
+        run_key=run.get('run_key', ''),
+        status=run.get('status', 'completed'),
+        total_items=run.get('total_items', 0) or 0,
+        completed_items=run.get('completed_items', 0) or 0,
+        failed_items=run.get('failed_items', 0) or 0,
+        completed_at=run.get('completed_at')
+    )
+
+
+@app.get("/reports/ticker/{symbol}", response_model=TickerArtifactsResponse)
+async def get_ticker_artifacts(
+    symbol: str,
+    limit: int = 30,
+    task_type: Optional[str] = None
+):
+    """Get recent artifacts for a specific ticker.
+    
+    Public endpoint - no authentication required for scheduled report data.
+    
+    Args:
+        symbol: Stock ticker symbol (e.g., AAPL, NVDA)
+        limit: Maximum number of artifacts to return (default 30, max 100)
+        task_type: Optional filter by task type (e.g., 'lstm_prediction', 'technical_analysis')
+    """
+    if limit > 100:
+        limit = 100
+    
+    ticker = symbol.upper()
+    artifacts = ReportArtifactRepository.get_artifacts_for_ticker(ticker, limit, task_type)
+    
+    artifact_responses = []
+    for a in artifacts:
+        direction = normalize_direction(a.get('direction')) if a.get('direction') else None
+        artifact_responses.append(ReportArtifactResponse(
+            id=str(a['id']),
+            run_id=str(a['run_id']),
+            ticker=a.get('ticker', ''),
+            task_type=a.get('task_type', ''),
+            mode=a.get('mode'),
+            status=a.get('status', 'pending'),
+            direction=direction,
+            confidence=a.get('confidence'),
+            summary=a.get('summary'),
+            engine=a.get('engine'),
+            processing_time_seconds=a.get('processing_time_seconds'),
+            generated_at=a.get('generated_at'),
+            schedule_name=a.get('schedule_name'),
+            run_key=a.get('run_key')
+        ))
+    
+    return TickerArtifactsResponse(
+        ticker=ticker,
+        total=len(artifact_responses),
+        artifacts=artifact_responses
+    )
+
+
 @app.on_event("startup")
 async def startup_event():
     """Initialize API on startup."""
     logger.info("Initializing PreMarketML API...")
     init_api_tables()
+    init_scheduler_tables()
     logger.info("API ready")
 
 

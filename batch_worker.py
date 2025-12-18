@@ -113,7 +113,7 @@ class BatchWorker:
             if not report_run_id:
                 return
             
-            from api.db import ReportArtifactRepository, ReportRunRepository
+            from api.db import ReportArtifactRepository, ReportRunRepository, normalize_direction
             
             symbol = item['symbol']
             task_type = item['task_type']
@@ -155,6 +155,8 @@ class BatchWorker:
             status = 'completed' if success else 'failed'
             mode = config.get('analysis_type', 'quick') if task_type in ['agent_quick', 'agent_debate'] else None
             
+            normalized_direction = normalize_direction(direction) if direction else None
+            
             ReportArtifactRepository.upsert_artifact(
                 run_id=report_run_id,
                 ticker=symbol,
@@ -163,7 +165,7 @@ class BatchWorker:
                 result_json=result if success else None,
                 error_message=error_message,
                 action=action,
-                direction=direction,
+                direction=normalized_direction,
                 confidence=confidence,
                 summary=summary,
                 engine=engine,
