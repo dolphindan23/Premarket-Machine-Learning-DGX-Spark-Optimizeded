@@ -167,19 +167,35 @@ class ComputeOrchestrator:
     
     def _detect_environment(self) -> str:
         """Detect if running on DGX Spark (local GPU) or Replit (cloud)."""
+        gpu_name = None
+        
         try:
             import torch
             if torch.cuda.is_available():
                 gpu_name = torch.cuda.get_device_name(0).lower()
-                if "grace" in gpu_name or "blackwell" in gpu_name or "gb10" in gpu_name:
-                    logger.info(f"Detected DGX Spark environment: {gpu_name}")
-                    return "dgx_local"
-                logger.info(f"Detected local GPU: {gpu_name}")
-                return "local_gpu"
         except ImportError:
             pass
         except Exception as e:
-            logger.debug(f"GPU detection failed: {e}")
+            logger.debug(f"PyTorch GPU detection failed: {e}")
+        
+        if not gpu_name:
+            try:
+                import pynvml
+                pynvml.nvmlInit()
+                handle = pynvml.nvmlDeviceGetHandleByIndex(0)
+                gpu_name = pynvml.nvmlDeviceGetName(handle).lower()
+                pynvml.nvmlShutdown()
+            except ImportError:
+                pass
+            except Exception as e:
+                logger.debug(f"pynvml GPU detection failed: {e}")
+        
+        if gpu_name:
+            if "grace" in gpu_name or "blackwell" in gpu_name or "gb10" in gpu_name:
+                logger.info(f"Detected DGX Spark environment: {gpu_name}")
+                return "dgx_local"
+            logger.info(f"Detected local GPU: {gpu_name}")
+            return "local_gpu"
         
         if os.environ.get("REPL_ID") or os.environ.get("REPLIT_DEV_DOMAIN"):
             logger.info("Detected Replit environment")
@@ -213,6 +229,32 @@ class ComputeOrchestrator:
     def is_replit(self) -> bool:
         return self._environment == "replit"
     
+    def _get_local_gpu_info(self) -> Dict[str, Any]:
+        """Get detailed local GPU information."""
+        info = {"gpu_available": True}
+        
+        try:
+            import torch
+            if torch.cuda.is_available():
+                info["gpu_name"] = torch.cuda.get_device_name(0)
+                info["cuda_version"] = torch.version.cuda
+                return info
+        except:
+            pass
+        
+        try:
+            import pynvml
+            pynvml.nvmlInit()
+            handle = pynvml.nvmlDeviceGetHandleByIndex(0)
+            info["gpu_name"] = pynvml.nvmlDeviceGetName(handle)
+            driver = pynvml.nvmlSystemGetDriverVersion()
+            info["driver_version"] = driver
+            pynvml.nvmlShutdown()
+        except:
+            pass
+        
+        return info
+    
     def get_backend_config(self, backend: ComputeBackend) -> Optional[BackendConfig]:
         """Get configuration for a specific backend."""
         return BACKEND_REGISTRY.get(backend)
@@ -229,12 +271,16 @@ class ComputeOrchestrator:
         if config.is_local:
             if backend == ComputeBackend.DGX_LOCAL:
                 available = self.is_local_gpu_available
-                return {
+                result = {
                     "status": "healthy" if available else "no_gpu",
                     "available": available,
                     "backend": backend.value,
                     "name": config.name
                 }
+                if available:
+                    gpu_info = self._get_local_gpu_info()
+                    result.update(gpu_info)
+                return result
             else:
                 return {
                     "status": "healthy",

@@ -1,0 +1,516 @@
+﻿“Frontend looks great. Next step is to remove mocks and wire real reports + subscription gating. Implement backend endpoints: GET /reports/public/sample, GET /reports (auth), GET /reports/:id (auth), and GET /reports/:id/content (auth). Store report HTML in storage and metadata in Postgres (reports, report_access, subscriptions). Stripe subscription status gates access. Add a daily publish pipeline that inserts new reports + triggers a daily email summary to subscribers.”
+
+On the backend, you want to configure three things (in this order), and yes—add a scheduler for daily/hourly jobs. The key is separating:
+    • Report generation (batch compute)
+    • Report storage (where the finished artifact lives)
+    • Report access (who can view/download it)
+1) Backend pieces to configure now
+A) Report storage layer (where output goes)
+Pick one storage target and standardize around it:
+Best (recommended): Object storage
+    • Cloudflare R2 / S3-compatible bucket
+    • Store: html, optional pdf, optional json
+    • Pros: cheap, fast, scales, easy to serve
+OK (MVP): local disk
+    • Store under /var/alpha-insight/reports/...
+    • Pros: simplest
+    • Cons: backups, scaling, and multi-server gets annoying
+If you’re already on Cloudflare, R2 is a great fit.
+B) Report metadata + access control (Postgres)
+Your web portal should NOT read report files from disk directly. It should call the backend which:
+    • checks subscription/access
+    • returns either:
+        ◦ the report content (HTML)
+        ◦ or a short-lived signed URL to the stored file
+Minimum tables:
+    • reports (what exists)
+    • report_access (who can view it)
+    • subscriptions (Stripe state)
+    • report_runs (optional but useful: job status/history)
+C) “Publisher” API endpoints (for the portal)
+Add endpoints that the web app can rely on:
+    • GET /reports (auth) → list allowed reports (filters: type, date)
+    • GET /reports/{id} (auth) → metadata
+    • GET /reports/{id}/content (auth) → HTML (or signed URL)
+    • GET /reports/public/sample → public demo report
+That’s enough to launch.
+
+2) Should you create a way to run daily/hourly batch jobs?
+Yes. You need a scheduler. Two good approaches:
+Option 1 (simple): Cron + “enqueue batch run”
+    • Cron triggers a backend command like:
+        ◦ POST /admin/batch/run?type=daily_top25
+    • It creates jobs in your existing queue system
+    • Workers process them
+Option 2 (cleaner): Celery beat / APScheduler / systemd timers
+    • If you already have a job queue, keep it consistent:
+        ◦ scheduler only enqueues
+        ◦ workers do the compute
+Recommendation: start with cron/systemd timer because it’s dead simple and reliable.
+Suggested cadence:
+    • Daily bundle: once per day (e.g., 6:00am PT)
+    • Hourly “hot tickers refresh” (optional): every 60–120 minutes only for top 5–10 tickers
+
+3) After reports are finished, where does the data go?
+Think of each report as an artifact + metadata.
+The artifact (big content)
+Store in object storage or disk:
+    • report.html (primary)
+    • report.json (optional, for programmatic clients)
+    • report.pdf (optional, for premium)
+Path convention example:
+reports/
+  daily/2025-12-17/daily_top25.html
+  ticker/2025-12-17/META.html
+  ticker/2025-12-17/META.json
+The metadata (query + permissions)
+Store in Postgres:
+    • report id
+    • type (daily/weekly/monthly/custom)
+    • date range
+    • tickers included
+    • generated_at
+    • storage_path(s)
+    • access tier required (daily/pro/enterprise)
+    • is_public_preview (true for sample)
+Portal reads metadata first, then fetches content through the backend.
+
+4) The “golden flow” you want
+    1. Scheduler triggers batch run
+    2. Job queue runs compute
+    3. Generator creates HTML/JSON (and PDF later)
+    4. Upload artifacts to storage
+    5. Insert/Upsert row in reports table
+    6. Grant access to subscribers (implicitly by plan, or by report_access)
+    7. Email subscribers: “Daily report is ready” + link
+
+What I’d do next (concrete config checklist)
+    • ✅ Decide storage: R2 vs local
+    • ✅ Create tables: reports, subscriptions, report_access (+ optional report_runs)
+    • ✅ Create endpoints: /reports, /reports/{id}, /reports/{id}/content, /reports/public/sample
+    • ✅ Add scheduler: cron/systemd → hits an admin endpoint to enqueue “daily top 25”
+    • ✅ Implement “publisher step”: upload artifacts + write DB record + send email
+Absolutely — here’s a concrete scheduler design that matches your existing BatchJobRepository flow (create_batch → add_job_item → queue_batch) and a separate report schema (report_runs, report_artifacts) that won’t fight your current batch tables.
+You already have the right worker model: batch_worker.py pulls BatchJobRepository.get_next_queued_item() and processes one job at a time, supporting task types like: lstm_prediction, technical_analysis, agent_quick, agent_debate (and agent_analysis). That means the scheduler’s only job is to enqueue those items on a schedule. ✅
+
+1) Scheduler Script Structure (matches your current BatchJobRepository calls)
+Create a new file, e.g. batch_scheduler.py.
+Responsibilities
+    • Decide which tickers to run (Top 25, Top Requested, etc.)
+    • Decide which tasks to run per ticker (TA/LSTM/Agent quick/debate)
+    • Create a batch + items using BatchJobRepository
+    • Queue it
+    • Ensure idempotency (don’t enqueue the same “daily run” twice)
+Pseudo-code (copy/paste scaffold)
+# batch_scheduler.py
+import os
+from datetime import datetime, timezone
+from utils.batch_jobs_db import BatchJobRepository, init_database
+
+# If you keep report_runs in Postgres, this module would talk to PG
+# from api.db import ReportRuns
+
+DEFAULT_DAILY_TICKERS = ["AAPL","MSFT","NVDA","AMZN","GOOGL"]  # fallback
+
+def utc_now():
+    return datetime.now(timezone.utc)
+
+def run_key_daily(dt: datetime) -> str:
+    # e.g. 2025-12-17
+    return dt.strftime("%Y-%m-%d")
+
+def run_key_hourly(dt: datetime) -> str:
+    # e.g. 2025-12-17T15
+    return dt.strftime("%Y-%m-%dT%H")
+
+def get_top_requested_tickers(limit: int = 25) -> list[str]:
+    """
+    Replace this with your real signal:
+      - API usage table
+      - analysis_cache hit counts
+      - portal requests
+    For now, return your known list or a CSV config.
+    """
+    csv = os.getenv("SCHEDULER_TICKERS_CSV", "")
+    if csv.strip():
+        return [t.strip().upper() for t in csv.split(",") if t.strip()]
+    return DEFAULT_DAILY_TICKERS[:limit]
+
+def build_batch_config() -> dict:
+    # Mirror what your Streamlit UI already passes into create_batch()
+    return {
+        "data_source": os.getenv("DATA_SOURCE", "kaggle"),
+        "kaggle_dataset": os.getenv("KAGGLE_DATASET", ""),
+        "csv_file_path": os.getenv("CSV_FILE_PATH", ""),
+        "lookback_days": int(os.getenv("LOOKBACK_DAYS", "365")),
+        "forecast_days": int(os.getenv("FORECAST_DAYS", "5")),
+        "epochs": int(os.getenv("EPOCHS", "10")),
+        "model_type": os.getenv("MODEL_TYPE", "lstm"),
+        "n_estimators": int(os.getenv("N_ESTIMATORS", "100")),
+        # optional: add prompt/config hashes for traceability
+        "prompt_version": os.getenv("PROMPT_VERSION", "v1"),
+        "engine": os.getenv("ENGINE", "multi_agent_orchestrator"),
+    }
+
+def enqueue_report_pack(name: str, tickers: list[str], task_types: list[str], priority: int = 50) -> int:
+    config = build_batch_config()
+    batch_id = BatchJobRepository.create_batch(name=name, owner=None, config=config)
+    for symbol in tickers:
+        for task_type in task_types:
+            BatchJobRepository.add_job_item(
+                batch_id=batch_id,
+                symbol=symbol,
+                task_type=task_type,
+                config=config,
+                priority=priority,
+            )
+    BatchJobRepository.queue_batch(batch_id)
+    return batch_id
+
+def already_scheduled(run_key: str, schedule_name: str) -> bool:
+    """
+    Best practice: enforce idempotency in a DB table with a UNIQUE constraint.
+    You can implement this either:
+      A) in Postgres via report_runs (recommended for your product)
+      B) in the SQLite batch_jobs.db via a scheduler_runs table (simpler early)
+    Pseudo:
+      return ReportRuns.exists(schedule_name=schedule_name, run_key=run_key)
+    """
+    return False
+
+def mark_scheduled(run_key: str, schedule_name: str, batch_id: int):
+    """
+    Insert into report_runs/scheduler_runs so duplicate cron runs don't enqueue twice.
+    """
+    pass
+
+def run_daily():
+    dt = utc_now()
+    rk = run_key_daily(dt)
+    schedule_name = "daily_top25"
+
+    if already_scheduled(rk, schedule_name):
+        return
+
+    tickers = get_top_requested_tickers(limit=25)
+
+    # Keep daily cheap/consistent:
+    task_types = [
+        "technical_analysis",
+        "lstm_prediction",
+        "agent_quick",
+        # optionally: only run debate for top 5 tickers
+        # "agent_debate",
+    ]
+
+    batch_id = enqueue_report_pack(
+        name=f"Daily Top25 {rk}",
+        tickers=tickers,
+        task_types=task_types,
+        priority=40,  # slightly higher than ad-hoc user batches
+    )
+
+    mark_scheduled(rk, schedule_name, batch_id)
+
+def run_hourly_hotlist():
+    dt = utc_now()
+    rk = run_key_hourly(dt)
+    schedule_name = "hourly_hotlist"
+
+    if already_scheduled(rk, schedule_name):
+        return
+
+    tickers = get_top_requested_tickers(limit=10)
+
+    task_types = ["agent_quick"]  # fast refresh
+    batch_id = enqueue_report_pack(
+        name=f"Hourly Hotlist {rk}",
+        tickers=tickers,
+        task_types=task_types,
+        priority=60,  # lower priority than daily, higher than nothing
+    )
+
+    mark_scheduled(rk, schedule_name, batch_id)
+
+def main():
+    init_database()
+
+    mode = os.getenv("SCHEDULE_MODE", "daily")
+    if mode == "daily":
+        run_daily()
+    elif mode == "hourly":
+        run_hourly_hotlist()
+    else:
+        raise ValueError("Unknown SCHEDULE_MODE")
+
+if __name__ == "__main__":
+    main()
+
+
+
+Notes (based on your worker)
+    • Use task types your worker actually handles:
+lstm_prediction, technical_analysis, agent_quick, agent_debate (and agent_analysis) — those are directly supported in batch_worker.py.
+    • Your worker merges batch_config + item config_json, so passing the same config to both is fine.
+
+2) Suggested DB Schema: report_runs + report_artifacts (won’t fight batch tables)
+You currently have an internal queue DB (batch_jobs.db) that’s perfect for job orchestration. Don’t turn that into your product database.
+Instead, create product-facing tables (ideally in Postgres where your portal/auth lives):
+report_runs
+One row per scheduled edition (daily/hourly/weekly). Prevent duplicates.
+CREATE TABLE report_runs (
+  id BIGSERIAL PRIMARY KEY,
+  schedule_name TEXT NOT NULL,              -- daily_top25, hourly_hotlist, weekly_outlook
+  run_key TEXT NOT NULL,                    -- 2025-12-17 or 2025-12-17T15
+  as_of TIMESTAMPTZ NOT NULL,               -- when this edition is considered "current"
+  status TEXT NOT NULL DEFAULT 'queued',    -- queued|running|complete|failed
+  batch_id INTEGER,                         -- link to batch_jobs.db batch_id (optional)
+  tickers JSONB NOT NULL DEFAULT '[]'::jsonb,
+  config JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  completed_at TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX report_runs_unique
+  ON report_runs(schedule_name, run_key);
+
+
+report_artifacts
+One row per ticker per report type (TA/LSTM/Agent quick/debate), plus pointers to stored HTML/PDF/JSON.
+
+
+
+CREATE TABLE report_artifacts (
+  id BIGSERIAL PRIMARY KEY,
+  run_id BIGINT REFERENCES report_runs(id) ON DELETE CASCADE,
+
+  ticker TEXT NOT NULL,
+  artifact_type TEXT NOT NULL,              -- daily_bundle, ticker_report, etc
+  task_type TEXT NOT NULL,                  -- technical_analysis|lstm_prediction|agent_quick|agent_debate
+
+  schema_version INTEGER NOT NULL DEFAULT 1,
+
+  summary TEXT,
+  action TEXT,
+  confidence DOUBLE PRECISION,
+
+  report_json JSONB NOT NULL,               -- normalized JSON (your portal truth)
+  html_path TEXT,                           -- optional: R2/S3 path
+  pdf_path TEXT,                            -- optional
+
+  engine TEXT,
+  dataset_version TEXT,
+  time_window TEXT,
+
+  generated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  batch_item_id INTEGER                     -- link to batch_jobs.db item id (optional)
+);
+
+CREATE INDEX report_artifacts_run_idx ON report_artifacts(run_id);
+CREATE INDEX report_artifacts_ticker_idx ON report_artifacts(ticker);
+CREATE INDEX report_artifacts_task_idx ON report_artifacts(task_type);
+
+
+
+Why this doesn’t fight your current batch DB
+
+    batch_jobs.db remains your queue + execution record
+
+    Postgres holds the sellable artifacts + editions
+
+    You can link them with batch_id and batch_item_id without coupling schemas
+
+3) Where finished report data goes (recommended flow)
+
+When the worker completes an item:
+
+    It already calls:
+
+        BatchJobRepository.complete_job_item(item_id, report=result, summary=summary)
+
+    Add a small “publisher hook” after completion:
+
+        Upsert into report_artifacts for (run_id, ticker, task_type)
+
+        Store normalized JSON in report_json
+
+        Optionally render HTML and upload to R2, saving html_path
+
+Minimal integration point
+
+The cleanest place is in batch_worker.py right after completion:
+
+    normalize result → report_json
+
+    write report_artifacts
+
+4) Running the scheduler (cron/systemd)
+Cron examples
+
+Daily at 6am PT (convert to server time as needed):SCHEDULE_MODE=daily python3 batch_scheduler.py
+Hourly:
+SCHEDULE_MODE=hourly python3 batch_scheduler.py
+What to configure on the backend (so the web portal has something real to manage)
+You already have:
+    • A durable queue + worker (SQLite batch_jobs.db)
+    • A durable place to store per-item results (batch_results.report_json, summary, artifacts_path) 
+A worker that can run multiple task types (lstm_prediction, technical_analysis, agent_quick, agent_debate) and merges batch-level config + per-item config 
+What’s missing for a “reports business” is a second storage layer that’s user/report-centric (not queue-centric):
+Recommended split
+A) Keep batch_jobs.db for what it’s good at: job orchestration + status + retries (don’t fight it). 
+
+B) Add Postgres tables for what your portal needs: report runs, artifacts, ownership, permissions, delivery status.
+That way your portal queries Postgres, not the batch queue DB.
+
+
+After reports finish, where does the data go?
+Right now, completion writes into:
+    • batch_results.report_json + summary + optional artifacts_path 
+
+And your exporter can output JSON/Markdown with a stable structure 
+Best practice path:
+    1. Worker completes item → stores raw result in batch_jobs.db (already happening)
+    2. Worker also exports artifacts to disk (md/json/html/pdf) and sets artifacts_path
+    3. Worker then upserts into Postgres:
+        ◦ report_runs (one per symbol+run)
+        ◦ report_artifacts (one row per file)
+        ◦ optionally report_sections (if you want fast searching/filtering later)
+So:
+    • Queue DB = operational truth
+    • Postgres = product truth (what your portal sells/displays)
+
+Minimal Postgres schema that won’t fight your existing batch tables
+report_runs
+Stores “a report exists” + metadata your portal needs.
+CREATE TABLE report_runs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  run_key TEXT UNIQUE NOT NULL,                 -- e.g. "daily:2025-12-17:NVDA:debate"
+  batch_id TEXT,                                -- link to batch_jobs.db batch if you want
+  symbol TEXT NOT NULL,
+  mode TEXT NOT NULL CHECK (mode IN ('quick','debate')),
+  time_window TEXT,                             -- optional
+  dataset_version TEXT,                         -- optional
+  status TEXT NOT NULL CHECK (status IN ('completed','failed')),
+  summary TEXT,
+  result_json JSONB NOT NULL,                   -- normalized schema v1 payload
+  generated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX ON report_runs(symbol, generated_at DESC);
+CREATE INDEX ON report_runs(mode, generated_at DESC);
+
+
+report_artifacts
+Stores the files you generated (S3/R2/local disk path).
+CREATE TABLE report_artifacts (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  report_run_id UUID NOT NULL REFERENCES report_runs(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('md','json','html','pdf')),
+  storage_key TEXT NOT NULL,                    -- path or object key
+  byte_size INT,
+  sha256 TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX ON report_artifacts(report_run_id);
+(Optional later) report_deliveries for email logs, and report_access for entitlements.
+
+Scheduler script structure (matches your existing BatchJobRepository)
+You already have the primitives:
+    • create_batch()
+    • add_job_item()
+    • queue_batch()
+    • Worker pulls work via get_next_queued_item() and transitions statuses (queued → running → completed/failed) 
+So your scheduler should do only two jobs:
+    1. Decide what should run now
+    2. Enqueue it as a batch + items
+File layout
+scheduler/
+  scheduler.py          # main entrypoint
+  plans.py              # what to run (daily/hourly)
+  universe.py           # top tickers / most requested
+  locks.py              # prevents duplicate schedule runs
+
+
+Core pseudo-code (copy/paste shape)
+# scheduler/scheduler.py
+from datetime import datetime, timezone
+from utils.batch_jobs_db import BatchJobRepository  # your SQLite queue module
+import json
+
+def build_run_key(schedule: str, dt: datetime, symbol: str, mode: str) -> str:
+    day = dt.strftime("%Y-%m-%d")
+    hour = dt.strftime("%Y-%m-%dT%H:00Z")
+    return f"{schedule}:{hour if schedule=='hourly' else day}:{symbol}:{mode}"
+
+def enqueue_report_batch(name: str, owner: str, items: list[dict], batch_config: dict) -> str:
+    batch_id = BatchJobRepository.create_batch(name=name, owner=owner, config=batch_config)
+    for it in items:
+        BatchJobRepository.add_job_item(
+            batch_id=batch_id,
+            symbol=it["symbol"],
+            task_type=it["task_type"],          # e.g. agent_quick / agent_debate / lstm_prediction / technical_analysis
+            config=it.get("config", {}),
+            priority=it.get("priority", 0),
+        )
+    BatchJobRepository.queue_batch(batch_id)      # flips batch + items to queued :contentReference[oaicite:6]{index=6}
+    return batch_id
+
+def run_daily(dt: datetime):
+    symbols = get_top_symbols_daily()             # your “Top 25” list
+    mode = "debate"
+    batch_config = {
+        "analysis_type": "full",                  # worker maps agent_debate to full :contentReference[oaicite:7]{index=7}
+        "dataset_version": "kaggle_latest",
+        "time_window": "1y",
+    }
+
+    items = []
+    for sym in symbols:
+        items += [
+            {"symbol": sym, "task_type": "lstm_prediction", "priority": 2},
+            {"symbol": sym, "task_type": "technical_analysis", "priority": 1},
+            {"symbol": sym, "task_type": "agent_debate", "priority": 3},
+        ]
+
+    name = f"Daily Reports {dt.strftime('%Y-%m-%d')} (Top {len(symbols)})"
+    return enqueue_report_batch(name=name, owner="system", items=items, batch_config=batch_config)
+
+def run_hourly(dt: datetime):
+    symbols = get_top_symbols_hourly()
+    batch_config = {"analysis_type": "quick", "dataset_version": "kaggle_latest", "time_window": "6mo"}
+
+    items = []
+    for sym in symbols:
+        items += [
+            {"symbol": sym, "task_type": "technical_analysis", "priority": 1},
+            {"symbol": sym, "task_type": "agent_quick", "priority": 2},
+        ]
+
+    name = f"Hourly Refresh {dt.strftime('%Y-%m-%d %H:00Z')} (Top {len(symbols)})"
+    return enqueue_report_batch(name=name, owner="system", items=items, batch_config=batch_config)
+
+def main():
+    dt = datetime.now(timezone.utc)
+    # Decide based on CLI args / env var:
+    # - SCHEDULE_MODE=daily or hourly
+    # - Or accept argparse flags
+
+
+How it plugs into your existing worker
+Your worker already:
+    • grabs queued items
+    • starts them (start_job_item)
+    • runs the task
+    • completes/fails (complete_job_item / fail_job_item) 
+So the scheduler stays clean.
+
+One key upgrade: “export + ingest” step after completion
+You already have an exporter that can turn an analysis result into Markdown/JSON and name the output file 
+.
+Add one post-step in the worker after it computes result:
+    1. exporter.to_markdown(...), exporter.to_json(...)
+    2. write to reports/{YYYY-MM-DD}/{symbol}/...
+    3. set artifacts_path in complete_job_item(...) (your schema supports it) 
+    1. also upsert the normalized payload into Postgres (report_runs / report_artifacts)
+This is what makes the portal fast and stable even if you later change queue internals.
+
+

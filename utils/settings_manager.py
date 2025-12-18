@@ -89,6 +89,102 @@ API_KEYS = {
         """,
         required=False
     ),
+    'stripe': APIKeyConfig(
+        name="Stripe Secret Key",
+        env_var="STRIPE_SECRET_KEY",
+        description="Payment processing for subscriptions",
+        signup_url="https://dashboard.stripe.com/apikeys",
+        instructions="""
+        1. Create a [Stripe account](https://dashboard.stripe.com/register)
+        2. Go to [API Keys](https://dashboard.stripe.com/apikeys)
+        3. Copy your Secret Key (starts with `sk_test_` or `sk_live_`)
+        4. Paste it below
+        
+        **Note:** Use test keys during development.
+        """,
+        required=False
+    ),
+    'stripe_webhook': APIKeyConfig(
+        name="Stripe Webhook Secret",
+        env_var="STRIPE_WEBHOOK_SECRET",
+        description="Webhook signature verification",
+        signup_url="https://dashboard.stripe.com/webhooks",
+        instructions="""
+        1. Go to [Stripe Webhooks](https://dashboard.stripe.com/webhooks)
+        2. Create a new endpoint for your app
+        3. Copy the Signing Secret (starts with `whsec_`)
+        4. Paste it below
+        """,
+        required=False
+    ),
+    'remote_compute_url': APIKeyConfig(
+        name="Remote Compute URL",
+        env_var="REMOTE_COMPUTE_URL",
+        description="URL for remote GPU compute server",
+        signup_url="",
+        instructions="""
+        Enter your Cloudflare Tunnel URL or direct server URL.
+        
+        Example: `https://your-tunnel.trycloudflare.com`
+        
+        **Setup:** Run `cloudflared tunnel --url http://localhost:8001` on your GPU server.
+        """,
+        required=False
+    ),
+    'remote_compute_token': APIKeyConfig(
+        name="Remote Compute Token",
+        env_var="REMOTE_COMPUTE_TOKEN",
+        description="API token for remote compute server",
+        signup_url="",
+        instructions="""
+        Set this to match the `REMOTE_COMPUTE_TOKEN` on your GPU server.
+        
+        **Tip:** Generate a secure token with: `python -c "import secrets; print(secrets.token_urlsafe(32))"`
+        """,
+        required=False
+    ),
+    'ollama_thor_url': APIKeyConfig(
+        name="Thor Jetson URL",
+        env_var="OLLAMA_THOR_URL",
+        description="Thor Jetson Ollama server URL",
+        signup_url="",
+        instructions="""
+        Enter the URL for your Thor Jetson Ollama server.
+        
+        Example: `http://thor.local:11434` or `http://192.168.1.x:11434`
+        
+        **Default port:** 11434
+        """,
+        required=False
+    ),
+    'ollama_gpu_serv_url': APIKeyConfig(
+        name="GPU Server URL",
+        env_var="OLLAMA_GPU_SERV_URL",
+        description="GPU Server Ollama URL for heavy LLMs",
+        signup_url="",
+        instructions="""
+        Enter the URL for your GPU Server running Ollama.
+        
+        Example: `http://gpuserver.local:11434`
+        
+        **Used for:** Large language models, multi-agent analysis
+        """,
+        required=False
+    ),
+    'session_secret': APIKeyConfig(
+        name="Session Secret",
+        env_var="SESSION_SECRET",
+        description="Secret key for session encryption",
+        signup_url="",
+        instructions="""
+        Generate a random secret for session encryption:
+        
+        `python -c "import secrets; print(secrets.token_urlsafe(32))"`
+        
+        **Note:** Keep this secret and don't share it.
+        """,
+        required=False
+    ),
 }
 
 
@@ -401,6 +497,166 @@ def render_settings_ui():
                         st.error(f"✗ {msg}")
     
     st.markdown("---")
+    st.markdown("### Payment Processing")
+    
+    with st.expander("💳 Stripe API Keys", expanded=False):
+        st.markdown("**Payment processing for subscriptions and credit packages**")
+        
+        col1, col2 = st.columns(2)
+        with col1:
+            stripe_key = st.text_input(
+                "Stripe Secret Key",
+                type="password",
+                key="input_stripe",
+                placeholder="sk_test_... or sk_live_..."
+            )
+            st.markdown(API_KEYS['stripe'].instructions)
+        
+        with col2:
+            stripe_webhook = st.text_input(
+                "Webhook Secret",
+                type="password",
+                key="input_stripe_webhook",
+                placeholder="whsec_..."
+            )
+            st.markdown(API_KEYS['stripe_webhook'].instructions)
+        
+        if st.button("Save Stripe Keys", key="save_stripe"):
+            saved = False
+            if stripe_key:
+                set_session_key('stripe', stripe_key)
+                saved = True
+            if stripe_webhook:
+                set_session_key('stripe_webhook', stripe_webhook)
+                saved = True
+            if saved:
+                st.success("Stripe keys saved for this session!")
+                st.rerun()
+            else:
+                st.error("Please enter at least one key")
+    
+    st.markdown("---")
+    st.markdown("### Compute Backends")
+    
+    with st.expander("🖥️ Remote Compute Server", expanded=False):
+        st.markdown("**Connect to your remote GPU server for heavy ML workloads**")
+        
+        col1, col2 = st.columns(2)
+        with col1:
+            compute_url = st.text_input(
+                "Remote Compute URL",
+                key="input_remote_compute_url",
+                placeholder="https://your-tunnel.trycloudflare.com"
+            )
+            st.markdown(API_KEYS['remote_compute_url'].instructions)
+        
+        with col2:
+            compute_token = st.text_input(
+                "API Token",
+                type="password",
+                key="input_remote_compute_token",
+                placeholder="Your secret token"
+            )
+            st.markdown(API_KEYS['remote_compute_token'].instructions)
+        
+        if st.button("Save Remote Compute Config", key="save_remote_compute"):
+            saved = False
+            if compute_url:
+                set_session_key('remote_compute_url', compute_url)
+                saved = True
+            if compute_token:
+                set_session_key('remote_compute_token', compute_token)
+                saved = True
+            if saved:
+                st.success("Remote compute config saved!")
+                st.rerun()
+            else:
+                st.error("Please enter at least one value")
+        
+        if statuses.get('remote_compute_url', (False,))[0]:
+            if st.button("Test Connection", key="test_remote_compute"):
+                with st.spinner("Testing remote compute connection..."):
+                    url = get_api_key('remote_compute_url')
+                    token = get_api_key('remote_compute_token')
+                    try:
+                        import httpx
+                        headers = {"X-Api-Token": token} if token else {}
+                        resp = httpx.get(f"{url}/health", headers=headers, timeout=10)
+                        if resp.status_code == 200:
+                            st.success("✓ Remote compute server connected!")
+                        else:
+                            st.error(f"✗ Server returned {resp.status_code}")
+                    except Exception as e:
+                        st.error(f"✗ Connection failed: {str(e)[:50]}")
+    
+    with st.expander("🦾 Thor Jetson (AI Analysis)", expanded=False):
+        st.markdown("**Ollama server on Thor Jetson for AI market analysis**")
+        st.markdown(API_KEYS['ollama_thor_url'].instructions)
+        
+        thor_url = st.text_input(
+            "Thor Jetson URL",
+            key="input_ollama_thor_url",
+            placeholder="http://thor.local:11434"
+        )
+        
+        if st.button("Save Thor URL", key="save_thor_url"):
+            if thor_url:
+                set_session_key('ollama_thor_url', thor_url)
+                st.success("Thor URL saved!")
+                st.rerun()
+            else:
+                st.error("Please enter a URL")
+        
+        if statuses.get('ollama_thor_url', (False,))[0]:
+            if st.button("Test Thor Connection", key="test_thor_settings"):
+                with st.spinner("Connecting to Thor..."):
+                    url = get_api_key('ollama_thor_url')
+                    try:
+                        import httpx
+                        resp = httpx.get(f"{url}/api/tags", timeout=10)
+                        if resp.status_code == 200:
+                            models = resp.json().get('models', [])
+                            st.success(f"✓ Thor connected! {len(models)} models available")
+                        else:
+                            st.error(f"✗ Thor returned {resp.status_code}")
+                    except Exception as e:
+                        st.error(f"✗ Connection failed: {str(e)[:50]}")
+    
+    with st.expander("🖥️ GPU Server (Heavy LLMs)", expanded=False):
+        st.markdown("**Ollama server on GPU Server for large language models**")
+        st.markdown(API_KEYS['ollama_gpu_serv_url'].instructions)
+        
+        gpu_url = st.text_input(
+            "GPU Server URL",
+            key="input_ollama_gpu_serv_url",
+            placeholder="http://gpuserver.local:11434"
+        )
+        
+        if st.button("Save GPU Server URL", key="save_gpu_serv_url"):
+            if gpu_url:
+                set_session_key('ollama_gpu_serv_url', gpu_url)
+                st.success("GPU Server URL saved!")
+                st.rerun()
+            else:
+                st.error("Please enter a URL")
+        
+        if statuses.get('ollama_gpu_serv_url', (False,))[0]:
+            if st.button("Test GPU Server Connection", key="test_gpu_serv_settings"):
+                with st.spinner("Connecting to GPU Server..."):
+                    url = get_api_key('ollama_gpu_serv_url')
+                    try:
+                        import httpx
+                        resp = httpx.get(f"{url}/api/tags", timeout=10)
+                        if resp.status_code == 200:
+                            models = resp.json().get('models', [])
+                            st.success(f"✓ GPU Server connected! {len(models)} models available")
+                        else:
+                            st.error(f"✗ GPU Server returned {resp.status_code}")
+                    except Exception as e:
+                        st.error(f"✗ Connection failed: {str(e)[:50]}")
+    
+    st.markdown("---")
+    st.markdown("### Security")
     
     with st.expander("💻 For Local DGX Spark Installations"):
         st.markdown("""

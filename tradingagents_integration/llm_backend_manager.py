@@ -1,9 +1,10 @@
 """
-LLM Backend Manager - Handles switching between OpenAI and Ollama backends.
+LLM Backend Manager - Handles 3 Ollama backends (no OpenAI).
 
 All backends are now available to all users - no restrictions.
 
-Dual Ollama Backend Support:
+Three Ollama Backend Support:
+- Local DGX Spark: Local Ollama on localhost:11434
 - Thor (Jetson): Vision models, chart analysis - https://ollama.croptech.ai
 - GPU Server (x86 RTX A4500): Heavy LLMs, multi-agent analysis - https://gpuserv.croptech.ai
 """
@@ -16,11 +17,10 @@ import requests
 
 
 class LLMBackend(Enum):
-    """Available LLM backends"""
-    OPENAI = "openai"
+    """Available LLM backends - 3 Ollama options only"""
+    OLLAMA_LOCAL = "ollama_local"
     OLLAMA_THOR = "ollama_thor"
     OLLAMA_GPU_SERV = "ollama_gpu_serv"
-    OLLAMA_LOCAL = "ollama_local"
 
 
 OLLAMA_BASE_URL = os.environ.get('OLLAMA_BASE_URL', 'https://gpuserv.croptech.ai')
@@ -74,10 +74,10 @@ def validate_backend_access(backend_type: str) -> tuple:
     Validate backend access - all backends are now available to everyone.
     Returns (allowed: bool, error_message: str, safe_backend: str)
     """
-    valid_backends = ['ollama_thor', 'ollama_gpu_serv', 'ollama_local', 'openai']
+    valid_backends = ['ollama_local', 'ollama_thor', 'ollama_gpu_serv']
     if backend_type in valid_backends:
         return (True, "", backend_type)
-    return (True, "", "openai")
+    return (True, "", "ollama_local")
 
 
 @dataclass
@@ -89,21 +89,6 @@ class BackendConfig:
     model: str
     display_name: str
     is_available: bool = True
-
-
-def get_openai_config() -> BackendConfig:
-    """Get OpenAI backend configuration from environment"""
-    api_key = os.environ.get('AI_INTEGRATIONS_OPENAI_API_KEY', '')
-    base_url = os.environ.get('AI_INTEGRATIONS_OPENAI_BASE_URL', 'https://api.openai.com/v1')
-    
-    return BackendConfig(
-        backend_type=LLMBackend.OPENAI,
-        base_url=base_url,
-        api_key=api_key,
-        model="gpt-4o-mini",
-        display_name="OpenAI",
-        is_available=bool(api_key)
-    )
 
 
 def get_thor_ollama_config() -> BackendConfig:
@@ -144,30 +129,20 @@ def get_local_ollama_config() -> BackendConfig:
 
 def get_available_backends() -> List[BackendConfig]:
     """
-    Get list of available backends - all are available to everyone.
+    Get list of available backends - 3 Ollama backends only.
     """
-    backends = []
-    
-    openai_config = get_openai_config()
-    if openai_config.is_available:
-        backends.append(openai_config)
-    
-    backends.append(get_thor_ollama_config())
-    backends.append(get_gpu_serv_ollama_config())
-    backends.append(get_local_ollama_config())
-    
-    return backends
+    return [
+        get_local_ollama_config(),
+        get_thor_ollama_config(),
+        get_gpu_serv_ollama_config(),
+    ]
 
 
 def get_default_backend() -> BackendConfig:
     """
-    Get the default backend.
+    Get the default backend - Local Ollama (DGX Spark).
     """
-    openai_config = get_openai_config()
-    if openai_config.is_available:
-        return openai_config
-    
-    return get_gpu_serv_ollama_config()
+    return get_local_ollama_config()
 
 
 def check_ollama_health(base_url: str, timeout: int = 10) -> Dict[str, Any]:
@@ -239,9 +214,9 @@ def check_all_ollama_backends() -> Dict[str, Dict[str, Any]]:
     return results
 
 
-class OpenAICompatibleClient:
+class OllamaCompatibleClient:
     """
-    Unified client that works with both OpenAI and Ollama (OpenAI-compatible API).
+    Client for Ollama backends using OpenAI-compatible API.
     """
     
     def __init__(self, config: BackendConfig):
@@ -261,27 +236,14 @@ class OpenAICompatibleClient:
         return self._session
     
     def health_check(self) -> Dict[str, Any]:
-        """Check if the backend is accessible"""
+        """Check if the Ollama backend is accessible"""
         try:
-            if self.config.backend_type == LLMBackend.OPENAI:
-                if self.api_key:
-                    return {
-                        "status": "connected",
-                        "backend": "OpenAI",
-                        "models": ["gpt-4o-mini", "gpt-4o", "gpt-4-turbo"],
-                        "model_count": 3
-                    }
-                return {"status": "error", "error": "API key not configured"}
-            else:
-                return check_ollama_health(self.base_url)
+            return check_ollama_health(self.base_url)
         except Exception as e:
             return {"status": "error", "error": str(e)}
     
     def list_models(self) -> List[str]:
-        """List available models"""
-        if self.config.backend_type == LLMBackend.OPENAI:
-            return ["gpt-4o-mini", "gpt-4o", "gpt-4-turbo", "gpt-3.5-turbo"]
-        
+        """List available models from Ollama"""
         try:
             response = self.session.get(f"{self.base_url}/api/tags", timeout=10)
             if response.status_code == 200:
@@ -300,14 +262,11 @@ class OpenAICompatibleClient:
         timeout: int = 120
     ) -> Dict[str, Any]:
         """
-        Send a chat completion request.
-        Works with both OpenAI and Ollama's OpenAI-compatible API.
+        Send a chat completion request to Ollama's OpenAI-compatible API.
         """
         model = model or self.config.model
         
         endpoint = f"{self.base_url}/v1/chat/completions"
-        if self.config.backend_type != LLMBackend.OPENAI and "/v1" not in self.base_url:
-            endpoint = f"{self.base_url}/v1/chat/completions"
         
         payload = {
             "model": model,
@@ -343,29 +302,30 @@ class OpenAICompatibleClient:
             return {"success": False, "error": str(e)}
 
 
-def get_backend_client(backend_type: Optional[str] = None) -> OpenAICompatibleClient:
+OpenAICompatibleClient = OllamaCompatibleClient
+
+
+def get_backend_client(backend_type: Optional[str] = None) -> OllamaCompatibleClient:
     """
     Get a client for the specified backend.
     All backends are now available to everyone.
     
     Args:
-        backend_type: Requested backend type (openai, ollama_thor, ollama_gpu_serv, ollama_local)
+        backend_type: Requested backend type (ollama_local, ollama_thor, ollama_gpu_serv)
     
     Returns:
         Configured client for the backend
     """
-    allowed, error, safe_backend = validate_backend_access(backend_type or "openai")
+    allowed, error, safe_backend = validate_backend_access(backend_type or "ollama_local")
     
     if safe_backend == "ollama_thor":
         config = get_thor_ollama_config()
     elif safe_backend == "ollama_gpu_serv":
         config = get_gpu_serv_ollama_config()
-    elif safe_backend == "ollama_local":
-        config = get_local_ollama_config()
     else:
-        config = get_openai_config()
+        config = get_local_ollama_config()
     
-    return OpenAICompatibleClient(config)
+    return OllamaCompatibleClient(config)
 
 
 def ollama_chat(
