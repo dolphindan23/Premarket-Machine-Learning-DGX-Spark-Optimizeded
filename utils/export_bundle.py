@@ -122,7 +122,7 @@ class ExportBundleGenerator:
             "generated_at": datetime.utcnow().isoformat() + "Z",
             "generator": "PreMarketML Export Bundle Generator",
             "run": {
-                "id": self.run_id,
+                "report_run_id": self.run_id,
                 "schedule_name": self.schedule_name,
                 "run_key": self.run_key,
                 "tickers": self.tickers,
@@ -132,14 +132,22 @@ class ExportBundleGenerator:
                 "approved_by": self.approved_by,
                 "approved_at": self.approved_at.isoformat() + "Z" if self.approved_at else None
             },
-            "config": {
+            "generation": {
+                "compute_backend": self.config.get("compute_backend"),
+                "llm_model": self.config.get("llm_model"),
+                "vision_model": self.config.get("vision_model"),
+                "engine": self.config.get("engine"),
+                "provider": self.config.get("provider", "ollama"),
+                "prompt_version": self.config.get("prompt_version"),
+                "dataset_version": self.config.get("dataset_version"),
                 "data_source": self.config.get("data_source"),
+                "kaggle_dataset": self.config.get("kaggle_dataset")
+            },
+            "model_params": {
                 "model_type": self.config.get("model_type"),
                 "lookback_days": self.config.get("lookback_days"),
                 "forecast_days": self.config.get("forecast_days"),
-                "compute_backend": self.config.get("compute_backend"),
-                "llm_model": self.config.get("llm_model"),
-                "vision_model": self.config.get("vision_model")
+                "epochs": self.config.get("epochs")
             },
             "contents": {
                 "tickers": len(self.tickers),
