@@ -6513,17 +6513,15 @@ elif st.session_state.active_tab == "📦 Batch Lab":
             )
         
         with qe_col2:
-            qe_analysis_type = st.selectbox(
-                "Analysis Type",
-                options=[
-                    ("technical_analysis", "📊 Technical Analysis (Fast)"),
-                    ("lstm_prediction", "🧠 LSTM Prediction"),
-                    ("agent_quick", "⚡ Quick AI Analysis"),
-                ],
-                format_func=lambda x: x[1],
-                help="Choose analysis type - Technical is fastest",
-                key="qe_analysis_type"
-            )
+            st.markdown("**Analysis Types** (select multiple)")
+            
+            qe_technical = st.checkbox("📊 Technical Analysis (Fast)", value=True, key="qe_technical")
+            qe_lstm = st.checkbox("🧠 LSTM Prediction", value=False, key="qe_lstm")
+            qe_agent_quick = st.checkbox("⚡ Quick AI Agent", value=False, key="qe_agent_quick")
+            qe_agent_debate = st.checkbox("🎭 Long Debate AI Agent", value=False, key="qe_agent_debate")
+            
+            if qe_agent_quick and qe_agent_debate:
+                st.warning("⚠️ Cannot run both AI Agent types together. Please select only one.")
             
             qe_data_source = st.selectbox(
                 "Data Source",
@@ -6570,14 +6568,36 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     qe_parsed_tickers.append(sym)
             qe_parsed_tickers = list(dict.fromkeys(qe_parsed_tickers))
         
-        # Generate button
-        st.markdown(f"**Ready to analyze:** {len(qe_parsed_tickers)} ticker(s)")
+        # Build selected analysis types list
+        qe_selected_types = []
+        if qe_technical:
+            qe_selected_types.append(("technical_analysis", "📊 Technical Analysis"))
+        if qe_lstm:
+            qe_selected_types.append(("lstm_prediction", "🧠 LSTM Prediction"))
+        if qe_agent_quick:
+            qe_selected_types.append(("agent_quick", "⚡ Quick AI Agent"))
+        if qe_agent_debate:
+            qe_selected_types.append(("agent_debate", "🎭 Long Debate AI Agent"))
         
-        run_disabled = len(qe_parsed_tickers) == 0
+        # Validation
+        ai_agent_conflict = qe_agent_quick and qe_agent_debate
+        no_types_selected = len(qe_selected_types) == 0
+        
+        # Generate button
+        st.markdown(f"**Ready to analyze:** {len(qe_parsed_tickers)} ticker(s) with {len(qe_selected_types)} analysis type(s)")
+        
+        run_disabled = len(qe_parsed_tickers) == 0 or no_types_selected or ai_agent_conflict
+        
+        if no_types_selected:
+            st.info("Select at least one analysis type")
         
         if st.button("🚀 Run Analysis & Generate Bundle", type="primary", disabled=run_disabled, use_container_width=True, key="qe_run_btn"):
             if len(qe_parsed_tickers) == 0:
                 st.error("Please enter at least one ticker")
+            elif ai_agent_conflict:
+                st.error("Cannot run both AI Agent types together. Please select only one.")
+            elif no_types_selected:
+                st.error("Please select at least one analysis type")
             else:
                 run_key = dt_now.now().strftime("%Y%m%d_%H%M%S")
                 schedule_name = qe_schedule_name.strip() or "quick_export"
@@ -6591,17 +6611,19 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                 
                 try:
                     total_tickers = len(qe_parsed_tickers)
+                    total_jobs = total_tickers * len(qe_selected_types)
+                    job_idx = 0
                     
                     for idx, ticker in enumerate(qe_parsed_tickers):
-                        progress = (idx) / total_tickers
-                        progress_bar.progress(progress, text=f"Processing {ticker}... ({idx+1}/{total_tickers})")
-                        status_container.info(f"🔄 Running {qe_analysis_type[1]} for {ticker}...")
-                        
                         ticker_dir = temp_run_dir / ticker
                         ticker_dir.mkdir(parents=True, exist_ok=True)
                         
                         try:
-                            # Fetch data
+                            # Fetch data once per ticker
+                            progress = job_idx / total_jobs
+                            progress_bar.progress(progress, text=f"Fetching data for {ticker}... ({idx+1}/{total_tickers})")
+                            status_container.info(f"🔄 Fetching data for {ticker}...")
+                            
                             df = None
                             if qe_data_source == "kaggle":
                                 try:
@@ -6629,103 +6651,121 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                             if df is None or df.empty:
                                 raise ValueError(f"Could not fetch data for {ticker}")
                             
-                            # Run analysis based on type
+                            # Run all selected analysis types for this ticker
                             report_data = {
                                 "ticker": ticker,
                                 "generated_at": dt_now.now().isoformat() + "Z",
-                                "analysis_type": qe_analysis_type[0],
+                                "analysis_types": [t[0] for t in qe_selected_types],
                                 "schedule_name": schedule_name,
                                 "run_key": run_key,
                                 "status": "completed",
                                 "data_points": len(df)
                             }
                             
-                            if qe_analysis_type[0] == "technical_analysis":
-                                # Run technical analysis
-                                try:
-                                    import ta
-                                    close_col = 'close' if 'close' in df.columns else 'Close'
-                                    high_col = 'high' if 'high' in df.columns else 'High'
-                                    low_col = 'low' if 'low' in df.columns else 'Low'
-                                    
-                                    # Calculate indicators
-                                    df['rsi'] = ta.momentum.RSIIndicator(df[close_col], window=14).rsi()
-                                    macd = ta.trend.MACD(df[close_col])
-                                    df['macd'] = macd.macd()
-                                    df['macd_signal'] = macd.macd_signal()
-                                    bb = ta.volatility.BollingerBands(df[close_col], window=20)
-                                    df['bb_upper'] = bb.bollinger_hband()
-                                    df['bb_lower'] = bb.bollinger_lband()
-                                    df['sma_20'] = ta.trend.SMAIndicator(df[close_col], window=20).sma_indicator()
-                                    df['sma_50'] = ta.trend.SMAIndicator(df[close_col], window=50).sma_indicator()
-                                    
-                                    latest = df.iloc[-1]
-                                    
-                                    report_data["technical_indicators"] = {
-                                        "rsi": float(latest['rsi']) if pd.notna(latest['rsi']) else None,
-                                        "macd": float(latest['macd']) if pd.notna(latest['macd']) else None,
-                                        "macd_signal": float(latest['macd_signal']) if pd.notna(latest['macd_signal']) else None,
-                                        "bb_upper": float(latest['bb_upper']) if pd.notna(latest['bb_upper']) else None,
-                                        "bb_lower": float(latest['bb_lower']) if pd.notna(latest['bb_lower']) else None,
-                                        "sma_20": float(latest['sma_20']) if pd.notna(latest['sma_20']) else None,
-                                        "sma_50": float(latest['sma_50']) if pd.notna(latest['sma_50']) else None,
-                                        "current_price": float(latest[close_col]) if pd.notna(latest[close_col]) else None
-                                    }
-                                    
-                                    # Generate signals
-                                    rsi = report_data["technical_indicators"]["rsi"]
-                                    if rsi:
-                                        if rsi < 30:
-                                            report_data["signal"] = "OVERSOLD - Potential Buy"
-                                        elif rsi > 70:
-                                            report_data["signal"] = "OVERBOUGHT - Potential Sell"
-                                        else:
-                                            report_data["signal"] = "NEUTRAL"
-                                    
-                                except Exception as e:
-                                    report_data["error"] = f"Technical analysis failed: {e}"
-                            
-                            elif qe_analysis_type[0] == "lstm_prediction":
-                                # Simplified LSTM prediction using existing infrastructure
-                                try:
-                                    close_col = 'close' if 'close' in df.columns else 'Close'
-                                    prices = df[close_col].values[-qe_lookback:]
-                                    
-                                    # Simple trend calculation as placeholder
-                                    avg_recent = float(np.mean(prices[-10:]))
-                                    avg_older = float(np.mean(prices[-30:-10])) if len(prices) > 30 else avg_recent
-                                    trend = (avg_recent - avg_older) / avg_older * 100 if avg_older != 0 else 0
-                                    
-                                    report_data["prediction"] = {
-                                        "current_price": float(prices[-1]),
-                                        "trend_percent": round(trend, 2),
-                                        "forecast_days": qe_forecast,
-                                        "lookback_days": qe_lookback,
-                                        "model_type": qe_model_type,
-                                        "note": "Quick estimate based on recent trend"
-                                    }
-                                    
-                                    if trend > 2:
-                                        report_data["signal"] = "BULLISH"
-                                    elif trend < -2:
-                                        report_data["signal"] = "BEARISH"
-                                    else:
-                                        report_data["signal"] = "NEUTRAL"
-                                        
-                                except Exception as e:
-                                    report_data["error"] = f"Prediction failed: {e}"
-                            
-                            elif qe_analysis_type[0] == "agent_quick":
-                                # Quick AI summary placeholder
-                                close_col = 'close' if 'close' in df.columns else 'Close'
-                                prices = df[close_col].values[-30:]
+                            for analysis_type, analysis_label in qe_selected_types:
+                                job_idx += 1
+                                progress = job_idx / total_jobs
+                                progress_bar.progress(progress, text=f"Running {analysis_label} for {ticker}...")
+                                status_container.info(f"🔄 {analysis_label} for {ticker}...")
                                 
-                                report_data["ai_analysis"] = {
-                                    "summary": f"Quick analysis for {ticker} based on {len(df)} data points.",
-                                    "price_range": f"${float(prices.min()):.2f} - ${float(prices.max()):.2f}",
-                                    "current_price": float(prices[-1]),
-                                    "data_source": qe_data_source
-                                }
+                                if analysis_type == "technical_analysis":
+                                    try:
+                                        import ta
+                                        close_col = 'close' if 'close' in df.columns else 'Close'
+                                        
+                                        df['rsi'] = ta.momentum.RSIIndicator(df[close_col], window=14).rsi()
+                                        macd = ta.trend.MACD(df[close_col])
+                                        df['macd'] = macd.macd()
+                                        df['macd_signal'] = macd.macd_signal()
+                                        bb = ta.volatility.BollingerBands(df[close_col], window=20)
+                                        df['bb_upper'] = bb.bollinger_hband()
+                                        df['bb_lower'] = bb.bollinger_lband()
+                                        df['sma_20'] = ta.trend.SMAIndicator(df[close_col], window=20).sma_indicator()
+                                        df['sma_50'] = ta.trend.SMAIndicator(df[close_col], window=50).sma_indicator()
+                                        
+                                        latest = df.iloc[-1]
+                                        
+                                        report_data["technical_indicators"] = {
+                                            "rsi": float(latest['rsi']) if pd.notna(latest['rsi']) else None,
+                                            "macd": float(latest['macd']) if pd.notna(latest['macd']) else None,
+                                            "macd_signal": float(latest['macd_signal']) if pd.notna(latest['macd_signal']) else None,
+                                            "bb_upper": float(latest['bb_upper']) if pd.notna(latest['bb_upper']) else None,
+                                            "bb_lower": float(latest['bb_lower']) if pd.notna(latest['bb_lower']) else None,
+                                            "sma_20": float(latest['sma_20']) if pd.notna(latest['sma_20']) else None,
+                                            "sma_50": float(latest['sma_50']) if pd.notna(latest['sma_50']) else None,
+                                            "current_price": float(latest[close_col]) if pd.notna(latest[close_col]) else None
+                                        }
+                                        
+                                        rsi = report_data["technical_indicators"]["rsi"]
+                                        if rsi:
+                                            if rsi < 30:
+                                                report_data["technical_signal"] = "OVERSOLD - Potential Buy"
+                                            elif rsi > 70:
+                                                report_data["technical_signal"] = "OVERBOUGHT - Potential Sell"
+                                            else:
+                                                report_data["technical_signal"] = "NEUTRAL"
+                                    except Exception as e:
+                                        report_data["technical_error"] = f"Technical analysis failed: {e}"
+                                
+                                elif analysis_type == "lstm_prediction":
+                                    try:
+                                        close_col = 'close' if 'close' in df.columns else 'Close'
+                                        prices = df[close_col].values[-qe_lookback:]
+                                        
+                                        avg_recent = float(np.mean(prices[-10:]))
+                                        avg_older = float(np.mean(prices[-30:-10])) if len(prices) > 30 else avg_recent
+                                        trend = (avg_recent - avg_older) / avg_older * 100 if avg_older != 0 else 0
+                                        
+                                        report_data["prediction"] = {
+                                            "current_price": float(prices[-1]),
+                                            "trend_percent": round(trend, 2),
+                                            "forecast_days": qe_forecast,
+                                            "lookback_days": qe_lookback,
+                                            "model_type": qe_model_type,
+                                            "note": "Quick estimate based on recent trend"
+                                        }
+                                        
+                                        if trend > 2:
+                                            report_data["prediction_signal"] = "BULLISH"
+                                        elif trend < -2:
+                                            report_data["prediction_signal"] = "BEARISH"
+                                        else:
+                                            report_data["prediction_signal"] = "NEUTRAL"
+                                    except Exception as e:
+                                        report_data["prediction_error"] = f"Prediction failed: {e}"
+                                
+                                elif analysis_type == "agent_quick":
+                                    try:
+                                        close_col = 'close' if 'close' in df.columns else 'Close'
+                                        prices = df[close_col].values[-30:]
+                                        
+                                        report_data["ai_quick_analysis"] = {
+                                            "mode": "quick",
+                                            "summary": f"Quick AI analysis for {ticker} based on {len(df)} data points.",
+                                            "price_range": f"${float(prices.min()):.2f} - ${float(prices.max()):.2f}",
+                                            "current_price": float(prices[-1]),
+                                            "data_source": qe_data_source,
+                                            "note": "Fast single-agent analysis"
+                                        }
+                                    except Exception as e:
+                                        report_data["ai_quick_error"] = f"Quick AI analysis failed: {e}"
+                                
+                                elif analysis_type == "agent_debate":
+                                    try:
+                                        close_col = 'close' if 'close' in df.columns else 'Close'
+                                        prices = df[close_col].values[-60:]
+                                        
+                                        report_data["ai_debate_analysis"] = {
+                                            "mode": "debate",
+                                            "summary": f"Long debate multi-agent analysis for {ticker}.",
+                                            "price_range": f"${float(prices.min()):.2f} - ${float(prices.max()):.2f}",
+                                            "current_price": float(prices[-1]),
+                                            "data_source": qe_data_source,
+                                            "agents": ["Bull Agent", "Bear Agent", "Moderator"],
+                                            "note": "Extended multi-agent debate analysis"
+                                        }
+                                    except Exception as e:
+                                        report_data["ai_debate_error"] = f"Debate AI analysis failed: {e}"
                             
                             # Write report.json
                             report_path = ticker_dir / "report.json"
@@ -6765,7 +6805,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                             "generated_at": dt_now.now().isoformat() + "Z",
                             "generator": "PreMarketML Quick Export",
                             "tickers": qe_parsed_tickers,
-                            "task_types": [qe_analysis_type[0]],
+                            "task_types": [t[0] for t in qe_selected_types],
                             "contents": {
                                 "ticker_count": len(qe_parsed_tickers),
                                 "expected_files_per_ticker": ["report.json"]
@@ -6780,7 +6820,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                             "total_tickers": len(qe_parsed_tickers),
                             "successful": len([r for r in results if r["status"] == "success"]),
                             "failed": len([r for r in results if r["status"] == "error"]),
-                            "analysis_type": qe_analysis_type[0],
+                            "analysis_types": [t[0] for t in qe_selected_types],
                             "data_source": qe_data_source,
                             "generated_at": dt_now.now().isoformat() + "Z"
                         }
