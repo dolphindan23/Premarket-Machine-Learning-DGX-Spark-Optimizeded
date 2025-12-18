@@ -2002,6 +2002,74 @@ class ScheduleTemplateRepository:
             return False
         finally:
             conn.close()
+    
+    @staticmethod
+    def create(
+        template_id: str,
+        name: str,
+        description: str = "",
+        tickers: list = None,
+        tickers_source: str = "manual",
+        task_types: list = None,
+        lookback_days: int = 60,
+        forecast_days: int = 5,
+        epochs: int = 50,
+        model_type: str = "lstm",
+        backend_routing: dict = None,
+        schedule_cron: str = None,
+        is_enabled: bool = True,
+        retention_days: int = 90
+    ) -> bool:
+        """Create a new schedule template."""
+        import json
+        
+        conn = get_db_connection()
+        if not conn:
+            return False
+        
+        try:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    INSERT INTO schedule_templates (
+                        id, name, description, tickers, tickers_source, task_types,
+                        lookback_days, forecast_days, epochs, model_type,
+                        backend_routing, schedule_cron, is_enabled, retention_days
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """, (
+                    template_id, name, description,
+                    json.dumps(tickers or []), tickers_source,
+                    json.dumps(task_types or ['lstm_prediction', 'technical_analysis']),
+                    lookback_days, forecast_days, epochs, model_type,
+                    json.dumps(backend_routing or {'primary': 'auto'}),
+                    schedule_cron, is_enabled, retention_days
+                ))
+                conn.commit()
+                return True
+        except Exception as e:
+            print(f"Error creating template: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
+    
+    @staticmethod
+    def delete(template_id: str) -> bool:
+        """Delete a schedule template."""
+        conn = get_db_connection()
+        if not conn:
+            return False
+        
+        try:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM schedule_templates WHERE id = %s", (template_id,))
+                conn.commit()
+                return cur.rowcount > 0
+        except Exception as e:
+            print(f"Error deleting template: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
 
 
 init_api_tables()

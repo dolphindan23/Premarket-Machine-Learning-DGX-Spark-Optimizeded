@@ -97,6 +97,24 @@ class BatchWorker:
             logger.warning(f"Cache cleanup failed: {e}")
             self.last_cache_cleanup = now - self.CACHE_CLEANUP_INTERVAL_SECONDS + 300
     
+    def _check_scheduled_batches(self):
+        """Activate any scheduled batches that are ready to run."""
+        try:
+            ready_batches = BatchJobRepository.get_scheduled_batches_ready()
+            for batch in ready_batches:
+                batch_id = batch['id']
+                batch_name = batch.get('name', batch_id)
+                scheduled_at = batch.get('scheduled_at')
+                
+                logger.info(f"Activating scheduled batch: {batch_name} (scheduled for {scheduled_at})")
+                
+                if BatchJobRepository.activate_scheduled_batch(batch_id):
+                    logger.info(f"Batch {batch_name} activated and queued for processing")
+                else:
+                    logger.warning(f"Failed to activate batch {batch_name}")
+        except Exception as e:
+            logger.warning(f"Error checking scheduled batches: {e}")
+    
     def _write_report_artifact(
         self,
         item: dict,
@@ -952,6 +970,8 @@ class BatchWorker:
         while self.running:
             try:
                 self._maybe_run_cache_cleanup()
+                
+                self._check_scheduled_batches()
                 
                 # Process one job at a time (sequential) to avoid race conditions
                 item = BatchJobRepository.get_next_queued_item()

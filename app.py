@@ -5898,7 +5898,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
         st.subheader("Create a New Analysis Batch")
         
         from api.db import ScheduleTemplateRepository, ReportRunRepository
-        from datetime import datetime as dt
+        from datetime import datetime as dt, date as dt_date, time as dt_time_cls, timedelta as dt_timedelta
         
         if 'batch_mode' not in st.session_state:
             st.session_state.batch_mode = "custom"
@@ -5917,8 +5917,59 @@ elif st.session_state.active_tab == "📦 Batch Lab":
         
         if st.session_state.batch_mode == "template" and is_admin:
             st.markdown("### 📋 Run from Template")
-            st.caption("Select a predefined template and run analysis across your stock lists")
             
+            st.info("""
+            **What are Templates?** Templates are pre-configured analysis profiles that define:
+            - Which stocks to analyze (ticker list)
+            - What analysis types to run (LSTM, Technical, AI Debate, etc.)
+            - ML model settings (lookback days, epochs, forecast range)
+            - How long to keep reports (retention days)
+            
+            Use templates for recurring analysis workflows. Create your own templates below or use the built-in ones.
+            """)
+            
+            st.markdown("#### Scheduling")
+            templ_sched_col1, templ_sched_col2, templ_sched_col3 = st.columns([2, 2, 2])
+            
+            with templ_sched_col1:
+                template_run_timing = st.radio(
+                    "When to run template",
+                    options=["now", "scheduled"],
+                    format_func=lambda x: "▶️ Run Immediately" if x == "now" else "🗓️ Schedule for Later",
+                    horizontal=True,
+                    key="template_run_timing",
+                    help="Run the template now or schedule it for a specific date and time"
+                )
+            
+            if template_run_timing == "scheduled":
+                with templ_sched_col2:
+                    template_schedule_date = st.date_input(
+                        "Date",
+                        value=dt_date.today() + dt_timedelta(days=1),
+                        min_value=dt_date.today(),
+                        key="template_sched_date",
+                        help="Select the date to run this template"
+                    )
+                
+                with templ_sched_col3:
+                    templ_time_options = []
+                    for hour in range(24):
+                        for minute in [0, 15, 30, 45]:
+                            templ_time_options.append(dt_time_cls(hour, minute))
+                    
+                    template_schedule_time = st.selectbox(
+                        "Time",
+                        options=templ_time_options,
+                        format_func=lambda t: t.strftime("%I:%M %p"),
+                        index=36,
+                        key="template_sched_time",
+                        help="Select the time to run (15-minute increments)"
+                    )
+            else:
+                template_schedule_date = None
+                template_schedule_time = None
+            
+            st.markdown("---")
             st.markdown("#### Compute & Model Settings")
             compute_col1, compute_col2 = st.columns(2)
             
@@ -5994,14 +6045,21 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                 ScheduleTemplateRepository.toggle_enabled(template['id'], not enabled)
                                 st.rerun()
                             
-                            if st.button("▶️ Run Now", key=f"run_{template['id']}", type="primary"):
+                            run_btn_label = "🗓️ Schedule" if template_run_timing == "scheduled" else "▶️ Run Now"
+                            if st.button(run_btn_label, key=f"run_{template['id']}", type="primary"):
                                 try:
-                                    run_key = dt.utcnow().strftime('%Y-%m-%d')
+                                    template_sched_datetime = None
+                                    if template_run_timing == "scheduled" and template_schedule_date and template_schedule_time:
+                                        from datetime import datetime as dt_combine
+                                        template_sched_datetime = dt_combine.combine(template_schedule_date, template_schedule_time)
+                                        run_key = template_sched_datetime.strftime('%Y-%m-%d_%H%M')
+                                    else:
+                                        run_key = dt.utcnow().strftime('%Y-%m-%d')
                                     
                                     run = ReportRunRepository.create_run(
                                         schedule_name=template['id'],
                                         run_key=run_key,
-                                        as_of=dt.utcnow(),
+                                        as_of=template_sched_datetime or dt.utcnow(),
                                         tickers=template.get('tickers', []),
                                         task_types=template.get('task_types', []),
                                         config={
@@ -6013,7 +6071,8 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                             'kaggle_dataset': 'sp500',
                                             'llm_model': selected_llm,
                                             'vision_model': selected_vision,
-                                            'compute_backend': selected_compute
+                                            'compute_backend': selected_compute,
+                                            'scheduled_at': template_sched_datetime.isoformat() if template_sched_datetime else None
                                         },
                                         compute_backend=selected_compute,
                                         llm_model=selected_llm,
@@ -6024,11 +6083,20 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                         tickers_list = template.get('tickers', [])
                                         task_types_list = template.get('task_types', [])
                                         
+                                        batch_id_str = run['id'] if isinstance(run['id'], str) else str(run['id'])
+                                        
+                                        batch_id = BatchJobRepository.create_batch(
+                                            name=f"{template['name']} - {run_key}",
+                                            owner='admin',
+                                            config={'report_run_id': str(run['id'])},
+                                            scheduled_at=template_sched_datetime
+                                        )
+                                        
                                         for ticker in tickers_list:
                                             for task_type in task_types_list:
                                                 mode = 'quick' if task_type == 'agent_quick' else ('debate' if task_type == 'agent_debate' else None)
                                                 BatchJobRepository.add_job_item(
-                                                    batch_id=run['id'] if isinstance(run['id'], str) else str(run['id']),
+                                                    batch_id=batch_id,
                                                     symbol=ticker,
                                                     task_type=task_type,
                                                     config={
@@ -6045,13 +6113,128 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                                     }
                                                 )
                                         
-                                        st.success(f"Created run {run['id']} with {len(tickers_list) * len(task_types_list)} jobs!")
+                                        BatchJobRepository.queue_batch(batch_id)
+                                        
+                                        if template_sched_datetime:
+                                            st.success(f"🗓️ Scheduled {template['name']} for {template_sched_datetime.strftime('%b %d, %Y at %I:%M %p')}")
+                                        else:
+                                            st.success(f"Created run {run['id']} with {len(tickers_list) * len(task_types_list)} jobs!")
                                         st.session_state.batch_subtab = "📊 Queue Monitor"
                                         st.rerun()
                                     else:
                                         st.warning(f"Run already exists for {template['id']} on {run_key}")
                                 except Exception as e:
                                     st.error(f"Error creating run: {e}")
+            
+            st.markdown("---")
+            st.markdown("### Create New Template")
+            st.caption("Define a reusable analysis profile for your recurring workflows")
+            
+            with st.expander("➕ Add New Template", expanded=False):
+                with st.form("create_template_form"):
+                    new_tmpl_col1, new_tmpl_col2 = st.columns(2)
+                    
+                    with new_tmpl_col1:
+                        new_template_name = st.text_input(
+                            "Template Name",
+                            placeholder="e.g., Weekly Tech Analysis",
+                            help="A descriptive name for this template"
+                        )
+                        
+                        new_template_desc = st.text_area(
+                            "Description",
+                            placeholder="What this template is for...",
+                            height=80,
+                            help="Brief description of the template's purpose"
+                        )
+                    
+                    with new_tmpl_col2:
+                        new_template_tickers = st.text_area(
+                            "Tickers (one per line or comma-separated)",
+                            placeholder="AAPL\nMSFT\nGOOGL\nNVDA",
+                            height=120,
+                            help="List of stock symbols to analyze"
+                        )
+                    
+                    st.markdown("#### Analysis Settings")
+                    task_col1, task_col2 = st.columns(2)
+                    
+                    with task_col1:
+                        new_template_tasks = st.multiselect(
+                            "Task Types",
+                            options=[
+                                ("lstm_prediction", "🧠 LSTM Price Prediction"),
+                                ("technical_analysis", "📊 Technical Analysis"),
+                                ("agent_quick", "⚡ Quick AI Analysis"),
+                                ("agent_debate", "🎭 Multi-Agent Debate")
+                            ],
+                            default=[("lstm_prediction", "🧠 LSTM Price Prediction"), ("technical_analysis", "📊 Technical Analysis")],
+                            format_func=lambda x: x[1],
+                            help="Analysis types to run for each ticker"
+                        )
+                        
+                        new_template_model = st.selectbox(
+                            "ML Model",
+                            options=["lstm", "gru", "bidirectional_lstm", "xgboost", "random_forest", "ensemble"],
+                            format_func=lambda x: {
+                                "lstm": "🧠 LSTM", "gru": "🔄 GRU", "bidirectional_lstm": "↔️ Bi-LSTM",
+                                "xgboost": "🚀 XGBoost", "random_forest": "🌲 Random Forest", "ensemble": "🎯 Ensemble"
+                            }.get(x, x),
+                            help="Machine learning model for predictions"
+                        )
+                    
+                    with task_col2:
+                        new_template_lookback = st.slider("Lookback Days", 30, 120, 60, help="Historical days for training")
+                        new_template_forecast = st.slider("Forecast Days", 1, 30, 5, help="Days ahead to predict")
+                        new_template_epochs = st.slider("Training Epochs", 10, 100, 50, help="Training iterations")
+                        new_template_retention = st.slider("Retention Days", 7, 365, 90, help="How long to keep reports")
+                    
+                    create_template_btn = st.form_submit_button("✅ Create Template", type="primary", use_container_width=True)
+                    
+                    if create_template_btn:
+                        if not new_template_name:
+                            st.error("Please enter a template name")
+                        elif not new_template_tickers.strip():
+                            st.error("Please enter at least one ticker")
+                        elif not new_template_tasks:
+                            st.error("Please select at least one task type")
+                        else:
+                            import re
+                            template_id = re.sub(r'[^a-z0-9_]', '_', new_template_name.lower().strip())
+                            template_id = re.sub(r'_+', '_', template_id).strip('_')
+                            
+                            tickers_list = []
+                            for line in new_template_tickers.replace(',', '\n').split('\n'):
+                                ticker = line.strip().upper()
+                                if ticker and len(ticker) <= 10:
+                                    tickers_list.append(ticker)
+                            tickers_list = list(dict.fromkeys(tickers_list))
+                            
+                            task_types_list = [t[0] for t in new_template_tasks]
+                            
+                            try:
+                                success = ScheduleTemplateRepository.create(
+                                    template_id=template_id,
+                                    name=new_template_name.strip(),
+                                    description=new_template_desc.strip(),
+                                    tickers=tickers_list,
+                                    tickers_source="manual",
+                                    task_types=task_types_list,
+                                    lookback_days=new_template_lookback,
+                                    forecast_days=new_template_forecast,
+                                    epochs=new_template_epochs,
+                                    model_type=new_template_model,
+                                    is_enabled=True,
+                                    retention_days=new_template_retention
+                                )
+                                
+                                if success:
+                                    st.success(f"✅ Created template '{new_template_name}' with {len(tickers_list)} tickers!")
+                                    st.rerun()
+                                else:
+                                    st.error("Failed to create template. It may already exist.")
+                            except Exception as e:
+                                st.error(f"Error creating template: {e}")
             
             st.markdown("---")
             st.markdown("### Recent Scheduled Runs")
@@ -6178,6 +6361,44 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     height=120,
                     help="Enter ticker symbols. You can paste a list from Excel or enter them manually."
                 )
+                
+                st.markdown("#### Scheduling")
+                sched_col1, sched_col2, sched_col3 = st.columns([2, 2, 2])
+                
+                with sched_col1:
+                    run_timing = st.radio(
+                        "When to run",
+                        options=["now", "scheduled"],
+                        format_func=lambda x: "▶️ Run Immediately" if x == "now" else "🗓️ Schedule for Later",
+                        horizontal=True,
+                        help="Run the batch now or schedule it for a specific date and time"
+                    )
+                
+                if run_timing == "scheduled":
+                    with sched_col2:
+                        schedule_date = st.date_input(
+                            "Date",
+                            value=dt_date.today() + dt_timedelta(days=1),
+                            min_value=dt_date.today(),
+                            help="Select the date to run this batch"
+                        )
+                    
+                    with sched_col3:
+                        time_options = []
+                        for hour in range(24):
+                            for minute in [0, 15, 30, 45]:
+                                time_options.append(dt_time_cls(hour, minute))
+                        
+                        schedule_time = st.selectbox(
+                            "Time",
+                            options=time_options,
+                            format_func=lambda t: t.strftime("%I:%M %p"),
+                            index=36,
+                            help="Select the time to run (15-minute increments)"
+                        )
+                else:
+                    schedule_date = None
+                    schedule_time = None
                 
                 st.markdown("#### Analysis Options")
                 col_opt1, col_opt2 = st.columns(2)
@@ -6337,10 +6558,16 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                             try:
                                 job_priority = 50
                                 
+                                scheduled_datetime = None
+                                if run_timing == "scheduled" and schedule_date and schedule_time:
+                                    from datetime import datetime as datetime_mod
+                                    scheduled_datetime = datetime_mod.combine(schedule_date, schedule_time)
+                                
                                 batch_id = BatchJobRepository.create_batch(
                                     name=batch_name,
                                     owner=None,
-                                    config=config
+                                    config=config,
+                                    scheduled_at=scheduled_datetime
                                 )
                                 
                                 for symbol in symbols:
@@ -6356,8 +6583,12 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                 BatchJobRepository.queue_batch(batch_id)
                                 
                                 total_jobs = len(symbols) * len(analysis_types)
-                                st.success(f"✅ Created batch '{batch_name}' with {total_jobs} jobs for {len(symbols)} stocks!")
-                                st.info("The batch worker will process these jobs in the background. Check the Queue Monitor to track progress.")
+                                if scheduled_datetime:
+                                    st.success(f"🗓️ Scheduled batch '{batch_name}' with {total_jobs} jobs for {scheduled_datetime.strftime('%b %d, %Y at %I:%M %p')}")
+                                    st.info("The batch will run automatically at the scheduled time. Check the Queue Monitor to track status.")
+                                else:
+                                    st.success(f"✅ Created batch '{batch_name}' with {total_jobs} jobs for {len(symbols)} stocks!")
+                                    st.info("The batch worker will process these jobs in the background. Check the Queue Monitor to track progress.")
                                 
                                 st.session_state.batch_subtab = "📊 Queue Monitor"
                                 st.rerun()
