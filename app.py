@@ -6211,6 +6211,33 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                 key="quick_llm_model_select"
             )
         
+        if st.button("🔌 Test Backend Connection", key="batch_test_backend_btn"):
+            import httpx
+            test_url = None
+            if selected_compute == 'dgx_local':
+                test_url = "http://127.0.0.1:11434"
+            elif selected_compute == 'gpu_server':
+                test_url = os.environ.get('OLLAMA_GPU_SERV_URL', 'http://localhost:11434')
+            elif selected_compute == 'thor_jetson':
+                test_url = os.environ.get('OLLAMA_THOR_URL', 'http://localhost:11434')
+            elif selected_compute == 'auto':
+                test_url = os.environ.get('OLLAMA_GPU_SERV_URL', 'http://127.0.0.1:11434')
+            
+            if test_url:
+                with st.spinner(f"Testing connection to {test_url}..."):
+                    try:
+                        resp = httpx.get(f"{test_url}/api/tags", timeout=10.0)
+                        if resp.status_code == 200:
+                            data = resp.json()
+                            models = data.get('models', [])
+                            st.success(f"✅ Connected! {len(models)} model(s) available")
+                        else:
+                            st.error(f"❌ Connection failed: HTTP {resp.status_code}")
+                    except Exception as e:
+                        st.error(f"❌ Connection failed: {e}")
+            elif selected_compute == 'replit_cpu':
+                st.info("ℹ️ Replit CPU mode uses local processing - no external backend needed")
+        
         step4_row2_col1, step4_row2_col2, step4_row2_col3, step4_row2_col4 = st.columns(4)
         
         with step4_row2_col1:
@@ -6596,6 +6623,29 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         st.caption("🔗 127.0.0.1:11434")
                     elif qe_compute_backend == 'gpu_server':
                         st.caption("🔗 Uses configured GPU Server URL")
+            
+            if st.button("🔌 Test Backend Connection", key="qe_test_backend_btn"):
+                import httpx
+                test_url = None
+                if qe_compute_backend == 'dgx_local':
+                    test_url = "http://127.0.0.1:11434"
+                elif qe_compute_backend == 'gpu_server':
+                    test_url = os.environ.get('OLLAMA_GPU_SERV_URL', 'http://localhost:11434')
+                elif qe_compute_backend == 'custom' and qe_custom_backend_url:
+                    test_url = qe_custom_backend_url.rstrip('/')
+                
+                if test_url:
+                    with st.spinner(f"Testing connection to {test_url}..."):
+                        try:
+                            resp = httpx.get(f"{test_url}/api/tags", timeout=10.0)
+                            if resp.status_code == 200:
+                                data = resp.json()
+                                models = data.get('models', [])
+                                st.success(f"✅ Connected! {len(models)} model(s) available")
+                            else:
+                                st.error(f"❌ Connection failed: HTTP {resp.status_code}")
+                        except Exception as e:
+                            st.error(f"❌ Connection failed: {e}")
         
         st.markdown("---")
         
