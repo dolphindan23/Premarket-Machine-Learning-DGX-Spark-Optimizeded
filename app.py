@@ -4644,19 +4644,23 @@ elif st.session_state.active_tab == "🤖 AI Agents":
     
     if 'llm_backend' not in st.session_state:
         st.session_state.llm_backend = {
-            'type': 'openai',  # Default to OpenAI for all users
+            'type': 'ollama_local',
             'connected': False,
-            'model': 'gpt-4o-mini'
+            'model': 'llama3.2:latest'
         }
     
     if 'ollama_config' not in st.session_state:
-        from tradingagents_integration.config import RECOMMENDED_DEEP_MODEL, RECOMMENDED_QUICK_MODEL, OLLAMA_BASE_URL
+        import os
+        local_url = os.environ.get('OLLAMA_LOCAL_URL', 'http://localhost:11434')
         st.session_state.ollama_config = {
-            'server_url': OLLAMA_BASE_URL,
-            'deep_model': RECOMMENDED_DEEP_MODEL,
-            'quick_model': RECOMMENDED_QUICK_MODEL,
+            'server_url': local_url,
+            'deep_model': 'llama3.2:latest',
+            'quick_model': 'llama3.2:latest',
+            'local_deep_model': 'llama3.2:latest',
+            'local_quick_model': 'llama3.2:latest',
             'connected': False,
-            'models': []
+            'models': [],
+            'local_models': []
         }
     
     if 'agent_results' not in st.session_state:
@@ -4685,25 +4689,20 @@ elif st.session_state.active_tab == "🤖 AI Agents":
         
         col_status, col_info = st.columns([1, 2])
         with col_status:
-            backend_type = st.session_state.llm_backend.get('type', 'openai')
-            if backend_type == 'openai':
-                import os
-                has_openai_key = bool(os.environ.get('AI_INTEGRATIONS_OPENAI_API_KEY', ''))
-                if has_openai_key:
-                    st.success("🟢 OpenAI Connected")
-                    st.caption(f"Model: {st.session_state.llm_backend.get('model', 'gpt-4o-mini')}")
-                    st.session_state.llm_backend['connected'] = True
-                else:
-                    st.warning("🔴 OpenAI Not Configured")
-                    st.caption("API key not found in environment")
-            elif st.session_state.ollama_config['connected']:
-                st.success("🟢 Ollama Connected")
+            backend_type = st.session_state.llm_backend.get('type', 'ollama_local')
+            backend_names = {
+                'ollama_local': 'Local DGX Spark',
+                'ollama_thor': 'Thor Jetson',
+                'ollama_gpu_serv': 'GPU Server'
+            }
+            if st.session_state.ollama_config.get('connected') or st.session_state.llm_backend.get('connected'):
+                st.success(f"🟢 {backend_names.get(backend_type, 'Ollama')} Connected")
                 model_count = len(st.session_state.ollama_config.get('models', []))
                 if model_count > 0:
                     st.caption(f"🔗 Found {model_count} models")
             else:
-                st.warning("🔴 Not Connected")
-                st.caption("Click 'Test Connection' below to connect")
+                st.warning(f"🔴 {backend_names.get(backend_type, 'Backend')} Not Connected")
+                st.caption("Go to 'LLM Settings' tab to connect")
         
         with col_info:
             st.info("""
@@ -4866,16 +4865,9 @@ elif st.session_state.active_tab == "🤖 AI Agents":
             st.warning("Connect to Ollama first using 'Test Connection'")
         
         if test_connection:
-            backend_type = st.session_state.llm_backend.get('type', 'openai')
+            backend_type = st.session_state.llm_backend.get('type', 'ollama_local')
             
-            if backend_type == 'openai':
-                import os
-                if os.environ.get('AI_INTEGRATIONS_OPENAI_API_KEY', ''):
-                    st.session_state.llm_backend['connected'] = True
-                    st.success("✅ OpenAI API key configured and ready!")
-                else:
-                    st.error("❌ OpenAI API key not configured. Go to Settings > API Keys.")
-            elif backend_type in ('ollama_thor', 'ollama_gpu_serv'):
+            if backend_type in ('ollama_thor', 'ollama_gpu_serv'):
                 from tradingagents_integration.llm_backend_manager import OLLAMA_BACKENDS, check_ollama_health
                 backend_key = "thor" if backend_type == 'ollama_thor' else "gpu_serv"
                 backend_url = OLLAMA_BACKENDS[backend_key]["base_url"]
@@ -4891,26 +4883,29 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                         st.session_state.llm_backend['connected'] = False
                         st.error(f"❌ {backend_name}: {status.get('error', 'Connection failed')}")
             else:
-                with st.spinner("Connecting to local Ollama..."):
+                import os
+                local_url = os.environ.get('OLLAMA_LOCAL_URL', 'http://localhost:11434')
+                with st.spinner("Connecting to Local DGX Spark Ollama..."):
                     try:
-                        from tradingagents_integration import OllamaClient
-                        client = OllamaClient(base_url=st.session_state.ollama_config['server_url'])
-                        status = client.health_check()
-                        
-                        if status['status'] == 'connected':
+                        import httpx
+                        resp = httpx.get(f"{local_url}/api/tags", timeout=10)
+                        if resp.status_code == 200:
+                            models = resp.json().get('models', [])
+                            model_names = [m.get('name', 'unknown') for m in models]
                             st.session_state.ollama_config['connected'] = True
-                            st.session_state.ollama_config['models'] = status.get('models', [])
+                            st.session_state.ollama_config['models'] = model_names
+                            st.session_state.ollama_config['local_models'] = model_names
                             st.session_state.llm_backend['connected'] = True
-                            st.success(f"✅ Local Ollama connected! Found {len(status.get('models', []))} models")
+                            st.success(f"✅ Local Ollama connected! Found {len(models)} models")
                             st.rerun()
                         else:
                             st.session_state.ollama_config['connected'] = False
                             st.session_state.llm_backend['connected'] = False
-                            st.error(f"❌ Connection failed: {status.get('error', 'Unknown error')}")
+                            st.error(f"❌ Local Ollama returned {resp.status_code}")
                     except Exception as e:
                         st.session_state.ollama_config['connected'] = False
                         st.session_state.llm_backend['connected'] = False
-                        st.error(f"❌ Error: {str(e)}")
+                        st.error(f"❌ Local Ollama not running. Start with: `ollama serve`")
         
         if 'analysis_stop_requested' not in st.session_state:
             st.session_state.analysis_stop_requested = False
@@ -4925,17 +4920,8 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                 st.rerun()
         
         if run_quick or run_full:
-            # Check connection based on selected backend
-            backend_type = st.session_state.llm_backend.get('type', 'openai')
-            is_connected = False
-            
-            if backend_type == 'openai':
-                import os
-                is_connected = bool(os.environ.get('AI_INTEGRATIONS_OPENAI_API_KEY', ''))
-            elif backend_type in ('ollama_thor', 'ollama_gpu_serv'):
-                is_connected = st.session_state.llm_backend.get('connected', False)
-            else:
-                is_connected = st.session_state.ollama_config.get('connected', False)
+            backend_type = st.session_state.llm_backend.get('type', 'ollama_local')
+            is_connected = st.session_state.llm_backend.get('connected', False) or st.session_state.ollama_config.get('connected', False)
             
             if not is_connected:
                 st.error("⚠️ Please configure and test your LLM backend in the 'LLM Settings' tab first.")
@@ -4962,9 +4948,7 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                     from tradingagents_integration import TradingAgentsOrchestrator, TradingAgentsConfig
                     from tradingagents_integration.llm_backend_manager import OLLAMA_BACKENDS, check_ollama_health
                     
-                    # Check backend availability and fallback if needed
                     actual_backend = backend_type
-                    fallback_used = False
                     
                     if backend_type in ('ollama_thor', 'ollama_gpu_serv'):
                         backend_key = "thor" if backend_type == 'ollama_thor' else "gpu_serv"
@@ -4975,38 +4959,23 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                         health = check_ollama_health(backend_url, timeout=10)
                         
                         if health['status'] != 'connected':
-                            # Check if OpenAI is available as fallback
-                            import os
-                            has_openai = bool(os.environ.get('AI_INTEGRATIONS_OPENAI_API_KEY', ''))
-                            
-                            if has_openai:
-                                st.warning(f"⚠️ {backend_name} unavailable ({health.get('error', 'connection failed')}). Falling back to OpenAI...")
-                                actual_backend = 'openai'
-                                fallback_used = True
-                            else:
-                                st.error(f"❌ {backend_name} unavailable and no OpenAI fallback configured.")
-                                st.session_state.analysis_running = False
-                                st.stop()
+                            st.error(f"❌ {backend_name} unavailable ({health.get('error', 'connection failed')}). Please check connection in LLM Settings.")
+                            st.session_state.analysis_running = False
+                            st.stop()
                     
-                    # Determine the correct server URL based on actual backend (after fallback check)
                     if actual_backend == 'ollama_thor':
                         server_url = OLLAMA_BACKENDS["thor"]["base_url"]
                         deep_model = st.session_state.ollama_config.get('deep_model', 'qwen3:8b')
                         quick_model = st.session_state.ollama_config.get('quick_model', 'phi4-mini-reasoning:3.8b')
                     elif actual_backend == 'ollama_gpu_serv':
                         server_url = OLLAMA_BACKENDS["gpu_serv"]["base_url"]
-                        deep_model = st.session_state.ollama_config.get('deep_model', 'qwen3:8b')
-                        quick_model = st.session_state.ollama_config.get('quick_model', 'phi4-mini-reasoning:3.8b')
-                    elif actual_backend == 'openai':
-                        # For OpenAI, use the OpenAI-compatible API endpoint
-                        import os
-                        server_url = os.environ.get('AI_INTEGRATIONS_OPENAI_BASE_URL', 'https://api.openai.com/v1')
-                        deep_model = st.session_state.llm_backend.get('model', 'gpt-4o-mini')
-                        quick_model = st.session_state.llm_backend.get('model', 'gpt-4o-mini')
+                        deep_model = st.session_state.ollama_config.get('gpu_serv_deep_model', 'qwen3:8b')
+                        quick_model = st.session_state.ollama_config.get('gpu_serv_quick_model', 'phi4-mini-reasoning:3.8b')
                     else:
-                        server_url = st.session_state.ollama_config['server_url']
-                        deep_model = st.session_state.ollama_config['deep_model']
-                        quick_model = st.session_state.ollama_config['quick_model']
+                        import os
+                        server_url = os.environ.get('OLLAMA_LOCAL_URL', 'http://localhost:11434')
+                        deep_model = st.session_state.ollama_config.get('local_deep_model', 'llama3.2:latest')
+                        quick_model = st.session_state.ollama_config.get('local_quick_model', 'llama3.2:latest')
                     
                     config = TradingAgentsConfig(
                         ollama_base_url=server_url,
@@ -5306,46 +5275,30 @@ elif st.session_state.active_tab == "🤖 AI Agents":
     elif st.session_state.agents_subtab == "🔧 LLM Settings":
         st.subheader("🔧 LLM Backend Configuration")
         st.markdown("""
-        **Backend Settings** - Switch between different AI backends for analysis.
-        OpenAI is recommended for best reliability.
+        **Backend Settings** - Switch between different Ollama backends for analysis.
+        Choose Local DGX Spark for on-device processing, Thor Jetson for vision models, or GPU Server for heavy LLMs.
         """)
         
         st.markdown("---")
         
         st.markdown("### 🔀 Backend Selection")
         
-        import os
-        has_openai = bool(os.environ.get('AI_INTEGRATIONS_OPENAI_API_KEY', ''))
-        
-        # Check if user is admin to show GPU Server option
-        current_user = get_current_user()
-        is_admin = current_user and current_user.get('tier') == 'admin'
-        
-        # Base options for all users
         backend_options = {
-            "OpenAI - Recommended": "openai",
+            "Local DGX Spark": "ollama_local",
             "Thor Jetson - AI Analysis": "ollama_thor",
+            "GPU Server - Heavy LLMs": "ollama_gpu_serv",
         }
         
-        # GPU Server option only for admins
-        if is_admin:
-            backend_options["GPU Server - Heavy LLMs (Admin)"] = "ollama_gpu_serv"
+        current_backend = st.session_state.llm_backend.get('type', 'ollama_local')
         
-        # Local Ollama for all users
-        backend_options["Local Ollama"] = "ollama_local"
-        
-        current_backend = st.session_state.llm_backend.get('type', 'openai')
-        
-        # Map backend type to index
         backend_keys = list(backend_options.keys())
         backend_values = list(backend_options.values())
         
         if current_backend in backend_values:
             default_idx = backend_values.index(current_backend)
         else:
-            # If user had GPU Server selected but is not admin, default to OpenAI
             default_idx = 0
-            st.session_state.llm_backend['type'] = 'openai'
+            st.session_state.llm_backend['type'] = 'ollama_local'
         
         backend_choice = st.radio(
             "Select LLM Backend",
@@ -5363,25 +5316,75 @@ elif st.session_state.active_tab == "🤖 AI Agents":
         
         st.markdown("---")
         
-        if selected_backend == 'openai':
-            st.markdown("### 🤖 OpenAI Configuration")
-            if has_openai:
-                st.success("✅ OpenAI API configured via Replit AI Integrations")
-                
-                openai_models = ["gpt-4o-mini", "gpt-4o", "gpt-4-turbo", "gpt-3.5-turbo"]
-                current_model = st.session_state.llm_backend.get('model', 'gpt-4o-mini')
-                model_idx = openai_models.index(current_model) if current_model in openai_models else 0
-                
-                selected_model = st.selectbox(
-                    "OpenAI Model",
-                    openai_models,
-                    index=model_idx,
-                    help="gpt-4o-mini is most cost-effective for analysis"
+        if selected_backend == 'ollama_local':
+            st.markdown("### 💻 Local DGX Spark")
+            st.info("Connect to Ollama running locally on your DGX Spark or workstation.")
+            
+            import os
+            local_url = os.environ.get('OLLAMA_LOCAL_URL', 'http://localhost:11434')
+            st.session_state.ollama_config['server_url'] = local_url
+            
+            st.text_input("Local Ollama URL", value=local_url, disabled=True, key="local_url_display")
+            
+            st.markdown("#### Model Selection")
+            st.caption("Choose different models for quick vs deep analysis")
+            
+            default_local_models = ["llama3.2:latest", "qwen3:8b", "phi4-mini-reasoning:3.8b", "gemma2:latest", "mistral:latest"]
+            stored_local_models = st.session_state.ollama_config.get('local_models', [])
+            local_models = list(stored_local_models) if stored_local_models else list(default_local_models)
+            
+            col_deep_local, col_quick_local = st.columns(2)
+            
+            with col_deep_local:
+                current_deep = st.session_state.ollama_config.get('local_deep_model', local_models[0])
+                deep_options = list(local_models)
+                if current_deep and current_deep not in deep_options:
+                    deep_options.insert(0, current_deep)
+                deep_idx = deep_options.index(current_deep) if current_deep in deep_options else 0
+                selected_deep = st.selectbox(
+                    "Deep Analysis Model",
+                    deep_options,
+                    index=deep_idx,
+                    key="local_deep_model",
+                    help="Used for comprehensive multi-agent analysis"
                 )
-                st.session_state.llm_backend['model'] = selected_model
-                st.session_state.llm_backend['connected'] = True
-            else:
-                st.warning("⚠️ OpenAI API key not found. Configure it in Settings > API Keys.")
+                st.session_state.ollama_config['local_deep_model'] = selected_deep
+            
+            with col_quick_local:
+                current_quick = st.session_state.ollama_config.get('local_quick_model', local_models[0])
+                quick_options = list(local_models)
+                if current_quick and current_quick not in quick_options:
+                    quick_options.insert(0, current_quick)
+                quick_idx = quick_options.index(current_quick) if current_quick in quick_options else 0
+                selected_quick = st.selectbox(
+                    "Quick Analysis Model",
+                    quick_options,
+                    index=quick_idx,
+                    key="local_quick_model",
+                    help="Used for fast technical summaries"
+                )
+                st.session_state.ollama_config['local_quick_model'] = selected_quick
+            
+            st.caption(f"**Current Setup:** Deep: `{selected_deep}` | Quick: `{selected_quick}`")
+            
+            if st.button("Test Local Connection", key="test_local_ollama"):
+                with st.spinner("Connecting to Local Ollama..."):
+                    try:
+                        import httpx
+                        resp = httpx.get(f"{local_url}/api/tags", timeout=10)
+                        if resp.status_code == 200:
+                            models = resp.json().get('models', [])
+                            model_names = [m.get('name', 'unknown') for m in models]
+                            st.session_state.ollama_config['local_models'] = model_names
+                            st.session_state.llm_backend['connected'] = True
+                            st.success(f"Local Ollama connected! {len(models)} models available")
+                            if model_names:
+                                with st.expander("Available models on Local Ollama"):
+                                    st.write(model_names)
+                        else:
+                            st.error(f"Local Ollama returned {resp.status_code}")
+                    except Exception as e:
+                        st.error(f"Local Ollama not running. Start with: `ollama serve`")
         
         elif selected_backend == 'ollama_thor':
             st.markdown("### 🦾 Thor Jetson - AI Analysis Server")
@@ -5504,96 +5507,15 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                     else:
                         st.error(f"❌ GPU Server: {status.get('error', 'Connection failed')}")
         
-        else:  # ollama_local
-            st.markdown("### 💻 Local Ollama")
-            st.info("Connect to Ollama running on localhost:11434")
-            
-            local_url = "http://localhost:11434"
-            st.session_state.ollama_config['server_url'] = local_url
-            
-            st.markdown("#### Model Selection")
-            st.caption("Choose different models for quick vs deep analysis")
-            
-            default_local_models = ["llama3.2:latest", "qwen3:8b", "phi4-mini-reasoning:3.8b", "gemma2:latest", "mistral:latest"]
-            stored_local_models = st.session_state.ollama_config.get('local_models', [])
-            local_models = list(stored_local_models) if stored_local_models else list(default_local_models)
-            
-            col_deep_local, col_quick_local = st.columns(2)
-            
-            with col_deep_local:
-                current_deep = st.session_state.ollama_config.get('local_deep_model', local_models[0])
-                deep_options = list(local_models)
-                if current_deep and current_deep not in deep_options:
-                    deep_options.insert(0, current_deep)
-                deep_idx = deep_options.index(current_deep) if current_deep in deep_options else 0
-                selected_deep = st.selectbox(
-                    "🧠 Deep Analysis Model",
-                    deep_options,
-                    index=deep_idx,
-                    key="local_deep_model",
-                    help="Used for comprehensive multi-agent analysis"
-                )
-                st.session_state.ollama_config['local_deep_model'] = selected_deep
-            
-            with col_quick_local:
-                current_quick = st.session_state.ollama_config.get('local_quick_model', local_models[0])
-                quick_options = list(local_models)
-                if current_quick and current_quick not in quick_options:
-                    quick_options.insert(0, current_quick)
-                quick_idx = quick_options.index(current_quick) if current_quick in quick_options else 0
-                selected_quick = st.selectbox(
-                    "⚡ Quick Analysis Model",
-                    quick_options,
-                    index=quick_idx,
-                    key="local_quick_model",
-                    help="Used for fast technical summaries"
-                )
-                st.session_state.ollama_config['local_quick_model'] = selected_quick
-            
-            st.caption(f"**Current Setup:** Deep: `{selected_deep}` | Quick: `{selected_quick}`")
-            
-            if st.button("🔌 Test Local Connection", key="test_local_ollama"):
-                with st.spinner("Connecting to local Ollama..."):
-                    try:
-                        from tradingagents_integration import OllamaClient
-                        client = OllamaClient(base_url=local_url)
-                        status = client.health_check()
-                        
-                        if status['status'] == 'connected':
-                            st.session_state.ollama_config['connected'] = True
-                            fetched_models = status.get('models', [])
-                            st.session_state.ollama_config['local_models'] = fetched_models
-                            st.session_state.llm_backend['connected'] = True
-                            st.success(f"✅ Connected! Found {len(fetched_models)} models")
-                            if fetched_models:
-                                with st.expander("Available models on Local Ollama"):
-                                    st.write(fetched_models)
-                        else:
-                            st.error(f"❌ Local Ollama not running. Start with: `ollama serve`")
-                    except Exception as e:
-                        st.error(f"❌ Error: {str(e)}")
-        
         st.markdown("---")
-        st.markdown("### ℹ️ Backend Comparison")
-        
-        if is_admin:
-            st.markdown("""
-            | Backend | Best For | Pros |
-            |---------|----------|------|
-            | **OpenAI** | General analysis | Fast, reliable, no setup |
-            | **Thor Jetson** | AI Analysis | Quick + Deep models, private |
-            | **GPU Server** | Heavy LLMs (Admin) | RTX A4500, long-context |
-            | **Local Ollama** | Offline use | Fully private |
-            """)
-        else:
-            st.markdown("""
-            | Backend | Best For | Pros |
-            |---------|----------|------|
-            | **OpenAI** | General analysis | Fast, reliable, no setup |
-            | **Thor Jetson** | AI Analysis | Quick + Deep models, private |
-            | **Local Ollama** | Offline use | Fully private |
-            """)
-            st.caption("Additional backends available for admin users.")
+        st.markdown("### Backend Comparison")
+        st.markdown("""
+        | Backend | Best For | Pros |
+        |---------|----------|------|
+        | **Local DGX Spark** | Offline use | 100% private, no latency |
+        | **Thor Jetson** | AI Analysis | Edge device, private |
+        | **GPU Server** | Heavy LLMs | RTX A4500, long-context |
+        """)
 
 elif st.session_state.active_tab == "⚙️ Settings":
     st.header("⚙️ Settings")
