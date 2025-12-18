@@ -10,9 +10,9 @@ import logging
 from typing import Optional, Dict, Any, List
 from datetime import datetime
 
-from fastapi import FastAPI, HTTPException, Depends, Header, Request, BackgroundTasks
+from fastapi import FastAPI, HTTPException, Depends, Header, Request, BackgroundTasks, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse
 from pydantic import BaseModel, Field
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -21,7 +21,8 @@ from api.db import (
     APITokenRepository, CreditLedger, APIJobRepository, AnalysisCache,
     JobStatus, JobType, LedgerEntryType, CREDIT_COSTS,
     init_api_tables, init_scheduler_tables,
-    ReportRunRepository, ReportArtifactRepository, normalize_direction
+    ReportRunRepository, ReportArtifactRepository, normalize_direction,
+    ScheduleTemplateRepository
 )
 from api.auth import create_jwt_token, verify_jwt_token, create_refresh_token, verify_refresh_token
 
@@ -862,12 +863,172 @@ async def get_ticker_artifacts(
     )
 
 
+class ScheduleTemplateResponse(BaseModel):
+    id: str
+    name: str
+    description: Optional[str]
+    tickers: List[str]
+    tickers_source: str
+    task_types: List[str]
+    lookback_days: int
+    forecast_days: int
+    epochs: int
+    model_type: str
+    backend_routing: Dict[str, str]
+    schedule_cron: Optional[str]
+    is_enabled: bool
+    created_at: Optional[datetime]
+    updated_at: Optional[datetime]
+
+
+@app.get("/admin/templates", response_model=List[ScheduleTemplateResponse])
+async def get_schedule_templates(user: dict = Depends(get_current_user)):
+    """Get all schedule templates. Requires admin authentication."""
+    if user.get('tier') != 'admin':
+        raise HTTPException(status_code=403, detail="Admin access required")
+    
+    templates = ScheduleTemplateRepository.get_all()
+    return [ScheduleTemplateResponse(
+        id=t['id'],
+        name=t['name'],
+        description=t.get('description'),
+        tickers=t.get('tickers', []),
+        tickers_source=t.get('tickers_source', 'manual'),
+        task_types=t.get('task_types', []),
+        lookback_days=t.get('lookback_days', 60),
+        forecast_days=t.get('forecast_days', 5),
+        epochs=t.get('epochs', 50),
+        model_type=t.get('model_type', 'lstm'),
+        backend_routing=t.get('backend_routing', {}),
+        schedule_cron=t.get('schedule_cron'),
+        is_enabled=t.get('is_enabled', False),
+        created_at=t.get('created_at'),
+        updated_at=t.get('updated_at')
+    ) for t in templates]
+
+
+@app.post("/admin/templates/{template_id}/toggle")
+async def toggle_template(template_id: str, enabled: bool, user: dict = Depends(get_current_user)):
+    """Enable or disable a schedule template."""
+    if user.get('tier') != 'admin':
+        raise HTTPException(status_code=403, detail="Admin access required")
+    
+    success = ScheduleTemplateRepository.toggle_enabled(template_id, enabled)
+    if not success:
+        raise HTTPException(status_code=404, detail=f"Template '{template_id}' not found")
+    
+    return {"success": True, "template_id": template_id, "is_enabled": enabled}
+
+
+@app.get("/admin/runs/{run_id}/download")
+async def download_report_artifact(
+    run_id: str,
+    ticker: str = Query(..., description="Stock ticker symbol"),
+    task: str = Query(None, description="Task type (optional, defaults to first available)"),
+    type: str = Query("pdf", description="File type: pdf, html, or json"),
+    user: dict = Depends(get_current_user)
+):
+    """
+    Download a report artifact file for a specific run/ticker.
+    
+    Requires admin authentication.
+    
+    Args:
+        run_id: UUID of the report run
+        ticker: Stock ticker symbol (e.g., MSFT)
+        task: Task type filter (optional)
+        type: File type - pdf, html, or json (default: pdf)
+    """
+    if user.get('tier') != 'admin':
+        raise HTTPException(status_code=403, detail="Admin access required")
+    
+    run = ReportRunRepository.get_run(run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail=f"Run '{run_id}' not found")
+    
+    schedule_name = run.get('schedule_name')
+    run_key = run.get('run_key')
+    
+    from pathlib import Path
+    
+    ticker_upper = ticker.upper()
+    file_name = f"report.{type}"
+    file_path = Path("reports") / schedule_name / run_key / ticker_upper / file_name
+    
+    if not file_path.exists():
+        raise HTTPException(
+            status_code=404,
+            detail=f"Report file not found: {file_path}. Run may not have been published yet."
+        )
+    
+    media_types = {
+        "pdf": "application/pdf",
+        "html": "text/html",
+        "json": "application/json"
+    }
+    media_type = media_types.get(type, "application/octet-stream")
+    
+    download_filename = f"{ticker_upper}_{schedule_name}_{run_key}_report.{type}"
+    
+    return FileResponse(
+        path=str(file_path),
+        media_type=media_type,
+        filename=download_filename
+    )
+
+
+@app.post("/admin/runs/{run_id}/publish")
+async def publish_run(run_id: str, user: dict = Depends(get_current_user)):
+    """
+    Manually trigger publishing for a completed run.
+    
+    This generates all PDF/HTML/JSON files and stores paths in the database.
+    Validates that the run has at least one completed artifact before publishing.
+    """
+    if user.get('tier') != 'admin':
+        raise HTTPException(status_code=403, detail="Admin access required")
+    
+    run = ReportRunRepository.get_run(run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail=f"Run '{run_id}' not found")
+    
+    status = run.get('status')
+    if status not in ('completed', 'partial'):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Run must be completed or partial to publish. Current status: {status}"
+        )
+    
+    completed_items = run.get('completed_items', 0)
+    if completed_items == 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Run has no completed artifacts to publish"
+        )
+    
+    from utils.report_publisher import publish_completed_run
+    
+    bundle_path = publish_completed_run(run_id)
+    
+    if not bundle_path:
+        raise HTTPException(status_code=500, detail="Failed to publish run. Check server logs for details.")
+    
+    return {
+        "success": True,
+        "run_id": run_id,
+        "bundle_path": bundle_path,
+        "artifacts_published": completed_items,
+        "message": f"Run published to {bundle_path}"
+    }
+
+
 @app.on_event("startup")
 async def startup_event():
     """Initialize API on startup."""
     logger.info("Initializing PreMarketML API...")
     init_api_tables()
     init_scheduler_tables()
+    ScheduleTemplateRepository.seed_defaults()
     logger.info("API ready")
 
 
