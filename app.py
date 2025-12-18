@@ -6422,7 +6422,8 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         'model_type': ml_model_type[0],
                         'n_estimators': n_estimators,
                         'compute_backend': selected_compute,
-                        'llm_model': selected_llm,
+                        'llm_model_deep': selected_deep_llm,
+                        'llm_model_quick': selected_quick_llm,
                         'retention_days': retention_days,
                         'description': batch_description
                     }
