@@ -162,6 +162,101 @@ class BatchWorker:
             except Exception as e:
                 logger.warning(f"Could not load TradingAgentsOrchestrator: {e}")
     
+    def _extract_price_history(self, df: 'pd.DataFrame', max_candles: int = 150) -> list:
+        """Extract OHLCV price history for AlphaInsight frontend."""
+        try:
+            col_map = {}
+            for std, variants in [
+                ('date', ['date', 'Date', 'DATE', 'timestamp', 'Timestamp']),
+                ('open', ['open', 'Open', 'OPEN']),
+                ('high', ['high', 'High', 'HIGH']),
+                ('low', ['low', 'Low', 'LOW']),
+                ('close', ['close', 'Close', 'CLOSE', 'adj_close', 'Adj Close']),
+                ('volume', ['volume', 'Volume', 'VOLUME'])
+            ]:
+                for v in variants:
+                    if v in df.columns:
+                        col_map[std] = v
+                        break
+            
+            if not all(k in col_map for k in ['date', 'open', 'high', 'low', 'close']):
+                return []
+            
+            df_sorted = df.sort_values(col_map['date']).tail(max_candles)
+            
+            history = []
+            for _, row in df_sorted.iterrows():
+                candle = {
+                    't': str(row[col_map['date']])[:10],
+                    'o': float(row[col_map['open']]),
+                    'h': float(row[col_map['high']]),
+                    'l': float(row[col_map['low']]),
+                    'c': float(row[col_map['close']])
+                }
+                if 'volume' in col_map:
+                    candle['v'] = int(row[col_map['volume']]) if pd.notna(row[col_map['volume']]) else 0
+                history.append(candle)
+            
+            return history
+        except Exception as e:
+            logger.warning(f"Failed to extract price history: {e}")
+            return []
+    
+    def _extract_indicator_series(self, df: 'pd.DataFrame', max_points: int = 150) -> dict:
+        """Extract indicator time series for AlphaInsight frontend."""
+        try:
+            import ta
+            
+            close_col = None
+            date_col = None
+            for col in ['close', 'Close', 'adj_close', 'Adj Close']:
+                if col in df.columns:
+                    close_col = col
+                    break
+            for col in ['date', 'Date', 'DATE', 'timestamp', 'Timestamp']:
+                if col in df.columns:
+                    date_col = col
+                    break
+            
+            if not close_col or not date_col:
+                return {}
+            
+            df_sorted = df.sort_values(date_col).tail(max_points + 50)
+            
+            sma_20 = df_sorted[close_col].rolling(20).mean()
+            sma_50 = df_sorted[close_col].rolling(50).mean()
+            rsi_14 = ta.momentum.RSIIndicator(df_sorted[close_col], window=14).rsi()
+            macd_ind = ta.trend.MACD(df_sorted[close_col])
+            macd_line = macd_ind.macd()
+            macd_signal = macd_ind.macd_signal()
+            
+            df_sorted = df_sorted.tail(max_points)
+            sma_20 = sma_20.tail(max_points)
+            sma_50 = sma_50.tail(max_points)
+            rsi_14 = rsi_14.tail(max_points)
+            macd_line = macd_line.tail(max_points)
+            macd_signal = macd_signal.tail(max_points)
+            
+            def to_tv_series(dates, values):
+                return [
+                    {'t': str(d)[:10], 'v': round(float(v), 4) if pd.notna(v) else None}
+                    for d, v in zip(dates, values)
+                    if pd.notna(v)
+                ]
+            
+            dates = df_sorted[date_col].values
+            
+            return {
+                'sma_20': to_tv_series(dates, sma_20.values),
+                'sma_50': to_tv_series(dates, sma_50.values),
+                'rsi_14': to_tv_series(dates, rsi_14.values),
+                'macd': to_tv_series(dates, macd_line.values),
+                'macd_signal': to_tv_series(dates, macd_signal.values)
+            }
+        except Exception as e:
+            logger.warning(f"Failed to extract indicator series: {e}")
+            return {}
+    
     def _maybe_run_cache_cleanup(self):
         """Run API analysis cache cleanup if enough time has passed."""
         now = time.time()
@@ -479,6 +574,9 @@ class BatchWorker:
         
         model_id = f"remote_{symbol}_{model_type}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
         
+        price_history = self._extract_price_history(df_copy)
+        indicator_series = self._extract_indicator_series(df_copy)
+        
         return {
             'symbol': symbol,
             'task_type': 'lstm_prediction',
@@ -502,7 +600,9 @@ class BatchWorker:
                 'mse': metrics.get('mse'),
                 'mae': metrics.get('mae'),
                 'training_time_server': result.get('training_time_seconds')
-            }
+            },
+            'price_history': price_history,
+            'indicator_series': indicator_series
         }
     
     def _fetch_stock_data(self, symbol: str, config: dict) -> 'pd.DataFrame':
@@ -728,6 +828,9 @@ class BatchWorker:
         if history and 'loss' in history:
             training_loss = float(history['loss'][-1])
         
+        price_history = self._extract_price_history(df)
+        indicator_series = self._extract_indicator_series(df)
+        
         return {
             'symbol': symbol,
             'task_type': 'lstm_prediction',
@@ -744,7 +847,9 @@ class BatchWorker:
             'direction': 'bullish' if pred_prices and pred_prices[-1] > last_price else 'bearish',
             'data_points': len(df),
             'model_id': model_id,
-            'training_time_seconds': training_time
+            'training_time_seconds': training_time,
+            'price_history': price_history,
+            'indicator_series': indicator_series
         }
     
     def _run_agent_analysis(self, symbol: str, df: 'pd.DataFrame', config: dict) -> dict:
@@ -821,6 +926,8 @@ class BatchWorker:
             
             result_dict = reconcile_final_decision(result_dict)
             
+            price_history = self._extract_price_history(df)
+            
             return {
                 'symbol': symbol,
                 'task_type': 'agent_analysis',
@@ -828,7 +935,8 @@ class BatchWorker:
                 'analysis_type': analysis_type,
                 'result': result_dict,
                 'summary': summary,
-                'total_latency_ms': result.total_latency_ms if hasattr(result, 'total_latency_ms') else None
+                'total_latency_ms': result.total_latency_ms if hasattr(result, 'total_latency_ms') else None,
+                'price_history': price_history
             }
         except Exception as e:
             logger.error(f"Agent analysis failed for {symbol}: {e}")
@@ -867,6 +975,9 @@ class BatchWorker:
             
             current_price = float(df[close_col].iloc[-1]) if close_col else None
             
+            price_history = self._extract_price_history(df)
+            indicator_series = self._extract_indicator_series(df)
+            
             return {
                 'symbol': symbol,
                 'task_type': 'technical_analysis',
@@ -880,7 +991,9 @@ class BatchWorker:
                     'sma_50': float(sma_50) if sma_50 else None,
                 },
                 'summary': summary,
-                'data_points': len(df)
+                'data_points': len(df),
+                'price_history': price_history,
+                'indicator_series': indicator_series
             }
         except Exception as e:
             logger.error(f"Technical analysis failed: {e}")

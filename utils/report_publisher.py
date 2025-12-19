@@ -26,8 +26,8 @@ def get_run_dir(schedule_name: str, run_key: str) -> Path:
 
 
 def get_ticker_dir(schedule_name: str, run_key: str, ticker: str) -> Path:
-    """Get the directory path for a ticker within a run."""
-    return get_run_dir(schedule_name, run_key) / ticker.upper()
+    """Get the directory path for a ticker within a run (using tickers/ subdirectory)."""
+    return get_run_dir(schedule_name, run_key) / "tickers" / ticker.upper()
 
 
 def ensure_dir(path: Path) -> bool:
@@ -126,13 +126,217 @@ class ReportPublisher:
             except Exception as e:
                 logger.error(f"Failed to write PDF for {ticker}: {e}")
         
+        price_history_path = self.generate_price_history_json(ticker_dir, result_data)
+        if price_history_path:
+            paths['price_history_path'] = price_history_path
+        
+        indicators_path = self.generate_indicators_json(ticker_dir, result_data)
+        if indicators_path:
+            paths['indicators_path'] = indicators_path
+        
+        if task_type == 'lstm_prediction':
+            lstm_path = self.generate_lstm_json(ticker_dir, result_data)
+            if lstm_path:
+                paths['lstm_path'] = lstm_path
+        
+        if task_type in ['agent_quick', 'agent_debate', 'agent_analysis']:
+            debate_path = self.generate_debate_json(ticker_dir, result_data)
+            if debate_path:
+                paths['debate_path'] = debate_path
+        
         self.artifacts_written.append({
             'ticker': ticker,
             'task_type': task_type,
-            'paths': paths
+            'paths': paths,
+            'result_data': result_data
         })
         
         return paths
+    
+    def generate_price_history_json(self, ticker_dir: Path, result_data: Dict[str, Any]) -> Optional[str]:
+        """Generate price_history.json for AlphaInsight frontend."""
+        try:
+            price_history = result_data.get('price_history', [])
+            if not price_history:
+                return None
+            
+            output = {
+                'ticker': result_data.get('symbol', '').upper(),
+                'candles': price_history,
+                'count': len(price_history),
+                'generated_at': datetime.utcnow().isoformat() + 'Z'
+            }
+            
+            path = ticker_dir / "price_history.json"
+            with open(path, 'w') as f:
+                json.dump(output, f, separators=(',', ':'))
+            logger.info(f"Wrote {path}")
+            return str(path)
+        except Exception as e:
+            logger.warning(f"Failed to generate price_history.json: {e}")
+            return None
+    
+    def generate_indicators_json(self, ticker_dir: Path, result_data: Dict[str, Any]) -> Optional[str]:
+        """Generate indicators.json for AlphaInsight frontend."""
+        try:
+            indicator_series = result_data.get('indicator_series', {})
+            if not indicator_series:
+                return None
+            
+            output = {
+                'ticker': result_data.get('symbol', '').upper(),
+                'sma_20': indicator_series.get('sma_20', []),
+                'sma_50': indicator_series.get('sma_50', []),
+                'rsi_14': indicator_series.get('rsi_14', []),
+                'macd': indicator_series.get('macd', []),
+                'macd_signal': indicator_series.get('macd_signal', []),
+                'generated_at': datetime.utcnow().isoformat() + 'Z'
+            }
+            
+            path = ticker_dir / "indicators.json"
+            with open(path, 'w') as f:
+                json.dump(output, f, separators=(',', ':'))
+            logger.info(f"Wrote {path}")
+            return str(path)
+        except Exception as e:
+            logger.warning(f"Failed to generate indicators.json: {e}")
+            return None
+    
+    def generate_lstm_json(self, ticker_dir: Path, result_data: Dict[str, Any], as_of: datetime = None) -> Optional[str]:
+        """Generate lstm.json for AlphaInsight frontend."""
+        try:
+            predictions = result_data.get('predictions', [])
+            if not predictions:
+                return None
+            
+            forecast_days = result_data.get('forecast_days', len(predictions))
+            current_price = result_data.get('current_price')
+            timestamp = result_data.get('timestamp', '')
+            
+            from datetime import timedelta
+            base_date = as_of or datetime.utcnow()
+            if isinstance(timestamp, str) and timestamp:
+                try:
+                    base_date = datetime.fromisoformat(timestamp.replace('Z', '+00:00'))
+                except:
+                    pass
+            
+            forecast = []
+            for i, pred in enumerate(predictions):
+                future_date = base_date + timedelta(days=i + 1)
+                while future_date.weekday() >= 5:
+                    future_date += timedelta(days=1)
+                forecast.append({
+                    't': future_date.strftime('%Y-%m-%d'),
+                    'y': round(float(pred), 2)
+                })
+            
+            mae_usd = None
+            if 'remote_metrics' in result_data:
+                mae_usd = result_data['remote_metrics'].get('mae')
+            elif 'training_loss' in result_data:
+                mae_usd = result_data.get('training_loss')
+            
+            output = {
+                'ticker': result_data.get('symbol', '').upper(),
+                'forecast': forecast,
+                'current_price': round(float(current_price), 2) if current_price else None,
+                'mae_usd': round(float(mae_usd), 4) if mae_usd else None,
+                'asof': timestamp[:10] if timestamp else base_date.strftime('%Y-%m-%d'),
+                'lookback_days': result_data.get('lookback_days'),
+                'forecast_days': forecast_days,
+                'model_type': result_data.get('model_type', 'lstm'),
+                'generated_at': datetime.utcnow().isoformat() + 'Z'
+            }
+            
+            path = ticker_dir / "lstm.json"
+            with open(path, 'w') as f:
+                json.dump(output, f, separators=(',', ':'))
+            logger.info(f"Wrote {path}")
+            return str(path)
+        except Exception as e:
+            logger.warning(f"Failed to generate lstm.json: {e}")
+            return None
+    
+    def generate_debate_json(self, ticker_dir: Path, result_data: Dict[str, Any]) -> Optional[str]:
+        """Generate debate.json for AlphaInsight frontend with normalized 8-agent structure."""
+        try:
+            agent_result = result_data.get('result', {})
+            if not agent_result:
+                return None
+            
+            agents = []
+            agent_id = 1
+            
+            analyst_reports = agent_result.get('analyst_reports', [])
+            for report in analyst_reports:
+                if isinstance(report, dict):
+                    agents.append({
+                        'id': agent_id,
+                        'role': report.get('agent_name', f'Analyst {agent_id}'),
+                        'confidence': report.get('confidence', 0.5),
+                        'recommendation': report.get('recommendation', 'HOLD'),
+                        'summary': report.get('summary', '')[:200] if report.get('summary') else '',
+                        'analysis_md': report.get('detailed_analysis', '') or report.get('analysis', '')
+                    })
+                    agent_id += 1
+            
+            for report in agent_result.get('bull_reports', []):
+                if isinstance(report, dict):
+                    key_points = report.get('key_points', [])
+                    summary = key_points[0][:200] if key_points else report.get('summary', '')[:200]
+                    agents.append({
+                        'id': agent_id,
+                        'role': 'Bull Analyst',
+                        'confidence': report.get('confidence', 0.7),
+                        'recommendation': 'BUY',
+                        'summary': summary,
+                        'analysis_md': '\n'.join(key_points) if key_points else ''
+                    })
+                    agent_id += 1
+            
+            for report in agent_result.get('bear_reports', []):
+                if isinstance(report, dict):
+                    key_points = report.get('key_points', [])
+                    summary = key_points[0][:200] if key_points else report.get('summary', '')[:200]
+                    agents.append({
+                        'id': agent_id,
+                        'role': 'Bear Analyst',
+                        'confidence': report.get('confidence', 0.7),
+                        'recommendation': 'SELL',
+                        'summary': summary,
+                        'analysis_md': '\n'.join(key_points) if key_points else ''
+                    })
+                    agent_id += 1
+            
+            final_decision = agent_result.get('final_decision', {})
+            if isinstance(final_decision, dict) and final_decision.get('action'):
+                agents.append({
+                    'id': agent_id,
+                    'role': 'Risk Manager',
+                    'confidence': final_decision.get('confidence', 0.5),
+                    'recommendation': final_decision.get('action', 'HOLD').upper(),
+                    'summary': final_decision.get('rationale', '')[:200] if final_decision.get('rationale') else '',
+                    'analysis_md': final_decision.get('risk_notes', '')
+                })
+            
+            output = {
+                'ticker': result_data.get('symbol', '').upper(),
+                'agents': agents,
+                'agent_count': len(agents),
+                'final_recommendation': final_decision.get('action', 'HOLD').upper() if final_decision else 'HOLD',
+                'final_confidence': final_decision.get('confidence', 0.5) if final_decision else 0.5,
+                'generated_at': datetime.utcnow().isoformat() + 'Z'
+            }
+            
+            path = ticker_dir / "debate.json"
+            with open(path, 'w') as f:
+                json.dump(output, f, indent=2, default=json_serializer)
+            logger.info(f"Wrote {path}")
+            return str(path)
+        except Exception as e:
+            logger.warning(f"Failed to generate debate.json: {e}")
+            return None
     
     def _generate_html(self, report_data: Dict[str, Any]) -> Optional[str]:
         """Generate HTML content from report data."""
@@ -327,6 +531,85 @@ class ReportPublisher:
             logger.error(f"Failed to write run summary: {e}")
             return None
     
+    def generate_all_tickers_json(self, as_of: datetime = None) -> Optional[str]:
+        """
+        Generate all_tickers.json at bundle root with run metadata + all ticker data.
+        """
+        if not ensure_dir(self.run_dir):
+            return None
+        
+        ticker_data = {}
+        for artifact in self.artifacts_written:
+            ticker = artifact.get('ticker', '').upper()
+            if not ticker:
+                continue
+            
+            result_data = artifact.get('result_data', {})
+            
+            ticker_entry = ticker_data.get(ticker, {
+                'ticker': ticker,
+                'task_types': [],
+                'price_history': None,
+                'indicators': None,
+                'lstm': None,
+                'debate': None
+            })
+            
+            task_type = artifact.get('task_type', '')
+            if task_type not in ticker_entry['task_types']:
+                ticker_entry['task_types'].append(task_type)
+            
+            if result_data.get('price_history') and not ticker_entry['price_history']:
+                ticker_entry['price_history'] = {
+                    'candles': result_data['price_history'],
+                    'count': len(result_data['price_history'])
+                }
+            
+            if result_data.get('indicator_series') and not ticker_entry['indicators']:
+                ticker_entry['indicators'] = result_data['indicator_series']
+            
+            if task_type == 'lstm_prediction' and result_data.get('predictions'):
+                ticker_entry['lstm'] = {
+                    'current_price': result_data.get('current_price'),
+                    'predictions': result_data.get('predictions'),
+                    'forecast_days': result_data.get('forecast_days'),
+                    'lookback_days': result_data.get('lookback_days'),
+                    'direction': result_data.get('direction'),
+                    'model_type': result_data.get('model_type')
+                }
+            
+            if task_type in ['agent_quick', 'agent_debate', 'agent_analysis']:
+                agent_result = result_data.get('result', {})
+                final_decision = agent_result.get('final_decision', {}) if agent_result else {}
+                ticker_entry['debate'] = {
+                    'recommendation': final_decision.get('action', 'HOLD').upper() if final_decision else 'HOLD',
+                    'confidence': final_decision.get('confidence', 0.5) if final_decision else 0.5,
+                    'summary': result_data.get('summary', '')[:300]
+                }
+            
+            ticker_data[ticker] = ticker_entry
+        
+        output = {
+            'schema_version': 2,
+            'run_id': self.run_id,
+            'schedule_name': self.schedule_name,
+            'run_key': self.run_key,
+            'as_of': (as_of or datetime.utcnow()).isoformat() + 'Z',
+            'ticker_count': len(ticker_data),
+            'tickers': ticker_data,
+            'generated_at': datetime.utcnow().isoformat() + 'Z'
+        }
+        
+        path = self.run_dir / "all_tickers.json"
+        try:
+            with open(path, 'w') as f:
+                json.dump(output, f, separators=(',', ':'), default=json_serializer)
+            logger.info(f"Wrote all_tickers.json: {path}")
+            return str(path)
+        except Exception as e:
+            logger.error(f"Failed to write all_tickers.json: {e}")
+            return None
+    
     def get_bundle_path(self) -> str:
         """Get the bundle path (run directory) for storing in Postgres."""
         return str(self.run_dir)
@@ -467,6 +750,7 @@ def publish_completed_run(run_id: str) -> Optional[str]:
             )[:5]
             
             publisher.generate_run_summary(tickers, highlights, as_of)
+            publisher.generate_all_tickers_json(as_of)
             
             bundle_path = publisher.get_bundle_path()
             update_run_bundle_path(run_id, bundle_path)
