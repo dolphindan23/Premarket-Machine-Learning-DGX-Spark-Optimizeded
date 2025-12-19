@@ -1,0 +1,116 @@
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+
+function asObj(maybe: any) {
+  if (!maybe) return null;
+  if (typeof maybe === "object") return maybe;
+  if (typeof maybe === "string") {
+    const s = maybe.trim();
+    if (s.startsWith("{") || s.startsWith("[")) {
+      try { return JSON.parse(s); } catch { /* ignore */ }
+    }
+  }
+  return null;
+}
+
+function md(text?: any) {
+  if (!text) return null;
+  const s = typeof text === "string" ? text : JSON.stringify(text, null, 2);
+  return (
+    <div className="prose prose-invert max-w-none">
+      <ReactMarkdown remarkPlugins={[remarkGfm]}>{s}</ReactMarkdown>
+    </div>
+  );
+}
+
+export function AgentDebateCard({ value }: { value: any }) {
+  const obj = asObj(value);
+  if (!obj) return <div className="text-sm opacity-80">No debate data.</div>;
+
+  const fd = obj.final_decision ?? obj?.result?.final_decision;
+  const risk = obj.risk_report ?? obj?.result?.risk_report;
+
+  const bull = obj.bull_reports ?? obj?.result?.bull_reports ?? [];
+  const bear = obj.bear_reports ?? obj?.result?.bear_reports ?? [];
+
+  return (
+    <div className="space-y-4">
+      {/* Final Decision */}
+      {fd && (
+        <div className="rounded-xl border border-white/10 bg-white/5 p-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="text-sm opacity-80">Final</div>
+            <div className="px-2 py-1 rounded-md bg-white/10 text-sm font-semibold">
+              {fd.action ?? "—"}
+            </div>
+            {typeof fd.confidence === "number" && (
+              <div className="text-sm opacity-80">
+                {Math.round(fd.confidence * 100)}%
+              </div>
+            )}
+          </div>
+          <div className="mt-3">{md(fd.rationale)}</div>
+        </div>
+      )}
+
+      {/* Risk Manager */}
+      {risk && (
+        <details className="rounded-xl border border-white/10 bg-white/5 p-4" open>
+          <summary className="cursor-pointer text-sm font-semibold">
+            Risk Manager
+          </summary>
+          <div className="mt-3">{md(risk.analysis)}</div>
+        </details>
+      )}
+
+      {/* Bull / Bear */}
+      {bull?.length > 0 && (
+        <details className="rounded-xl border border-white/10 bg-white/5 p-4">
+          <summary className="cursor-pointer text-sm font-semibold">
+            Bull Reports ({bull.length})
+          </summary>
+          <div className="mt-3 space-y-4">
+            {bull.map((r: any, i: number) => (
+              <div key={i} className="rounded-lg border border-white/10 bg-black/10 p-3">
+                <div className="text-xs opacity-70 mb-2">Round {r?.metrics?.debate_round ?? i + 1}</div>
+                {md(r.analysis)}
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
+
+      {bear?.length > 0 && (
+        <details className="rounded-xl border border-white/10 bg-white/5 p-4">
+          <summary className="cursor-pointer text-sm font-semibold">
+            Bear Reports ({bear.length})
+          </summary>
+          <div className="mt-3 space-y-4">
+            {bear.map((r: any, i: number) => (
+              <div key={i} className="rounded-lg border border-white/10 bg-black/10 p-3">
+                <div className="text-xs opacity-70 mb-2">Round {r?.metrics?.debate_round ?? i + 1}</div>
+                {md(r.analysis)}
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}
+
+Then, wherever the “Agent Debate” card is created, instead of rendering value directly, do:
+
+<AgentDebateCard value={analysisValue} />
+
+2) Fix the “Key Takeaway” being empty
+
+Your bundle has a lot of content under final_decision.rationale, but your top summary might be empty.
+
+Tell the agent to set:
+
+    summary.key_takeaway = final_decision.rationale (or trimmed)
+
+    summary.confidence = final_decision.confidence || trader_report.confidence || overall_confidence
+
+So the Key Takeaway card always has text.
