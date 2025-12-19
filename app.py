@@ -6655,6 +6655,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                     }
                                     zf.writestr("run_summary.json", json.dumps(run_summary, indent=2, default=str))
                                     
+                                    ticker_results = {}
                                     for item in completed_items:
                                         ticker = item.get('symbol', 'UNKNOWN')
                                         task_type = item.get('task_type', 'unknown')
@@ -6673,16 +6674,19 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                         if task_type in ['agent_quick', 'agent_debate'] and not inc_ai:
                                             continue
                                         
-                                        report_data = {
-                                            "ticker": ticker,
-                                            "task_type": task_type,
-                                            "status": "completed",
-                                            "generated_at": str(item.get('completed_at', dt_now.now().isoformat())),
-                                            "source_batch_id": selected_batch_id,
-                                            "result": result
-                                        }
+                                        if ticker not in ticker_results:
+                                            ticker_results[ticker] = {
+                                                "ticker": ticker,
+                                                "status": "completed",
+                                                "generated_at": str(item.get('completed_at', dt_now.now().isoformat())),
+                                                "source_batch_id": selected_batch_id,
+                                                "analyses": {}
+                                            }
                                         
-                                        zf.writestr(f"{ticker}/report_{task_type}.json", json.dumps(report_data, indent=2, default=str))
+                                        ticker_results[ticker]["analyses"][task_type] = result
+                                    
+                                    for ticker, report_data in ticker_results.items():
+                                        zf.writestr(f"{ticker}/report.json", json.dumps(report_data, indent=2, default=str))
                                 
                                 st.session_state['bundle_export_path'] = str(bundle_path)
                                 st.success(f"✅ Bundle created: {bundle_filename}")
