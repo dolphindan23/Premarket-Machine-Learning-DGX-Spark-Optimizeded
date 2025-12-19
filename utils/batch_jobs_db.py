@@ -403,7 +403,7 @@ class BatchJobRepository:
             cursor = conn.cursor()
             cursor.execute("""
                 UPDATE batch_jobs SET status = 'cancelled', completed_at = CURRENT_TIMESTAMP
-                WHERE id = ? AND status IN ('draft', 'queued')
+                WHERE id = ? AND status IN ('draft', 'queued', 'scheduled')
             """, (batch_id,))
             
             cursor.execute("""
@@ -428,7 +428,7 @@ class BatchJobRepository:
             
             cursor.execute("""
                 UPDATE batch_jobs SET status = 'cancelled', completed_at = CURRENT_TIMESTAMP
-                WHERE status IN ('draft', 'queued', 'running')
+                WHERE status IN ('draft', 'queued', 'scheduled', 'running')
             """)
             
             conn.commit()
@@ -457,7 +457,14 @@ class BatchJobRepository:
             """)
             batches = dict(cursor.fetchone())
             
-            return {**items, **batches}
+            cursor.execute("""
+                SELECT COUNT(*) as scheduled_batches
+                FROM batch_jobs
+                WHERE status = 'scheduled'
+            """)
+            scheduled = dict(cursor.fetchone())
+            
+            return {**items, **batches, **scheduled}
 
 
 init_database()

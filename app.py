@@ -6729,30 +6729,92 @@ elif st.session_state.active_tab == "📦 Batch Lab":
         
         with col_stats:
             stats = BatchJobRepository.get_queue_stats()
-            stat_cols = st.columns(5)
+            stat_cols = st.columns(6)
             with stat_cols[0]:
-                st.metric("Queued", stats.get('queued', 0))
+                st.metric("Scheduled", stats.get('scheduled_batches', 0))
             with stat_cols[1]:
-                st.metric("Running", stats.get('running', 0))
+                st.metric("Queued", stats.get('queued', 0))
             with stat_cols[2]:
-                st.metric("Completed", stats.get('completed', 0))
+                st.metric("Running", stats.get('running', 0))
             with stat_cols[3]:
-                st.metric("Failed", stats.get('failed', 0))
+                st.metric("Completed", stats.get('completed', 0))
             with stat_cols[4]:
-                st.metric("Active Batches", stats.get('active_batches', 0))
+                st.metric("Failed", stats.get('failed', 0))
+            with stat_cols[5]:
+                st.metric("Active", stats.get('active_batches', 0))
         
         st.markdown("---")
         
-        batches = BatchJobRepository.get_all_batches(limit=20)
+        scheduled_batches = BatchJobRepository.get_all_batches(status='scheduled', limit=20)
+        if scheduled_batches:
+            st.markdown("### 📅 Scheduled Jobs")
+            st.caption("These batches are waiting for their scheduled time to start processing.")
+            
+            for batch in scheduled_batches:
+                scheduled_time = batch.get('scheduled_at', 'Unknown')
+                if scheduled_time and scheduled_time != 'Unknown':
+                    try:
+                        from datetime import datetime as dt
+                        sched_dt = dt.fromisoformat(scheduled_time.replace('Z', '+00:00')) if isinstance(scheduled_time, str) else scheduled_time
+                        time_display = sched_dt.strftime("%Y-%m-%d %H:%M") if hasattr(sched_dt, 'strftime') else str(scheduled_time)
+                    except:
+                        time_display = str(scheduled_time)
+                else:
+                    time_display = "Unknown"
+                
+                with st.expander(f"📅 **{batch['name']}** - Scheduled for {time_display}", expanded=False):
+                    col_info, col_actions = st.columns([3, 1])
+                    
+                    with col_info:
+                        st.markdown(f"**Batch ID:** `{batch['id']}`")
+                        st.markdown(f"**Created:** {batch['created_at']}")
+                        st.markdown(f"**Scheduled Time:** {time_display}")
+                        
+                        items = BatchJobRepository.get_batch_items(batch['id'])
+                        if items:
+                            tickers = [item['symbol'] for item in items]
+                            task_types = list(set(item['task_type'] for item in items))
+                            task_display_map = {'lstm_prediction': '🧠 LSTM', 'technical_analysis': '📊 Tech', 'agent_analysis': '🤖 AI', 'agent_quick': '⚡ Quick AI', 'agent_debate': '🎭 Debate'}
+                            task_displays = [task_display_map.get(t, t) for t in task_types]
+                            
+                            st.markdown(f"**Tickers ({len(tickers)}):** {', '.join(tickers[:10])}" + ("..." if len(tickers) > 10 else ""))
+                            st.markdown(f"**Analysis Types:** {', '.join(task_displays)}")
+                        
+                        if batch.get('config_json'):
+                            try:
+                                import json
+                                config = json.loads(batch['config_json']) if isinstance(batch['config_json'], str) else batch['config_json']
+                                if config:
+                                    st.markdown("**Config:**")
+                                    st.json(config)
+                            except:
+                                pass
+                    
+                    with col_actions:
+                        if st.button("❌ Cancel", key=f"cancel_sched_{batch['id']}", use_container_width=True):
+                            BatchJobRepository.cancel_batch(batch['id'])
+                            st.success(f"Cancelled scheduled batch: {batch['name']}")
+                            st.rerun()
+                        
+                        if st.button("🗑️ Delete", key=f"delete_sched_{batch['id']}", use_container_width=True, type="secondary"):
+                            BatchJobRepository.delete_batch(batch['id'])
+                            st.success(f"Deleted scheduled batch: {batch['name']}")
+                            st.rerun()
+            
+            st.markdown("---")
         
-        if not batches:
+        batches = BatchJobRepository.get_all_batches(limit=20)
+        batches = [b for b in batches if b['status'] != 'scheduled']
+        
+        if not batches and not scheduled_batches:
             st.info("No batch jobs found. Create one in the 'Create Batch' tab!")
-        else:
+        elif batches:
             for batch in batches:
                 status = batch['status']
                 status_emoji = {
                     'draft': '📝',
                     'queued': '⏳',
+                    'scheduled': '📅',
                     'running': '🔄',
                     'completed': '✅',
                     'completed_with_errors': '⚠️',
@@ -6789,8 +6851,8 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                 st.session_state.batch_subtab = "📋 View Reports"
                                 st.rerun()
                         
-                        if status in ['draft', 'queued']:
-                            if st.button("❌ Cancel", key=f"cancel_{batch['id']}", width='stretch'):
+                        if status in ['draft', 'queued', 'scheduled']:
+                            if st.button("❌ Cancel", key=f"cancel_{batch['id']}", use_container_width=True):
                                 BatchJobRepository.cancel_batch(batch['id'])
                                 st.rerun()
                         
