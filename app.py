@@ -6859,11 +6859,10 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                 if st.button("📦 Create Bundle", type="primary", use_container_width=True, key="bundle_create_btn"):
                     with st.spinner("Generating bundle..."):
                         try:
-                            job_items = BatchJobRepository.get_batch_items(selected_batch_id)
-                            completed_items = [j for j in job_items if j.get('status') == 'completed']
+                            batch_results = BatchJobRepository.get_batch_results(selected_batch_id)
                             
-                            if not completed_items:
-                                st.warning("No completed job items found in this batch.")
+                            if not batch_results:
+                                st.warning("No completed results found in this batch.")
                             else:
                                 run_key = dt_now.now().strftime("%Y%m%d_%H%M%S")
                                 schedule_name = bundle_name.strip().replace(' ', '_') or "bundle_export"
@@ -6873,8 +6872,8 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                 bundle_filename = f"{schedule_name}_{run_key}.zip"
                                 bundle_path = bundle_dir / bundle_filename
                                 
-                                tickers = list(set(j.get('symbol', 'UNKNOWN') for j in completed_items))
-                                task_types = list(set(j.get('task_type', 'unknown') for j in completed_items))
+                                tickers = list(set(r.get('symbol', 'UNKNOWN') for r in batch_results))
+                                task_types = list(set(r.get('task_type', 'unknown') for r in batch_results))
                                 
                                 with zipfile.ZipFile(bundle_path, 'w', zipfile.ZIP_DEFLATED) as zf:
                                     manifest = {
@@ -6890,7 +6889,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                         "task_types": task_types,
                                         "contents": {
                                             "ticker_count": len(tickers),
-                                            "job_count": len(completed_items)
+                                            "job_count": len(batch_results)
                                         }
                                     }
                                     zf.writestr("manifest.json", json.dumps(manifest, indent=2, default=str))
@@ -6905,41 +6904,40 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                             "config": batch_config
                                         },
                                         "total_tickers": len(tickers),
-                                        "total_jobs": len(completed_items),
+                                        "total_jobs": len(batch_results),
                                         "task_types": task_types,
                                         "generated_at": dt_now.now().isoformat() + "Z"
                                     }
                                     zf.writestr("run_summary.json", json.dumps(run_summary, indent=2, default=str))
                                     
                                     ticker_results = {}
-                                    for item in completed_items:
-                                        ticker = item.get('symbol', 'UNKNOWN')
-                                        task_type = item.get('task_type', 'unknown')
-                                        result = item.get('result', {})
+                                    for result_row in batch_results:
+                                        ticker = result_row.get('symbol', 'UNKNOWN')
+                                        task_type = result_row.get('task_type', 'unknown')
                                         
-                                        if isinstance(result, str):
-                                            try:
-                                                result = json.loads(result)
-                                            except:
-                                                result = {"raw": result}
+                                        report_json_str = result_row.get('report_json', '{}')
+                                        try:
+                                            result = json.loads(report_json_str) if report_json_str else {}
+                                        except:
+                                            result = {"raw": report_json_str}
                                         
                                         if task_type == 'technical_analysis' and not inc_technical:
                                             continue
                                         if task_type == 'lstm_prediction' and not inc_prediction:
                                             continue
-                                        if task_type in ['agent_quick', 'agent_debate'] and not inc_ai:
+                                        if task_type in ['agent_quick', 'agent_debate', 'agent_analysis'] and not inc_ai:
                                             continue
                                         
                                         if ticker not in ticker_results:
                                             ticker_results[ticker] = {
                                                 "ticker": ticker,
                                                 "status": "completed",
-                                                "generated_at": str(item.get('completed_at', dt_now.now().isoformat())),
+                                                "generated_at": str(result_row.get('created_at', dt_now.now().isoformat())),
                                                 "source_batch_id": selected_batch_id,
                                                 "analyses": {}
                                             }
                                         
-                                        item_summary = item.get('summary')
+                                        item_summary = result_row.get('summary')
                                         if item_summary and task_type in ['agent_quick', 'agent_debate', 'agent_analysis']:
                                             if isinstance(result, dict):
                                                 result['summary'] = item_summary
@@ -6947,6 +6945,18 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                                 result = {"result": result, "summary": item_summary}
                                         
                                         ticker_results[ticker]["analyses"][task_type] = result
+                                    
+                                    empty_analyses = []
+                                    for t, data in ticker_results.items():
+                                        for atype, aval in data.get("analyses", {}).items():
+                                            if atype in ['agent_quick', 'agent_debate', 'agent_analysis']:
+                                                if not aval or (isinstance(aval, dict) and not aval.get('result') and not aval.get('summary') and not aval.get('analysis')):
+                                                    empty_analyses.append(f"{t}/{atype}")
+                                    
+                                    if empty_analyses:
+                                        st.error(f"❌ Bundle export failed: Empty analysis data for: {', '.join(empty_analyses[:5])}{'...' if len(empty_analyses) > 5 else ''}")
+                                        st.info("The batch job completed but analysis results were not saved properly. Please re-run the batch.")
+                                        raise ValueError(f"Empty analysis data detected for {len(empty_analyses)} items")
                                     
                                     progress_bar = st.progress(0, text="Generating summaries...")
                                     total_tickers = len(ticker_results)
