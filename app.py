@@ -5951,17 +5951,26 @@ elif st.session_state.active_tab == "📦 Batch Lab":
     st.markdown("*Create batches of stocks to analyze overnight. Come back later to see your results.*")
     st.markdown("---")
     
-    if not is_premium_user(current_user):
-        render_upgrade_prompt("Batch Processing")
-        st.markdown("---")
-        st.info("💡 **Free users** can view charts, market data, and basic analysis. Upgrade to unlock batch processing on our GPU servers.")
+    is_admin = current_user and current_user.get('tier') == 'admin'
+    
+    if not is_admin:
+        st.error("🔒 **Admin Access Required**")
+        st.markdown("""
+        Batch Lab is restricted to admin users only. This helps prevent unauthorized large batch jobs 
+        that could consume significant GPU resources.
+        
+        **If you need batch processing access:**
+        - Contact the administrator at **cavemanlabs@outlook.com**
+        - Explain your use case and batch processing needs
+        - Admin access will be granted on a case-by-case basis
+        """)
+        st.info("💡 **Premium users** can still access all other features including Model Training, Predictions, AI Agents, and Options Lab.")
         st.stop()
     
     from utils.batch_jobs_db import BatchJobRepository, init_database
     init_database()
     
-    is_admin = current_user and current_user.get('tier') == 'admin'
-    batch_options = ["📝 Create Batch", "⚡ Quick Export", "📊 Queue Monitor", "📋 View Reports"]
+    batch_options = ["📝 Create Batch", "⚡ Quick Export", "📊 Queue Monitor", "📋 View Reports", "🗓️ Scheduled Batches"]
     if 'batch_subtab' not in st.session_state:
         st.session_state.batch_subtab = batch_options[0]
     if st.session_state.batch_subtab == "🗓️ Scheduler":
@@ -6745,70 +6754,12 @@ elif st.session_state.active_tab == "📦 Batch Lab":
         
         st.markdown("---")
         
-        scheduled_batches = BatchJobRepository.get_all_batches(status='scheduled', limit=20)
-        if scheduled_batches:
-            st.markdown("### 📅 Scheduled Jobs")
-            st.caption("These batches are waiting for their scheduled time to start processing.")
-            
-            for batch in scheduled_batches:
-                scheduled_time = batch.get('scheduled_at', 'Unknown')
-                if scheduled_time and scheduled_time != 'Unknown':
-                    try:
-                        from datetime import datetime as dt
-                        sched_dt = dt.fromisoformat(scheduled_time.replace('Z', '+00:00')) if isinstance(scheduled_time, str) else scheduled_time
-                        time_display = sched_dt.strftime("%Y-%m-%d %H:%M") if hasattr(sched_dt, 'strftime') else str(scheduled_time)
-                    except:
-                        time_display = str(scheduled_time)
-                else:
-                    time_display = "Unknown"
-                
-                with st.expander(f"📅 **{batch['name']}** - Scheduled for {time_display}", expanded=False):
-                    col_info, col_actions = st.columns([3, 1])
-                    
-                    with col_info:
-                        st.markdown(f"**Batch ID:** `{batch['id']}`")
-                        st.markdown(f"**Created:** {batch['created_at']}")
-                        st.markdown(f"**Scheduled Time:** {time_display}")
-                        
-                        items = BatchJobRepository.get_batch_items(batch['id'])
-                        if items:
-                            tickers = [item['symbol'] for item in items]
-                            task_types = list(set(item['task_type'] for item in items))
-                            task_display_map = {'lstm_prediction': '🧠 LSTM', 'technical_analysis': '📊 Tech', 'agent_analysis': '🤖 AI', 'agent_quick': '⚡ Quick AI', 'agent_debate': '🎭 Debate'}
-                            task_displays = [task_display_map.get(t, t) for t in task_types]
-                            
-                            st.markdown(f"**Tickers ({len(tickers)}):** {', '.join(tickers[:10])}" + ("..." if len(tickers) > 10 else ""))
-                            st.markdown(f"**Analysis Types:** {', '.join(task_displays)}")
-                        
-                        if batch.get('config_json'):
-                            try:
-                                import json
-                                config = json.loads(batch['config_json']) if isinstance(batch['config_json'], str) else batch['config_json']
-                                if config:
-                                    st.markdown("**Config:**")
-                                    st.json(config)
-                            except:
-                                pass
-                    
-                    with col_actions:
-                        if st.button("❌ Cancel", key=f"cancel_sched_{batch['id']}", use_container_width=True):
-                            BatchJobRepository.cancel_batch(batch['id'])
-                            st.success(f"Cancelled scheduled batch: {batch['name']}")
-                            st.rerun()
-                        
-                        if st.button("🗑️ Delete", key=f"delete_sched_{batch['id']}", use_container_width=True, type="secondary"):
-                            BatchJobRepository.delete_batch(batch['id'])
-                            st.success(f"Deleted scheduled batch: {batch['name']}")
-                            st.rerun()
-            
-            st.markdown("---")
-        
         batches = BatchJobRepository.get_all_batches(limit=20)
         batches = [b for b in batches if b['status'] != 'scheduled']
         
-        if not batches and not scheduled_batches:
+        if not batches:
             st.info("No batch jobs found. Create one in the 'Create Batch' tab!")
-        elif batches:
+        else:
             for batch in batches:
                 status = batch['status']
                 status_emoji = {
@@ -7002,6 +6953,172 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                     st.error(f"Error parsing report: {e}")
                                 
                                 st.markdown("---")
+    
+    elif st.session_state.batch_subtab == "🗓️ Scheduled Batches":
+        st.subheader("🗓️ Scheduled Batches Calendar")
+        st.caption("View and manage all scheduled batch jobs in a calendar format.")
+        
+        from datetime import datetime as dt, timedelta
+        import plotly.express as px
+        import pandas as pd
+        
+        col_refresh, col_info = st.columns([1, 3])
+        with col_refresh:
+            if st.button("🔄 Refresh", key="refresh_scheduled", use_container_width=True):
+                st.rerun()
+        with col_info:
+            scheduled_count = len(BatchJobRepository.get_all_batches(status='scheduled', limit=100))
+            st.metric("Total Scheduled", scheduled_count)
+        
+        st.markdown("---")
+        
+        scheduled_batches = BatchJobRepository.get_all_batches(status='scheduled', limit=50)
+        
+        if not scheduled_batches:
+            st.info("📅 No scheduled batches found. Create a batch with a scheduled time in the 'Create Batch' tab!")
+        else:
+            timeline_data = []
+            for batch in scheduled_batches:
+                scheduled_time = batch.get('scheduled_at')
+                if scheduled_time:
+                    try:
+                        if isinstance(scheduled_time, str):
+                            sched_dt = dt.fromisoformat(scheduled_time.replace('Z', '+00:00').replace('+00:00', ''))
+                        else:
+                            sched_dt = scheduled_time
+                        
+                        items = BatchJobRepository.get_batch_items(batch['id'])
+                        tickers = [item['symbol'] for item in items] if items else []
+                        task_types = list(set(item['task_type'] for item in items)) if items else []
+                        
+                        timeline_data.append({
+                            'Batch': batch['name'],
+                            'Start': sched_dt,
+                            'End': sched_dt + timedelta(hours=2),
+                            'ID': batch['id'],
+                            'Tickers': len(tickers),
+                            'Tasks': len(task_types),
+                            'Details': f"{len(tickers)} tickers, {len(items)} jobs"
+                        })
+                    except Exception as e:
+                        pass
+            
+            if timeline_data:
+                st.markdown("### 📊 Timeline View")
+                df_timeline = pd.DataFrame(timeline_data)
+                
+                fig = px.timeline(
+                    df_timeline, 
+                    x_start="Start", 
+                    x_end="End", 
+                    y="Batch",
+                    color="Tickers",
+                    hover_data=["ID", "Details"],
+                    title="Scheduled Batches Timeline"
+                )
+                fig.update_layout(
+                    height=max(300, len(timeline_data) * 50),
+                    xaxis_title="Scheduled Time",
+                    yaxis_title="Batch Name",
+                    showlegend=True
+                )
+                fig.update_yaxes(autorange="reversed")
+                st.plotly_chart(fig, use_container_width=True)
+            
+            st.markdown("---")
+            st.markdown("### 📋 Scheduled Batch Details")
+            
+            batches_by_date = {}
+            for batch in scheduled_batches:
+                scheduled_time = batch.get('scheduled_at')
+                if scheduled_time:
+                    try:
+                        if isinstance(scheduled_time, str):
+                            sched_dt = dt.fromisoformat(scheduled_time.replace('Z', '+00:00').replace('+00:00', ''))
+                        else:
+                            sched_dt = scheduled_time
+                        date_key = sched_dt.strftime("%Y-%m-%d")
+                        if date_key not in batches_by_date:
+                            batches_by_date[date_key] = []
+                        batches_by_date[date_key].append((batch, sched_dt))
+                    except:
+                        pass
+            
+            for date_key in sorted(batches_by_date.keys()):
+                try:
+                    display_date = dt.strptime(date_key, "%Y-%m-%d").strftime("%A, %B %d, %Y")
+                except:
+                    display_date = date_key
+                
+                st.markdown(f"#### 📅 {display_date}")
+                
+                for batch, sched_dt in sorted(batches_by_date[date_key], key=lambda x: x[1]):
+                    time_display = sched_dt.strftime("%H:%M")
+                    
+                    with st.expander(f"⏰ **{time_display}** - {batch['name']}", expanded=False):
+                        col_details, col_edit, col_actions = st.columns([2, 1, 1])
+                        
+                        with col_details:
+                            st.markdown(f"**Batch ID:** `{batch['id']}`")
+                            st.markdown(f"**Created:** {batch['created_at']}")
+                            st.markdown(f"**Scheduled:** {sched_dt.strftime('%Y-%m-%d %H:%M')}")
+                            
+                            items = BatchJobRepository.get_batch_items(batch['id'])
+                            if items:
+                                tickers = [item['symbol'] for item in items]
+                                task_types = list(set(item['task_type'] for item in items))
+                                task_display_map = {
+                                    'lstm_prediction': '🧠 LSTM', 
+                                    'technical_analysis': '📊 Tech', 
+                                    'agent_analysis': '🤖 AI', 
+                                    'agent_quick': '⚡ Quick AI', 
+                                    'agent_debate': '🎭 Debate'
+                                }
+                                task_displays = [task_display_map.get(t, t) for t in task_types]
+                                
+                                st.markdown(f"**Tickers ({len(tickers)}):** {', '.join(tickers[:15])}" + ("..." if len(tickers) > 15 else ""))
+                                st.markdown(f"**Analysis Types:** {', '.join(task_displays)}")
+                                st.markdown(f"**Total Jobs:** {len(items)}")
+                        
+                        with col_edit:
+                            st.markdown("**Reschedule:**")
+                            new_date = st.date_input(
+                                "Date",
+                                value=sched_dt.date(),
+                                key=f"resched_date_{batch['id']}",
+                                label_visibility="collapsed"
+                            )
+                            new_time = st.time_input(
+                                "Time",
+                                value=sched_dt.time(),
+                                key=f"resched_time_{batch['id']}",
+                                label_visibility="collapsed"
+                            )
+                            
+                            if st.button("💾 Save", key=f"save_resched_{batch['id']}", use_container_width=True):
+                                new_datetime = dt.combine(new_date, new_time)
+                                if BatchJobRepository.update_scheduled_time(batch['id'], new_datetime):
+                                    st.success("Rescheduled!")
+                                    st.rerun()
+                                else:
+                                    st.error("Failed to reschedule")
+                        
+                        with col_actions:
+                            st.markdown("**Actions:**")
+                            if st.button("❌ Cancel", key=f"cancel_sched_{batch['id']}", use_container_width=True):
+                                BatchJobRepository.cancel_batch(batch['id'])
+                                st.success(f"Cancelled: {batch['name']}")
+                                st.rerun()
+                            
+                            if st.button("🗑️ Delete", key=f"delete_sched_{batch['id']}", use_container_width=True, type="secondary"):
+                                BatchJobRepository.delete_batch(batch['id'])
+                                st.success(f"Deleted: {batch['name']}")
+                                st.rerun()
+                            
+                            if st.button("▶️ Run Now", key=f"run_now_{batch['id']}", use_container_width=True, type="primary"):
+                                BatchJobRepository.activate_scheduled_batch(batch['id'])
+                                st.success(f"Queued for immediate processing!")
+                                st.rerun()
 
 elif st.session_state.active_tab == "📄 Full Report":
     st.header("📄 Full Report - Stock Analysis Summary")
