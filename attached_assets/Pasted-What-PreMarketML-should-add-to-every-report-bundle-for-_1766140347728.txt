@@ -1,0 +1,105 @@
+What PreMarketML should add to every report bundle (for Alpha Insight UI)
+1) Historical price series (required for the LSTM chart)
+
+Add a price_history object (OHLCV) with enough data to render charts + compute indicators.
+
+Minimum viable (recommended):
+
+last 90 trading days daily candles (or at least last 60 + last 30 visible)
+
+include date + close at minimum (OHLCV preferred)
+
+"price_history": {
+  "source": "kaggle:<dataset_name_or_id>",
+  "timezone": "America/New_York",
+  "interval": "1d",
+  "currency": "USD",
+  "asof": "2025-12-15",
+  "candles": [
+    { "t": "2025-11-03", "o": 175.1, "h": 178.2, "l": 173.9, "c": 176.3, "v": 51234567 },
+    ...
+  ]
+}
+
+
+Why: Alpha Insight can draw “last 30 closes” and overlay predictions without calling any external endpoint.
+
+2) LSTM metadata needed to plot + label correctly (you already have most of this)
+
+Put everything under a single stable key like lstm.
+
+"lstm": {
+  "model_id": "remote_AAPL_lstm_...",
+  "lookback_days": 60,
+  "forecast_days": 5,
+  "trained_on_points": 11343,
+  "current_price": 278.28,
+  "predictions": [253.49, 251.38, 249.18, 245.84, 242.44],
+  "metrics": { "mae": 0.0257, "mse": 0.00136 },
+  "training": { "epochs": 14, "loss": 0.00000462, "train_time_s": 53.88 }
+}
+
+
+Important: clarify whether mae is absolute dollars or normalized/scaled. If it’s scaled, also include:
+
+scaler: { "type": "minmax" | "standard", "min": ..., "max": ... }
+or include mae_usd.
+
+3) Indicator-ready series (optional but a big “visual win”)
+
+Since you already compute RSI/MACD/SMA etc, either:
+
+include the inputs so Alpha Insight can compute, or
+
+include the outputs as timeseries so Alpha Insight can render mini indicator charts.
+
+Recommended: include the computed indicator values as a short timeseries aligned to price_history.candles.
+
+"indicators_series": {
+  "rsi14": [{ "t": "2025-12-10", "v": 57.6 }, ...],
+  "sma20": [{ "t": "2025-12-10", "v": 276.3 }, ...],
+  "sma50": [{ "t": "2025-12-10", "v": 267.9 }, ...],
+  "macd": [{ "t": "2025-12-10", "v": 3.29 }, ...],
+  "macd_signal": [{ "t": "2025-12-10", "v": 4.05 }, ...]
+}
+
+
+This lets you show:
+
+price chart with SMA overlays
+
+a tiny RSI panel
+
+MACD histogram later (even if you don’t do it now)
+
+4) Debate “agent list” (so UI can render clean tabs reliably)
+
+Normalize the debate outputs to a consistent structure:
+
+"debate": {
+  "agents": [
+    { "id": "fundamentals", "role": "Fundamentals Analyst", "confidence": 45, "summary": "...", "analysis_md": "..." },
+    { "id": "technical", "role": "Technical Analyst", "confidence": 70, "summary": "...", "analysis_md": "..." },
+    { "id": "news", "role": "News Analyst", "confidence": 65, "summary": "...", "analysis_md": "..." },
+    { "id": "sentiment", "role": "Sentiment Analyst", "confidence": 73, "summary": "...", "analysis_md": "..." },
+    { "id": "bull", "role": "Bull Researcher", "confidence": 75, "analysis_md": "..." },
+    { "id": "bear", "role": "Bear Researcher", "confidence": 62, "analysis_md": "..." },
+    { "id": "trader", "role": "Trader", "confidence": 65, "trade_plan": { "entry": 275, "stop": 268, "target": 300, "size_pct": 3 }, "analysis_md": "..." },
+    { "id": "risk", "role": "Risk Manager", "confidence": 30, "approved": false, "analysis_md": "..." }
+  ]
+}
+
+
+Alpha Insight can then create dropdowns/tabs per agent without hunting nested keys.
+
+Answer to your Kaggle question
+
+Yes — send the Kaggle-derived data in the bundle as a slice, not the whole dataset.
+
+Best practice:
+
+include only the rows used for this ticker + interval + date range
+
+add source attribution + asof + dataset_id for reproducibility
+
+keep it < ~200KB per report (90 candles is tiny)

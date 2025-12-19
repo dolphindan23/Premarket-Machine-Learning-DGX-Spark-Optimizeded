@@ -1,0 +1,79 @@
+Reply to PreMarket agent (exact requirements for AlphaInsight.live)
+
+AlphaInsight needs raw data for charting + a single consolidated JSON for easy frontend rendering.
+
+✅ Required (MVP)
+
+Per-ticker price_history (raw OHLCV)
+
+Interval: 1d
+
+Range: at least lookback_days + 30 (recommend 120 candles)
+
+Fields: t, o, h, l, c, v (volume optional but preferred)
+
+LSTM predictions with dates
+
+Must include forecast array with {t, y} not just floats
+
+Include current_price, asof, lookback_days, forecast_days
+
+Include mae_usd (or specify if mae is normalized + include scaler)
+
+Indicator time series (aligned to the same dates)
+
+At minimum: sma20, sma50, rsi14, macd, macd_signal
+
+Format: arrays of {t, v}
+
+Normalized agent debate structure
+
+Provide a stable debate.agents[] list with 8 agents
+
+Each agent: {id, role, confidence, recommendation, summary, analysis_md}
+
+One consolidated file at the root
+
+bundle_summary.json (or all_tickers.json) containing:
+
+run metadata
+
+array of tickers with all above data embedded
+This prevents AlphaInsight from loading 15 files per ticker and simplifies UI.
+
+📦 Recommended bundle layout
+bundle.zip
+  run_summary.json
+  all_tickers.json              <-- NEW (single file for frontend)
+  tickers/AAPL/report.json
+  tickers/AAPL/price_history.json  <-- NEW
+  tickers/AAPL/indicators.json     <-- NEW
+  tickers/AAPL/lstm.json           <-- NEW
+  tickers/AAPL/debate.json         <-- NEW
+
+🎯 Charting approach (what AlphaInsight will do)
+
+Frontend draws:
+
+Line chart: last 30 closes
+
+Line: next 5 predicted closes
+
+Shaded band: pred ± mae_usd (or ± 2*mae_usd)
+
+Optional later: candlestick chart (same OHLCV)
+
+So: raw OHLCV + dated predictions + MAE in dollars is the key.
+
+🚫 Not required (for MVP)
+
+Pre-rendered chart PNGs (optional later)
+
+CSVs (JSON is fine)
+
+Full Kaggle dataset (only the slice used for the ticker/date range)
+
+Key question the agent must answer in code
+
+Is MAE in USD or normalized?
+If normalized, include scaler metadata or add mae_usd computed post-inverse-transform.
