@@ -6287,9 +6287,9 @@ elif st.session_state.active_tab == "📦 Batch Lab":
             with step5_col2:
                 schedule_date = st.date_input(
                     "Date",
-                    value=dt_date.today() + dt_timedelta(days=1),
+                    value=dt_date.today(),
                     min_value=dt_date.today(),
-                    help="Select the run date",
+                    help="Select the run date (today or later)",
                     key="schedule_date_input"
                 )
             
