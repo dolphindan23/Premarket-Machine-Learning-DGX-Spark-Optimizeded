@@ -38,6 +38,8 @@ def _is_admin_email(email: str) -> bool:
 
 def get_db_connection():
     """Get a database connection."""
+    if LOCAL_MODE:
+        return None
     if not DATABASE_URL:
         return None
     try:

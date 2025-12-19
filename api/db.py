@@ -1,6 +1,8 @@
 """
 API Database Module - PostgreSQL tables for API service.
 Handles api_tokens, credit_ledger, and api_jobs tables.
+
+LOCAL MODE: Database operations are skipped for local installations.
 """
 
 import os
@@ -11,6 +13,8 @@ from datetime import datetime, timedelta
 from typing import Optional, Dict, Any, List
 from contextlib import contextmanager
 from enum import Enum
+
+LOCAL_MODE = True
 
 try:
     import psycopg2
@@ -92,6 +96,8 @@ def normalize_direction(direction: str) -> str:
 
 def get_db_connection():
     """Get a PostgreSQL database connection."""
+    if LOCAL_MODE:
+        return None
     if not DATABASE_URL:
         return None
     if not psycopg2:
