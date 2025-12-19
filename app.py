@@ -1,4 +1,5 @@
 import os
+import json
 from dotenv import load_dotenv
 load_dotenv()
 
@@ -2863,7 +2864,8 @@ elif st.session_state.active_tab == "🎯 Predictions":
                 "Last 30 Days",
                 "Last 60 Days",
                 "Last 100 Days",
-                "Last 200 Days"
+                "Last 200 Days",
+                "Custom..."
             ]
             if 'prediction_data_range' in st.session_state and st.session_state.prediction_data_range not in valid_data_ranges:
                 st.session_state.prediction_data_range = "Last 200 Days"
@@ -2873,7 +2875,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                     "📅 Data Range",
                     valid_data_ranges,
                     index=5,
-                    help="Select how much historical data to use (max 200 days for optimal predictions). Less data = faster predictions.",
+                    help="Select how much historical data to use. Use 'Custom...' for ranges beyond 200 days.",
                     key='prediction_data_range'
                 )
                 
@@ -2885,7 +2887,28 @@ elif st.session_state.active_tab == "🎯 Predictions":
                     "Last 100 Days": 100,
                     "Last 200 Days": 200
                 }
-                num_days = range_mapping[data_range]
+                
+                custom_days_insufficient = False
+                if data_range == "Custom...":
+                    custom_days = st.number_input(
+                        "Enter custom number of days",
+                        min_value=30,
+                        max_value=5000,
+                        value=st.session_state.get('custom_prediction_days', 365),
+                        step=30,
+                        help="Enter the number of historical days to use for prediction",
+                        key='custom_prediction_days'
+                    )
+                    num_days = custom_days
+                    
+                    available_days = len(df)
+                    if num_days > available_days:
+                        st.error(f"⚠️ **Insufficient Data:** Your dataset only has {available_days} days. You selected {num_days} days.")
+                        st.info(f"📋 **Note:** To use {num_days} days, your dataset must have at least {num_days} days of historical data. Either reduce the custom days or load a larger dataset.")
+                        custom_days_insufficient = True
+                else:
+                    num_days = range_mapping[data_range]
+                
                 df_filtered = df.tail(num_days).copy()
                 
                 st.caption(f"Using {len(df_filtered)} days of data")
@@ -2946,8 +2969,10 @@ elif st.session_state.active_tab == "🎯 Predictions":
             </div>
             """, unsafe_allow_html=True)
             
-            if st.button("🔮 Generate Predictions", type="primary", width='stretch', key='generate_predictions_btn'):
-                if 'trained_model' not in st.session_state:
+            if st.button("🔮 Generate Predictions", type="primary", use_container_width=True, key='generate_predictions_btn', disabled=custom_days_insufficient):
+                if custom_days_insufficient:
+                    st.error("❌ Cannot generate predictions - insufficient data for the selected custom range.")
+                elif 'trained_model' not in st.session_state:
                     st.error("❌ No trained model available. Please train a model first in the Train Model tab.")
                 else:
                     lookback = st.session_state.get('model_config', {}).get('lookback', 60)
@@ -5271,6 +5296,166 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                 )
             
             st.caption("💡 **Tip:** The exported file includes a 'Prediction Influence' section that documents whether ML predictions were used.")
+            
+            st.markdown("---")
+            st.markdown("### 📦 Bundle Export (Alpha Insight Compatible)")
+            st.caption("Create a ZIP bundle with full analysis report for Alpha Insight import")
+            
+            import zipfile
+            from pathlib import Path
+            from datetime import datetime as dt_bundle
+            from utils.bundle_summary_generator import generate_ticker_summary
+            
+            bundle_col1, bundle_col2 = st.columns([2, 1])
+            
+            with bundle_col1:
+                bundle_name = st.text_input(
+                    "Bundle Name",
+                    value=f"ai_analysis_{result.symbol}",
+                    help="Name for the exported bundle file",
+                    key="ai_agents_bundle_name"
+                )
+            
+            with bundle_col2:
+                include_predictions = st.checkbox(
+                    "Include Prediction Data",
+                    value=predictions_used,
+                    disabled=not predictions_used,
+                    help="Include LSTM prediction data if available for this ticker",
+                    key="ai_agents_include_predictions"
+                )
+            
+            if st.button("📦 Create Bundle ZIP", type="secondary", use_container_width=True, key="ai_agents_bundle_btn"):
+                with st.spinner("Generating bundle..."):
+                    try:
+                        bundle_dir = Path("bundles")
+                        bundle_dir.mkdir(parents=True, exist_ok=True)
+                        run_key = dt_bundle.now().strftime("%Y%m%d_%H%M%S")
+                        bundle_filename = f"{bundle_name.strip().replace(' ', '_')}_{run_key}.zip"
+                        bundle_path = bundle_dir / bundle_filename
+                        
+                        analyses = {}
+                        
+                        agent_data = {
+                            "symbol": result.symbol,
+                            "timestamp": result.timestamp.isoformat() if hasattr(result.timestamp, 'isoformat') else str(result.timestamp),
+                            "final_decision": result.final_decision.to_dict() if hasattr(result.final_decision, 'to_dict') else None,
+                            "analyst_reports": [
+                                {
+                                    "agent_name": r.agent_name,
+                                    "recommendation": r.recommendation,
+                                    "confidence": r.confidence,
+                                    "analysis": r.analysis,
+                                    "key_points": r.key_points
+                                } for r in result.analyst_reports
+                            ],
+                            "bull_reports": [
+                                {"round": i+1, "confidence": r.confidence, "analysis": r.analysis}
+                                for i, r in enumerate(result.bull_reports)
+                            ],
+                            "bear_reports": [
+                                {"round": i+1, "confidence": r.confidence, "analysis": r.analysis}
+                                for i, r in enumerate(result.bear_reports)
+                            ],
+                            "trader_analysis": result.trader_report.analysis if result.trader_report else None,
+                            "risk_approved": result.risk_report.metrics.get('approved', False) if result.risk_report else None,
+                            "risk_analysis": result.risk_report.analysis if result.risk_report else None,
+                            "total_latency_ms": result.total_latency_ms if hasattr(result, 'total_latency_ms') else None
+                        }
+                        
+                        summary_text = []
+                        if result.final_decision:
+                            fd = result.final_decision
+                            action = fd.action if hasattr(fd, 'action') else 'UNKNOWN'
+                            conf = fd.confidence if hasattr(fd, 'confidence') else 0
+                            summary_text.append(f"Recommendation: {action} (Confidence: {conf:.0%})")
+                            if hasattr(fd, 'rationale') and fd.rationale:
+                                summary_text.append(f"Rationale: {fd.rationale}")
+                        agent_data["summary"] = " | ".join(summary_text) if summary_text else "Analysis complete"
+                        
+                        analyses["agent_analysis"] = agent_data
+                        
+                        if include_predictions and predictions_used and context:
+                            mi_data = context.model_insights.data
+                            analyses["lstm_prediction"] = {
+                                "current_price": mi_data.get('current_price'),
+                                "predictions": mi_data.get('predictions', []),
+                                "direction": "bullish" if mi_data.get('predicted_price', 0) > mi_data.get('current_price', 0) else "bearish",
+                                "price_change_pct": mi_data.get('price_change_pct'),
+                                "model_type": mi_data.get('model_type', 'LSTM'),
+                                "confidence": mi_data.get('confidence')
+                            }
+                        
+                        summary_data = generate_ticker_summary(result.symbol, analyses)
+                        
+                        with zipfile.ZipFile(bundle_path, 'w', zipfile.ZIP_DEFLATED) as zf:
+                            manifest = {
+                                "bundle_version": "1.0",
+                                "schema_version": 1,
+                                "schedule_name": bundle_name.strip().replace(' ', '_'),
+                                "run_key": run_key,
+                                "source": "ai_agents_tab",
+                                "generated_at": dt_bundle.now().isoformat() + "Z",
+                                "generator": "PreMarketML AI Agents Export",
+                                "tickers": [result.symbol],
+                                "task_types": list(analyses.keys()),
+                                "contents": {
+                                    "ticker_count": 1,
+                                    "includes_predictions": include_predictions and predictions_used
+                                }
+                            }
+                            zf.writestr("manifest.json", json.dumps(manifest, indent=2, default=str))
+                            
+                            run_summary = {
+                                "schedule_name": bundle_name.strip().replace(' ', '_'),
+                                "run_key": run_key,
+                                "source": "ai_agents_tab",
+                                "total_tickers": 1,
+                                "task_types": list(analyses.keys()),
+                                "generated_at": dt_bundle.now().isoformat() + "Z"
+                            }
+                            zf.writestr("run_summary.json", json.dumps(run_summary, indent=2, default=str))
+                            
+                            report_data = {
+                                "ticker": result.symbol,
+                                "status": "completed",
+                                "generated_at": dt_bundle.now().isoformat(),
+                                "summary": summary_data.get("summary", f"Analysis complete for {result.symbol}"),
+                                "overall_stance": summary_data.get("overall_stance", "neutral"),
+                                "confidence": summary_data.get("confidence", 0.5),
+                                "key_factors": summary_data.get("key_factors", []),
+                                "risk_level": summary_data.get("risk_level", "medium"),
+                                "analyses": analyses
+                            }
+                            zf.writestr(f"{result.symbol}/report.json", json.dumps(report_data, indent=2, default=str))
+                        
+                        st.session_state['ai_agents_bundle_path'] = str(bundle_path)
+                        st.success(f"Bundle created: {bundle_filename}")
+                        st.rerun()
+                        
+                    except Exception as e:
+                        st.error(f"Error creating bundle: {e}")
+            
+            if 'ai_agents_bundle_path' in st.session_state:
+                bundle_path = st.session_state['ai_agents_bundle_path']
+                if os.path.exists(bundle_path):
+                    with open(bundle_path, 'rb') as f:
+                        bundle_data = f.read()
+                    
+                    st.download_button(
+                        label="📥 Download Bundle ZIP",
+                        data=bundle_data,
+                        file_name=os.path.basename(bundle_path),
+                        mime="application/zip",
+                        use_container_width=True,
+                        key="ai_agents_bundle_download"
+                    )
+                    
+                    st.caption(f"Bundle size: {len(bundle_data) / 1024:.1f} KB")
+                    
+                    if st.button("🗑️ Clear Bundle", key="ai_agents_bundle_clear"):
+                        del st.session_state['ai_agents_bundle_path']
+                        st.rerun()
     
     elif st.session_state.agents_subtab == "🔧 LLM Settings":
         st.subheader("🔧 LLM Backend Configuration")
