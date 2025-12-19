@@ -213,7 +213,7 @@ class ReportPublisher:
             return None
     
     def generate_lstm_json(self, ticker_dir: Path, result_data: Dict[str, Any], as_of: datetime = None) -> Optional[str]:
-        """Generate lstm.json for AlphaInsight frontend."""
+        """Generate lstm.json for AlphaInsight frontend with full model metadata."""
         try:
             predictions = result_data.get('predictions', [])
             if not predictions:
@@ -241,23 +241,67 @@ class ReportPublisher:
                     'y': round(float(pred), 2)
                 })
             
-            mae_usd = None
-            if 'remote_metrics' in result_data:
-                mae_usd = result_data['remote_metrics'].get('mae')
-            elif 'training_loss' in result_data:
-                mae_usd = result_data.get('training_loss')
+            remote_metrics = result_data.get('remote_metrics', {})
+            mae_raw = remote_metrics.get('mae') or result_data.get('training_loss')
+            mse_raw = remote_metrics.get('mse')
+            
+            metrics = {}
+            if mae_raw is not None:
+                metrics['mae'] = round(float(mae_raw), 6)
+            if mse_raw is not None:
+                metrics['mse'] = round(float(mse_raw), 8)
+            
+            training = {}
+            epochs = remote_metrics.get('epochs') or result_data.get('epochs')
+            if epochs is not None:
+                training['epochs'] = int(epochs)
+            final_loss = remote_metrics.get('final_loss') or remote_metrics.get('loss')
+            if final_loss is not None:
+                training['loss'] = round(float(final_loss), 10)
+            train_time = remote_metrics.get('train_time_s') or result_data.get('training_time_seconds')
+            if train_time is not None:
+                training['train_time_s'] = round(float(train_time), 2)
+            
+            scaler_info = result_data.get('scaler') or remote_metrics.get('scaler')
+            scaler = None
+            if scaler_info:
+                scaler = {
+                    'type': scaler_info.get('type', 'minmax'),
+                    'min': scaler_info.get('min'),
+                    'max': scaler_info.get('max')
+                }
+            
+            model_id = result_data.get('model_id') or remote_metrics.get('model_id')
+            if not model_id:
+                symbol = result_data.get('symbol', 'UNKNOWN').upper()
+                model_type = result_data.get('model_type', 'lstm')
+                model_id = f"{model_type}_{symbol}_{base_date.strftime('%Y%m%d')}"
+            
+            trained_on_points = (
+                remote_metrics.get('trained_on_points') or
+                remote_metrics.get('training_samples') or
+                result_data.get('training_samples')
+            )
             
             output = {
                 'ticker': result_data.get('symbol', '').upper(),
-                'forecast': forecast,
-                'current_price': round(float(current_price), 2) if current_price else None,
-                'mae_usd': round(float(mae_usd), 4) if mae_usd else None,
-                'asof': timestamp[:10] if timestamp else base_date.strftime('%Y-%m-%d'),
+                'model_id': model_id,
                 'lookback_days': result_data.get('lookback_days'),
                 'forecast_days': forecast_days,
+                'trained_on_points': int(trained_on_points) if trained_on_points else None,
+                'current_price': round(float(current_price), 2) if current_price else None,
+                'predictions': [round(float(p), 2) for p in predictions],
+                'forecast': forecast,
+                'metrics': metrics if metrics else None,
+                'training': training if training else None,
+                'scaler': scaler,
+                'mae_usd': round(float(mae_raw), 4) if mae_raw else None,
+                'asof': timestamp[:10] if timestamp else base_date.strftime('%Y-%m-%d'),
                 'model_type': result_data.get('model_type', 'lstm'),
                 'generated_at': datetime.utcnow().isoformat() + 'Z'
             }
+            
+            output = {k: v for k, v in output.items() if v is not None}
             
             path = ticker_dir / "lstm.json"
             with open(path, 'w') as f:
@@ -269,65 +313,121 @@ class ReportPublisher:
             return None
     
     def generate_debate_json(self, ticker_dir: Path, result_data: Dict[str, Any]) -> Optional[str]:
-        """Generate debate.json for AlphaInsight frontend with normalized 8-agent structure."""
+        """Generate debate.json for AlphaInsight frontend with normalized 8-agent structure.
+        
+        Agent structure per spec:
+        - fundamentals, technical, news, sentiment analysts
+        - bull, bear researchers
+        - trader (with trade_plan)
+        - risk (with approved boolean)
+        """
         try:
             agent_result = result_data.get('result', {})
             if not agent_result:
                 return None
             
             agents = []
-            agent_id = 1
+            
+            role_id_map = {
+                'fundamentals analyst': 'fundamentals',
+                'fundamental analyst': 'fundamentals',
+                'technical analyst': 'technical',
+                'news analyst': 'news',
+                'sentiment analyst': 'sentiment',
+                'bull analyst': 'bull',
+                'bull researcher': 'bull',
+                'bear analyst': 'bear',
+                'bear researcher': 'bear',
+                'trader': 'trader',
+                'risk manager': 'risk',
+                'risk analyst': 'risk'
+            }
+            
+            def normalize_role_id(role_name: str) -> str:
+                """Map role name to standard ID."""
+                return role_id_map.get(role_name.lower(), role_name.lower().replace(' ', '_'))
             
             analyst_reports = agent_result.get('analyst_reports', [])
             for report in analyst_reports:
                 if isinstance(report, dict):
-                    agents.append({
-                        'id': agent_id,
-                        'role': report.get('agent_name', f'Analyst {agent_id}'),
+                    role = report.get('agent_name', 'Analyst')
+                    agent_entry = {
+                        'id': normalize_role_id(role),
+                        'role': role,
                         'confidence': report.get('confidence', 0.5),
                         'recommendation': report.get('recommendation', 'HOLD'),
-                        'summary': report.get('summary', '')[:200] if report.get('summary') else '',
+                        'summary': (report.get('summary', '') or '')[:200],
                         'analysis_md': report.get('detailed_analysis', '') or report.get('analysis', '')
-                    })
-                    agent_id += 1
+                    }
+                    agents.append(agent_entry)
             
             for report in agent_result.get('bull_reports', []):
                 if isinstance(report, dict):
                     key_points = report.get('key_points', [])
-                    summary = key_points[0][:200] if key_points else report.get('summary', '')[:200]
+                    summary = key_points[0][:200] if key_points else (report.get('summary', '') or '')[:200]
                     agents.append({
-                        'id': agent_id,
-                        'role': 'Bull Analyst',
+                        'id': 'bull',
+                        'role': 'Bull Researcher',
                         'confidence': report.get('confidence', 0.7),
                         'recommendation': 'BUY',
                         'summary': summary,
                         'analysis_md': '\n'.join(key_points) if key_points else ''
                     })
-                    agent_id += 1
             
             for report in agent_result.get('bear_reports', []):
                 if isinstance(report, dict):
                     key_points = report.get('key_points', [])
-                    summary = key_points[0][:200] if key_points else report.get('summary', '')[:200]
+                    summary = key_points[0][:200] if key_points else (report.get('summary', '') or '')[:200]
                     agents.append({
-                        'id': agent_id,
-                        'role': 'Bear Analyst',
+                        'id': 'bear',
+                        'role': 'Bear Researcher',
                         'confidence': report.get('confidence', 0.7),
                         'recommendation': 'SELL',
                         'summary': summary,
                         'analysis_md': '\n'.join(key_points) if key_points else ''
                     })
-                    agent_id += 1
+            
+            trader_report = agent_result.get('trader_report', {})
+            if isinstance(trader_report, dict) and trader_report:
+                trade_plan = trader_report.get('trade_plan', {})
+                if not trade_plan:
+                    trade_plan = {
+                        'entry': trader_report.get('entry_price'),
+                        'stop': trader_report.get('stop_loss'),
+                        'target': trader_report.get('target_price'),
+                        'size_pct': trader_report.get('position_size_pct', trader_report.get('size_pct'))
+                    }
+                    trade_plan = {k: v for k, v in trade_plan.items() if v is not None}
+                
+                trader_entry = {
+                    'id': 'trader',
+                    'role': 'Trader',
+                    'confidence': trader_report.get('confidence', 0.65),
+                    'recommendation': trader_report.get('action', 'HOLD').upper(),
+                    'summary': (trader_report.get('summary', '') or '')[:200],
+                    'analysis_md': trader_report.get('analysis', '') or trader_report.get('rationale', '')
+                }
+                if trade_plan:
+                    trader_entry['trade_plan'] = trade_plan
+                agents.append(trader_entry)
             
             final_decision = agent_result.get('final_decision', {})
             if isinstance(final_decision, dict) and final_decision.get('action'):
+                action = final_decision.get('action', 'HOLD').upper()
+                confidence = final_decision.get('confidence', 0.5)
+                
+                approved = final_decision.get('approved')
+                if approved is None:
+                    approved = action in ['BUY', 'SELL'] and confidence >= 0.5
+                
                 agents.append({
-                    'id': agent_id,
+                    'id': 'risk',
                     'role': 'Risk Manager',
-                    'confidence': final_decision.get('confidence', 0.5),
-                    'recommendation': final_decision.get('action', 'HOLD').upper(),
-                    'summary': final_decision.get('rationale', '')[:200] if final_decision.get('rationale') else '',
-                    'analysis_md': final_decision.get('risk_notes', '')
+                    'confidence': confidence,
+                    'recommendation': action,
+                    'approved': approved,
+                    'summary': (final_decision.get('rationale', '') or '')[:200],
+                    'analysis_md': final_decision.get('risk_notes', '') or final_decision.get('analysis', '')
                 })
             
             output = {
