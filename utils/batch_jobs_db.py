@@ -398,6 +398,18 @@ class BatchJobRepository:
             return cursor.rowcount > 0
     
     @staticmethod
+    def update_scheduled_time(batch_id: str, new_scheduled_at: datetime) -> bool:
+        """Update the scheduled time for a batch job."""
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                UPDATE batch_jobs SET scheduled_at = ?
+                WHERE id = ? AND status = 'scheduled'
+            """, (new_scheduled_at, batch_id))
+            conn.commit()
+            return cursor.rowcount > 0
+    
+    @staticmethod
     def cancel_batch(batch_id: str) -> bool:
         with get_connection() as conn:
             cursor = conn.cursor()
