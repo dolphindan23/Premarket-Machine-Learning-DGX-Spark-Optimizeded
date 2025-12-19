@@ -6529,6 +6529,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
         
         from datetime import datetime as dt_now
         from utils.export_bundle import ExportBundleGenerator, BUNDLES_BASE_DIR
+        from utils.bundle_summary_generator import generate_ticker_summary
         import zipfile
         import json
         from pathlib import Path
@@ -6683,10 +6684,31 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                                 "analyses": {}
                                             }
                                         
+                                        item_summary = item.get('summary')
+                                        if item_summary and task_type in ['agent_quick', 'agent_debate', 'agent_analysis']:
+                                            if isinstance(result, dict):
+                                                result['summary'] = item_summary
+                                            else:
+                                                result = {"result": result, "summary": item_summary}
+                                        
                                         ticker_results[ticker]["analyses"][task_type] = result
                                     
-                                    for ticker, report_data in ticker_results.items():
+                                    progress_bar = st.progress(0, text="Generating summaries...")
+                                    total_tickers = len(ticker_results)
+                                    
+                                    for idx, (ticker, report_data) in enumerate(ticker_results.items()):
+                                        progress_bar.progress((idx + 1) / total_tickers, text=f"Generating summary for {ticker}...")
+                                        
+                                        summary_data = generate_ticker_summary(ticker, report_data.get("analyses", {}))
+                                        report_data["summary"] = summary_data.get("summary", f"Analysis complete for {ticker}")
+                                        report_data["overall_stance"] = summary_data.get("overall_stance", "neutral")
+                                        report_data["confidence"] = summary_data.get("confidence", 0.5)
+                                        report_data["key_factors"] = summary_data.get("key_factors", [])
+                                        report_data["risk_level"] = summary_data.get("risk_level", "medium")
+                                        
                                         zf.writestr(f"{ticker}/report.json", json.dumps(report_data, indent=2, default=str))
+                                    
+                                    progress_bar.empty()
                                 
                                 st.session_state['bundle_export_path'] = str(bundle_path)
                                 st.success(f"✅ Bundle created: {bundle_filename}")
