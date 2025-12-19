@@ -931,7 +931,8 @@ async def download_report_artifact(
     """
     Download a report artifact file for a specific run/ticker.
     
-    Requires admin authentication.
+    Requires admin authentication. Resolves paths server-side from run_id
+    and validates paths stay within allowed base directory.
     
     Args:
         run_id: UUID of the report run
@@ -946,19 +947,34 @@ async def download_report_artifact(
     if not run:
         raise HTTPException(status_code=404, detail=f"Run '{run_id}' not found")
     
-    schedule_name = run.get('schedule_name')
-    run_key = run.get('run_key')
+    schedule_name = run.get('schedule_name', '')
+    run_key = run.get('run_key', '')
     
     from pathlib import Path
     
+    REPORTS_BASE_DIR = Path("reports").resolve()
+    
+    if type not in ("pdf", "html", "json"):
+        raise HTTPException(status_code=400, detail="Invalid file type. Must be pdf, html, or json")
+    
     ticker_upper = ticker.upper()
+    
+    if not ticker_upper or not schedule_name or not run_key:
+        raise HTTPException(status_code=400, detail="Invalid path components")
+    
     file_name = f"report.{type}"
-    file_path = Path("reports") / schedule_name / run_key / ticker_upper / file_name
+    file_path = (REPORTS_BASE_DIR / schedule_name / run_key / ticker_upper / file_name).resolve()
+    
+    try:
+        file_path.relative_to(REPORTS_BASE_DIR)
+    except ValueError:
+        logger.warning(f"Path traversal attempt blocked: {file_path} not under {REPORTS_BASE_DIR}")
+        raise HTTPException(status_code=403, detail="Access denied")
     
     if not file_path.exists():
         raise HTTPException(
             status_code=404,
-            detail=f"Report file not found: {file_path}. Run may not have been published yet."
+            detail="Report file not found. Run may not have been published yet."
         )
     
     media_types = {
@@ -968,12 +984,12 @@ async def download_report_artifact(
     }
     media_type = media_types.get(type, "application/octet-stream")
     
-    download_filename = f"{ticker_upper}_{schedule_name}_{run_key}_report.{type}"
+    safe_filename = f"{ticker_upper}_{schedule_name}_{run_key}_report.{type}".replace("/", "_").replace("\\", "_")
     
     return FileResponse(
         path=str(file_path),
         media_type=media_type,
-        filename=download_filename
+        filename=safe_filename
     )
 
 
@@ -1013,12 +1029,18 @@ async def publish_run(run_id: str, user: dict = Depends(get_current_user)):
     if not bundle_path:
         raise HTTPException(status_code=500, detail="Failed to publish run. Check server logs for details.")
     
+    tickers = run.get('tickers', [])
+    download_urls = {}
+    for ticker in tickers:
+        download_urls[ticker] = f"/admin/runs/{run_id}/download?ticker={ticker}&type=pdf"
+    
     return {
         "success": True,
         "run_id": run_id,
-        "bundle_path": bundle_path,
+        "hasBundle": True,
         "artifacts_published": completed_items,
-        "message": f"Run published to {bundle_path}"
+        "downloadUrls": download_urls,
+        "message": "Run published successfully"
     }
 
 
