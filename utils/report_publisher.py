@@ -160,8 +160,15 @@ class ReportPublisher:
             if not price_history:
                 return None
             
+            last_date = price_history[-1].get('t', '') if price_history else ''
+            
             output = {
                 'ticker': result_data.get('symbol', '').upper(),
+                'source': result_data.get('data_source', 'kaggle:premarketml'),
+                'timezone': 'America/New_York',
+                'interval': '1d',
+                'currency': 'USD',
+                'asof': last_date[:10] if last_date else datetime.utcnow().strftime('%Y-%m-%d'),
                 'candles': price_history,
                 'count': len(price_history),
                 'generated_at': datetime.utcnow().isoformat() + 'Z'
@@ -177,7 +184,10 @@ class ReportPublisher:
             return None
     
     def generate_indicators_json(self, ticker_dir: Path, result_data: Dict[str, Any]) -> Optional[str]:
-        """Generate indicators.json for AlphaInsight frontend."""
+        """Generate indicators.json for AlphaInsight frontend.
+        
+        Outputs indicators as {t, v} time series aligned with price_history.
+        """
         try:
             indicator_series = result_data.get('indicator_series', {})
             if not indicator_series:
@@ -185,9 +195,9 @@ class ReportPublisher:
             
             output = {
                 'ticker': result_data.get('symbol', '').upper(),
-                'sma_20': indicator_series.get('sma_20', []),
-                'sma_50': indicator_series.get('sma_50', []),
-                'rsi_14': indicator_series.get('rsi_14', []),
+                'rsi14': indicator_series.get('rsi_14', []),
+                'sma20': indicator_series.get('sma_20', []),
+                'sma50': indicator_series.get('sma_50', []),
                 'macd': indicator_series.get('macd', []),
                 'macd_signal': indicator_series.get('macd_signal', []),
                 'generated_at': datetime.utcnow().isoformat() + 'Z'
