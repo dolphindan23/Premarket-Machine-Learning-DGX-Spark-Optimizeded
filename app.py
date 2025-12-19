@@ -31,6 +31,164 @@ if 'cache_checked' not in st.session_state:
     if cache_result.get('cleanup_performed'):
         st.session_state.cache_cleanup_result = cache_result
 
+
+def parse_maybe_result_string(v):
+    """Parse potentially malformed JSON that may start with 'result{' prefix."""
+    if not v:
+        return None
+    if isinstance(v, dict):
+        return v
+    if not isinstance(v, str):
+        return None
+    
+    s = v.strip()
+    
+    if s.startswith("result{"):
+        try:
+            return json.loads(s[6:])
+        except:
+            return None
+    
+    if s.startswith("{") or s.startswith("["):
+        try:
+            return json.loads(s)
+        except:
+            return None
+    
+    return None
+
+
+def render_agent_debate_structured(agent_result: dict, symbol: str = ""):
+    """Render agent debate results in a structured, readable format instead of raw JSON."""
+    import markdown as md
+    
+    def render_md(text: str, css_class: str = ""):
+        """Convert markdown to styled HTML."""
+        if not text:
+            return ""
+        try:
+            html = md.markdown(str(text), extensions=['extra', 'nl2br'])
+        except:
+            html = str(text).replace('\n', '<br>')
+        if css_class:
+            return f'<div class="{css_class}">{html}</div>'
+        return html
+    
+    final_decision = agent_result.get('final_decision', {})
+    risk_report = agent_result.get('risk_report', {})
+    bull_reports = agent_result.get('bull_reports', [])
+    bear_reports = agent_result.get('bear_reports', [])
+    trader_report = agent_result.get('trader_report', {})
+    
+    st.markdown("""
+    <style>
+    .debate-section { padding: 12px; border-radius: 8px; margin: 8px 0; }
+    .decision-box { background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); border-left: 4px solid #00ff88; }
+    .risk-box { background: linear-gradient(135deg, #1a1a2e 0%, #0f3460 100%); border-left: 4px solid #ff6b6b; }
+    .bull-box { background: rgba(57, 255, 20, 0.05); border-left: 4px solid #39FF14; color: #39FF14; }
+    .bear-box { background: rgba(255, 20, 147, 0.05); border-left: 4px solid #FF1493; color: #FF1493; }
+    .debate-section h4 { margin: 0 0 10px 0; }
+    .debate-section p { margin: 5px 0; }
+    </style>
+    """, unsafe_allow_html=True)
+    
+    if final_decision:
+        action = final_decision.get('action', 'N/A')
+        confidence = final_decision.get('confidence', 0)
+        entry = final_decision.get('entry_price')
+        stop_loss = final_decision.get('stop_loss')
+        take_profit = final_decision.get('take_profit')
+        position_size = final_decision.get('position_size_pct', 0)
+        risk_approved = final_decision.get('risk_approved', False)
+        
+        action_emoji = {'BUY': '🟢', 'SELL': '🔴', 'HOLD': '🟡'}.get(action.upper() if action else '', '⚪')
+        risk_icon = '✅' if risk_approved else '⚠️'
+        
+        st.markdown("#### 📊 Final Decision")
+        col1, col2, col3, col4 = st.columns(4)
+        with col1:
+            st.metric("Action", f"{action_emoji} {action}")
+        with col2:
+            st.metric("Confidence", f"{confidence:.0%}" if isinstance(confidence, (int, float)) else str(confidence))
+        with col3:
+            st.metric("Position Size", f"{position_size}%")
+        with col4:
+            st.metric("Risk Status", f"{risk_icon} {'Approved' if risk_approved else 'Not Approved'}")
+        
+        if entry or stop_loss or take_profit:
+            st.markdown("**Trade Parameters:**")
+            param_cols = st.columns(3)
+            with param_cols[0]:
+                st.metric("Entry", f"${entry:.2f}" if entry else "N/A")
+            with param_cols[1]:
+                st.metric("Stop Loss", f"${stop_loss:.2f}" if stop_loss else "N/A")
+            with param_cols[2]:
+                st.metric("Take Profit", f"${take_profit:.2f}" if take_profit else "N/A")
+        
+        st.markdown("---")
+    
+    if risk_report:
+        st.markdown("#### ⚠️ Risk Manager Assessment")
+        risk_metrics = risk_report.get('metrics', {})
+        risk_approved = risk_metrics.get('approved', False)
+        risk_analysis = risk_report.get('analysis', '')
+        risk_recommendation = risk_report.get('recommendation', '')
+        
+        status_col, rec_col = st.columns([1, 3])
+        with status_col:
+            if risk_approved:
+                st.success("✅ APPROVED")
+            else:
+                st.error("❌ REJECTED")
+        with rec_col:
+            st.caption(f"Recommendation: {risk_recommendation}")
+        
+        if risk_analysis:
+            with st.expander("📋 Risk Analysis Details", expanded=False):
+                st.markdown(render_md(risk_analysis), unsafe_allow_html=True)
+        
+        st.markdown("---")
+    
+    if bull_reports or bear_reports:
+        st.markdown("#### 🐂🐻 Research Debate")
+        bull_col, bear_col = st.columns(2)
+        
+        with bull_col:
+            st.markdown("**🐂 Bull Case**")
+            for i, report in enumerate(bull_reports):
+                analysis = report.get('analysis', '')
+                confidence = report.get('confidence', 0)
+                model = report.get('model_used', 'N/A')
+                with st.expander(f"Round {i+1} ({confidence:.0%})" if isinstance(confidence, (int, float)) else f"Round {i+1}", expanded=(i == 0)):
+                    st.caption(f"Model: {model}")
+                    st.markdown(render_md(analysis, "bull-analysis"), unsafe_allow_html=True)
+        
+        with bear_col:
+            st.markdown("**🐻 Bear Case**")
+            for i, report in enumerate(bear_reports):
+                analysis = report.get('analysis', '')
+                confidence = report.get('confidence', 0)
+                model = report.get('model_used', 'N/A')
+                with st.expander(f"Round {i+1} ({confidence:.0%})" if isinstance(confidence, (int, float)) else f"Round {i+1}", expanded=(i == 0)):
+                    st.caption(f"Model: {model}")
+                    st.markdown(render_md(analysis, "bear-analysis"), unsafe_allow_html=True)
+        
+        st.markdown("---")
+    
+    if trader_report:
+        st.markdown("#### 💼 Trader Decision")
+        trader_analysis = trader_report.get('analysis', '')
+        trader_rec = trader_report.get('recommendation', '')
+        trader_conf = trader_report.get('confidence', 0)
+        
+        st.caption(f"Recommendation: {trader_rec} | Confidence: {trader_conf:.0%}" if isinstance(trader_conf, (int, float)) else f"Recommendation: {trader_rec}")
+        with st.expander("📋 Trader Analysis", expanded=False):
+            st.markdown(render_md(trader_analysis), unsafe_allow_html=True)
+    
+    with st.expander("🔧 Advanced / Raw JSON", expanded=False):
+        st.json(agent_result)
+
+
 @st.cache_resource(show_spinner=False)
 def get_cached_visualizer():
     """Cache the StockVisualizer singleton for fast tab switching"""
@@ -7262,14 +7420,15 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                             sma50 = indicators.get('sma_50')
                                             st.metric("SMA 50", f"${sma50:.2f}" if sma50 else "N/A")
                                     
-                                    elif task_type == 'agent_analysis':
+                                    elif task_type in ['agent_analysis', 'agent_debate', 'agent_quick']:
                                         if report.get('error'):
                                             st.error(report['error'])
                                         else:
                                             agent_result = report.get('result', {})
-                                            if isinstance(agent_result, dict):
-                                                st.json(agent_result)
-                                            else:
+                                            parsed_result = parse_maybe_result_string(agent_result) if not isinstance(agent_result, dict) else agent_result
+                                            if parsed_result and isinstance(parsed_result, dict):
+                                                render_agent_debate_structured(parsed_result, symbol)
+                                            elif agent_result:
                                                 st.markdown(str(agent_result))
                                     
                                     with st.expander("📄 Raw JSON"):

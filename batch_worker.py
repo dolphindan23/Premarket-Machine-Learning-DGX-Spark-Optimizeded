@@ -51,6 +51,68 @@ def is_garbage_output(text: str) -> bool:
     return False
 
 
+def reconcile_final_decision(result_dict: dict) -> dict:
+    """Reconcile final_decision with trader/risk reports to fix missing/inconsistent data.
+    
+    This function extracts stop_loss, take_profit, and position_size from trader analysis
+    text when the structured final_decision fields are null. It also syncs risk_approved
+    with the actual risk_report decision (APPROVE/REJECT).
+    """
+    if not result_dict or not isinstance(result_dict, dict):
+        return result_dict
+    
+    final_decision = result_dict.get('final_decision', {})
+    trader_report = result_dict.get('trader_report', {})
+    risk_report = result_dict.get('risk_report', {})
+    
+    if not final_decision:
+        return result_dict
+    
+    trader_analysis = trader_report.get('analysis', '') if trader_report else ''
+    
+    if not final_decision.get('stop_loss') and trader_analysis:
+        sl_match = re.search(r'stop\s*loss[:\s]*\$?([\d,.]+)', trader_analysis, re.IGNORECASE)
+        if sl_match:
+            try:
+                final_decision['stop_loss'] = float(sl_match.group(1).replace(',', ''))
+            except:
+                pass
+    
+    if not final_decision.get('take_profit') and trader_analysis:
+        tp_match = re.search(r'take\s*profit[:\s]*\$?([\d,.]+)', trader_analysis, re.IGNORECASE)
+        if tp_match:
+            try:
+                final_decision['take_profit'] = float(tp_match.group(1).replace(',', ''))
+            except:
+                pass
+    
+    if trader_analysis:
+        pos_match = re.search(r'position\s*size[:\s]*([\d.]+)\s*%', trader_analysis, re.IGNORECASE)
+        if pos_match:
+            try:
+                trader_pos = float(pos_match.group(1))
+                if final_decision.get('position_size_pct', 0) != trader_pos:
+                    final_decision['position_size_pct'] = trader_pos
+            except:
+                pass
+    
+    if risk_report:
+        risk_metrics = risk_report.get('metrics', {})
+        risk_analysis = risk_report.get('analysis', '')
+        
+        if 'reject' in risk_analysis.lower()[:200]:
+            final_decision['risk_approved'] = False
+            if risk_metrics:
+                risk_metrics['approved'] = False
+        elif 'approve' in risk_analysis.lower()[:200]:
+            final_decision['risk_approved'] = True
+            if risk_metrics:
+                risk_metrics['approved'] = True
+    
+    result_dict['final_decision'] = final_decision
+    return result_dict
+
+
 class BatchWorker:
     
     CACHE_CLEANUP_INTERVAL_SECONDS = 3600
@@ -756,6 +818,8 @@ class BatchWorker:
                     'analysis': None,
                     'enabled': False
                 }
+            
+            result_dict = reconcile_final_decision(result_dict)
             
             return {
                 'symbol': symbol,
