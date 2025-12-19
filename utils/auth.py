@@ -1,6 +1,9 @@
 """
 Simple email/password authentication for PreMarketML.
 Stores users in PostgreSQL with bcrypt password hashing.
+
+LOCAL MODE: All authentication, login, and premium checks are bypassed.
+User is automatically treated as admin with full access.
 """
 
 import os
@@ -10,6 +13,19 @@ from psycopg2.extras import RealDictCursor
 from datetime import datetime
 from typing import Optional, Dict, Any
 import streamlit as st
+
+LOCAL_MODE = True
+
+LOCAL_ADMIN_USER = {
+    'id': 1,
+    'user_id': 'local-admin-user',
+    'email': 'admin@localhost',
+    'username': 'LocalAdmin',
+    'tier': 'admin',
+    'subscription_tier': 'admin',
+    'is_paid': True,
+    'created_at': datetime.utcnow()
+}
 
 DATABASE_URL = os.environ.get('DATABASE_URL')
 ADMIN_EMAIL = os.environ.get('ADMIN_EMAIL', '').lower().strip()
@@ -217,8 +233,11 @@ def update_user_to_premium(email: str, stripe_customer_id: str = None, stripe_su
         conn.close()
 
 
-def is_premium_user(user: Optional[Dict[str, Any]]) -> bool:
+def is_premium_user(user: Optional[Dict[str, Any]] = None) -> bool:
     """Check if user has premium/paid subscription or admin access."""
+    if LOCAL_MODE:
+        return True
+    
     if not user:
         return False
     
@@ -241,6 +260,12 @@ def is_premium_user(user: Optional[Dict[str, Any]]) -> bool:
 
 def init_session_state():
     """Initialize authentication session state."""
+    if LOCAL_MODE:
+        st.session_state.user = LOCAL_ADMIN_USER
+        st.session_state.logged_in = True
+        st.session_state.auth_method = 'local'
+        return
+    
     if 'user' not in st.session_state:
         st.session_state.user = None
     if 'logged_in' not in st.session_state:
@@ -267,6 +292,10 @@ def logout():
 
 def get_current_user() -> Optional[Dict[str, Any]]:
     """Get currently logged in user (supports both Replit Auth and email/password)."""
+    if LOCAL_MODE:
+        init_session_state()
+        return LOCAL_ADMIN_USER
+    
     init_session_state()
     
     try:
@@ -285,6 +314,8 @@ def get_current_user() -> Optional[Dict[str, Any]]:
 
 def require_login() -> bool:
     """Check if user is logged in, return False if not."""
+    if LOCAL_MODE:
+        return True
     init_session_state()
     return st.session_state.logged_in
 
@@ -295,6 +326,9 @@ def require_premium(feature_name: str = "this feature") -> bool:
     Shows upgrade prompt if not.
     Returns True if user can proceed, False otherwise.
     """
+    if LOCAL_MODE:
+        return True
+    
     user = get_current_user()
     
     if not user:
@@ -309,6 +343,8 @@ def require_premium(feature_name: str = "this feature") -> bool:
 
 def render_login_page():
     """Render the login/register page with Replit Auth as primary option."""
+    if LOCAL_MODE:
+        return
     init_session_state()
     
     st.markdown("""
@@ -405,6 +441,8 @@ def render_login_page():
 
 def render_upgrade_prompt(feature_name: str = "GPU Training"):
     """Render an upgrade prompt for premium features."""
+    if LOCAL_MODE:
+        return
     st.warning(f"⚡ **{feature_name}** requires a Premium subscription for GPU server access.")
     
     col1, col2 = st.columns([2, 1])
