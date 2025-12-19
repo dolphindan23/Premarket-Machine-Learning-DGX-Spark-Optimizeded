@@ -100,6 +100,20 @@ def init_database():
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_results_batch ON batch_results(batch_id)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_results_symbol ON batch_results(symbol)")
         
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS bundle_history (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                tickers_json TEXT NOT NULL,
+                source TEXT NOT NULL,
+                file_path TEXT,
+                config_json TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_bundle_history_source ON bundle_history(source)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_bundle_history_created ON bundle_history(created_at)")
+        
         conn.commit()
 
 
@@ -477,6 +491,75 @@ class BatchJobRepository:
             scheduled = dict(cursor.fetchone())
             
             return {**items, **batches, **scheduled}
+
+
+class BundleHistoryRepository:
+    
+    @staticmethod
+    def save_bundle(name: str, tickers: List[str], source: str, file_path: str = None, config: Dict = None) -> str:
+        bundle_id = str(uuid.uuid4())[:8]
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                INSERT INTO bundle_history (id, name, tickers_json, source, file_path, config_json)
+                VALUES (?, ?, ?, ?, ?, ?)
+            """, (bundle_id, name, json.dumps(tickers), source, file_path, json.dumps(config or {})))
+            conn.commit()
+        return bundle_id
+    
+    @staticmethod
+    def get_all_bundles(limit: int = 50) -> List[Dict]:
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT id, name, tickers_json, source, file_path, config_json, created_at
+                FROM bundle_history
+                ORDER BY created_at DESC
+                LIMIT ?
+            """, (limit,))
+            rows = cursor.fetchall()
+            return [
+                {
+                    'id': row['id'],
+                    'name': row['name'],
+                    'tickers': json.loads(row['tickers_json']),
+                    'source': row['source'],
+                    'file_path': row['file_path'],
+                    'config': json.loads(row['config_json']) if row['config_json'] else {},
+                    'created_at': row['created_at']
+                }
+                for row in rows
+            ]
+    
+    @staticmethod
+    def get_bundle_by_id(bundle_id: str) -> Optional[Dict]:
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT id, name, tickers_json, source, file_path, config_json, created_at
+                FROM bundle_history
+                WHERE id = ?
+            """, (bundle_id,))
+            row = cursor.fetchone()
+            if row:
+                return {
+                    'id': row['id'],
+                    'name': row['name'],
+                    'tickers': json.loads(row['tickers_json']),
+                    'source': row['source'],
+                    'file_path': row['file_path'],
+                    'config': json.loads(row['config_json']) if row['config_json'] else {},
+                    'created_at': row['created_at']
+                }
+            return None
+    
+    @staticmethod
+    def delete_bundle(bundle_id: str) -> bool:
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("DELETE FROM bundle_history WHERE id = ?", (bundle_id,))
+            conn.commit()
+            return cursor.rowcount > 0
 
 
 init_database()

@@ -5429,6 +5429,18 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                             }
                             zf.writestr(f"{result.symbol}/report.json", json.dumps(report_data, indent=2, default=str))
                         
+                        from utils.batch_jobs_db import BundleHistoryRepository
+                        BundleHistoryRepository.save_bundle(
+                            name=bundle_name.strip().replace(' ', '_'),
+                            tickers=[result.symbol],
+                            source="ai_agents",
+                            file_path=str(bundle_path),
+                            config={
+                                "include_predictions": include_predictions and predictions_used,
+                                "analyses": list(analyses.keys())
+                            }
+                        )
+                        
                         st.session_state['ai_agents_bundle_path'] = str(bundle_path)
                         st.success(f"Bundle created: {bundle_filename}")
                         st.rerun()
@@ -5498,9 +5510,23 @@ elif st.session_state.active_tab == "🤖 AI Agents":
         if selected_backend != current_backend:
             st.session_state.llm_backend['type'] = selected_backend
             st.session_state.llm_backend['connected'] = False
+            for key in ['local_models_fetched', 'thor_models_fetched', 'gpu_serv_models_fetched', 'custom_models_fetched']:
+                st.session_state.ollama_config[key] = False
             st.rerun()
         
         st.markdown("---")
+        
+        def fetch_ollama_models(url: str, timeout: float = 5.0) -> list:
+            """Fetch available models from an Ollama server."""
+            try:
+                import httpx
+                resp = httpx.get(f"{url}/api/tags", timeout=timeout)
+                if resp.status_code == 200:
+                    models = resp.json().get('models', [])
+                    return [m.get('name', 'unknown') for m in models]
+            except:
+                pass
+            return []
         
         if selected_backend == 'ollama_local':
             st.markdown("### 💻 Local DGX Spark")
@@ -5511,6 +5537,16 @@ elif st.session_state.active_tab == "🤖 AI Agents":
             st.session_state.ollama_config['server_url'] = local_url
             
             st.text_input("Local Ollama URL", value=local_url, disabled=True, key="local_url_display")
+            
+            if not st.session_state.ollama_config.get('local_models_fetched'):
+                with st.spinner("Fetching available models..."):
+                    fetched = fetch_ollama_models(local_url)
+                    st.session_state.ollama_config['local_models_fetched'] = True
+                    if fetched:
+                        st.session_state.ollama_config['local_models'] = fetched
+                        st.session_state.llm_backend['connected'] = True
+                    else:
+                        st.caption("⚠️ Could not auto-fetch models. Use 'Test Connection' to refresh.")
             
             st.markdown("#### Model Selection")
             st.caption("Choose different models for quick vs deep analysis")
@@ -5581,11 +5617,22 @@ elif st.session_state.active_tab == "🤖 AI Agents":
             st.text_input("Thor Server URL", value=thor_url, disabled=True, key="thor_url_display")
             st.caption(f"Purpose: {OLLAMA_BACKENDS['thor']['purpose']}")
             
+            if not st.session_state.ollama_config.get('thor_models_fetched'):
+                with st.spinner("Fetching available models..."):
+                    fetched = fetch_ollama_models(thor_url)
+                    st.session_state.ollama_config['thor_models_fetched'] = True
+                    if fetched:
+                        st.session_state.ollama_config['thor_models'] = fetched
+                        st.session_state.llm_backend['connected'] = True
+                    else:
+                        st.caption("⚠️ Could not auto-fetch models. Use 'Test Connection' to refresh.")
+            
             st.markdown("#### Model Selection")
             st.caption("Choose different models for quick vs deep analysis")
             
-            # Available models on Thor (curated list)
-            thor_models = ["phi4-mini-reasoning:3.8b", "qwen3:8b", "llama3.2:latest", "gemma2:latest"]
+            default_thor_models = ["phi4-mini-reasoning:3.8b", "qwen3:8b", "llama3.2:latest", "gemma2:latest"]
+            stored_thor_models = st.session_state.ollama_config.get('thor_models', [])
+            thor_models = list(stored_thor_models) if stored_thor_models else list(default_thor_models)
             
             col_deep, col_quick = st.columns(2)
             
@@ -5637,6 +5684,16 @@ elif st.session_state.active_tab == "🤖 AI Agents":
             gpu_url = OLLAMA_BACKENDS["gpu_serv"]["base_url"]
             st.text_input("GPU Server URL", value=gpu_url, disabled=True, key="gpu_serv_url_display")
             st.caption(f"Purpose: {OLLAMA_BACKENDS['gpu_serv']['purpose']}")
+            
+            if not st.session_state.ollama_config.get('gpu_serv_models_fetched'):
+                with st.spinner("Fetching available models..."):
+                    fetched = fetch_ollama_models(gpu_url)
+                    st.session_state.ollama_config['gpu_serv_models_fetched'] = True
+                    if fetched:
+                        st.session_state.ollama_config['gpu_serv_models'] = fetched
+                        st.session_state.llm_backend['connected'] = True
+                    else:
+                        st.caption("⚠️ Could not auto-fetch models. Use 'Test Connection' to refresh.")
             
             st.markdown("#### Model Selection")
             st.caption("Choose different models for quick vs deep analysis")
@@ -5709,11 +5766,23 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                 key="custom_url_input"
             )
             
-            if custom_url != default_custom_url:
+            url_changed = custom_url != default_custom_url
+            if url_changed:
                 st.session_state.ollama_config['custom_url'] = custom_url
                 st.session_state.ollama_config['server_url'] = custom_url
+                st.session_state.ollama_config['custom_models_fetched'] = False
             
             st.session_state.ollama_config['server_url'] = custom_url
+            
+            if custom_url and not st.session_state.ollama_config.get('custom_models_fetched'):
+                with st.spinner("Fetching available models..."):
+                    fetched = fetch_ollama_models(custom_url)
+                    st.session_state.ollama_config['custom_models_fetched'] = True
+                    if fetched:
+                        st.session_state.ollama_config['custom_models'] = fetched
+                        st.session_state.llm_backend['connected'] = True
+                    else:
+                        st.caption("⚠️ Could not auto-fetch models. Use 'Test Connection' to refresh.")
             
             st.markdown("#### Model Selection")
             st.caption("Choose different models for quick vs deep analysis")
@@ -6715,6 +6784,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
         from datetime import datetime as dt_now
         from utils.export_bundle import ExportBundleGenerator, BUNDLES_BASE_DIR
         from utils.bundle_summary_generator import generate_ticker_summary
+        from utils.batch_jobs_db import BundleHistoryRepository
         import zipfile
         import json
         from pathlib import Path
@@ -6894,6 +6964,20 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                         zf.writestr(f"{ticker}/report.json", json.dumps(report_data, indent=2, default=str))
                                     
                                     progress_bar.empty()
+                                
+                                BundleHistoryRepository.save_bundle(
+                                    name=schedule_name,
+                                    tickers=tickers,
+                                    source="batch_lab",
+                                    file_path=str(bundle_path),
+                                    config={
+                                        "source_batch_id": selected_batch_id,
+                                        "source_batch_name": selected_batch.get('name'),
+                                        "include_technical": inc_technical,
+                                        "include_prediction": inc_prediction,
+                                        "include_ai": inc_ai
+                                    }
+                                )
                                 
                                 st.session_state['bundle_export_path'] = str(bundle_path)
                                 st.success(f"✅ Bundle created: {bundle_filename}")
@@ -7463,6 +7547,70 @@ elif st.session_state.active_tab == "📄 Full Report":
             
             with st.expander("📊 Raw Report Data (JSON)"):
                 st.json(report)
+    
+    st.markdown("---")
+    st.markdown("---")
+    
+    st.subheader("📦 Bundle History")
+    st.caption("View and manage previously created export bundles from Batch Lab and AI Agents")
+    
+    from utils.batch_jobs_db import BundleHistoryRepository
+    
+    bundles = BundleHistoryRepository.get_all_bundles(limit=20)
+    
+    if not bundles:
+        st.info("📭 No bundle history found. Create bundles using Quick Export in Batch Lab or the AI Agents tab.")
+    else:
+        for bundle in bundles:
+            source_emoji = "🤖" if bundle['source'] == "ai_agents" else "📊"
+            source_label = "AI Agents" if bundle['source'] == "ai_agents" else "Batch Lab"
+            ticker_count = len(bundle['tickers'])
+            ticker_preview = ", ".join(bundle['tickers'][:5])
+            if ticker_count > 5:
+                ticker_preview += f" (+{ticker_count - 5} more)"
+            
+            with st.expander(f"{source_emoji} {bundle['name']} - {ticker_count} ticker(s) | {bundle['created_at'][:10] if bundle['created_at'] else 'Unknown'}"):
+                col_info, col_actions = st.columns([3, 1])
+                
+                with col_info:
+                    st.markdown(f"**Source:** {source_label}")
+                    st.markdown(f"**Tickers:** {ticker_preview}")
+                    st.markdown(f"**Created:** {bundle['created_at']}")
+                    if bundle['config']:
+                        with st.expander("Bundle Config"):
+                            st.json(bundle['config'])
+                
+                with col_actions:
+                    if bundle['file_path'] and os.path.exists(bundle['file_path']):
+                        with open(bundle['file_path'], 'rb') as f:
+                            bundle_data = f.read()
+                        st.download_button(
+                            label="📥 Download",
+                            data=bundle_data,
+                            file_name=os.path.basename(bundle['file_path']),
+                            mime="application/zip",
+                            key=f"dl_bundle_{bundle['id']}",
+                            use_container_width=True
+                        )
+                        st.caption(f"Size: {len(bundle_data) / 1024:.1f} KB")
+                    else:
+                        st.warning("File not found")
+                    
+                    if st.button("🔄 Regenerate", key=f"regen_{bundle['id']}", use_container_width=True):
+                        st.session_state['regenerate_bundle'] = bundle
+                        if bundle['source'] == "ai_agents":
+                            st.session_state.active_tab = "🤖 AI Agents"
+                            st.info(f"Navigate to AI Agents and analyze: {', '.join(bundle['tickers'])}")
+                        else:
+                            st.session_state.active_tab = "📊 Batch Lab"
+                            st.session_state.batch_subtab = "⚡ Quick Export"
+                            st.info(f"Navigate to Batch Lab Quick Export to regenerate")
+                        st.rerun()
+                    
+                    if st.button("🗑️ Delete", key=f"del_bundle_{bundle['id']}", use_container_width=True):
+                        BundleHistoryRepository.delete_bundle(bundle['id'])
+                        st.success("Bundle deleted from history")
+                        st.rerun()
 
 elif st.session_state.active_tab == "💡 Support":
     st.header("💡 Support & Community")
