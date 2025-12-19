@@ -12,6 +12,12 @@ from typing import Optional, Dict, Any
 import streamlit as st
 
 DATABASE_URL = os.environ.get('DATABASE_URL')
+ADMIN_EMAIL = os.environ.get('ADMIN_EMAIL', '').lower().strip()
+
+
+def _is_admin_email(email: str) -> bool:
+    """Check if email matches the ADMIN_EMAIL environment variable."""
+    return ADMIN_EMAIL and email.lower().strip() == ADMIN_EMAIL
 
 
 def get_db_connection():
@@ -64,17 +70,22 @@ def register_user(email: str, password: str) -> Dict[str, Any]:
             
             password_hash = hash_password(password)
             user_id = str(uuid.uuid4())
+            
+            tier = 'admin' if _is_admin_email(email) else 'free'
+            is_paid = tier == 'admin'
+            
             cur.execute(
                 """INSERT INTO users (user_id, email, password_hash, tier, is_paid, created_at) 
-                   VALUES (%s, %s, %s, 'free', false, %s) RETURNING id, user_id, email, tier, created_at""",
-                (user_id, email, password_hash, datetime.utcnow())
+                   VALUES (%s, %s, %s, %s, %s, %s) RETURNING id, user_id, email, tier, created_at""",
+                (user_id, email, password_hash, tier, is_paid, datetime.utcnow())
             )
             user = cur.fetchone()
             conn.commit()
             
             user_data = dict(user)
             user_data['subscription_tier'] = user_data.get('tier', 'free')
-            return {'success': True, 'message': 'Account created successfully!', 'user': user_data}
+            msg = 'Admin account created successfully!' if tier == 'admin' else 'Account created successfully!'
+            return {'success': True, 'message': msg, 'user': user_data}
     except Exception as e:
         return {'success': False, 'message': f'Registration failed: {str(e)}', 'user': None}
     finally:
@@ -106,19 +117,30 @@ def login_user(email: str, password: str) -> Dict[str, Any]:
             if not verify_password(password, user['password_hash']):
                 return {'success': False, 'message': 'Invalid email or password', 'user': None}
             
-            cur.execute(
-                "UPDATE users SET updated_at = %s WHERE id = %s",
-                (datetime.utcnow(), user['id'])
-            )
+            current_tier = user['tier'] or 'free'
+            current_is_paid = user['is_paid'] or False
+            
+            if _is_admin_email(email) and current_tier != 'admin':
+                cur.execute(
+                    "UPDATE users SET tier = 'admin', is_paid = true, updated_at = %s WHERE id = %s",
+                    (datetime.utcnow(), user['id'])
+                )
+                current_tier = 'admin'
+                current_is_paid = True
+            else:
+                cur.execute(
+                    "UPDATE users SET updated_at = %s WHERE id = %s",
+                    (datetime.utcnow(), user['id'])
+                )
             conn.commit()
             
             user_data = {
                 'id': user['id'],
                 'user_id': user['user_id'],
                 'email': user['email'],
-                'tier': user['tier'] or 'free',
-                'subscription_tier': user['tier'] or 'free',
-                'is_paid': user['is_paid'] or False,
+                'tier': current_tier,
+                'subscription_tier': current_tier,
+                'is_paid': current_is_paid,
                 'created_at': user['created_at']
             }
             

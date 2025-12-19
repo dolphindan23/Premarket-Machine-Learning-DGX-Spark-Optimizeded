@@ -21,7 +21,7 @@ Key LSTM improvements include:
 - **DGX Spark Batch Optimization**: Automatic batch size selection for 128GB unified memory.
 
 ### Feature Specifications
-- **Access Control**: Dual authentication (Replit Auth primary, Email/Password fallback) with Free, Premium, and Admin subscription tiers. Premium features are gated.
+- **Access Control**: Dual authentication (Replit Auth primary, Email/Password fallback) with Free, Premium, and Admin subscription tiers. Premium features are gated. Set `ADMIN_EMAIL` environment variable to auto-grant admin privileges to matching email on registration/login.
 - **Stripe Integration**: Secure checkout flow for premium subscriptions, verifying payment status and user email.
 - **Data Management**: Live market data from Alpha Vantage and Kaggle datasets, with CSV upload support, auto-refresh, and smart caching. Prediction history stored in SQLite.
 - **Prediction System**: Utilizes LSTM/GRU/XGBoost/Random Forest/Ensemble models with Monte Carlo uncertainty.
