@@ -6971,6 +6971,27 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                         report_data["key_factors"] = summary_data.get("key_factors", [])
                                         report_data["risk_level"] = summary_data.get("risk_level", "medium")
                                         
+                                        for atype in ['agent_debate', 'agent_quick', 'agent_analysis']:
+                                            agent_data = report_data.get("analyses", {}).get(atype, {})
+                                            if agent_data:
+                                                agent_result = agent_data.get('result', agent_data)
+                                                final_decision = agent_result.get('final_decision', {}) if isinstance(agent_result, dict) else {}
+                                                if final_decision:
+                                                    action = str(final_decision.get('action', 'HOLD')).upper()
+                                                    bias_map = {'BUY': 'BULLISH', 'SELL': 'BEARISH', 'HOLD': 'NEUTRAL'}
+                                                    rationale = final_decision.get('rationale', '') or ''
+                                                    key_takeaway = rationale[:300].strip() if rationale else report_data.get("summary", "Analysis complete")
+                                                    
+                                                    report_data["ai_summary"] = {
+                                                        "key_takeaway": key_takeaway,
+                                                        "overall_bias": bias_map.get(action, 'NEUTRAL'),
+                                                        "confidence": final_decision.get('confidence', 0.5),
+                                                        "action": action,
+                                                        "risk_approved": final_decision.get('risk_approved', False),
+                                                        "risk_notes": final_decision.get('risk_notes', '')
+                                                    }
+                                                    break
+                                        
                                         zf.writestr(f"{ticker}/report.json", json.dumps(report_data, indent=2, default=str))
                                     
                                     progress_bar.empty()
