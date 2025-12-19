@@ -330,12 +330,32 @@ Stay focused on {symbol}. Do not mention other stocks.
         return report
     
     def _parse_approval(self, text: str) -> bool:
-        """Parse whether the trade was approved"""
+        """Parse whether the trade was approved based on explicit decision patterns."""
+        import re
         text_lower = text.lower()
         
-        if any(phrase in text_lower for phrase in ['approve', 'approved', 'accept', 'proceed']):
+        decision_patterns = [
+            r'\*?\*?decision\*?\*?\s*[:=]\s*\*?\*?(approve|reject)',
+            r'decision\s*[:=]\s*(approve|reject)',
+            r'(approve|reject)\s+(?:this\s+)?(?:trade|position|transaction)',
+            r'(?:i|we)\s+(?:will\s+)?(approve|reject)',
+            r'recommendation\s*[:=]\s*\*?\*?(approved|rejected)',
+        ]
+        
+        for pattern in decision_patterns:
+            match = re.search(pattern, text_lower)
+            if match:
+                decision_word = match.group(1) if match.group(1) else match.group(0)
+                return 'approve' in decision_word
+        
+        has_reject = any(phrase in text_lower for phrase in ['reject', 'rejected', 'deny', 'do not proceed', 'cannot approve'])
+        has_approve = any(phrase in text_lower for phrase in ['approve', 'approved', 'accept', 'proceed with'])
+        
+        if has_reject and has_approve:
+            return False
+        elif has_approve:
             return True
-        elif any(phrase in text_lower for phrase in ['reject', 'rejected', 'deny', 'do not proceed']):
+        elif has_reject:
             return False
         
         return False

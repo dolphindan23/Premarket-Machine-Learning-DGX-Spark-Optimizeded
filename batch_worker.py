@@ -6,6 +6,7 @@ Polls the batch jobs database and executes queued analysis tasks.
 
 import os
 import sys
+import re
 import time
 import json
 import logging
@@ -30,6 +31,24 @@ logging.basicConfig(
     ]
 )
 logger = logging.getLogger(__name__)
+
+
+def is_garbage_output(text: str) -> bool:
+    """Detect corrupted/junk output from LLM models (e.g., phi4-mini).
+    
+    Returns True only for clearly corrupted outputs with escape sequences,
+    control characters, or completely unintelligible content.
+    """
+    if not text:
+        return True
+    escape_count = len(re.findall(r'\\[bfnrtu]|\\x[0-9a-f]{2}|[\x00-\x1f]', text))
+    if escape_count > len(text) * 0.1:
+        return True
+    if len(text) > 100:
+        word_count = len(re.findall(r'\b[a-zA-Z]{2,}\b', text))
+        if word_count < 3:
+            return True
+    return False
 
 
 class BatchWorker:
@@ -726,6 +745,17 @@ class BatchWorker:
                         summary_parts.append(f"\n🐻 **Bear Case:** {report.key_points[0][:100]}...")
             
             summary = "\n".join(summary_parts) if summary_parts else "Analysis complete"
+            
+            if is_garbage_output(summary):
+                logger.warning(f"Garbage output detected for {symbol} agent analysis")
+                return {
+                    'symbol': symbol,
+                    'task_type': 'agent_analysis',
+                    'timestamp': datetime.now().isoformat(),
+                    'error': 'Invalid model output - analysis unavailable',
+                    'analysis': None,
+                    'enabled': False
+                }
             
             return {
                 'symbol': symbol,
