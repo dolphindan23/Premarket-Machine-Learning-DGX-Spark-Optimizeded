@@ -368,6 +368,17 @@ def render_login_page():
         - 🤖 AI Agent Analysis
         - 📦 Batch Processing
         """)
+        
+        st.markdown("---")
+        st.markdown("### Don't Want to Run It Yourself?")
+        st.markdown("Get the same AI-powered predictions delivered to you:")
+        
+        col_logo, col_link = st.columns([1, 2])
+        with col_logo:
+            st.image("attached_assets/alpha-intel-logo_1766126252248.png", width=120)
+        with col_link:
+            st.markdown("[**Visit AlphaInsight.live**](https://alphainsight.live/)")
+            st.caption("Pay for ready-to-use market data and predictions")
 
 
 def render_upgrade_prompt(feature_name: str = "GPU Training"):
