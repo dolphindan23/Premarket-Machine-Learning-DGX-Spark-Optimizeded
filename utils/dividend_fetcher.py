@@ -158,3 +158,112 @@ def get_dividend_data(ticker_dir: Path) -> Optional[Dict[str, Any]]:
         return None
     except:
         return None
+
+
+def calculate_total_return_series(price_df, ticker: str) -> Optional[List[float]]:
+    """Calculate total return series (price + reinvested dividends).
+    
+    Total return assumes dividends are reinvested at the close price on ex-date.
+    Applies cumulative reinvestment factor from each dividend date forward.
+    Returns None if no dividend data available.
+    
+    Args:
+        price_df: DataFrame with 'close' column and DatetimeIndex
+        ticker: Stock ticker symbol
+        
+    Returns:
+        List of total return values aligned with price_df index, or None if no dividends
+    """
+    try:
+        import yfinance as yf
+        
+        stock = yf.Ticker(ticker)
+        dividends = stock.dividends
+        
+        if dividends is None or len(dividends) == 0:
+            logger.info(f"{ticker}: No dividends for total return calculation")
+            return None
+        
+        df = price_df.copy()
+        
+        cumulative_factor = 1.0
+        factors = []
+        
+        for idx in df.index:
+            idx_date = idx.date() if hasattr(idx, 'date') else idx
+            
+            matching_divs = [d for d in dividends.index if 
+                            (d.date() if hasattr(d, 'date') else d) == idx_date]
+            
+            for div_idx in matching_divs:
+                div_amount = float(dividends[div_idx])
+                price = float(df.loc[idx, 'close'])
+                if price > 0:
+                    cumulative_factor *= (1 + div_amount / price)
+            
+            factors.append(cumulative_factor)
+        
+        if cumulative_factor <= 1.0:
+            return None
+        
+        total_return_values = (df['close'] * factors).tolist()
+        
+        logger.info(f"{ticker}: Calculated total return with final factor {cumulative_factor:.4f}")
+        return total_return_values
+        
+    except Exception as e:
+        logger.warning(f"Failed to calculate total return for {ticker}: {e}")
+        return None
+
+
+def adjust_prices_for_total_return(price_df, ticker: str):
+    """Adjust price DataFrame to use total return values instead of raw close.
+    
+    Modifies the 'close' column in-place to reflect total returns when dividends exist.
+    Falls back to original close prices if dividends not available.
+    
+    Args:
+        price_df: DataFrame with 'close' column
+        ticker: Stock ticker symbol
+        
+    Returns:
+        Tuple of (modified_df, has_total_return: bool)
+    """
+    try:
+        import yfinance as yf
+        
+        stock = yf.Ticker(ticker)
+        dividends = stock.dividends
+        
+        if dividends is None or len(dividends) == 0:
+            return price_df, False
+        
+        df = price_df.copy()
+        
+        cumulative_factor = 1.0
+        factors = []
+        
+        for idx, row in df.iterrows():
+            idx_date = idx.date() if hasattr(idx, 'date') else idx
+            
+            matching_divs = [d for d in dividends.index if 
+                            (d.date() if hasattr(d, 'date') else d) == idx_date]
+            
+            for div_idx in matching_divs:
+                div_amount = float(dividends[div_idx])
+                price = float(row['close'])
+                if price > 0:
+                    cumulative_factor *= (1 + div_amount / price)
+            
+            factors.append(cumulative_factor)
+        
+        if cumulative_factor > 1.0:
+            df['close'] = df['close'] * factors
+            logger.info(f"{ticker}: Applied total return adjustment (final factor: {cumulative_factor:.4f})")
+            return df, True
+        
+        return price_df, False
+        
+    except Exception as e:
+        logger.warning(f"Total return adjustment failed for {ticker}: {e}")
+        return price_df, False
