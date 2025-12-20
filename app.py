@@ -7611,7 +7611,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                 forecast = item_config.get('forecast_days', 'N/A')
                                 st.markdown(f"**Forecast:** {forecast} days")
                             
-                            param_cols2 = st.columns(4)
+                            param_cols2 = st.columns(5)
                             with param_cols2[0]:
                                 data_source = item_config.get('data_source', 'N/A')
                                 st.markdown(f"**Source:** {data_source}")
@@ -7626,6 +7626,16 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                             with param_cols2[3]:
                                 prompt_v = item_config.get('prompt_version', 'N/A')
                                 st.markdown(f"**Prompt:** {prompt_v}")
+                            with param_cols2[4]:
+                                compute_backend = item_config.get('compute_backend', 'auto')
+                                backend_labels = {
+                                    'auto': '🔄 Auto',
+                                    'gpu_server': '🖥️ GPU Server',
+                                    'thor_jetson': '🤖 Thor',
+                                    'dgx_local': '⚡ DGX'
+                                }
+                                backend_display = backend_labels.get(compute_backend, compute_backend)
+                                st.markdown(f"**Backend:** {backend_display}")
                             st.markdown("")
                         
                         st.markdown("**Job Details:**")
@@ -7711,7 +7721,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                 forecast = item_config.get('forecast_days', 'N/A')
                                 st.markdown(f"**Forecast:** {forecast} days")
                             
-                            param_cols2 = st.columns(4)
+                            param_cols2 = st.columns(5)
                             with param_cols2[0]:
                                 data_source = item_config.get('data_source', 'N/A')
                                 st.markdown(f"**Source:** {data_source}")
@@ -7726,6 +7736,16 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                             with param_cols2[3]:
                                 prompt_v = item_config.get('prompt_version', 'N/A')
                                 st.markdown(f"**Prompt:** {prompt_v}")
+                            with param_cols2[4]:
+                                compute_backend = item_config.get('compute_backend', 'auto')
+                                backend_labels = {
+                                    'auto': '🔄 Auto',
+                                    'gpu_server': '🖥️ GPU Server',
+                                    'thor_jetson': '🤖 Thor',
+                                    'dgx_local': '⚡ DGX'
+                                }
+                                backend_display = backend_labels.get(compute_backend, compute_backend)
+                                st.markdown(f"**Backend:** {backend_display}")
                 
                 if not results:
                     st.warning("No results found for this batch.")
