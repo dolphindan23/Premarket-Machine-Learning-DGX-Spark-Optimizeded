@@ -205,27 +205,47 @@ def enqueue_batch(
     """Create a batch with job items and queue it."""
     
     report_run_id = None
+    postgres_available = False
+    postgres_duplicate = False
+    
     if schedule_name and run_key:
         try:
-            from api.db import ReportRunRepository
-            run = ReportRunRepository.create_run(
-                schedule_name=schedule_name,
-                run_key=run_key,
-                as_of=utc_now(),
-                tickers=tickers,
-                task_types=task_types,
-                config=config,
-                batch_id=None
-            )
-            if run is None:
-                logger.info(f"Run already exists for {schedule_name}/{run_key} - skipping")
-                return None
-            report_run_id = str(run['id'])
-            logger.info(f"Created report_run {report_run_id} for {schedule_name}/{run_key}")
+            from api.db import ReportRunRepository, get_db_connection
+            conn = get_db_connection()
+            if conn:
+                postgres_available = True
+                conn.close()
+                run = ReportRunRepository.create_run(
+                    schedule_name=schedule_name,
+                    run_key=run_key,
+                    as_of=utc_now(),
+                    tickers=tickers,
+                    task_types=task_types,
+                    config=config,
+                    batch_id=None
+                )
+                if run is None:
+                    postgres_duplicate = True
+                    logger.info(f"Run already exists in Postgres for {schedule_name}/{run_key}")
+                else:
+                    report_run_id = str(run['id'])
+                    logger.info(f"Created report_run {report_run_id} for {schedule_name}/{run_key}")
+            else:
+                logger.debug(f"Postgres unavailable, using SQLite-only idempotency")
         except Exception as e:
             logger.warning(f"Could not check/create report run: {e}")
     
-    batch_id = BatchJobRepository.create_batch(name=name, owner="scheduler", config=config, scheduled_at=scheduled_at)
+    if postgres_duplicate:
+        logger.info(f"Skipping batch creation - duplicate found in Postgres")
+        return None
+    
+    if schedule_name and run_key:
+        batch_id = BatchJobRepository.create_batch_if_not_exists(name=name, owner="scheduler", config=config, scheduled_at=scheduled_at)
+        if batch_id is None:
+            logger.info(f"Batch with name '{name}' already exists in SQLite - skipping")
+            return None
+    else:
+        batch_id = BatchJobRepository.create_batch(name=name, owner="scheduler", config=config, scheduled_at=scheduled_at)
     
     if report_run_id:
         try:

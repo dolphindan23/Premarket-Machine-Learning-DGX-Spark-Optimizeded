@@ -7663,9 +7663,41 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     if 'template_times' in st.session_state:
                         del st.session_state['template_times']
                     st.success("Template settings saved successfully!")
-                    st.rerun()
+                    
+                    if new_automation:
+                        try:
+                            from batch_scheduler import run_auto
+                            run_auto()
+                            st.success("Scheduled batches created from enabled templates!")
+                        except Exception as auto_err:
+                            st.warning(f"Settings saved but could not create schedules: {auto_err}")
                 except Exception as e:
                     st.error(f"Failed to save settings: {e}")
+        
+        st.markdown("---")
+        
+        try:
+            with open(scheduler_config_path, 'r') as f:
+                status_config = json.load(f)
+        except:
+            status_config = {"automation_enabled": False, "templates": {}}
+        
+        if status_config.get("automation_enabled", False):
+            st.success("🟢 **Automation is ENABLED**")
+            enabled_templates = []
+            for tkey, tdata in status_config.get("templates", {}).items():
+                if tdata.get("enabled", False):
+                    times = tdata.get("times", [])
+                    if times:
+                        enabled_templates.append(f"**{tkey.replace('_', ' ').title()}**: {', '.join(times)}")
+                    elif tkey == "hourly_hotlist":
+                        enabled_templates.append(f"**Hourly Hotlist**: Every hour")
+            if enabled_templates:
+                st.markdown("**Active Templates:** " + " | ".join(enabled_templates))
+            else:
+                st.info("No templates are enabled. Enable templates in Template Settings above.")
+        else:
+            st.warning("🔴 **Automation is DISABLED** - Enable it in Template Settings above to schedule automatic runs.")
         
         st.markdown("---")
         
