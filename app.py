@@ -7582,6 +7582,38 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                 for tkey in templates:
                     st.session_state.template_times[tkey] = templates[tkey].get("times", ["09:30"])
             
+            try:
+                from batch_scheduler import build_batch_config
+                batch_config = build_batch_config()
+            except:
+                batch_config = {"lookback_days": 365, "forecast_days": 5, "epochs": 10, "model_type": "lstm"}
+            
+            task_type_labels = {
+                "technical_analysis": "Technical Analysis",
+                "lstm_prediction": "LSTM Prediction",
+                "agent_quick": "AI Quick Analysis",
+                "agent_debate": "Multi-Agent Debate",
+                "agent_analysis": "AI Deep Analysis"
+            }
+            
+            template_task_types = {
+                "daily_top25": ["technical_analysis", "lstm_prediction", "agent_quick"],
+                "daily_debate": ["agent_debate"],
+                "hourly_hotlist": ["agent_quick"]
+            }
+            
+            template_params = {}
+            for tkey in ["daily_top25", "daily_debate", "hourly_hotlist"]:
+                task_list = template_task_types.get(tkey, [])
+                has_ml = any(t in ["lstm_prediction", "technical_analysis"] for t in task_list)
+                template_params[tkey] = {
+                    "task_types": [task_type_labels.get(t, t) for t in task_list],
+                    "model_type": batch_config.get("model_type", "lstm").upper() if has_ml else "AI-driven",
+                    "lookback_days": batch_config.get("lookback_days", 365),
+                    "forecast_days": batch_config.get("forecast_days", 5),
+                    "epochs": batch_config.get("epochs", 10) if has_ml else "N/A"
+                }
+            
             for template_key, template_data in templates.items():
                 template_name = template_key.replace("_", " ").title()
                 st.markdown(f"**{template_name}**")
@@ -7603,6 +7635,20 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         key=f"template_tickers_{template_key}"
                     )
                     new_tickers = [t.strip().upper() for t in tickers_str.split(",") if t.strip()]
+                
+                params = template_params.get(template_key, {})
+                if params:
+                    with st.container():
+                        st.markdown("**Analysis Parameters:**")
+                        param_cols = st.columns(4)
+                        with param_cols[0]:
+                            st.caption(f"**Tasks:** {', '.join(params.get('task_types', []))}")
+                        with param_cols[1]:
+                            st.caption(f"**Model:** {params.get('model_type', 'N/A')}")
+                        with param_cols[2]:
+                            st.caption(f"**Lookback:** {params.get('lookback_days', 365)} days")
+                        with param_cols[3]:
+                            st.caption(f"**Forecast:** {params.get('forecast_days', 5)} days")
                 
                 template_times = []
                 if template_key in ["daily_top25", "daily_debate"]:
