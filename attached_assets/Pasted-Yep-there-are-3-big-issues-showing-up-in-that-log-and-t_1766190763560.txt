@@ -1,0 +1,138 @@
+Yep — there are **3 big issues** showing up in that log, and they’re all fixable. The “no close column” isn’t about the market being open; it’s because you’re only feeding **1 row** of data and it’s not OHLCV.
+
+## 1) `Loaded 1 rows from CSV ... Fetched 1 data points ...`  → your input isn’t price history
+
+LSTM + technicals need **dozens to hundreds of candles** with a close column.
+
+Right now your “top 25 trending” CSV is almost certainly just a *ticker list / rank list*, or you’re reading the wrong CSV for that ticker.
+
+**Fix:** In `batch_worker.py`, wherever you build `df` for LSTM/technicals, ensure you fetch actual OHLCV history before calling `_run_lstm_prediction()`.
+
+Quick debug add right before the close-column check (line ~700ish where it throws):
+
+```python
+self.logger.info(f"{symbol} df columns: {list(df.columns)}")
+self.logger.info(f"{symbol} df head:\n{df.head(3)}")
+```
+
+What you *want* to see is columns like: `date, open, high, low, close, volume` (any casing).
+
+**Also add a minimum rows guard:**
+
+```python
+if df is None or df.empty or len(df) < 60:
+    raise ValueError(f"Not enough price history for {symbol}: rows={0 if df is None else len(df)}")
+```
+
+Right now it’s 1 row, so you’d fail early with a clearer message.
+
+## 2) “No close price column found” — column naming mismatch fallback
+
+Even when you fetch prices, you’ll run into `Close` vs `close` vs `Adj Close` vs `4. close` (AlphaVantage).
+
+In `_run_lstm_prediction`, replace the strict check with a robust mapper:
+
+```python
+def _pick_close_col(df):
+    cols = {c.lower().strip().replace(" ", "_"): c for c in df.columns}
+    for key in ("close", "adj_close", "adjusted_close", "close_price"):
+        if key in cols:
+            return cols[key]
+    # alpha vantage style
+    for c in df.columns:
+        if str(c).lower().strip() in ("4. close", "4.close", "close"):
+            return c
+    return None
+```
+
+Then:
+
+```python
+close_col = _pick_close_col(df)
+if not close_col:
+    raise ValueError(f"No close price column found. Columns={list(df.columns)}")
+```
+
+## 3) `python-dotenv could not parse statement starting at line 1`
+
+This means your `.env` file has a bad first line (common causes):
+
+* it starts with a stray character like `pPass123%21@...`
+* a line like `export KEY=...` (dotenv doesn’t like `export`)
+* unquoted values containing spaces or weird characters
+
+**Fix now:**
+
+```bash
+head -n 5 .env | cat -n
+```
+
+Line 1 should be something like `DATABASE_URL=...` or a comment `# ...`, nothing else.
+
+Then validate dotenv parsing:
+
+```bash
+python -c "from dotenv import load_dotenv; load_dotenv(); print('ok')"
+```
+
+## 4) Batch worker is importing Streamlit (causing ScriptRunContext warnings)
+
+These warnings:
+
+* `missing ScriptRunContext`
+* “Session state does not function when running a script without streamlit run”
+
+…mean the batch worker code path is calling `streamlit` (usually `st.*`), which is not appropriate in a background worker.
+
+It won’t always crash, but it *will* cause weirdness and can break in production.
+
+**Fix approach:**
+
+* Ensure worker code uses `logging` not `st.write`, `st.session_state`, etc.
+* If you must keep shared code, wrap Streamlit calls:
+
+```python
+try:
+    import streamlit as st
+    IN_STREAMLIT = True
+except Exception:
+    IN_STREAMLIT = False
+```
+
+and only call `st.*` when `IN_STREAMLIT`.
+
+## 5) GPU compatibility warning (GB10 compute capability 12.1 vs PyTorch max 12.0)
+
+This is important:
+
+> Found GPU0 ... cuda capability 12.1
+> supported by this version of PyTorch is (8.0) - (12.0)
+
+That can make PyTorch fall back to CPU or behave oddly. Your log even shows:
+
+> ⚠ No GPU detected - training will use CPU
+
+So even if you fix data, training might be CPU-only unless you install a PyTorch build that supports your GPU arch.
+
+**If you want a quick workaround for now:** keep LSTM on CPU during testing (it’s fine).
+Later, upgrade PyTorch to a build that supports your specific CUDA arch.
+
+---
+
+# The main root cause for the LSTM/technical failures
+
+You’re feeding **1-row non-OHLCV data** into those jobs.
+
+### The correct pipeline should be:
+
+1. trending list → list of tickers
+2. for each ticker → fetch **price history** (e.g., 90–365 daily candles)
+3. run technicals + LSTM on that history
+4. save `price_history.json` + `indicators.json` + `lstm.json`
+
+If you want, paste the part of `batch_worker.py` around:
+
+* where it logs `Loaded 1 rows from CSV for {symbol}`
+* and where `df` gets passed into `_run_lstm_prediction`
+
+…and I’ll tell you the exact line-level change to make it fetch OHLCV (and where to plug in Yahoo/AlphaVantage/Kaggle).
