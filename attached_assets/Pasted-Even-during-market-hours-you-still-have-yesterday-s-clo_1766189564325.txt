@@ -1,0 +1,79 @@
+Even during market hours you still have yesterday’s close (and usually today’s intraday “last” / “close” value depending on the feed). What it does usually mean is:
+
+the dataset you fed into the LSTM isn’t OHLCV price history at all (it might just be “trending tickers” / sentiment / ranks), or
+
+it is price data but the column isn’t literally named close / Close / close_price / Adj Close / etc., so your code can’t find it.
+
+Quick diagnosis (30 seconds)
+
+Right before the LSTM run, print the columns + a tiny sample:
+
+print("DF shape:", df.shape)
+print("Columns:", list(df.columns))
+print(df.head(3))
+print(df.tail(3))
+
+
+If you see columns like symbol, rank, mentions, score, date → that’s not price history. You need to fetch OHLCV for each ticker.
+
+If you see something like Close (capital C) or adj_close or Adj Close → it’s just a naming mismatch.
+
+Fix 1: make your “close column” detection more robust
+
+Wherever you currently do “find close column”, replace it with something like:
+
+def get_close_series(df):
+    # normalize column names
+    cols = {c.lower().strip().replace(" ", "_"): c for c in df.columns}
+
+    # common candidates in priority order
+    for key in ["close", "adj_close", "adjusted_close", "close_price", "4._close", "4_close"]:
+        if key in cols:
+            return df[cols[key]]
+
+    # also handle AlphaVantage style keys like "4. close"
+    for c in df.columns:
+        if str(c).lower().strip() in ["4. close", "close"]:
+            return df[c]
+
+    raise ValueError(f"No close price column found. Columns={list(df.columns)}")
+
+
+Then use:
+
+close = get_close_series(df)
+
+
+This alone fixes the “Close vs close” and “Adj Close” cases.
+
+Fix 2: you’re passing the wrong dataset into LSTM
+
+If your “top 25 daily trending” pull is a Kaggle / HF dataset of tickers or trending metrics, it won’t have OHLCV.
+
+In PreMarketML’s bundle spec you already outlined this separation:
+
+tickers/top25.json (or trending list)
+
+tickers/{TICKER}/price_history.json ← this is what LSTM needs
+
+So the LSTM pipeline should:
+
+read the tickers list
+
+for each ticker, fetch price history (Yahoo Finance / Alpha Vantage / Kaggle OHLC dataset)
+
+run LSTM on that OHLC history
+
+If you accidentally run LSTM directly on the “trending list” dataframe, you’ll get exactly your error.
+
+One more thing: “market hasn’t closed” edge case
+
+The only time “no close exists” is if you’re pulling pure intraday bars from a feed that labels the column differently (like last, price, or 4. close), or if you got an empty dataframe due to rate limit / bad ticker / API failure.
+
+So also check:
+
+if df is None or df.empty:
+    raise ValueError("Price history dataframe is empty (likely fetch failed).")
+
+
+If you paste the output of Columns: [...] from that failing dataframe (no secrets), I can tell you immediately whether it’s (A) wrong dataset type or (B) just column naming and give the exact rename/fallback to apply in your codebase (likely in utils/predictor.py or wherever the LSTM input is prepared).

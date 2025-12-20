@@ -22,6 +22,8 @@ import httpx
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from utils.batch_jobs_db import BatchJobRepository, init_database
+from utils.price_provider import get_price_provider, get_validated_ohlcv
+from utils.ohlcv_validator import validate_ohlcv, MIN_ROWS_REQUIRED
 
 logging.basicConfig(
     level=logging.INFO,
@@ -682,11 +684,32 @@ class BatchWorker:
             except Exception as e:
                 logger.warning(f"Alpha Vantage fetch failed for {symbol}: {e}")
         
-        raise ValueError(f"Could not fetch data for {symbol}")
+        # Fallback: use unified price_provider (tries Kaggle, Yahoo, yfinance)
+        try:
+            provider = get_price_provider()
+            df, result = provider.get_price_data(symbol, validate=True, min_rows=MIN_ROWS_REQUIRED)
+            if df is not None and not df.empty:
+                logger.info(f"Loaded {len(df)} rows from price_provider for {symbol}")
+                return df
+            else:
+                logger.warning(f"price_provider validation failed for {symbol}: {result.errors}")
+        except Exception as e:
+            logger.warning(f"price_provider fetch failed for {symbol}: {e}")
+        
+        raise ValueError(f"Could not fetch valid OHLCV data for {symbol} from any source")
     
     def _run_lstm_prediction(self, symbol: str, df: 'pd.DataFrame', config: dict, 
                                batch_id: Optional[str] = None, gpu_index: int = 0) -> dict:
         model_type = config.get('model_type', 'lstm')
+        lookback = config.get('lookback_days', 60)
+        
+        # Validate OHLCV data before processing
+        from utils.ohlcv_validator import pick_close_column
+        validation = validate_ohlcv(df, min_rows=max(MIN_ROWS_REQUIRED, lookback + 10))
+        if not validation.is_valid:
+            error_msg = f"Invalid OHLCV data for {symbol}: {'; '.join(validation.errors)}"
+            logger.error(error_msg)
+            raise ValueError(error_msg)
         
         neural_network_models = ['lstm', 'gru', 'bidirectional_lstm']
         if model_type in neural_network_models and self._should_use_remote_training():
@@ -698,19 +721,15 @@ class BatchWorker:
         if self.trainer is None:
             raise RuntimeError("ModelTrainer not available")
         
-        lookback = config.get('lookback_days', 60)
         forecast_days = config.get('forecast_days', 5)
         epochs = config.get('epochs', 50)
         n_estimators = config.get('n_estimators', 100)
         
-        close_col = None
-        for col in ['close', 'Close', 'adj_close', 'Adj Close']:
-            if col in df.columns:
-                close_col = col
-                break
+        # Use robust close column detection
+        close_col = pick_close_column(df)
         
         if close_col is None:
-            raise ValueError("No close price column found in data")
+            raise ValueError(f"No close price column found in data. Columns: {list(df.columns)}")
         
         if close_col != 'close':
             df = df.rename(columns={close_col: 'close'})
