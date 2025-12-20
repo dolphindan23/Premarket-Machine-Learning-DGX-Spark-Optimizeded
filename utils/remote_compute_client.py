@@ -18,18 +18,31 @@ logger = logging.getLogger(__name__)
 
 
 def _sanitize_for_json(data: Any) -> Any:
-    """Convert non-JSON-serializable types (Timestamps, dates) to strings."""
+    """Convert non-JSON-serializable types (Timestamps, dates, numpy arrays) to JSON-compatible formats."""
+    import numpy as np
+    
     if isinstance(data, dict):
         return {k: _sanitize_for_json(v) for k, v in data.items()}
-    elif isinstance(data, list):
+    elif isinstance(data, (list, tuple)):
         return [_sanitize_for_json(item) for item in data]
+    elif isinstance(data, np.ndarray):
+        return [_sanitize_for_json(item) for item in data.tolist()]
+    elif isinstance(data, pd.Series):
+        return [_sanitize_for_json(item) for item in data.tolist()]
     elif isinstance(data, pd.Timestamp):
         return data.isoformat()
     elif isinstance(data, (datetime, date)):
         return data.isoformat()
-    elif pd.isna(data):
-        return None
+    elif isinstance(data, (np.integer, np.floating)):
+        return data.item()
+    elif isinstance(data, np.bool_):
+        return bool(data)
     else:
+        try:
+            if pd.isna(data):
+                return None
+        except (ValueError, TypeError):
+            pass
         return data
 
 
