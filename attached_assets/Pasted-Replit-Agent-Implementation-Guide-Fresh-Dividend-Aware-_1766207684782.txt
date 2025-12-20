@@ -1,0 +1,306 @@
+Replit Agent Implementation Guide: “Fresh + Dividend-Aware Trading Agents”
+0) Core Principle (non-negotiable)
+
+LLM/agents must never invent market facts.
+Agents can only reason over retrieved, timestamped JSON.
+
+Add this to every agent system prompt:
+
+“If a value is not in the provided data JSON, respond with unknown and do not infer.”
+
+1) Add Standard “Context Envelope” to every report bundle
+1.1 Bundle structure (add context.json)
+
+In each bundle path:
+reports/{schedule_name}/{run_key}/
+
+Add:
+context.json
+
+context.json
+
+{
+  "current_date": "2025-12-19",
+  "timezone": "America/Los_Angeles",
+  "market_timezone": "America/New_York",
+  "current_year": 2025,
+  "next_year": 2026,
+  "build": {
+    "premarketml_version": "1.0.0",
+    "pipeline_commit": "GIT_SHA"
+  },
+  "freshness_policy": {
+    "max_age_hours": {
+      "price_history": 24,
+      "fundamentals": 72,
+      "dividends": 168,
+      "news": 24,
+      "macro": 168
+    },
+    "hard_fail_if_stale": ["price_history"]
+  }
+}
+
+1.2 Enforce this in agent prompts
+
+Every agent gets injected:
+
+context.json (authoritative time)
+
+plus per-ticker data (price_history, indicators, fundamentals, dividends if available)
+
+2) Freshness enforcement layer (before agents run)
+2.1 Add fetched_at metadata to every dataset file
+
+For every ticker file you already generate (like price_history.json, indicators.json) include:
+
+{
+  "fetched_at": "2025-12-19T18:42:00Z",
+  "source": "yahoo|alphavantage|kaggle|polygon",
+  "data": { }
+}
+
+2.2 Add a validator that runs before analysis
+
+Create a small utility:
+
+Pseudo-code
+
+function isStale(fetchedAtISO: string, maxAgeHours: number): boolean {
+  return (Date.now() - Date.parse(fetchedAtISO)) > maxAgeHours * 3600 * 1000;
+}
+
+function validateFreshness(bundleContext, tickerFiles): { stale: string[], hardFail: boolean } {
+  // check each file by policy type
+}
+
+2.3 Policy behavior
+
+If price_history stale → hard fail + refetch
+
+If fundamentals stale → refetch if possible, else mark as stale and let agent proceed with warning
+
+If dividends stale → refetch if possible, else skip dividend intelligence entirely
+
+2.4 Output freshness_report.json
+
+Add per run:
+
+{
+  "run_key": "2025-12-19_...",
+  "checked_at": "2025-12-19T18:45:00Z",
+  "results": [
+    { "ticker": "AAPL", "file": "price_history.json", "status": "ok" },
+    { "ticker": "AAPL", "file": "fundamentals.json", "status": "refetched" },
+    { "ticker": "AAPL", "file": "dividends.json", "status": "missing" }
+  ]
+}
+
+
+This lets UI show “fresh” vs “stale”.
+
+3) Dividend-aware JSON schema (optional-by-presence)
+3.1 Only include dividends if data exists
+
+Rule: If no dividend data is found, do not fabricate fields.
+
+File: dividends.json (only if found)
+{
+  "fetched_at": "2025-12-19T18:43:00Z",
+  "source": "yahoo_finance",
+  "dividends": {
+    "has_dividends": true,
+    "frequency": "quarterly",
+    "ttm_dividend_per_share": 3.24,
+    "forward_dividend_per_share": 3.36,
+    "ttm_yield": 0.038,
+    "payout_ratio": 0.62,
+    "years_of_growth": 12,
+    "growth_rate_5y": 0.06,
+    "last_declared_date": "2025-11-01",
+    "last_ex_date": "2025-11-28",
+    "last_pay_date": "2025-12-12",
+    "history": [
+      { "ex_date": "2025-11-28", "amount": 0.81 },
+      { "ex_date": "2025-08-30", "amount": 0.81 }
+    ]
+  },
+  "quality_flags": {
+    "variable_distributions": false,
+    "special_dividends_detected": false
+  }
+}
+
+If no dividends exist
+
+Do not generate this file at all.
+(Or generate a minimal file with has_dividends:false, but better to omit.)
+
+4) Dividend Intelligence Agent (income-focused, only runs when dividends exist)
+4.1 Routing rule
+
+In pipeline:
+
+If dividends.json exists and dividends.has_dividends == true
+→ run Dividend Intelligence Agent
+
+else
+→ skip
+
+4.2 Output: dividend_intel.json
+{
+  "ticker": "AAPL",
+  "as_of": "2025-12-19",
+  "summary": "Dividend appears sustainable with moderate growth...",
+  "scores": {
+    "yield_score": 0.55,
+    "growth_score": 0.80,
+    "sustainability_score": 0.85,
+    "overall": 0.78
+  },
+  "checks": {
+    "payout_ratio_ok": true,
+    "dividend_cut_risk": "low",
+    "yield_trap_risk": "low"
+  },
+  "citations": [
+    { "field": "ttm_dividend_per_share", "source": "yahoo_finance", "fetched_at": "..." }
+  ],
+  "warnings": []
+}
+
+4.3 Dividend agent prompt (strict anti-hallucination)
+
+System prompt snippet:
+
+You are Dividend Intelligence Agent.
+Current date is provided in context.json and must be treated as authoritative.
+You may ONLY use facts present in the provided JSON files.
+If dividend data is missing, output {"skipped": true, "reason": "no dividend data"}.
+Do not estimate or guess dividend yield, payout ratio, or future dividends.
+Flag yields > 0.08 as "possible yield trap" unless payout ratio and cashflow support it (only if provided).
+
+5) Modify LSTM targets to include Total Return (optional-by-dividend-series)
+5.1 Keep your current LSTM as default
+
+Default target:
+
+close (or log returns)
+
+5.2 Only enable Total Return mode if dividend history is present
+
+Rule:
+
+if dividends history exists with ex-dates aligned to timeline → compute total return
+
+else → don’t
+
+5.3 Total Return calculation (simple version)
+
+For daily series:
+
+total_return_t = (Close_t + DividendsPaidOn_t) / Close_(t-1) - 1
+
+
+Where DividendsPaidOn_t is the dividend amount on ex-date day (or pay-date day depending on your convention). Use ex-date for market pricing adjustment consistency.
+
+5.4 Save computed series to:
+
+total_return_history.json
+
+{
+  "fetched_at": "2025-12-19T18:44:00Z",
+  "source": "computed",
+  "method": "ex_date_applied",
+  "data": [
+    { "date": "2025-12-18", "total_return": 0.0042 },
+    { "date": "2025-12-19", "total_return": -0.0021 }
+  ]
+}
+
+5.5 LSTM training rule
+
+If total_return_history.json exists → allow optional model mode target=total_return
+
+Else → only allow target=close or target=log_return
+
+This prevents “every stock” overhead.
+
+6) “Fresh Research” enforcement in the analysis agents
+6.1 Never let agents browse without guardrails
+
+If your agents do web/tool searching, enforce:
+
+must store results with fetched_at
+
+must pass only extracted facts to the LLM
+
+6.2 Add a strict “facts-only” schema to agent inputs
+
+All analysis agents get:
+
+{
+  "context": { ... },
+  "ticker": "XYZ",
+  "price_history": { "fetched_at": "...", "data": ... },
+  "fundamentals": { "fetched_at": "...", "data": ... },
+  "dividends": null OR { ... },
+  "news": { "fetched_at": "...", "headlines": [...] }
+}
+
+6.3 Add refusal logic
+
+Prompt rule:
+
+If asked for a value not present, respond: "unknown" and add a warning "missing_field:<name>".
+
+7) What to change in the UI / Admin panel
+7.1 Show freshness badges
+
+For each report/ticker show:
+
+✅ Fresh (within policy)
+
+🟡 Stale (soft stale)
+
+❌ Invalid (hard stale)
+
+7.2 Show Dividend section only if present
+
+If dividend_intel.json exists:
+
+show “Dividend Quality” panel
+Else:
+
+hide it entirely (no empty placeholders)
+
+8) Summary: Exact implementation checklist for Replit agent
+
+Add context.json to every run bundle with current date/year and freshness policy
+
+Add fetched_at and source to every data file produced
+
+Add freshness_validator step before any agent runs
+
+Only create dividends.json if dividend data exists
+
+Only run Dividend Intelligence Agent if dividends.json exists and has_dividends=true
+
+Only compute total_return_history.json when dividend history exists
+
+Allow LSTM target total_return only when that file exists; otherwise keep default
+
+Update prompts with “facts only / no guessing / use context.json for current date” rules
+
+Update UI to show freshness + conditional dividend panels
+
+Optional: “Anti-hallucination Contract” (copy-paste)
+
+Put this at the top of every agent prompt:
+
+ANTI-HALLUCINATION CONTRACT:
+- Use ONLY the provided JSON facts.
+- If a fact is missing, output "unknown".
+- Never invent dividends, yields, payout ratios, EPS, revenue, or dates.
+- Always cite the JSON field you used (file + key path).
+- Treat context.current_date as the true current date.
