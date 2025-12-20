@@ -6,13 +6,31 @@ Connects to your personal server for GPU-accelerated ML workloads.
 import os
 import logging
 import base64
+from datetime import datetime, date
 from typing import Dict, List, Any, Optional
 from io import BytesIO
 
 import httpx
+import pandas as pd
 import streamlit as st
 
 logger = logging.getLogger(__name__)
+
+
+def _sanitize_for_json(data: Any) -> Any:
+    """Convert non-JSON-serializable types (Timestamps, dates) to strings."""
+    if isinstance(data, dict):
+        return {k: _sanitize_for_json(v) for k, v in data.items()}
+    elif isinstance(data, list):
+        return [_sanitize_for_json(item) for item in data]
+    elif isinstance(data, pd.Timestamp):
+        return data.isoformat()
+    elif isinstance(data, (datetime, date)):
+        return data.isoformat()
+    elif pd.isna(data):
+        return None
+    else:
+        return data
 
 
 class RemoteComputeClient:
@@ -90,7 +108,7 @@ class RemoteComputeClient:
             raise RuntimeError("Remote compute server not available")
         
         payload = {
-            "data": data,
+            "data": _sanitize_for_json(data),
             "target_column": target_column,
             "sequence_length": sequence_length,
             "epochs": epochs,
@@ -134,9 +152,9 @@ class RemoteComputeClient:
             raise RuntimeError("Remote compute server not available")
         
         payload = {
-            "data": data,
+            "data": _sanitize_for_json(data),
             "model_config_json": model_config_json,
-            "scaler_params": scaler_params,
+            "scaler_params": _sanitize_for_json(scaler_params),
             "days_ahead": days_ahead,
             "monte_carlo_runs": monte_carlo_runs
         }
