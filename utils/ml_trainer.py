@@ -1,4 +1,3 @@
-import pandas as pd
 import numpy as np
 from sklearn.preprocessing import StandardScaler, MinMaxScaler
 from sklearn.ensemble import RandomForestRegressor
@@ -20,7 +19,7 @@ except ImportError:
     TF_AVAILABLE = False
 
 from utils.compute_orchestrator import (
-    get_orchestrator, ComputeBackend, TaskType, should_use_remote
+    get_orchestrator, TaskType, should_use_remote
 )
 
 logger = logging.getLogger(__name__)
@@ -511,7 +510,7 @@ class ModelTrainer:
         except Exception as e:
             logger.warning(f"Remote training failed, falling back to local: {e}")
             if status_text:
-                status_text.text(f"Remote training failed, using local CPU...")
+                status_text.text("Remote training failed, using local CPU...")
             return self._train_model_local(df, config, progress_bar, status_text)
     
     def _compute_time_weights(self, n_samples, decay_factor=0.01):

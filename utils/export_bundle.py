@@ -11,7 +11,6 @@ Bundle Format (v1):
       └── report.pdf          # Print-ready PDF report
 """
 
-import os
 import json
 import zipfile
 import logging

@@ -378,7 +378,7 @@ class NeuralNetworkVisualizer:
             color = colors[layer_idx % len(colors)]
             delay = layer_idx * 0.2
             
-            html += f"""
+            html += """
             <div class="layer" style="flex: 1;">
             """
             
@@ -630,7 +630,7 @@ class NeuralNetworkVisualizer:
             color = colors[layer_idx % len(colors)]
             delay = layer_idx * 0.15
             
-            html += f"""
+            html += """
             <div class="layer" style="flex: 1;">
             """
             

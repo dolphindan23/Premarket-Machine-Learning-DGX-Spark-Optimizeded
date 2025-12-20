@@ -11,7 +11,6 @@ import numpy as np
 import plotly.graph_objects as go
 import plotly.express as px
 from datetime import datetime
-import io
 
 from utils.csv_cleaner import CSVCleaner
 from utils.data_viz import StockVisualizer
@@ -19,11 +18,11 @@ from utils.prediction_history_db import get_prediction_db
 from tradingagents_integration.analysis_context import ContextManager
 from utils.auth import (
     init_session_state, render_login_page, render_user_menu, 
-    get_current_user, require_login, require_premium, is_premium_user,
-    render_upgrade_prompt, logout
+    get_current_user, require_login, is_premium_user,
+    render_upgrade_prompt
 )
 from utils.cache_manager import startup_cache_check
-from utils.freshness import get_file_staleness, FRESHNESS_POLICY
+from utils.freshness import get_file_staleness
 from utils.dividend_fetcher import has_dividends, get_dividend_data
 from pathlib import Path
 
@@ -982,7 +981,7 @@ if subscription_status == 'success' and current_user and session_id:
         
         if session_email and session_email != current_email:
             st.error("⚠️ **Security Notice:** This payment was made for a different account.")
-            st.info(f"Please log in with the email used during checkout to activate your subscription.")
+            st.info("Please log in with the email used during checkout to activate your subscription.")
             st.query_params.clear()
         elif update_user_to_premium(
             current_user['email'],
@@ -1110,11 +1109,11 @@ with st.sidebar:
         st.caption("  └ 7168 CUDA cores • Ampere")
         
         # RTX 5090 (coming soon)
-        st.caption(f"🟢 **RTX 5090** (32GB VRAM): Connected")
+        st.caption("🟢 **RTX 5090** (32GB VRAM): Connected")
         st.caption("  └ 21760 CUDA cores • Blackwell")
         
         # RTX 5060 Ti
-        st.caption(f"🟢 **RTX 5060 Ti** (16GB VRAM): Connected")
+        st.caption("🟢 **RTX 5060 Ti** (16GB VRAM): Connected")
         st.caption("  └ 4608 CUDA cores • Blackwell")
         
         # Check Thor Jetson (Vision) health
@@ -2661,7 +2660,6 @@ elif st.session_state.active_tab == "📊 Technical Charts":
             
             if explorer_view == "📊 Multi-Graph Dashboard":
                 from utils.advanced_analysis import create_advanced_chart, create_performance_charts, create_returns_heatmap, StockAnalyzer
-                from plotly.subplots import make_subplots
                 
                 dashboard_analyzer = StockAnalyzer()
                 
@@ -2890,7 +2888,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                 health = status.get(selected_backend, {})
                 if health.get("available"):
                     if health.get("gpu_available"):
-                        st.success(f"✅ GPU Ready")
+                        st.success("✅ GPU Ready")
                     else:
                         st.info("💻 CPU Mode")
                 else:
@@ -5070,7 +5068,7 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                     elif quick_warmup_result['status'] == 'ok':
                         warmup_status.warning(f"⚠️ Quick model loaded, Deep model failed: {deep_warmup_result.get('error', 'Unknown')}")
                     else:
-                        warmup_status.error(f"❌ Both models failed to load")
+                        warmup_status.error("❌ Both models failed to load")
             
             def test_with_timeout(model_name, timeout_sec=60):
                 try:
@@ -5165,10 +5163,10 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                             st.session_state.ollama_config['connected'] = False
                             st.session_state.llm_backend['connected'] = False
                             st.error(f"❌ Local Ollama returned {resp.status_code}")
-                    except Exception as e:
+                    except Exception:
                         st.session_state.ollama_config['connected'] = False
                         st.session_state.llm_backend['connected'] = False
-                        st.error(f"❌ Local Ollama not running. Start with: `ollama serve`")
+                        st.error("❌ Local Ollama not running. Start with: `ollama serve`")
         
         if 'analysis_stop_requested' not in st.session_state:
             st.session_state.analysis_stop_requested = False
@@ -5480,7 +5478,7 @@ elif st.session_state.active_tab == "🤖 AI Agents":
             st.markdown("---")
             st.markdown("### 📥 Export Report")
             
-            from utils.ai_report_exporter import AIReportExporter, PredictionInfluence, create_prediction_influence
+            from utils.ai_report_exporter import AIReportExporter, PredictionInfluence
             
             context = ContextManager.get(result.symbol)
             predictions_used = context is not None and context.model_insights.is_available()
@@ -5843,8 +5841,8 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                                     st.write(model_names)
                         else:
                             st.error(f"Local Ollama returned {resp.status_code}")
-                    except Exception as e:
-                        st.error(f"Local Ollama not running. Start with: `ollama serve`")
+                    except Exception:
+                        st.error("Local Ollama not running. Start with: `ollama serve`")
         
         elif selected_backend == 'ollama_thor':
             st.markdown("### 🦾 Thor Jetson - AI Analysis Server")
@@ -6249,12 +6247,10 @@ elif st.session_state.active_tab == "⚙️ Settings":
         try:
             from utils.dgx_optimizer import (
                 GPU_AVAILABLE, CUPY_AVAILABLE, CUDF_AVAILABLE, CUML_AVAILABLE,
-                IS_ARM64, IS_X86_64, ARCH, IS_DGX_SPARK,
+                IS_ARM64, ARCH, IS_DGX_SPARK,
                 IS_BLACKWELL, IS_HOPPER, IS_AMPERE,
                 GPU_NAME, GPU_MEMORY_GB, CUDA_VERSION, COMPUTE_CAPABILITY,
-                UNIFIED_MEMORY_AVAILABLE, UNIFIED_MEMORY_GB, get_gpu_info,
-                get_optimal_workers, get_nasdaq_processor, DGX_SPARK_SPECS,
-                get_uma_allocatable_memory
+                UNIFIED_MEMORY_AVAILABLE, UNIFIED_MEMORY_GB, get_optimal_workers, get_nasdaq_processor, DGX_SPARK_SPECS
             )
             
             # DGX Spark banner
@@ -6484,8 +6480,8 @@ elif st.session_state.active_tab == "📦 Batch Lab":
         st.subheader("Create a New Analysis Batch")
         st.caption("Follow the steps below to configure and submit your batch analysis job")
         
-        from api.db import ScheduleTemplateRepository, ReportRunRepository
-        from datetime import datetime as dt, date as dt_date, time as dt_time_cls, timedelta as dt_timedelta
+        from api.db import ScheduleTemplateRepository
+        from datetime import datetime as dt, date as dt_date, time as dt_time_cls
         import re
         
         st.markdown("---")
@@ -7034,7 +7030,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
         st.caption("Select completed batches and create a bundle.zip ready for transfer to Alpha Insight")
         
         from datetime import datetime as dt_now
-        from utils.export_bundle import ExportBundleGenerator, BUNDLES_BASE_DIR
+        from utils.export_bundle import BUNDLES_BASE_DIR
         from utils.bundle_summary_generator import generate_ticker_summary
         from utils.batch_jobs_db import BundleHistoryRepository
         import zipfile
@@ -7867,7 +7863,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     if times:
                         enabled_templates.append(f"**{tkey.replace('_', ' ').title()}**: {', '.join(times)}")
                     elif tkey == "hourly_hotlist":
-                        enabled_templates.append(f"**Hourly Hotlist**: Every hour")
+                        enabled_templates.append("**Hourly Hotlist**: Every hour")
             if enabled_templates:
                 st.markdown("**Active Templates:** " + " | ".join(enabled_templates))
             else:
@@ -7915,7 +7911,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                             'Tasks': len(task_types),
                             'Details': f"{len(tickers)} tickers, {len(items)} jobs"
                         })
-                    except Exception as e:
+                    except Exception:
                         pass
             
             if timeline_data:
@@ -8032,14 +8028,14 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                             
                             if st.button("▶️ Run Now", key=f"run_now_{batch['id']}", use_container_width=True, type="primary"):
                                 BatchJobRepository.activate_scheduled_batch(batch['id'])
-                                st.success(f"Queued for immediate processing!")
+                                st.success("Queued for immediate processing!")
                                 st.rerun()
 
     elif st.session_state.batch_subtab == "📂 Data Sources":
         st.subheader("📂 Dataset Manager")
         st.caption("Add custom Kaggle or HuggingFace datasets for batch analysis. Configure which datasets are used for fetching OHLCV price data.")
         
-        from utils.dataset_manager import DatasetManager, DatasetConfig
+        from utils.dataset_manager import DatasetManager
         
         if 'ds_manager' not in st.session_state:
             st.session_state.ds_manager = DatasetManager()
@@ -8402,7 +8398,7 @@ elif st.session_state.active_tab == "📄 Full Report":
                         else:
                             st.session_state.active_tab = "📊 Batch Lab"
                             st.session_state.batch_subtab = "⚡ Quick Export"
-                            st.info(f"Navigate to Batch Lab Quick Export to regenerate")
+                            st.info("Navigate to Batch Lab Quick Export to regenerate")
                         st.rerun()
                     
                     if st.button("🗑️ Delete", key=f"del_bundle_{bundle['id']}", use_container_width=True):

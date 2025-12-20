@@ -5,8 +5,7 @@ Provides live market data with top gainers, losers, and market sentiment.
 
 import os
 import streamlit as st
-import pandas as pd
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Optional, Dict, Tuple
 
 
@@ -30,7 +29,7 @@ def fetch_market_data_alphavantage() -> Optional[Dict]:
         Dictionary with gainers, losers, most active, and metadata
     """
     try:
-        from utils.alphavantage_fetcher import AlphaVantageFetcher, AlphaVantageError
+        from utils.alphavantage_fetcher import AlphaVantageFetcher
         
         api_key = os.getenv('ALPHAVANTAGE_API_KEY')
         if not api_key:
@@ -48,7 +47,7 @@ def fetch_market_data_alphavantage() -> Optional[Dict]:
             'source': 'Alpha Vantage'
         }
         
-    except Exception as e:
+    except Exception:
         return None
 
 
@@ -59,7 +58,7 @@ def fetch_spy_quote() -> Optional[Dict]:
     Uses GLOBAL_QUOTE endpoint.
     """
     try:
-        from utils.alphavantage_fetcher import AlphaVantageFetcher, AlphaVantageError
+        from utils.alphavantage_fetcher import AlphaVantageFetcher
         
         api_key = os.getenv('ALPHAVANTAGE_API_KEY')
         if not api_key:
@@ -78,7 +77,7 @@ def fetch_spy_quote() -> Optional[Dict]:
             'latest_trading_day': quote.get('latest_trading_day', '')
         }
         
-    except Exception as e:
+    except Exception:
         return None
 
 
@@ -298,7 +297,7 @@ def render_market_header():
     
     with col4:
         last_updated = summary.get('last_updated', 'Live')
-        st.caption(f"Source: Alpha Vantage")
+        st.caption("Source: Alpha Vantage")
         st.caption(f"🟢 {last_updated}" if last_updated else "🟢 Live")
         if st.button("🔄 Refresh", key="refresh_market_header"):
             force_refresh_market_data()

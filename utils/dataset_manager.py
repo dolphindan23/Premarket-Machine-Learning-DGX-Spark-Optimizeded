@@ -6,7 +6,6 @@ Datasets are stored in data_cache/datasets.json.
 """
 
 import json
-import os
 from pathlib import Path
 from typing import List, Dict, Optional
 from dataclasses import dataclass, asdict

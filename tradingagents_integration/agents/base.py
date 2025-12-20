@@ -140,7 +140,7 @@ Provide your analysis including:
 2. Confidence level (0-100%)
 3. Specific metrics or indicators
 4. Overall assessment
-{f"5. How the enriched data (LSTM predictions, patterns, etc.) informs your analysis" if context_section else ""}
+{"5. How the enriched data (LSTM predictions, patterns, etc.) informs your analysis" if context_section else ""}
 
 Be concise but thorough. Focus on actionable insights.
 """

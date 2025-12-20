@@ -129,7 +129,7 @@ try:
             UNIFIED_MEMORY_AVAILABLE = True
             # Estimate unified memory from GPU memory (typically shared)
             UNIFIED_MEMORY_GB = int(GPU_MEMORY_GB) if GPU_MEMORY_GB > 0 else 0
-            logger.info(f"ARM64 + NVIDIA GPU detected (unified memory may be available)")
+            logger.info("ARM64 + NVIDIA GPU detected (unified memory may be available)")
 except ImportError:
     pass
 except Exception as e:
@@ -558,7 +558,6 @@ class NASDAQOptimizedProcessor:
         Returns:
             Tuple of (gainers_df, losers_df)
         """
-        import time
         start_time = time.time()
         
         csv_files = list(Path(nasdaq_path).glob("*.csv"))
@@ -706,12 +705,12 @@ def print_optimization_status():
     print(f"  Available: {summary['memory']['available_gb']:.1f} GB")
     print(f"  With Swap: {summary['memory']['available_with_swap_gb']:.1f} GB")
     
-    print(f"\nAcceleration Libraries:")
+    print("\nAcceleration Libraries:")
     print(f"  CuPy: {'Available' if summary['acceleration']['cupy_available'] else 'Not installed'}")
     print(f"  cuDF: {'Available' if summary['acceleration']['cudf_available'] else 'Not installed'}")
     print(f"  cuML: {'Available' if summary['acceleration']['cuml_available'] else 'Not installed'}")
     
-    print(f"\nOptimal Workers:")
+    print("\nOptimal Workers:")
     print(f"  I/O Tasks: {summary['optimization']['io_workers']} threads")
     print(f"  Compute Tasks: {summary['optimization']['compute_workers']} threads")
     

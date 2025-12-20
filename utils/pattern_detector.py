@@ -18,9 +18,6 @@ import time
 import platform
 from datetime import datetime
 from pathlib import Path
-from PIL import Image
-import io
-from typing import Optional, Dict, Any
 
 # Architecture detection
 ARCH = platform.machine().lower()

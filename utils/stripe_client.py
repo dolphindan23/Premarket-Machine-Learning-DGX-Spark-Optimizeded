@@ -7,7 +7,6 @@ import os
 import stripe
 import httpx
 from typing import Optional, Dict, Any
-from functools import lru_cache
 
 PREMIUM_PRICE_MONTHLY = 2999  # $29.99 in cents
 PREMIUM_PRODUCT_NAME = "PreMarketML Premium"

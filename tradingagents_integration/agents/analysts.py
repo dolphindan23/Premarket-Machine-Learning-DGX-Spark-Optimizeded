@@ -9,7 +9,7 @@ Four specialized analysts that gather and interpret market data:
 """
 
 from datetime import datetime
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 import pandas as pd
 import numpy as np
 

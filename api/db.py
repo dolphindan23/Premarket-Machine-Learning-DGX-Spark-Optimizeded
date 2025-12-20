@@ -634,7 +634,6 @@ class APIJobRepository:
     @staticmethod
     def list_user_jobs(user_id: int, limit: int = 20) -> List[Dict[str, Any]]:
         """List recent jobs for a user."""
-        import json
         
         conn = get_db_connection()
         if not conn:
@@ -1785,7 +1784,6 @@ class ReportArtifactRepository:
         task_type: str = None
     ) -> List[Dict[str, Any]]:
         """Get recent artifacts for a specific ticker."""
-        import json
         
         conn = get_db_connection()
         if not conn:

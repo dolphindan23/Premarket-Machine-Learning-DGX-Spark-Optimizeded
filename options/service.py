@@ -5,8 +5,8 @@ Facade for CPU/GPU pricing with automatic backend selection
 
 import numpy as np
 import pandas as pd
-from typing import Dict, List, Optional, Literal
-from .core import OptionSpec, black_scholes_price, calculate_greeks, implied_volatility, strategy_payoff
+from typing import Dict, List
+from .core import OptionSpec, calculate_greeks, implied_volatility, strategy_payoff
 from .gpu import batch_price_surface, batch_time_decay, CUPY_AVAILABLE
 
 

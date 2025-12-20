@@ -8,9 +8,8 @@ MAANNG = Meta, Amazon, Apple, NVIDIA, Netflix, Google
 
 import os
 import json
-import time
 import pandas as pd
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import Optional, Dict, List, Tuple
 import streamlit as st
@@ -441,7 +440,7 @@ class KaggleFetcher:
                 
                 return df
             return None
-        except Exception as e:
+        except Exception:
             return None
     
     def get_maang_stock(self, symbol: str) -> Optional[pd.DataFrame]:
@@ -495,7 +494,7 @@ class KaggleFetcher:
                 
                 return df
             return None
-        except Exception as e:
+        except Exception:
             return None
     
     def list_maanng_symbols(self) -> List[str]:
@@ -554,7 +553,7 @@ class KaggleFetcher:
                 
                 return df
             return None
-        except Exception as e:
+        except Exception:
             return None
     
     def get_stock_data(self, symbol: str, source: str = 'auto') -> Optional[pd.DataFrame]:

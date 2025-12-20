@@ -231,12 +231,12 @@ def enqueue_batch(
                     report_run_id = str(run['id'])
                     logger.info(f"Created report_run {report_run_id} for {schedule_name}/{run_key}")
             else:
-                logger.debug(f"Postgres unavailable, using SQLite-only idempotency")
+                logger.debug("Postgres unavailable, using SQLite-only idempotency")
         except Exception as e:
             logger.warning(f"Could not check/create report run: {e}")
     
     if postgres_duplicate:
-        logger.info(f"Skipping batch creation - duplicate found in Postgres")
+        logger.info("Skipping batch creation - duplicate found in Postgres")
         return None
     
     if schedule_name and run_key:

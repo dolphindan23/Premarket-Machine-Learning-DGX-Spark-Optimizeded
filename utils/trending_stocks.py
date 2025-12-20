@@ -76,14 +76,14 @@ def fetch_trending_stocks_yearly() -> Optional[pd.DataFrame]:
         
         return df
         
-    except requests.exceptions.RequestException as e:
+    except requests.exceptions.RequestException:
         if os.path.exists(YEARLY_CACHE_FILE):
             try:
                 return pd.read_csv(YEARLY_CACHE_FILE)
             except Exception:
                 pass
         return None
-    except Exception as e:
+    except Exception:
         return None
 
 
@@ -112,14 +112,14 @@ def fetch_trending_stocks_full() -> Optional[pd.DataFrame]:
         
         return df
         
-    except requests.exceptions.RequestException as e:
+    except requests.exceptions.RequestException:
         if os.path.exists(FULL_CACHE_FILE):
             try:
                 return pd.read_csv(FULL_CACHE_FILE)
             except Exception:
                 pass
         return None
-    except Exception as e:
+    except Exception:
         return None
 
 

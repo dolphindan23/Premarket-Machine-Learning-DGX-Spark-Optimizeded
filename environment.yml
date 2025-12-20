@@ -2,7 +2,10 @@
 # Create with: conda env create -f environment.yml
 # Activate with: conda activate premarketml
 #
-# Database Setup (PostgreSQL 18):
+# NOTE: PostgreSQL is OPTIONAL - the app works fully with local SQLite databases.
+# Only configure PostgreSQL if you need shared/remote database access.
+#
+# Optional PostgreSQL Setup (if needed):
 #   sudo -u postgres psql
 #   CREATE DATABASE premarketml;
 #   CREATE USER premarketml_user WITH PASSWORD 'your_password';
@@ -23,9 +26,10 @@ dependencies:
   - plotly
   - pillow
   - openpyxl
-  - psycopg2
-  - postgresql
   - python-dotenv
+  # PostgreSQL (optional - only if using remote database)
+  # - psycopg2
+  # - postgresql
   - pip:
     - bcrypt>=5.0.0
     - curl-cffi==0.13.0
@@ -44,5 +48,6 @@ dependencies:
     - ta>=0.11.0
     - tensorflow>=2.20.0
     - uvicorn>=0.38.0
+    - weasyprint>=62.0
     - xgboost>=3.1.1
     - yfinance>=0.2.66

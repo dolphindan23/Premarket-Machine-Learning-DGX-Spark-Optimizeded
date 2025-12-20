@@ -8,7 +8,7 @@ Provides clear error messages for missing or malformed values.
 import os
 import logging
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Tuple
 
 logger = logging.getLogger(__name__)
 

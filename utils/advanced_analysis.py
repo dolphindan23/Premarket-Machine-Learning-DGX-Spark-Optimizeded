@@ -7,12 +7,9 @@ Adapted from ErikThiart/ai-stock-dashboard with enhancements for DGX Spark GB10.
 import pandas as pd
 import numpy as np
 import plotly.graph_objects as go
-import plotly.express as px
 from plotly.subplots import make_subplots
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.preprocessing import StandardScaler
-from sklearn.model_selection import train_test_split
-from datetime import datetime, timedelta
 import warnings
 warnings.filterwarnings('ignore')
 
