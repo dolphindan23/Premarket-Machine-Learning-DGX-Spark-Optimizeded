@@ -22,7 +22,7 @@ import httpx
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from utils.batch_jobs_db import BatchJobRepository, init_database
-from utils.price_provider import get_price_provider, get_validated_ohlcv
+from utils.price_provider import get_price_provider
 from utils.ohlcv_validator import validate_ohlcv, MIN_ROWS_REQUIRED
 
 logging.basicConfig(
@@ -133,7 +133,7 @@ class BatchWorker:
     def _setup_compute_orchestrator(self):
         """Initialize compute orchestrator for task routing."""
         try:
-            from utils.compute_orchestrator import get_orchestrator, TaskType, ComputeBackend
+            from utils.compute_orchestrator import get_orchestrator
             self.compute_orchestrator = get_orchestrator()
             logger.info(f"Compute orchestrator initialized. Environment: {self.compute_orchestrator.environment}")
         except Exception as e:
@@ -1051,7 +1051,7 @@ class BatchWorker:
         if backend == 'auto':
             if self.compute_orchestrator:
                 try:
-                    from utils.compute_orchestrator import TaskType, ComputeBackend
+                    from utils.compute_orchestrator import ComputeBackend
                     
                     for try_backend in [ComputeBackend.GPU_SERVER, ComputeBackend.THOR_JETSON, 
                                        ComputeBackend.DGX_LOCAL, ComputeBackend.REPLIT_CPU]:

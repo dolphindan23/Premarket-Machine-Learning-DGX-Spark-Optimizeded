@@ -4,7 +4,7 @@ Portable NumPy implementation with scipy fallback
 """
 
 import numpy as np
-from typing import Dict, Literal, Optional
+from typing import Dict, Literal
 from dataclasses import dataclass
 
 try:

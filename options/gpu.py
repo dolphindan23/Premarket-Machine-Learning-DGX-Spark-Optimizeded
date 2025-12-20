@@ -5,7 +5,6 @@ DGX Spark GB10 optimized with unified memory support
 
 import numpy as np
 from scipy.special import erf as scipy_erf
-from typing import Optional
 
 try:
     import cupy as cp

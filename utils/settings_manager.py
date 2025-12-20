@@ -314,7 +314,6 @@ def validate_kaggle_credentials(username: str, key: str) -> Tuple[bool, str]:
         os.environ['KAGGLE_USERNAME'] = username
         os.environ['KAGGLE_KEY'] = key
         
-        import kagglehub
         return True, "Credentials accepted"
     except Exception as e:
         return False, f"Validation failed: {str(e)}"

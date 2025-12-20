@@ -28,7 +28,7 @@ def get_db_connection():
         return None
     try:
         return psycopg2.connect(DATABASE_URL)
-    except Exception as e:
+    except Exception:
         return None
 
 
@@ -120,7 +120,7 @@ def sync_replit_user_to_db(replit_info: Dict[str, Any]) -> Optional[Dict[str, An
                 user_data['replit_info'] = replit_info
                 return user_data
                 
-    except Exception as e:
+    except Exception:
         return create_user_dict_from_replit(replit_info)
     finally:
         conn.close()

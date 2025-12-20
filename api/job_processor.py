@@ -6,7 +6,6 @@ Polls api_jobs table and executes predictions/analysis using existing infrastruc
 import os
 import sys
 import time
-import json
 import logging
 from datetime import datetime
 from typing import Dict, Any, Optional

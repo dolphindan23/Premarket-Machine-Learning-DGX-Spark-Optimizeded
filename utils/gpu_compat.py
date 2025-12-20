@@ -7,7 +7,6 @@ Forces CPU mode if needed with clear warnings.
 
 import os
 import logging
-import warnings
 
 logger = logging.getLogger(__name__)
 

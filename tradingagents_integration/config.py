@@ -7,7 +7,7 @@ personal Ollama server for local LLM inference.
 
 import os
 from dataclasses import dataclass, field
-from typing import Dict, Optional, List
+from typing import Dict, List
 
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "https://gpuserv.croptech.ai")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3:8b")

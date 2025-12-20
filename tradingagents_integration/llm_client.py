@@ -199,7 +199,7 @@ class OllamaClient:
                 timeout=30
             )
             return {"status": "ok", "message": "Models unloaded"}
-        except Exception as e:
+        except Exception:
             return {"status": "ok", "message": "Cache clear requested"}
     
     def warmup_model(self, model: str, timeout: int = 180, max_retries: int = 2, retry_delay: float = 5.0) -> Dict[str, Any]:

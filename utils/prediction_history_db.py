@@ -6,10 +6,8 @@ SQLite is built into Python - no external dependencies needed.
 Perfect for local DGX Spark deployment.
 """
 
-import os
 import json
 import sqlite3
-from datetime import datetime
 from contextlib import contextmanager
 
 

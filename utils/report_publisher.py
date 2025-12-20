@@ -8,7 +8,6 @@ Handles:
 - Updating Postgres with file paths
 """
 
-import os
 import json
 import logging
 from datetime import datetime

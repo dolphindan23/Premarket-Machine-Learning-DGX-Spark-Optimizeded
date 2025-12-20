@@ -6,7 +6,6 @@ Fetches live stock market data using Alpha Vantage free API
 import os
 import requests
 import pandas as pd
-from datetime import datetime
 import time
 
 

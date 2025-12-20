@@ -8,7 +8,7 @@ Includes fix for Chrome 136 impersonation error by using compatible browser targ
 """
 
 import pandas as pd
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Optional, Dict, Any, List, Tuple
 
 

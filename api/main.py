@@ -10,7 +10,7 @@ import logging
 from typing import Optional, Dict, Any, List
 from datetime import datetime
 
-from fastapi import FastAPI, HTTPException, Depends, Header, Request, BackgroundTasks, Query
+from fastapi import FastAPI, HTTPException, Depends, Header, Request, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, FileResponse
 from pydantic import BaseModel, Field
@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from api.db import (
     APITokenRepository, CreditLedger, APIJobRepository, AnalysisCache,
-    JobStatus, JobType, LedgerEntryType, CREDIT_COSTS,
+    JobType, LedgerEntryType, CREDIT_COSTS,
     init_api_tables, init_scheduler_tables,
     ReportRunRepository, ReportArtifactRepository, normalize_direction,
     ScheduleTemplateRepository

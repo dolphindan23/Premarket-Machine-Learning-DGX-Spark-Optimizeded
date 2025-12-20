@@ -8,7 +8,7 @@ Inspired by the LangGraph-based TauricResearch/TradingAgents framework.
 import time
 from datetime import datetime
 from typing import Dict, List, Optional, Any, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import pandas as pd
 
@@ -348,7 +348,7 @@ class TradingAgentsOrchestrator:
                 try:
                     report = future.result()
                     reports.append(report)
-                except Exception as e:
+                except Exception:
                     pass
         
         return reports

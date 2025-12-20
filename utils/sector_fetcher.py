@@ -7,7 +7,7 @@ with optional yfinance fallback for unknown symbols.
 """
 
 import streamlit as st
-from typing import Dict, Optional, List
+from typing import Dict, List
 
 SECTOR_DATABASE = {
     'AAPL': ('Technology', 'Consumer Electronics'),

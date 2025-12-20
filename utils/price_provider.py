@@ -8,18 +8,15 @@ Centralizes stock price data fetching from multiple sources:
 Returns validated, normalized OHLCV data with per-ticker caching.
 """
 
-import os
 import json
 import logging
 import pandas as pd
 from pathlib import Path
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Optional, Dict, Any, Tuple
 
 from utils.ohlcv_validator import (
-    validate_ohlcv,
     normalize_ohlcv_dataframe,
-    pick_close_column,
     OHLCVValidationResult,
     MIN_ROWS_REQUIRED
 )

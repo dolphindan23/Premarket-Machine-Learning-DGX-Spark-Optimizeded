@@ -3,11 +3,9 @@ Report Builder for PreMarketML
 Generates investor-friendly PDF reports with comprehensive stock analysis.
 """
 
-import os
-import json
 import logging
 from datetime import datetime
-from typing import Dict, List, Any, Optional
+from typing import List, Optional
 from io import BytesIO
 
 import pandas as pd

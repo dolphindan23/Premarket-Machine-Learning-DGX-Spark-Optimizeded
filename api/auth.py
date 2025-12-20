@@ -8,7 +8,6 @@ import jwt
 import secrets
 from datetime import datetime, timedelta
 from typing import Optional, Dict, Any
-from functools import wraps
 
 JWT_SECRET = os.environ.get('SESSION_SECRET', secrets.token_urlsafe(32))
 JWT_ALGORITHM = 'HS256'

@@ -20,8 +20,7 @@ def test_ohlcv_validator():
     """Test OHLCV validator module."""
     import pandas as pd
     from utils.ohlcv_validator import (
-        validate_ohlcv, pick_close_column, normalize_ohlcv_dataframe,
-        is_valid_for_lstm, MIN_ROWS_REQUIRED
+        validate_ohlcv, pick_close_column, normalize_ohlcv_dataframe
     )
     
     logger.info("Testing OHLCV validator...")
@@ -65,7 +64,7 @@ def test_ohlcv_validator():
 
 def test_price_provider():
     """Test price provider module."""
-    from utils.price_provider import get_price_provider, get_validated_ohlcv
+    from utils.price_provider import get_price_provider
     
     logger.info("Testing price provider...")
     
