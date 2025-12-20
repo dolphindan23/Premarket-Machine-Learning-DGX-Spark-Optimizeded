@@ -7313,6 +7313,47 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     
                     items = BatchJobRepository.get_batch_items(batch['id'])
                     if items:
+                        first_item = items[0] if items else {}
+                        item_config = first_item.get('config_json', '{}')
+                        if isinstance(item_config, str):
+                            try:
+                                item_config = json.loads(item_config)
+                            except:
+                                item_config = {}
+                        
+                        if item_config:
+                            st.markdown("**Batch Parameters:**")
+                            param_cols = st.columns(4)
+                            with param_cols[0]:
+                                model_type = item_config.get('model_type', 'N/A')
+                                st.markdown(f"**Model:** {model_type.upper() if model_type != 'N/A' else 'N/A'}")
+                            with param_cols[1]:
+                                epochs = item_config.get('epochs', 'N/A')
+                                st.markdown(f"**Epochs:** {epochs}")
+                            with param_cols[2]:
+                                lookback = item_config.get('lookback_days', 'N/A')
+                                st.markdown(f"**Lookback:** {lookback} days")
+                            with param_cols[3]:
+                                forecast = item_config.get('forecast_days', 'N/A')
+                                st.markdown(f"**Forecast:** {forecast} days")
+                            
+                            param_cols2 = st.columns(4)
+                            with param_cols2[0]:
+                                data_source = item_config.get('data_source', 'N/A')
+                                st.markdown(f"**Source:** {data_source}")
+                            with param_cols2[1]:
+                                dataset = item_config.get('kaggle_dataset', item_config.get('dataset_name', 'N/A'))
+                                st.markdown(f"**Dataset:** {dataset}")
+                            with param_cols2[2]:
+                                engine = item_config.get('engine', 'N/A')
+                                if engine != 'N/A':
+                                    engine_display = engine.replace('_', ' ').title()[:20]
+                                    st.markdown(f"**Engine:** {engine_display}")
+                            with param_cols2[3]:
+                                prompt_v = item_config.get('prompt_version', 'N/A')
+                                st.markdown(f"**Prompt:** {prompt_v}")
+                            st.markdown("")
+                        
                         st.markdown("**Job Details:**")
                         item_data = []
                         for item in items:
@@ -7369,6 +7410,48 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                 if batch_info:
                     st.markdown(f"**Batch:** {batch_info['name']}")
                     st.markdown(f"**Total Results:** {len(results)}")
+                
+                batch_items = BatchJobRepository.get_batch_items(selected_batch_id)
+                if batch_items:
+                    first_item = batch_items[0]
+                    item_config = first_item.get('config_json', '{}')
+                    if isinstance(item_config, str):
+                        try:
+                            item_config = json.loads(item_config)
+                        except:
+                            item_config = {}
+                    
+                    if item_config:
+                        with st.expander("📊 Batch Parameters", expanded=False):
+                            param_cols = st.columns(4)
+                            with param_cols[0]:
+                                model_type = item_config.get('model_type', 'N/A')
+                                st.markdown(f"**Model:** {model_type.upper() if model_type != 'N/A' else 'N/A'}")
+                            with param_cols[1]:
+                                epochs = item_config.get('epochs', 'N/A')
+                                st.markdown(f"**Epochs:** {epochs}")
+                            with param_cols[2]:
+                                lookback = item_config.get('lookback_days', 'N/A')
+                                st.markdown(f"**Lookback:** {lookback} days")
+                            with param_cols[3]:
+                                forecast = item_config.get('forecast_days', 'N/A')
+                                st.markdown(f"**Forecast:** {forecast} days")
+                            
+                            param_cols2 = st.columns(4)
+                            with param_cols2[0]:
+                                data_source = item_config.get('data_source', 'N/A')
+                                st.markdown(f"**Source:** {data_source}")
+                            with param_cols2[1]:
+                                dataset = item_config.get('kaggle_dataset', item_config.get('dataset_name', 'N/A'))
+                                st.markdown(f"**Dataset:** {dataset}")
+                            with param_cols2[2]:
+                                engine = item_config.get('engine', 'N/A')
+                                if engine != 'N/A':
+                                    engine_display = engine.replace('_', ' ').title()[:20]
+                                    st.markdown(f"**Engine:** {engine_display}")
+                            with param_cols2[3]:
+                                prompt_v = item_config.get('prompt_version', 'N/A')
+                                st.markdown(f"**Prompt:** {prompt_v}")
                 
                 if not results:
                     st.warning("No results found for this batch.")
@@ -7461,6 +7544,84 @@ elif st.session_state.active_tab == "📦 Batch Lab":
         from datetime import datetime as dt, timedelta
         import plotly.express as px
         import pandas as pd
+        
+        with st.expander("⚙️ Template Settings", expanded=False):
+            st.markdown("**Configure default ticker lists and automation settings for scheduled batches.**")
+            
+            scheduler_config_path = "data_cache/scheduler_config.json"
+            try:
+                with open(scheduler_config_path, 'r') as f:
+                    scheduler_config = json.load(f)
+            except:
+                scheduler_config = {
+                    "automation_enabled": False,
+                    "templates": {
+                        "daily_top25": {"enabled": False, "tickers": [], "description": "Daily analysis of top 25 stocks"},
+                        "daily_debate": {"enabled": False, "tickers": [], "description": "Daily multi-agent debate on key stocks"},
+                        "hourly_hotlist": {"enabled": False, "tickers": [], "description": "Hourly updates on hot stocks"}
+                    }
+                }
+            
+            col_auto, col_save = st.columns([3, 1])
+            with col_auto:
+                new_automation = st.toggle(
+                    "Enable Automatic Scheduling",
+                    value=scheduler_config.get("automation_enabled", False),
+                    help="When enabled, scheduled templates will run automatically at their designated times",
+                    key="sched_automation_toggle"
+                )
+            
+            st.markdown("---")
+            st.markdown("### Edit Default Ticker Lists")
+            
+            templates = scheduler_config.get("templates", {})
+            updated_templates = {}
+            
+            for template_key, template_data in templates.items():
+                template_name = template_key.replace("_", " ").title()
+                st.markdown(f"**{template_name}**")
+                st.caption(template_data.get("description", ""))
+                
+                col_enabled, col_tickers = st.columns([1, 4])
+                with col_enabled:
+                    template_enabled = st.checkbox(
+                        "Enabled",
+                        value=template_data.get("enabled", False),
+                        key=f"template_enabled_{template_key}"
+                    )
+                with col_tickers:
+                    current_tickers = template_data.get("tickers", [])
+                    tickers_str = st.text_area(
+                        "Tickers (comma-separated)",
+                        value=", ".join(current_tickers),
+                        height=68,
+                        key=f"template_tickers_{template_key}"
+                    )
+                    new_tickers = [t.strip().upper() for t in tickers_str.split(",") if t.strip()]
+                
+                updated_templates[template_key] = {
+                    "enabled": template_enabled,
+                    "tickers": new_tickers,
+                    "description": template_data.get("description", "")
+                }
+                st.markdown("")
+            
+            if st.button("💾 Save Template Settings", key="save_scheduler_config", type="primary"):
+                try:
+                    updated_config = {
+                        "automation_enabled": new_automation,
+                        "templates": updated_templates,
+                        "last_updated": dt.now().isoformat(),
+                        "updated_by": st.session_state.get("user_email", "unknown")
+                    }
+                    with open(scheduler_config_path, 'w') as f:
+                        json.dump(updated_config, f, indent=2)
+                    st.success("Template settings saved successfully!")
+                    st.rerun()
+                except Exception as e:
+                    st.error(f"Failed to save settings: {e}")
+        
+        st.markdown("---")
         
         col_refresh, col_info = st.columns([1, 3])
         with col_refresh:
