@@ -8195,6 +8195,39 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         else:
                             epochs_val = template_data.get("epochs", 10)
                             st.caption("Epochs: N/A")
+                    
+                    st.markdown("**Compute Backend:**")
+                    backend_row = st.columns([2, 1])
+                    with backend_row[0]:
+                        backend_options = [
+                            ("dgx_local", "⚡ DGX Spark (Local)"),
+                            ("thor_jetson", "🤖 Jetson Thor"),
+                            ("gpu_server", "🖥️ GPU Server")
+                        ]
+                        saved_backend = template_data.get("compute_backend", "dgx_local")
+                        backend_idx = next((i for i, b in enumerate(backend_options) if b[0] == saved_backend), 0)
+                        compute_backend = st.selectbox(
+                            "Backend System",
+                            options=backend_options,
+                            index=backend_idx,
+                            format_func=lambda x: x[1],
+                            key=f"template_backend_{template_key}",
+                            help="Select which compute system to use for this template"
+                        )
+                        selected_backend = compute_backend[0]
+                    
+                    with backend_row[1]:
+                        saved_locked = template_data.get("backend_locked", True)
+                        backend_locked = st.checkbox(
+                            "🔒 Lock Backend",
+                            value=saved_locked,
+                            key=f"template_backend_lock_{template_key}",
+                            help="When locked, uses ONLY the selected backend (no fallback to other systems)"
+                        )
+                        if backend_locked:
+                            st.caption("No fallback - locked to selected backend")
+                        else:
+                            st.caption("May fallback to other backends if unavailable")
                 
                 template_times = []
                 if template_key in ["daily_top25", "daily_debate"]:
@@ -8243,7 +8276,9 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     "monte_carlo_samples": monte_carlo,
                     "model_type": ml_model_type,
                     "epochs": epochs_val,
-                    "hour_position": hour_position
+                    "hour_position": hour_position,
+                    "compute_backend": selected_backend,
+                    "backend_locked": backend_locked
                 }
                 if template_key in ["daily_top25", "daily_debate"]:
                     updated_templates[template_key]["times"] = template_times
