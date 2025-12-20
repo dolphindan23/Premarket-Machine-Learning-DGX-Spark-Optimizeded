@@ -75,11 +75,12 @@ class DatasetManager:
     
     def _load_config(self) -> dict:
         """Load the datasets.json config file."""
+        self._ensure_config_exists()
         try:
             with open(self._config_path, 'r') as f:
                 return json.load(f)
         except (json.JSONDecodeError, FileNotFoundError):
-            return {"datasets": [], "version": 1}
+            return {"datasets": [asdict(d) for d in self.DEFAULT_DATASETS], "version": 1}
     
     def _save_config(self, config: dict):
         """Save config to datasets.json with atomic write."""
