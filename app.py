@@ -7612,8 +7612,15 @@ elif st.session_state.active_tab == "📦 Batch Lab":
         
         from utils.dataset_manager import DatasetManager, DatasetConfig
         
-        ds_manager = DatasetManager()
-        datasets = ds_manager.load_datasets()
+        if 'ds_manager' not in st.session_state:
+            st.session_state.ds_manager = DatasetManager()
+        ds_manager = st.session_state.ds_manager
+        
+        try:
+            datasets = ds_manager.load_datasets()
+        except Exception as e:
+            st.error(f"Failed to load datasets: {e}")
+            datasets = []
         
         st.markdown("---")
         
@@ -7652,17 +7659,20 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     if url_input.strip():
                         parsed = ds_manager.parse_dataset_url(url_input.strip())
                         if parsed:
-                            success = ds_manager.add_dataset(
-                                dataset_id=parsed["id"],
-                                dataset_type=dataset_type,
-                                name=dataset_name.strip() if dataset_name.strip() else "",
-                                enabled=True
-                            )
-                            if success:
-                                st.success(f"Added dataset: {parsed['id']}")
-                                st.rerun()
-                            else:
-                                st.error("Dataset already exists or could not be added")
+                            try:
+                                success = ds_manager.add_dataset(
+                                    dataset_id=parsed["id"],
+                                    dataset_type=dataset_type,
+                                    name=dataset_name.strip() if dataset_name.strip() else "",
+                                    enabled=True
+                                )
+                                if success:
+                                    st.success(f"Added dataset: {parsed['id']}")
+                                    st.rerun()
+                                else:
+                                    st.error("Dataset already exists or could not be added")
+                            except Exception as e:
+                                st.error(f"Failed to add dataset: {e}")
                         else:
                             st.error("Could not parse dataset URL/ID. Use format: 'kaggle:username/dataset' or paste a Kaggle/HuggingFace URL")
                     else:
@@ -7708,13 +7718,19 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                             key=f"toggle_ds_{i}",
                             use_container_width=True
                         ):
-                            ds_manager.toggle_dataset(ds.id)
-                            st.rerun()
+                            try:
+                                ds_manager.toggle_dataset(ds.id)
+                                st.rerun()
+                            except Exception as e:
+                                st.error(f"Failed to toggle: {e}")
                         
                         if st.button("🗑️ Remove", key=f"remove_ds_{i}", use_container_width=True):
-                            ds_manager.remove_dataset(ds.id)
-                            st.success(f"Removed: {ds.name}")
-                            st.rerun()
+                            try:
+                                ds_manager.remove_dataset(ds.id)
+                                st.success(f"Removed: {ds.name}")
+                                st.rerun()
+                            except Exception as e:
+                                st.error(f"Failed to remove: {e}")
         
         st.markdown("---")
         
@@ -7723,9 +7739,12 @@ elif st.session_state.active_tab == "📦 Batch Lab":
             st.caption("This will restore the original built-in datasets and remove any custom ones.")
             
             if st.button("🔄 Reset to Default Datasets", key="reset_datasets_btn"):
-                ds_manager.reset_to_defaults()
-                st.success("Datasets reset to defaults!")
-                st.rerun()
+                try:
+                    ds_manager.reset_to_defaults()
+                    st.success("Datasets reset to defaults!")
+                    st.rerun()
+                except Exception as e:
+                    st.error(f"Failed to reset: {e}")
             
             st.markdown("---")
             st.markdown("#### Supported Dataset Formats")

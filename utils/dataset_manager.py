@@ -82,10 +82,17 @@ class DatasetManager:
             return {"datasets": [], "version": 1}
     
     def _save_config(self, config: dict):
-        """Save config to datasets.json."""
+        """Save config to datasets.json with atomic write."""
         config["updated_at"] = datetime.now().isoformat()
-        with open(self._config_path, 'w') as f:
-            json.dump(config, f, indent=2)
+        temp_path = self._config_path.with_suffix('.tmp')
+        try:
+            with open(temp_path, 'w') as f:
+                json.dump(config, f, indent=2)
+            temp_path.replace(self._config_path)
+        except Exception as e:
+            if temp_path.exists():
+                temp_path.unlink()
+            raise e
     
     def _save_datasets(self, datasets: List[dict]):
         """Save datasets list to config."""
