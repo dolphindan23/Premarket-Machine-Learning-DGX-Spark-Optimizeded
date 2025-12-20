@@ -8077,8 +8077,33 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     has_ai_tasks = any(t in selected_task_ids for t in ['agent_quick', 'agent_debate'])
                     has_ml_tasks = any(t in selected_task_ids for t in ['lstm_prediction', 'technical_analysis'])
                     
-                    settings_row1 = st.columns(4)
-                    with settings_row1[0]:
+                    backend_row_top = st.columns([2, 1, 1])
+                    with backend_row_top[0]:
+                        backend_options = [
+                            ("dgx_local", "⚡ DGX Spark (Local)"),
+                            ("thor_jetson", "🤖 Jetson Thor"),
+                            ("gpu_server", "🖥️ GPU Server")
+                        ]
+                        saved_backend = template_data.get("compute_backend", "dgx_local")
+                        backend_idx = next((i for i, b in enumerate(backend_options) if b[0] == saved_backend), 0)
+                        compute_backend = st.selectbox(
+                            "Compute Backend",
+                            options=backend_options,
+                            index=backend_idx,
+                            format_func=lambda x: x[1],
+                            key=f"template_backend_{template_key}",
+                            help="Select which compute system to use for this template"
+                        )
+                        selected_backend = compute_backend[0]
+                    with backend_row_top[1]:
+                        saved_locked = template_data.get("backend_locked", True)
+                        backend_locked = st.checkbox(
+                            "🔒 Lock Backend",
+                            value=saved_locked,
+                            key=f"template_backend_lock_{template_key}",
+                            help="When locked, uses ONLY the selected backend (no fallback)"
+                        )
+                    with backend_row_top[2]:
                         if has_ai_tasks:
                             saved_agent_type = template_data.get("agent_type", "quick")
                             agent_type = st.selectbox(
@@ -8093,23 +8118,51 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                             agent_type = template_data.get("agent_type", "quick")
                             st.caption("Agent Type: N/A")
                     
-                    with settings_row1[1]:
-                        if has_ai_tasks:
-                            llm_options = ["qwen3:8b", "llama3.1:8b", "mistral:7b", "gemma2:9b", "deepseek-r1:8b"]
-                            saved_llm = template_data.get("llm_model", "qwen3:8b")
-                            llm_idx = llm_options.index(saved_llm) if saved_llm in llm_options else 0
-                            llm_model = st.selectbox(
-                                "LLM Model",
-                                options=llm_options,
-                                index=llm_idx,
-                                key=f"template_llm_{template_key}",
-                                help="Ollama model for AI analysis"
-                            )
+                    if has_ai_tasks:
+                        fallback_deep = ["qwen3:8b", "llama3.1:8b", "mistral:7b", "gemma2:9b", "deepseek-r1:8b"]
+                        fallback_quick = ["phi4-mini-reasoning:3.8b", "llama3.2:latest", "qwen3:1.7b", "gemma2:2b"]
+                        if selected_backend == "thor_jetson":
+                            backend_models = st.session_state.get('ollama_config', {}).get('thor_models', [])
+                        elif selected_backend == "gpu_server":
+                            backend_models = st.session_state.get('ollama_config', {}).get('gpu_serv_models', [])
                         else:
-                            llm_model = template_data.get("llm_model", "qwen3:8b")
-                            st.caption("LLM Model: N/A")
+                            backend_models = st.session_state.get('ollama_config', {}).get('local_models', [])
+                        
+                        deep_options = backend_models if backend_models else fallback_deep
+                        quick_options = backend_models if backend_models else fallback_quick
+                        using_fallback = not backend_models
+                        
+                        llm_row = st.columns(2)
+                        with llm_row[0]:
+                            saved_deep_llm = template_data.get("deep_llm_model", template_data.get("llm_model", "qwen3:8b"))
+                            deep_idx = deep_options.index(saved_deep_llm) if saved_deep_llm in deep_options else 0
+                            deep_llm_model = st.selectbox(
+                                "Deep LLM (Reasoning)",
+                                options=deep_options,
+                                index=deep_idx,
+                                key=f"template_deep_llm_{template_key}",
+                                help="Model for deep thinking/reasoning tasks"
+                            )
+                            if using_fallback:
+                                st.caption("Using defaults - configure backend in Settings")
+                        with llm_row[1]:
+                            saved_quick_llm = template_data.get("quick_llm_model", "phi4-mini-reasoning:3.8b")
+                            quick_idx = quick_options.index(saved_quick_llm) if saved_quick_llm in quick_options else 0
+                            quick_llm_model = st.selectbox(
+                                "Quick LLM (Fast)",
+                                options=quick_options,
+                                index=quick_idx,
+                                key=f"template_quick_llm_{template_key}",
+                                help="Model for quick/fast responses"
+                            )
+                            if using_fallback:
+                                st.caption("Using defaults - configure backend in Settings")
+                    else:
+                        deep_llm_model = template_data.get("deep_llm_model", "qwen3:8b")
+                        quick_llm_model = template_data.get("quick_llm_model", "phi4-mini-reasoning:3.8b")
                     
-                    with settings_row1[2]:
+                    settings_row1 = st.columns(4)
+                    with settings_row1[0]:
                         saved_lookback = template_data.get("lookback_days", 365)
                         lookback_days = st.slider(
                             "Lookback Days",
@@ -8120,8 +8173,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                             key=f"template_lookback_{template_key}",
                             help="Historical data period"
                         )
-                    
-                    with settings_row1[3]:
+                    with settings_row1[1]:
                         saved_forecast = template_data.get("forecast_days", 5)
                         forecast_idx = 0 if saved_forecast == 1 else 1
                         forecast_days = st.selectbox(
@@ -8196,39 +8248,6 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                             epochs_val = template_data.get("epochs", 10)
                             st.caption("Epochs: N/A")
                     
-                    st.markdown("**Compute Backend:**")
-                    backend_row = st.columns([2, 1])
-                    with backend_row[0]:
-                        backend_options = [
-                            ("dgx_local", "⚡ DGX Spark (Local)"),
-                            ("thor_jetson", "🤖 Jetson Thor"),
-                            ("gpu_server", "🖥️ GPU Server")
-                        ]
-                        saved_backend = template_data.get("compute_backend", "dgx_local")
-                        backend_idx = next((i for i, b in enumerate(backend_options) if b[0] == saved_backend), 0)
-                        compute_backend = st.selectbox(
-                            "Backend System",
-                            options=backend_options,
-                            index=backend_idx,
-                            format_func=lambda x: x[1],
-                            key=f"template_backend_{template_key}",
-                            help="Select which compute system to use for this template"
-                        )
-                        selected_backend = compute_backend[0]
-                    
-                    with backend_row[1]:
-                        saved_locked = template_data.get("backend_locked", True)
-                        backend_locked = st.checkbox(
-                            "🔒 Lock Backend",
-                            value=saved_locked,
-                            key=f"template_backend_lock_{template_key}",
-                            help="When locked, uses ONLY the selected backend (no fallback to other systems)"
-                        )
-                        if backend_locked:
-                            st.caption("No fallback - locked to selected backend")
-                        else:
-                            st.caption("May fallback to other backends if unavailable")
-                
                 template_times = []
                 if template_key in ["daily_top25", "daily_debate"]:
                     st.markdown("**Scheduled Run Times:**")
@@ -8270,7 +8289,8 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     "description": template_data.get("description", ""),
                     "task_types": selected_task_ids,
                     "agent_type": agent_type,
-                    "llm_model": llm_model,
+                    "deep_llm_model": deep_llm_model,
+                    "quick_llm_model": quick_llm_model,
                     "lookback_days": lookback_days,
                     "forecast_days": forecast_days,
                     "monte_carlo_samples": monte_carlo,
