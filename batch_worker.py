@@ -119,8 +119,9 @@ class BatchWorker:
     
     CACHE_CLEANUP_INTERVAL_SECONDS = 3600
     
-    def __init__(self, poll_interval: int = 30):
+    def __init__(self, poll_interval: int = 30, max_attempts: int = 3):
         self.poll_interval = poll_interval
+        self.max_attempts = max_attempts
         self.running = True
         self.predictor = None
         self.trainer = None
@@ -1023,6 +1024,22 @@ class BatchWorker:
                 'error': str(e)
             }
     
+    def _get_fallback_backends(self) -> list:
+        """Get ordered list of available backends for fallback."""
+        backends = []
+        if self.compute_orchestrator:
+            try:
+                from utils.compute_orchestrator import ComputeBackend
+                for backend in [ComputeBackend.GPU_SERVER, ComputeBackend.THOR_JETSON, 
+                               ComputeBackend.DGX_LOCAL, ComputeBackend.REPLIT_CPU]:
+                    if self.compute_orchestrator.is_backend_available(backend):
+                        backends.append(backend.value)
+            except Exception as e:
+                logger.warning(f"Error getting fallback backends: {e}")
+        if not backends:
+            backends = ['replit_cpu']
+        return backends
+    
     def _resolve_compute_backend(self, config: dict) -> str:
         """
         Resolve which compute backend to use based on config and fallback chain.
@@ -1222,9 +1239,29 @@ class BatchWorker:
                     
                     start_time = time.time()
                     
-                    try:
-                        result = self.process_job_item(item, gpu_index=gpu_index)
-                        
+                    result = None
+                    last_error = None
+                    fallback_backends = self._get_fallback_backends()
+                    
+                    for backend_idx, backend in enumerate(fallback_backends):
+                        try:
+                            if backend_idx > 0:
+                                logger.info(f"Retrying job {item_id} with fallback backend: {backend}")
+                                item_config = json.loads(item.get('config_json', '{}') or '{}')
+                                item_config['compute_backend'] = backend
+                                item['config_json'] = json.dumps(item_config)
+                            
+                            result = self.process_job_item(item, gpu_index=gpu_index)
+                            break
+                        except Exception as e:
+                            last_error = e
+                            error_msg = f"{type(e).__name__}: {str(e)}"
+                            if backend_idx < len(fallback_backends) - 1:
+                                logger.warning(f"Job {item_id} failed on {backend}, trying next backend: {error_msg}")
+                            else:
+                                logger.error(f"Job {item_id} failed on all backends: {error_msg}")
+                    
+                    if result is not None:
                         processing_time = time.time() - start_time
                         summary = self._generate_summary(result)
                         
@@ -1242,22 +1279,26 @@ class BatchWorker:
                         )
                         
                         logger.info(f"Completed job: {item_id}")
-                        
-                    except Exception as e:
+                    else:
                         processing_time = time.time() - start_time
-                        error_msg = f"{type(e).__name__}: {str(e)}"
-                        logger.error(f"Job {item_id} failed: {error_msg}")
-                        logger.error(traceback.format_exc())
+                        error_msg = f"{type(last_error).__name__}: {str(last_error)}" if last_error else "Unknown error"
+                        current_attempts = BatchJobRepository.get_item_attempts(item_id)
                         
-                        BatchJobRepository.fail_job_item(item_id, error_msg)
-                        
-                        self._write_report_artifact(
-                            item=item,
-                            result=None,
-                            success=False,
-                            error_message=error_msg,
-                            processing_time=processing_time
-                        )
+                        if current_attempts < self.max_attempts:
+                            logger.warning(f"Job {item_id} failed (attempt {current_attempts}/{self.max_attempts}), will retry: {error_msg}")
+                            BatchJobRepository.requeue_for_retry(item_id)
+                        else:
+                            logger.error(f"Job {item_id} failed after {current_attempts} attempts: {error_msg}")
+                            logger.error(traceback.format_exc())
+                            BatchJobRepository.fail_job_item(item_id, error_msg)
+                            
+                            self._write_report_artifact(
+                                item=item,
+                                result=None,
+                                success=False,
+                                error_message=error_msg,
+                                processing_time=processing_time
+                            )
                     
                     time.sleep(1)
                 else:
@@ -1307,12 +1348,14 @@ def main():
     parser = argparse.ArgumentParser(description='Batch ML/AI Analysis Worker')
     parser.add_argument('--poll-interval', type=int, default=30,
                         help='Seconds between polling for new jobs (default: 30)')
+    parser.add_argument('--max-attempts', type=int, default=3,
+                        help='Max retry attempts before marking job as failed (default: 3)')
     parser.add_argument('--once', action='store_true',
                         help='Process one job and exit (for testing)')
     
     args = parser.parse_args()
     
-    worker = BatchWorker(poll_interval=args.poll_interval)
+    worker = BatchWorker(poll_interval=args.poll_interval, max_attempts=args.max_attempts)
     
     if args.once:
         item = BatchJobRepository.get_next_queued_item()
