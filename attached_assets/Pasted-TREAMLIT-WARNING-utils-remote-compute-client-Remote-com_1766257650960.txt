@@ -1,0 +1,278 @@
+TREAMLIT] WARNING:utils.remote_compute_client:Remote compute health check failed: The read operation timed out
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:utils.remote_compute_client:Remote compute health check failed: The read operation timed out
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:utils.remote_compute_client:Remote compute health check failed: The read operation timed out
+[STREAMLIT] WARNING:utils.remote_compute_client:Remote compute health check failed: The read operation timed out
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:utils.remote_compute_client:Remote compute health check failed: The read operation timed out
+[STREAMLIT] WARNING:absl:You are saving your model as an HDF5 file via `model.save()` or `keras.saving.save_model(model)`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')` or `keras.saving.save_model(model, 'my_model.keras')`.
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:absl:You are saving your model as an HDF5 file via `model.save()` or `keras.saving.save_model(model)`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')` or `keras.saving.save_model(model, 'my_model.keras')`.
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] ERROR:utils.remote_compute_client:Remote prediction error: Object of type Timestamp is not JSON serializable
+[STREAMLIT] WARNING:utils.predictor:Remote prediction failed, falling back to local: Object of type Timestamp is not JSON serializable
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] 2025-12-20 10:05:25.158 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] 2025-12-20 10:06:07.752 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] 2025-12-20 10:06:12.737 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[BATCH] Cannot initialize API tables: no database connection
+[BATCH] Cannot initialize scheduler tables: no database connection
+[BATCH] 2025-12-20 10:18:54,266 - INFO - Starting job: 95f363d1 (NVDA - lstm_prediction)
+[BATCH] 2025-12-20 10:18:54,446 - INFO - HTTP Request: GET https://gpuserv-compute.croptech.ai/health "HTTP/1.1 200 OK"
+[BATCH] 2025-12-20 10:18:54,580 - INFO - HTTP Request: GET https://ollama.croptech.ai/api/tags "HTTP/1.1 200 OK"
+[BATCH] 2025-12-20 10:18:54,625 - INFO - Processing lstm_prediction for NVDA (GPU 0, backend: gpu_server)
+[BATCH] 2025-12-20 10:18:54.626 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] 2025-12-20 10:18:54.627 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] 2025-12-20 10:18:54.628 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] 2025-12-20 10:18:54.628 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] 2025-12-20 10:18:54.631 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] Downloading from https://www.kaggle.com/api/v1/datasets/download/joebeachcapital/s-and-p500-index-stocks-daily-updated?dataset_version_number=497...
+[BATCH] 
+[BATCH] 0%|          | 0.00/250M [00:00<?, ?B/s]
+[BATCH] 0%|          | 1.00M/250M [00:00<00:29, 8.81MB/s]
+[BATCH] 4%|▍         | 10.0M/250M [00:00<00:04, 54.6MB/s]
+[BATCH] 6%|▋         | 16.0M/250M [00:00<00:04, 58.2MB/s]
+[BATCH] 10%|█         | 26.0M/250M [00:00<00:03, 73.6MB/s]
+[BATCH] 14%|█▎        | 34.0M/250M [00:00<00:03, 62.5MB/s]
+[BATCH] 17%|█▋        | 43.0M/250M [00:00<00:04, 53.4MB/s]
+[BATCH] 22%|██▏       | 54.0M/250M [00:00<00:03, 67.2MB/s]
+[BATCH] 25%|██▌       | 63.0M/250M [00:01<00:02, 73.9MB/s]
+[BATCH] 29%|██▉       | 73.0M/250M [00:01<00:02, 73.9MB/s]
+[BATCH] 34%|███▍      | 85.0M/250M [00:01<00:02, 85.1MB/s]
+[BATCH] 39%|███▉      | 97.0M/250M [00:01<00:01, 85.0MB/s]
+[BATCH] 43%|████▎     | 108M/250M [00:01<00:01, 92.2MB/s]
+[BATCH] 47%|████▋     | 118M/250M [00:01<00:01, 93.1MB/s]
+[BATCH] 52%|█████▏    | 129M/250M [00:01<00:01, 98.3MB/s]
+[BATCH] 56%|█████▋    | 141M/250M [00:01<00:01, 103MB/s]
+[BATCH] 61%|██████    | 152M/250M [00:02<00:01, 90.9MB/s]
+[BATCH] 66%|██████▌   | 164M/250M [00:02<00:00, 97.7MB/s]
+[BATCH] 70%|██████▉   | 174M/250M [00:02<00:00, 83.8MB/s]
+[BATCH] 74%|███████▍  | 185M/250M [00:02<00:00, 91.0MB/s]
+[BATCH] 79%|███████▉  | 197M/250M [00:02<00:00, 97.9MB/s]
+[BATCH] 83%|████████▎ | 207M/250M [00:02<00:00, 96.6MB/s]
+[BATCH] 87%|████████▋ | 218M/250M [00:02<00:00, 102MB/s]
+[BATCH] 92%|█████████▏| 230M/250M [00:02<00:00, 106MB/s]
+[BATCH] 97%|█████████▋| 242M/250M [00:02<00:00, 108MB/s]
+[BATCH] 100%|██████████| 250M/250M [00:03<00:00, 85.8MB/s]
+[BATCH] Extracting files...
+[BATCH] 2025-12-20 10:19:01,817 - INFO - Fetched 6053 data points for NVDA
+[BATCH] 2025-12-20 10:19:03.279 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-20 10:19:03.360
+[BATCH] Warning: to view this Streamlit app on a browser, run it with the following
+[BATCH] command:
+[BATCH] 
+[BATCH] streamlit run batch_worker.py [ARGUMENTS]
+[BATCH] 2025-12-20 10:19:03.360 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-20 10:19:03.360 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-20 10:19:03.360 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-20 10:19:03.361 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-20 10:19:03.361 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-20 10:19:03.361 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] ⚠ No GPU detected - training will use CPU with float32
+[BATCH] 2025-12-20 10:19:03,361 - INFO - Using local training (environment: dgx_local)
+[BATCH] 2025-12-20 10:19:03,361 - INFO - Loaded ModelTrainer
+[BATCH] 2025-12-20 10:19:03,361 - INFO - Loaded StockPredictor
+[BATCH] 2025-12-20 10:19:03,365 - INFO - Using time-weighted training (decay=0.01)
+[BATCH] /home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/keras/src/layers/convolutional/base_conv.py:113: UserWarning: Do not pass an `input_shape`/`input_dim` argument to a layer. When using Sequential models, prefer using an `Input(shape)` object as the first layer in the model instead.
+[BATCH] super().__init__(activity_regularizer=activity_regularizer, **kwargs)
+[BATCH] 2025-12-20 10:21:25,632 - INFO - Saved model to registry: 03d1837b
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:absl:You are saving your model as an HDF5 file via `model.save()` or `keras.saving.save_model(model)`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')` or `keras.saving.save_model(model, 'my_model.keras')`.
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] WARNING:dotenv.main:python-dotenv could not parse statement starting at line 1
+[STREAMLIT] ERROR:utils.remote_compute_client:Remote prediction error: Object of type Timestamp is not JSON serializable
+[STREAMLIT] WARNING:utils.predictor:Remote prediction failed, falling back to local: Object of type Timestamp is not JSON serializable
+
+
