@@ -95,6 +95,7 @@ def init_database():
         
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_batch_jobs_status ON batch_jobs(status)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_batch_jobs_created ON batch_jobs(created_at)")
+        cursor.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_batch_jobs_name_unique ON batch_jobs(name)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_job_items_batch ON batch_job_items(batch_id)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_job_items_status ON batch_job_items(status)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_results_batch ON batch_results(batch_id)")
@@ -120,6 +121,14 @@ def init_database():
 class BatchJobRepository:
     
     @staticmethod
+    def batch_exists_by_name(name: str) -> bool:
+        """Check if a batch with the given name already exists (any status)."""
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT 1 FROM batch_jobs WHERE name = ? LIMIT 1", (name,))
+            return cursor.fetchone() is not None
+    
+    @staticmethod
     def create_batch(name: str, owner: str = None, config: Dict = None, scheduled_at: datetime = None) -> str:
         batch_id = str(uuid.uuid4())[:8]
         with get_connection() as conn:
@@ -130,6 +139,22 @@ class BatchJobRepository:
             """, (batch_id, name, owner, json.dumps(config or {}), scheduled_at))
             conn.commit()
         return batch_id
+    
+    @staticmethod
+    def create_batch_if_not_exists(name: str, owner: str = None, config: Dict = None, scheduled_at: datetime = None) -> Optional[str]:
+        """Atomically create a batch only if name doesn't exist. Returns batch_id or None if exists."""
+        batch_id = str(uuid.uuid4())[:8]
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            try:
+                cursor.execute("""
+                    INSERT INTO batch_jobs (id, name, owner, status, config_json, scheduled_at)
+                    VALUES (?, ?, ?, 'draft', ?, ?)
+                """, (batch_id, name, owner, json.dumps(config or {}), scheduled_at))
+                conn.commit()
+                return batch_id
+            except sqlite3.IntegrityError:
+                return None
     
     @staticmethod
     def add_job_item(batch_id: str, symbol: str, task_type: str, config: Dict = None, priority: int = 0) -> str:

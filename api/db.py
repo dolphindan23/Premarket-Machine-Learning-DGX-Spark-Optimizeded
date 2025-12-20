@@ -1214,6 +1214,27 @@ class ReportRunRepository:
             conn.close()
     
     @staticmethod
+    def run_exists(schedule_name: str, run_key: str) -> bool:
+        """Check if a report run exists for the given schedule_name and run_key."""
+        conn = get_db_connection()
+        if not conn:
+            return False
+        
+        try:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    SELECT 1 FROM report_runs 
+                    WHERE schedule_name = %s AND run_key = %s AND is_active = TRUE
+                    LIMIT 1
+                """, (schedule_name, run_key))
+                return cur.fetchone() is not None
+        except Exception as e:
+            print(f"Error checking run exists: {e}")
+            return False
+        finally:
+            conn.close()
+    
+    @staticmethod
     def update_run_status(
         run_id: str,
         status: str,

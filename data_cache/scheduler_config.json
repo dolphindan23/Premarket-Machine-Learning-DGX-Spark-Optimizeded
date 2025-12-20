@@ -1,34 +1,72 @@
 {
-  "automation_enabled": false,
+  "automation_enabled": true,
   "templates": {
     "daily_top25": {
-      "enabled": false,
+      "enabled": true,
       "tickers": [
-        "AAPL", "MSFT", "NVDA", "GOOGL", "AMZN",
-        "META", "TSLA", "BRK-B", "UNH", "XOM",
-        "JNJ", "JPM", "V", "PG", "MA",
-        "HD", "CVX", "MRK", "ABBV", "LLY",
-        "PEP", "KO", "AVGO", "COST", "TMO"
+        "AAPL",
+        "MSFT",
+        "NVDA",
+        "GOOGL",
+        "AMZN",
+        "META",
+        "TSLA",
+        "BRK-B",
+        "UNH",
+        "XOM",
+        "JNJ",
+        "JPM",
+        "V",
+        "PG",
+        "MA",
+        "HD",
+        "CVX",
+        "MRK",
+        "ABBV",
+        "LLY",
+        "PEP",
+        "KO",
+        "AVGO",
+        "COST",
+        "TMO"
       ],
       "description": "Daily analysis of top 25 stocks",
-      "times": ["09:30"]
+      "times": [
+        "19:30"
+      ]
     },
     "daily_debate": {
       "enabled": false,
-      "tickers": ["NVDA", "TSLA", "AAPL", "META", "AMZN"],
+      "tickers": [
+        "NVDA",
+        "TSLA",
+        "AAPL",
+        "META",
+        "AMZN"
+      ],
       "description": "Daily multi-agent debate on key stocks",
-      "times": ["10:00"]
+      "times": [
+        "10:00"
+      ]
     },
     "hourly_hotlist": {
       "enabled": false,
       "tickers": [
-        "AAPL", "MSFT", "NVDA", "GOOGL", "AMZN",
-        "META", "TSLA", "JPM", "V", "MA"
+        "AAPL",
+        "MSFT",
+        "NVDA",
+        "GOOGL",
+        "AMZN",
+        "META",
+        "TSLA",
+        "JPM",
+        "V",
+        "MA"
       ],
       "description": "Hourly updates on hot stocks"
     }
   },
   "timezone": "America/New_York",
-  "last_updated": null,
-  "updated_by": null
+  "last_updated": "2025-12-20T03:33:59.505458",
+  "updated_by": "unknown"
 }
