@@ -7672,11 +7672,22 @@ elif st.session_state.active_tab == "📦 Batch Lab":
         
         if st.session_state.get('batch_auto_refresh', False):
             stats = BatchJobRepository.get_queue_stats()
-            if stats.get('running', 0) > 0 or stats.get('queued', 0) > 0:
+            has_active_jobs = stats.get('running', 0) > 0 or stats.get('queued', 0) > 0
+            was_monitoring_active = st.session_state.get('batch_was_monitoring_active', False)
+            
+            if has_active_jobs:
+                st.session_state.batch_was_monitoring_active = True
                 import time as time_module
                 placeholder = st.empty()
                 placeholder.info("🔄 Auto-refreshing in 10 seconds...")
                 time_module.sleep(10)
+                st.rerun()
+            elif was_monitoring_active:
+                st.session_state.batch_was_monitoring_active = False
+                st.session_state.batch_auto_refresh = False
+                if 'batch_auto_refresh_toggle' in st.session_state:
+                    del st.session_state['batch_auto_refresh_toggle']
+                st.toast("✅ All jobs completed!")
                 st.rerun()
     
     elif st.session_state.batch_subtab == "📋 View Reports":
