@@ -6383,7 +6383,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
     from utils.batch_jobs_db import BatchJobRepository, init_database
     init_database()
     
-    batch_options = ["📝 Create Batch", "⚡ Quick Export", "📊 Queue Monitor", "📋 View Reports", "🗓️ Scheduled Batches"]
+    batch_options = ["📝 Create Batch", "⚡ Quick Export", "📊 Queue Monitor", "📋 View Reports", "🗓️ Scheduled Batches", "📂 Data Sources"]
     if 'batch_subtab' not in st.session_state:
         st.session_state.batch_subtab = batch_options[0]
     if st.session_state.batch_subtab == "🗓️ Scheduler":
@@ -7605,6 +7605,143 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                 BatchJobRepository.activate_scheduled_batch(batch['id'])
                                 st.success(f"Queued for immediate processing!")
                                 st.rerun()
+
+    elif st.session_state.batch_subtab == "📂 Data Sources":
+        st.subheader("📂 Dataset Manager")
+        st.caption("Add custom Kaggle or HuggingFace datasets for batch analysis. Configure which datasets are used for fetching OHLCV price data.")
+        
+        from utils.dataset_manager import DatasetManager, DatasetConfig
+        
+        ds_manager = DatasetManager()
+        datasets = ds_manager.load_datasets()
+        
+        st.markdown("---")
+        
+        col_add, col_info = st.columns([2, 1])
+        
+        with col_add:
+            st.markdown("### ➕ Add New Dataset")
+            
+            url_input = st.text_input(
+                "Dataset URL or ID",
+                placeholder="e.g., kaggle:username/dataset-name or https://kaggle.com/datasets/...",
+                help="Paste a Kaggle or HuggingFace dataset URL, or enter an ID like 'kaggle:username/dataset'",
+                key="dataset_url_input"
+            )
+            
+            add_col1, add_col2, add_col3 = st.columns([2, 1, 1])
+            
+            with add_col1:
+                dataset_name = st.text_input(
+                    "Display Name (optional)",
+                    placeholder="Leave blank to auto-generate",
+                    key="dataset_name_input"
+                )
+            
+            with add_col2:
+                dataset_type = st.selectbox(
+                    "Dataset Type",
+                    options=["ohlcv", "trending"],
+                    format_func=lambda x: {"ohlcv": "📈 OHLCV Price Data", "trending": "🔥 Trending Stocks"}.get(x, x),
+                    key="dataset_type_select"
+                )
+            
+            with add_col3:
+                st.markdown("<br>", unsafe_allow_html=True)
+                if st.button("➕ Add Dataset", type="primary", use_container_width=True, key="add_dataset_btn"):
+                    if url_input.strip():
+                        parsed = ds_manager.parse_dataset_url(url_input.strip())
+                        if parsed:
+                            success = ds_manager.add_dataset(
+                                dataset_id=parsed["id"],
+                                dataset_type=dataset_type,
+                                name=dataset_name.strip() if dataset_name.strip() else "",
+                                enabled=True
+                            )
+                            if success:
+                                st.success(f"Added dataset: {parsed['id']}")
+                                st.rerun()
+                            else:
+                                st.error("Dataset already exists or could not be added")
+                        else:
+                            st.error("Could not parse dataset URL/ID. Use format: 'kaggle:username/dataset' or paste a Kaggle/HuggingFace URL")
+                    else:
+                        st.warning("Please enter a dataset URL or ID")
+        
+        with col_info:
+            st.markdown("### 📊 Stats")
+            ohlcv_count = len([d for d in datasets if d.type == "ohlcv"])
+            trending_count = len([d for d in datasets if d.type == "trending"])
+            enabled_count = len([d for d in datasets if d.enabled])
+            
+            st.metric("Total Datasets", len(datasets))
+            st.metric("OHLCV Sources", ohlcv_count)
+            st.metric("Trending Sources", trending_count)
+            st.metric("Enabled", enabled_count)
+        
+        st.markdown("---")
+        st.markdown("### 📋 Configured Datasets")
+        
+        if not datasets:
+            st.info("No datasets configured. Add your first dataset above!")
+        else:
+            for i, ds in enumerate(datasets):
+                type_emoji = "📈" if ds.type == "ohlcv" else "🔥"
+                status_emoji = "✅" if ds.enabled else "⏸️"
+                source = ds.id.split(":")[0].upper() if ":" in ds.id else "UNKNOWN"
+                
+                with st.expander(f"{status_emoji} {type_emoji} **{ds.name}** ({source})", expanded=False):
+                    info_col, actions_col = st.columns([3, 1])
+                    
+                    with info_col:
+                        st.markdown(f"**ID:** `{ds.id}`")
+                        st.markdown(f"**Type:** {ds.type.upper()}")
+                        st.markdown(f"**Status:** {'Enabled' if ds.enabled else 'Disabled'}")
+                        if ds.added_at:
+                            st.markdown(f"**Added:** {ds.added_at[:10]}")
+                        if ds.file_pattern:
+                            st.markdown(f"**File Pattern:** {ds.file_pattern}")
+                    
+                    with actions_col:
+                        if st.button(
+                            "⏸️ Disable" if ds.enabled else "✅ Enable",
+                            key=f"toggle_ds_{i}",
+                            use_container_width=True
+                        ):
+                            ds_manager.toggle_dataset(ds.id)
+                            st.rerun()
+                        
+                        if st.button("🗑️ Remove", key=f"remove_ds_{i}", use_container_width=True):
+                            ds_manager.remove_dataset(ds.id)
+                            st.success(f"Removed: {ds.name}")
+                            st.rerun()
+        
+        st.markdown("---")
+        
+        with st.expander("🔧 Advanced Options"):
+            st.markdown("#### Reset to Defaults")
+            st.caption("This will restore the original built-in datasets and remove any custom ones.")
+            
+            if st.button("🔄 Reset to Default Datasets", key="reset_datasets_btn"):
+                ds_manager.reset_to_defaults()
+                st.success("Datasets reset to defaults!")
+                st.rerun()
+            
+            st.markdown("---")
+            st.markdown("#### Supported Dataset Formats")
+            st.markdown("""
+            **Kaggle:**
+            - URL: `https://www.kaggle.com/datasets/username/dataset-name`
+            - ID: `kaggle:username/dataset-name`
+            
+            **HuggingFace:**
+            - URL: `https://huggingface.co/datasets/org/dataset-name`
+            - ID: `hf:org/dataset-name`
+            
+            **Dataset Requirements:**
+            - OHLCV datasets must contain: Date, Open, High, Low, Close, Volume columns
+            - Trending datasets should contain: Symbol/Ticker column
+            """)
 
 elif st.session_state.active_tab == "📄 Full Report":
     st.header("📄 Full Report - Stock Analysis Summary")
