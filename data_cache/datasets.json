@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "datasets": [
+    {
+      "id": "kaggle:joebeachcapital/s-and-p500-index-stocks-daily-updated",
+      "type": "ohlcv",
+      "name": "S&P 500 Daily",
+      "enabled": true,
+      "added_at": null,
+      "file_pattern": "*.csv"
+    },
+    {
+      "id": "kaggle:svaningelgem/nasdaq-daily-stock-prices",
+      "type": "ohlcv",
+      "name": "NASDAQ Daily",
+      "enabled": true,
+      "added_at": null,
+      "file_pattern": "*.csv"
+    },
+    {
+      "id": "kaggle:nikhil1e9/netflix-stock-price",
+      "type": "ohlcv",
+      "name": "MAANNG Stocks",
+      "enabled": true,
+      "added_at": null,
+      "file_pattern": "*.csv"
+    },
+    {
+      "id": "kaggle:isaaclopgu/nvidia-stock-data-daily-updated",
+      "type": "ohlcv",
+      "name": "NVIDIA Daily",
+      "enabled": true,
+      "added_at": null,
+      "file_pattern": "*.csv"
+    },
+    {
+      "id": "kaggle:adrianjuliusaluoch/hourly-crypto-stocks-market-data",
+      "type": "ohlcv",
+      "name": "Hourly Stocks & Crypto",
+      "enabled": true,
+      "added_at": "2025-12-20T01:17:55.420610",
+      "file_pattern": null
+    }
+  ],
+  "updated_at": "2025-12-20T01:17:55.420743"
+}
