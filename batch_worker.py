@@ -703,8 +703,8 @@ class BatchWorker:
                                batch_id: Optional[str] = None, gpu_index: int = 0) -> dict:
         model_type = config.get('model_type', 'lstm')
         lookback = config.get('lookback_days', 60)
+        resolved_backend = config.get('_resolved_backend', 'auto')
         
-        # Validate OHLCV data before processing
         from utils.ohlcv_validator import pick_close_column
         validation = validate_ohlcv(df, min_rows=max(MIN_ROWS_REQUIRED, lookback + 10))
         if not validation.is_valid:
@@ -713,9 +713,24 @@ class BatchWorker:
             raise ValueError(error_msg)
         
         neural_network_models = ['lstm', 'gru', 'bidirectional_lstm']
-        if model_type in neural_network_models and self._should_use_remote_training():
-            logger.info(f"Using remote GPU training for {symbol} ({model_type})")
-            return self._run_remote_training(symbol, df, config, batch_id=batch_id, gpu_index=gpu_index)
+        
+        use_remote = False
+        if resolved_backend == 'gpu_server':
+            use_remote = True
+        elif resolved_backend in ['dgx_local', 'thor_jetson', 'replit_cpu']:
+            use_remote = False
+        else:
+            if model_type in neural_network_models:
+                use_remote = self._should_use_remote_training()
+        
+        if use_remote and model_type in neural_network_models:
+            logger.info(f"Using remote GPU training for {symbol} ({model_type}, backend: {resolved_backend})")
+            try:
+                return self._run_remote_training(symbol, df, config, batch_id=batch_id, gpu_index=gpu_index)
+            except Exception as e:
+                logger.warning(f"Remote training failed for {symbol}: {e}, falling back to local")
+                if resolved_backend == 'gpu_server':
+                    raise
         
         self._lazy_load_ml_components()
         
