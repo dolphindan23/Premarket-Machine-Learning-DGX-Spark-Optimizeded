@@ -2940,9 +2940,18 @@ elif st.session_state.active_tab == "🎯 Predictions":
                 if selected_model_type in ['lstm', 'gru', 'bidirectional_lstm']:
                     layer_name = "LSTM" if selected_model_type == 'lstm' else "GRU" if selected_model_type == 'gru' else "Bi-LSTM"
                     st.subheader(f"{layer_name} Architecture")
-                    lstm_units_1 = st.slider(f"{layer_name} Layer 1 Units", 32, 256, 128, 32, key='lstm_units_1')
-                    lstm_units_2 = st.slider(f"{layer_name} Layer 2 Units", 32, 128, 64, 32, key='lstm_units_2')
-                    dropout_rate = st.slider("Dropout Rate", 0.1, 0.5, 0.2, 0.05, key='dropout_rate')
+                    lstm_units_1 = st.slider(
+                        f"{layer_name} Layer 1 Units", 32, 256, 128, 32, key='lstm_units_1',
+                        help="Number of neurons in the first layer. More units = more capacity to learn complex patterns, but slower training. 128 is a good starting point."
+                    )
+                    lstm_units_2 = st.slider(
+                        f"{layer_name} Layer 2 Units", 32, 128, 64, 32, key='lstm_units_2',
+                        help="Number of neurons in the second layer. Usually smaller than the first layer. Helps the model refine learned patterns."
+                    )
+                    dropout_rate = st.slider(
+                        "Dropout Rate", 0.1, 0.5, 0.2, 0.05, key='dropout_rate',
+                        help="Percentage of neurons randomly disabled during training (0.2 = 20%). Prevents overfitting by forcing the model to not rely too heavily on any single neuron."
+                    )
                 else:
                     lstm_units_1 = 128
                     lstm_units_2 = 64
@@ -2950,9 +2959,18 @@ elif st.session_state.active_tab == "🎯 Predictions":
                 
             with col2:
                 st.subheader("Training Parameters")
-                epochs = st.slider("Epochs", 10, 200, 50, 10, key='epochs_slider')
-                batch_size = st.selectbox("Batch Size", [16, 32, 64, 128], index=1, key='batch_size_selector')
-                lookback = st.slider("Lookback Period (days)", 10, 90, 60, 5, key='lookback_slider')
+                epochs = st.slider(
+                    "Epochs", 10, 200, 50, 10, key='epochs_slider',
+                    help="Number of times the model sees the entire dataset. More epochs = better learning, but too many can cause overfitting."
+                )
+                batch_size = st.selectbox(
+                    "Batch Size", [16, 32, 64, 128], index=1, key='batch_size_selector',
+                    help="Number of samples processed before updating the model. Smaller batches (16-32) = more updates, noisier training. Larger batches (64-128) = smoother, faster training but uses more memory."
+                )
+                lookback = st.slider(
+                    "Lookback Period (days)", 10, 90, 60, 5, key='lookback_slider',
+                    help="How many past days the model uses to predict the next day. Longer = captures more history but needs more data."
+                )
             
             st.markdown("---")
             
@@ -3061,6 +3079,110 @@ elif st.session_state.active_tab == "🎯 Predictions":
                     'Validation Loss': history.get('val_loss', [0] * len(history['loss']))
                 })
                 st.dataframe(metrics_df, width='stretch')
+            
+            st.markdown("---")
+            
+            try:
+                from utils.prediction_jobs_db import PredictionJobRepository, init_database as init_prediction_db
+                init_prediction_db()
+                
+                owner_id = current_user.get('email') if current_user else None
+                active_jobs = PredictionJobRepository.get_active_jobs(owner=owner_id)
+                recent_jobs = PredictionJobRepository.get_jobs_by_owner(owner_id, limit=5) if owner_id else []
+                jobs_available = True
+            except Exception as e:
+                active_jobs = []
+                recent_jobs = []
+                jobs_available = False
+            
+            with st.expander(f"📋 Training Jobs ({len(active_jobs)} active)", expanded=len(active_jobs) > 0):
+                if not jobs_available:
+                    st.caption("Job tracking is initializing...")
+                elif not active_jobs and not recent_jobs:
+                    st.info("No training jobs yet. Start training to see job progress here.")
+                else:
+                    if active_jobs:
+                        st.markdown("#### Active Jobs")
+                        for job in active_jobs:
+                            job_col1, job_col2, job_col3 = st.columns([3, 1, 1])
+                            with job_col1:
+                                status_emoji = {
+                                    'queued': '⏳',
+                                    'running': '🔄',
+                                    'paused': '⏸️'
+                                }.get(job['status'], '❓')
+                                
+                                st.markdown(f"**{status_emoji} {job['symbol']}** - {job['model_type'].upper()}")
+                                
+                                progress_pct = job.get('progress_pct', 0) or 0
+                                current_epoch = job.get('current_epoch', 0) or 0
+                                total_epochs = job.get('total_epochs', 0) or 1
+                                
+                                st.progress(progress_pct / 100, text=f"Epoch {current_epoch}/{total_epochs}")
+                                
+                                if job.get('current_loss'):
+                                    loss_val = job['current_loss']
+                                    val_loss = job.get('current_val_loss', 'N/A')
+                                    st.caption(f"Loss: {loss_val:.6f} | Val Loss: {val_loss if val_loss == 'N/A' else f'{val_loss:.6f}'}")
+                            
+                            with job_col2:
+                                try:
+                                    if job['status'] == 'running':
+                                        if st.button("⏸️ Pause", key=f"pause_{job['id']}", use_container_width=True):
+                                            PredictionJobRepository.set_pause_flag(job['id'])
+                                            st.rerun()
+                                    elif job['status'] == 'paused':
+                                        if st.button("▶️ Resume", key=f"resume_{job['id']}", use_container_width=True):
+                                            PredictionJobRepository.clear_pause_flag(job['id'])
+                                            st.rerun()
+                                    else:
+                                        st.caption("Queued")
+                                except Exception:
+                                    st.caption("Error")
+                            
+                            with job_col3:
+                                try:
+                                    if st.button("🛑 Cancel", key=f"cancel_{job['id']}", use_container_width=True):
+                                        PredictionJobRepository.set_cancel_flag(job['id'])
+                                        st.rerun()
+                                except Exception:
+                                    st.caption("Error")
+                            
+                            with st.expander(f"View Logs ({job['id']})", expanded=False):
+                                try:
+                                    logs = PredictionJobRepository.get_logs(job['id'], limit=10)
+                                    if logs:
+                                        for log in logs:
+                                            level_color = {'error': 'red', 'warning': 'orange', 'info': 'blue'}.get(log.get('level', 'info'), 'gray')
+                                            st.markdown(f"<span style='color:{level_color};'>[{log.get('timestamp', '')}] {log.get('message', '')}</span>", unsafe_allow_html=True)
+                                    else:
+                                        st.caption("No logs yet")
+                                except Exception:
+                                    st.caption("Unable to load logs")
+                            
+                            st.markdown("---")
+                    
+                    completed_jobs = [j for j in recent_jobs if j['status'] in ('completed', 'failed', 'cancelled')]
+                    if completed_jobs:
+                        st.markdown("#### Recent Completed Jobs")
+                        for job in completed_jobs[:3]:
+                            status_emoji = {
+                                'completed': '✅',
+                                'failed': '❌',
+                                'cancelled': '🚫'
+                            }.get(job['status'], '❓')
+                            
+                            col1, col2 = st.columns([4, 1])
+                            with col1:
+                                st.markdown(f"{status_emoji} **{job['symbol']}** - {job['model_type'].upper()} ({job['status']})")
+                                if job.get('completed_at'):
+                                    st.caption(f"Completed: {job['completed_at']}")
+                            with col2:
+                                if job['status'] == 'completed' and job.get('model_path'):
+                                    st.caption("Model saved")
+                
+                if st.button("🔄 Refresh Jobs", key="refresh_prediction_jobs"):
+                    st.rerun()
         
         else:
             st.info("📊 **Ready to train!** Load stock data first using the **Get Data** tab (Alpha Vantage, Kaggle, or CSV upload).")
