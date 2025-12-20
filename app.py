@@ -7254,35 +7254,90 @@ elif st.session_state.active_tab == "📦 Batch Lab":
         else:
             st.markdown("### Step 1: Select Batch")
             
-            batch_options = {b['id']: f"{b.get('name', 'Unnamed')} (ID: {b['id']}) - {b.get('created_at', 'Unknown date')}" for b in completed_batches}
+            batch_details_cache = {}
+            for b in completed_batches:
+                batch_id = b['id']
+                total_items = b.get('total_items', 0) or 0
+                completed_items = b.get('completed_items', 0) or 0
+                failed_items = b.get('failed_items', 0) or 0
+                batch_cfg = b.get('config', {})
+                if isinstance(batch_cfg, str):
+                    try:
+                        batch_cfg = json.loads(batch_cfg)
+                    except:
+                        batch_cfg = {}
+                model_type = batch_cfg.get('model_type', 'N/A').upper() if batch_cfg.get('model_type') else ''
+                created_date = str(b.get('created_at', ''))[:10] if b.get('created_at') else 'Unknown'
+                label = f"{b.get('name', 'Unnamed')} | {total_items} analyses | {model_type} | {created_date}"
+                batch_details_cache[batch_id] = {
+                    'label': label,
+                    'total': total_items,
+                    'completed': completed_items,
+                    'failed': failed_items,
+                    'config': batch_cfg
+                }
             
             selected_batch_id = st.selectbox(
                 "Choose a completed batch to export",
-                options=list(batch_options.keys()),
-                format_func=lambda x: batch_options.get(x, str(x)),
+                options=list(batch_details_cache.keys()),
+                format_func=lambda x: batch_details_cache.get(x, {}).get('label', str(x)),
                 key="bundle_batch_select"
             )
             
             selected_batch = next((b for b in completed_batches if b['id'] == selected_batch_id), None)
             
             if selected_batch:
-                batch_config = selected_batch.get('config', {})
-                if isinstance(batch_config, str):
-                    try:
-                        batch_config = json.loads(batch_config)
-                    except:
-                        batch_config = {}
+                batch_config = batch_details_cache.get(selected_batch_id, {}).get('config', {})
+                
+                try:
+                    batch_items = BatchJobRepository.get_batch_items(selected_batch_id)
+                except Exception:
+                    batch_items = []
+                symbols_in_batch = list(set(item.get('symbol', '') for item in batch_items if item.get('symbol')))
+                task_types_in_batch = list(set(item.get('task_type', '') for item in batch_items if item.get('task_type')))
+                task_type_labels = {
+                    'lstm_prediction': '🧠 LSTM',
+                    'technical_analysis': '📊 Technical',
+                    'agent_quick': '⚡ Quick AI',
+                    'agent_debate': '🎭 Debate',
+                    'agent_analysis': '🤖 AI Analysis'
+                }
+                task_display = [task_type_labels.get(t, t) for t in task_types_in_batch]
                 
                 with st.expander("📋 Batch Details", expanded=True):
-                    det_col1, det_col2, det_col3 = st.columns(3)
+                    det_col1, det_col2, det_col3, det_col4 = st.columns(4)
                     with det_col1:
-                        st.metric("Batch Name", selected_batch.get('name', 'Unnamed'))
-                        st.caption(f"Created: {selected_batch.get('created_at', 'Unknown')}")
+                        st.metric("Total Analyses", batch_details_cache[selected_batch_id]['total'])
+                        st.caption(f"✅ {batch_details_cache[selected_batch_id]['completed']} completed")
+                        if batch_details_cache[selected_batch_id]['failed'] > 0:
+                            st.caption(f"❌ {batch_details_cache[selected_batch_id]['failed']} failed")
                     with det_col2:
-                        st.metric("Data Source", batch_config.get('data_source', 'N/A'))
-                        st.caption(f"Model: {batch_config.get('model_type', 'N/A')}")
+                        st.metric("Symbols", len(symbols_in_batch))
+                        symbols_preview = ', '.join(symbols_in_batch[:5])
+                        if len(symbols_in_batch) > 5:
+                            symbols_preview += f" +{len(symbols_in_batch) - 5} more"
+                        st.caption(symbols_preview)
                     with det_col3:
-                        st.metric("Status", selected_batch.get('status', 'Unknown'))
+                        st.metric("Analysis Types", len(task_types_in_batch))
+                        st.caption(', '.join(task_display))
+                    with det_col4:
+                        model_display = batch_config.get('model_type', 'N/A').upper() if batch_config.get('model_type') else 'N/A'
+                        st.metric("Model", model_display)
+                        st.caption(f"Source: {batch_config.get('data_source', 'N/A')}")
+                    
+                    st.markdown("---")
+                    info_cols = st.columns(4)
+                    with info_cols[0]:
+                        st.caption(f"**Created:** {selected_batch.get('created_at', 'Unknown')}")
+                    with info_cols[1]:
+                        st.caption(f"**Completed:** {selected_batch.get('completed_at', 'N/A')}")
+                    with info_cols[2]:
+                        lookback = batch_config.get('lookback_days', 'N/A')
+                        forecast = batch_config.get('forecast_days', 'N/A')
+                        st.caption(f"**Lookback/Forecast:** {lookback}/{forecast} days")
+                    with info_cols[3]:
+                        epochs = batch_config.get('epochs', 'N/A')
+                        st.caption(f"**Epochs:** {epochs}")
                 
                 st.markdown("---")
                 st.markdown("### Step 2: Bundle Options")
@@ -7995,19 +8050,151 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     )
                     new_tickers = [t.strip().upper() for t in tickers_str.split(",") if t.strip()]
                 
-                params = template_params.get(template_key, {})
-                if params:
-                    with st.container():
-                        st.markdown("**Analysis Parameters:**")
-                        param_cols = st.columns(4)
-                        with param_cols[0]:
-                            st.caption(f"**Tasks:** {', '.join(params.get('task_types', []))}")
-                        with param_cols[1]:
-                            st.caption(f"**Model:** {params.get('model_type', 'N/A')}")
-                        with param_cols[2]:
-                            st.caption(f"**Lookback:** {params.get('lookback_days', 365)} days")
-                        with param_cols[3]:
-                            st.caption(f"**Forecast:** {params.get('forecast_days', 5)} days")
+                with st.container():
+                    st.markdown("**Analysis Settings:**")
+                    
+                    all_task_options = [
+                        ("technical_analysis", "📊 Technical Analysis"),
+                        ("lstm_prediction", "🧠 LSTM Prediction"),
+                        ("agent_quick", "⚡ Quick AI"),
+                        ("agent_debate", "🎭 Multi-Agent Debate")
+                    ]
+                    saved_tasks = template_data.get("task_types", template_task_types.get(template_key, []))
+                    default_tasks = [(t, l) for t, l in all_task_options if t in saved_tasks]
+                    if not default_tasks:
+                        default_tasks = [(t, l) for t, l in all_task_options if t in template_task_types.get(template_key, [])]
+                    
+                    selected_tasks = st.multiselect(
+                        "Analysis Types",
+                        options=all_task_options,
+                        default=default_tasks,
+                        format_func=lambda x: x[1],
+                        key=f"template_tasks_{template_key}",
+                        help="Select which analyses to run for this template"
+                    )
+                    selected_task_ids = [t[0] for t in selected_tasks]
+                    
+                    has_ai_tasks = any(t in selected_task_ids for t in ['agent_quick', 'agent_debate'])
+                    has_ml_tasks = any(t in selected_task_ids for t in ['lstm_prediction', 'technical_analysis'])
+                    
+                    settings_row1 = st.columns(4)
+                    with settings_row1[0]:
+                        if has_ai_tasks:
+                            saved_agent_type = template_data.get("agent_type", "quick")
+                            agent_type = st.selectbox(
+                                "Agent Type",
+                                options=["quick", "debate"],
+                                index=0 if saved_agent_type == "quick" else 1,
+                                format_func=lambda x: "⚡ Quick" if x == "quick" else "🎭 Debate",
+                                key=f"template_agent_type_{template_key}",
+                                help="Quick = single agent, Debate = multi-agent discussion"
+                            )
+                        else:
+                            agent_type = template_data.get("agent_type", "quick")
+                            st.caption("Agent Type: N/A")
+                    
+                    with settings_row1[1]:
+                        if has_ai_tasks:
+                            llm_options = ["qwen3:8b", "llama3.1:8b", "mistral:7b", "gemma2:9b", "deepseek-r1:8b"]
+                            saved_llm = template_data.get("llm_model", "qwen3:8b")
+                            llm_idx = llm_options.index(saved_llm) if saved_llm in llm_options else 0
+                            llm_model = st.selectbox(
+                                "LLM Model",
+                                options=llm_options,
+                                index=llm_idx,
+                                key=f"template_llm_{template_key}",
+                                help="Ollama model for AI analysis"
+                            )
+                        else:
+                            llm_model = template_data.get("llm_model", "qwen3:8b")
+                            st.caption("LLM Model: N/A")
+                    
+                    with settings_row1[2]:
+                        saved_lookback = template_data.get("lookback_days", 365)
+                        lookback_days = st.slider(
+                            "Lookback Days",
+                            min_value=30,
+                            max_value=730,
+                            value=saved_lookback,
+                            step=30,
+                            key=f"template_lookback_{template_key}",
+                            help="Historical data period"
+                        )
+                    
+                    with settings_row1[3]:
+                        saved_forecast = template_data.get("forecast_days", 5)
+                        forecast_idx = 0 if saved_forecast == 1 else 1
+                        forecast_days = st.selectbox(
+                            "Forecast Days",
+                            options=[1, 5],
+                            index=forecast_idx,
+                            format_func=lambda x: f"{x} day{'s' if x > 1 else ''}",
+                            key=f"template_forecast_{template_key}",
+                            help="1 or 5 days only for faster analysis"
+                        )
+                    
+                    settings_row2 = st.columns(4)
+                    with settings_row2[0]:
+                        if has_ml_tasks:
+                            saved_mc = template_data.get("monte_carlo_samples", 100)
+                            monte_carlo = st.slider(
+                                "Monte Carlo Samples",
+                                min_value=10,
+                                max_value=500,
+                                value=saved_mc,
+                                step=10,
+                                key=f"template_mc_{template_key}",
+                                help="More samples = better uncertainty estimates but slower"
+                            )
+                        else:
+                            monte_carlo = template_data.get("monte_carlo_samples", 100)
+                            st.caption("Monte Carlo: N/A")
+                    
+                    with settings_row2[1]:
+                        if has_ml_tasks:
+                            ml_models = ["lstm", "gru", "bidirectional_lstm", "xgboost", "ensemble"]
+                            saved_model = template_data.get("model_type", "lstm")
+                            model_idx = ml_models.index(saved_model) if saved_model in ml_models else 0
+                            ml_model_type = st.selectbox(
+                                "ML Model",
+                                options=ml_models,
+                                index=model_idx,
+                                format_func=lambda x: x.upper().replace("_", " "),
+                                key=f"template_ml_model_{template_key}"
+                            )
+                        else:
+                            ml_model_type = template_data.get("model_type", "lstm")
+                            st.caption("ML Model: N/A")
+                    
+                    with settings_row2[2]:
+                        if template_key == "hourly_hotlist":
+                            saved_hour_pos = template_data.get("hour_position", "top")
+                            hour_position = st.radio(
+                                "Hour Position",
+                                options=["top", "bottom"],
+                                index=0 if saved_hour_pos == "top" else 1,
+                                format_func=lambda x: "🔼 Top of Hour (XX:00)" if x == "top" else "🔽 Bottom (XX:30)",
+                                horizontal=True,
+                                key=f"template_hour_pos_{template_key}",
+                                help="Run at start or middle of each hour"
+                            )
+                        else:
+                            hour_position = template_data.get("hour_position", "top")
+                    
+                    with settings_row2[3]:
+                        if has_ml_tasks:
+                            saved_epochs = template_data.get("epochs", 10)
+                            epochs_val = st.number_input(
+                                "Epochs",
+                                min_value=5,
+                                max_value=100,
+                                value=saved_epochs,
+                                step=5,
+                                key=f"template_epochs_{template_key}"
+                            )
+                        else:
+                            epochs_val = template_data.get("epochs", 10)
+                            st.caption("Epochs: N/A")
                 
                 template_times = []
                 if template_key in ["daily_top25", "daily_debate"]:
@@ -8047,7 +8234,16 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                 updated_templates[template_key] = {
                     "enabled": template_enabled,
                     "tickers": new_tickers,
-                    "description": template_data.get("description", "")
+                    "description": template_data.get("description", ""),
+                    "task_types": selected_task_ids,
+                    "agent_type": agent_type,
+                    "llm_model": llm_model,
+                    "lookback_days": lookback_days,
+                    "forecast_days": forecast_days,
+                    "monte_carlo_samples": monte_carlo,
+                    "model_type": ml_model_type,
+                    "epochs": epochs_val,
+                    "hour_position": hour_position
                 }
                 if template_key in ["daily_top25", "daily_debate"]:
                     updated_templates[template_key]["times"] = template_times
