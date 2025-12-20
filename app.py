@@ -6815,8 +6815,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                 'auto': '🔄 Auto (Best Available)',
                 'gpu_server': '🖥️ Remote GPU Server',
                 'thor_jetson': '🤖 Thor Jetson',
-                'dgx_local': '⚡ DGX Spark Local',
-                'replit_cpu': '💻 Replit CPU'
+                'dgx_local': '⚡ DGX Spark Local'
             }
             selected_compute = st.selectbox(
                 "Compute Backend",
@@ -6860,8 +6859,6 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         except Exception as e:
                             st.session_state.batch_backend_connected = False
                             st.error(f"❌ Connection failed: {e}")
-                elif selected_compute == 'replit_cpu':
-                    st.info("ℹ️ Replit CPU mode uses local processing - no external backend needed")
         
         if st.session_state.get('batch_last_backend') and st.session_state.get('batch_last_backend') != selected_compute:
             st.session_state.batch_backend_connected = False
@@ -6924,6 +6921,28 @@ elif st.session_state.active_tab == "📦 Batch Lab":
             epochs = st.slider("Training Epochs", 10, 100, preset_epochs, help="Training iterations", key="epochs_slider")
         with step4_row2_col4:
             retention_days = st.slider("Retention Days", 7, 365, preset_retention, help="How long to keep reports", key="retention_slider")
+        
+        step4_row3_col1, step4_row3_col2, step4_row3_col3 = st.columns(3)
+        
+        with step4_row3_col1:
+            batch_size = st.selectbox(
+                "Batch Size",
+                options=[16, 32, 64, 128],
+                index=1,
+                help="Number of samples per training batch. Larger = faster but more memory",
+                key="batch_size_select"
+            )
+        with step4_row3_col2:
+            data_days_options = [30, 60, 90, 180, 365, 730, 1000]
+            data_days = st.selectbox(
+                "Days of Data",
+                options=data_days_options,
+                index=3,
+                help="How many days of historical data to include in analysis",
+                key="data_days_select"
+            )
+        with step4_row3_col3:
+            st.caption(f"📊 Config: Batch {batch_size} | {data_days} days data")
         
         # Tree model settings
         n_estimators = 100
