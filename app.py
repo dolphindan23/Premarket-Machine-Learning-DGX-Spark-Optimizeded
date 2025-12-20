@@ -6508,12 +6508,26 @@ elif st.session_state.active_tab == "📦 Batch Lab":
             
             kaggle_dataset = None
             if data_source == "kaggle":
-                kaggle_dataset = st.selectbox(
-                    "Dataset",
-                    options=["sp500", "nasdaq", "maanng"],
-                    format_func=lambda x: {"sp500": "S&P 500", "nasdaq": "NASDAQ", "maanng": "MAANNG"}.get(x, x),
-                    key="kaggle_dataset_select"
-                )
+                from utils.dataset_manager import DatasetManager
+                if 'batch_ds_manager' not in st.session_state:
+                    st.session_state.batch_ds_manager = DatasetManager()
+                batch_ds_mgr = st.session_state.batch_ds_manager
+                try:
+                    ohlcv_datasets = batch_ds_mgr.get_enabled_datasets("ohlcv")
+                except Exception:
+                    ohlcv_datasets = []
+                
+                if ohlcv_datasets:
+                    dataset_options = [(ds.id, ds.name) for ds in ohlcv_datasets]
+                    kaggle_dataset = st.selectbox(
+                        "Dataset",
+                        options=[opt[0] for opt in dataset_options],
+                        format_func=lambda x: next((opt[1] for opt in dataset_options if opt[0] == x), x),
+                        key="kaggle_dataset_select"
+                    )
+                else:
+                    st.warning("No OHLCV datasets configured. Add datasets in the Data Sources tab.")
+                    kaggle_dataset = None
             
             if data_source == "csv":
                 batch_csv_file = st.file_uploader(
