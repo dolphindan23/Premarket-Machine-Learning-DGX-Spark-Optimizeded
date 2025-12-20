@@ -39,7 +39,9 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-DEFAULT_DAILY_TICKERS = [
+SCHEDULER_CONFIG_PATH = "data_cache/scheduler_config.json"
+
+FALLBACK_DAILY_TICKERS = [
     "AAPL", "MSFT", "NVDA", "GOOGL", "AMZN",
     "META", "TSLA", "BRK-B", "UNH", "XOM",
     "JNJ", "JPM", "V", "PG", "MA",
@@ -47,12 +49,73 @@ DEFAULT_DAILY_TICKERS = [
     "PEP", "KO", "AVGO", "COST", "TMO"
 ]
 
-DEFAULT_DEBATE_TICKERS = ["NVDA", "TSLA", "AAPL", "META", "AMZN"]
+FALLBACK_DEBATE_TICKERS = ["NVDA", "TSLA", "AAPL", "META", "AMZN"]
 
-DEFAULT_HOURLY_TICKERS = [
+FALLBACK_HOURLY_TICKERS = [
     "AAPL", "MSFT", "NVDA", "GOOGL", "AMZN",
     "META", "TSLA", "JPM", "V", "MA"
 ]
+
+
+def load_scheduler_config() -> Dict[str, Any]:
+    """Load scheduler configuration from JSON file."""
+    try:
+        with open(SCHEDULER_CONFIG_PATH, 'r') as f:
+            return json.load(f)
+    except Exception as e:
+        logger.warning(f"Could not load scheduler config: {e}, using fallbacks")
+        return {
+            "automation_enabled": False,
+            "templates": {
+                "daily_top25": {"enabled": False, "tickers": FALLBACK_DAILY_TICKERS},
+                "daily_debate": {"enabled": False, "tickers": FALLBACK_DEBATE_TICKERS},
+                "hourly_hotlist": {"enabled": False, "tickers": FALLBACK_HOURLY_TICKERS}
+            }
+        }
+
+
+def get_template_tickers(template_key: str) -> List[str]:
+    """Get tickers for a specific template from config."""
+    config = load_scheduler_config()
+    templates = config.get("templates", {})
+    template = templates.get(template_key, {})
+    tickers = template.get("tickers", [])
+    if tickers:
+        return tickers
+    if template_key == "daily_top25":
+        return FALLBACK_DAILY_TICKERS
+    elif template_key == "daily_debate":
+        return FALLBACK_DEBATE_TICKERS
+    elif template_key == "hourly_hotlist":
+        return FALLBACK_HOURLY_TICKERS
+    return FALLBACK_DAILY_TICKERS
+
+
+def is_automation_enabled() -> bool:
+    """Check if automation is enabled in config."""
+    config = load_scheduler_config()
+    return config.get("automation_enabled", False)
+
+
+def is_template_enabled(template_key: str) -> bool:
+    """Check if a specific template is enabled."""
+    config = load_scheduler_config()
+    templates = config.get("templates", {})
+    template = templates.get(template_key, {})
+    return template.get("enabled", False)
+
+
+def get_daily_tickers() -> List[str]:
+    """Get daily tickers from config or fallback."""
+    return get_template_tickers("daily_top25")
+
+def get_debate_tickers() -> List[str]:
+    """Get debate tickers from config or fallback."""
+    return get_template_tickers("daily_debate")
+
+def get_hourly_tickers() -> List[str]:
+    """Get hourly tickers from config or fallback."""
+    return get_template_tickers("hourly_hotlist")
 
 
 def utc_now() -> datetime:
@@ -75,7 +138,7 @@ def get_tickers_from_env(limit: int = 25, default_list: List[str] = None) -> Lis
     if csv.strip():
         tickers = [t.strip().upper() for t in csv.split(",") if t.strip()]
         return tickers[:limit]
-    return (default_list or DEFAULT_DAILY_TICKERS)[:limit]
+    return (default_list or get_daily_tickers())[:limit]
 
 
 def build_batch_config() -> Dict[str, Any]:
@@ -198,7 +261,7 @@ def run_daily():
     run_key = run_key_daily(dt)
     schedule_name = "daily_top25"
     
-    tickers = get_tickers_from_env(limit=25, default_list=DEFAULT_DAILY_TICKERS)
+    tickers = get_tickers_from_env(limit=25, default_list=get_daily_tickers())
     task_types = ["technical_analysis", "lstm_prediction", "agent_quick"]
     config = build_batch_config()
     
@@ -224,7 +287,7 @@ def run_daily_debate():
     run_key = run_key_daily(dt)
     schedule_name = "daily_debate"
     
-    tickers = get_tickers_from_env(limit=5, default_list=DEFAULT_DEBATE_TICKERS)
+    tickers = get_tickers_from_env(limit=5, default_list=get_debate_tickers())
     task_types = ["agent_debate"]
     config = build_batch_config()
     
@@ -250,7 +313,7 @@ def run_hourly():
     run_key = run_key_hourly(dt)
     schedule_name = "hourly_hotlist"
     
-    tickers = get_tickers_from_env(limit=10, default_list=DEFAULT_HOURLY_TICKERS)
+    tickers = get_tickers_from_env(limit=10, default_list=get_hourly_tickers())
     task_types = ["agent_quick"]
     config = build_batch_config()
     
