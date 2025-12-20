@@ -2855,7 +2855,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                 simplified_options = [
                     ("GPU Server (Remote)", ComputeBackend.GPU_SERVER),
                     ("Local (DGX Spark)", ComputeBackend.DGX_LOCAL),
-                    ("Replit CPU (Fallback)", ComputeBackend.REPLIT_CPU),
+                    ("Thor Jetson (128GB)", ComputeBackend.THOR_JETSON),
                 ]
                 
                 options = [name for name, _ in simplified_options]
@@ -2867,7 +2867,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                     default_idx = 0
                 elif current == ComputeBackend.DGX_LOCAL:
                     default_idx = 1
-                elif current == ComputeBackend.REPLIT_CPU:
+                elif current == ComputeBackend.THOR_JETSON:
                     default_idx = 2
                 
                 selected_compute = st.selectbox(
