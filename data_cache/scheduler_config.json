@@ -1,8 +1,8 @@
 {
-  "automation_enabled": true,
+  "automation_enabled": false,
   "templates": {
     "daily_top25": {
-      "enabled": true,
+      "enabled": false,
       "tickers": [
         "AAPL",
         "MSFT",
@@ -67,6 +67,6 @@
     }
   },
   "timezone": "America/New_York",
-  "last_updated": "2025-12-20T03:33:59.505458",
+  "last_updated": "2025-12-20T04:16:32.171631",
   "updated_by": "unknown"
 }
