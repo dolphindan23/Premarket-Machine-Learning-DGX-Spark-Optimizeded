@@ -78,6 +78,8 @@ BACKEND_REGISTRY: Dict[ComputeBackend, BackendConfig] = {
         backend_type=ComputeBackend.THOR_JETSON,
         base_url=os.environ.get("OLLAMA_THOR_URL", "https://ollama.croptech.ai"),
         capabilities=[
+            TaskType.TRAINING,
+            TaskType.PREDICTION,
             TaskType.LLM_AGENTS,
             TaskType.VISION_ANALYSIS
         ],
