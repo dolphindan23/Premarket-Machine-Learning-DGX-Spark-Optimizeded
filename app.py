@@ -6827,49 +6827,92 @@ elif st.session_state.active_tab == "📦 Batch Lab":
             )
         
         with step4_row1_col3:
-            st.markdown("**AI Agent Models**")
-            deep_thinking_models = ['deepseek-r1:32b', 'qwen2.5:14b', 'llama3.1:70b', 'qwen3:8b']
-            quick_thinking_models = ['qwen3:8b', 'phi4-mini-reasoning:3.8b', 'llama3.2:latest', 'mistral:latest', 'qwen2.5:7b']
-            
+            if st.button("🔌 Test Backend Connection", key="batch_test_backend_btn"):
+                import httpx
+                test_url = None
+                if selected_compute == 'dgx_local':
+                    test_url = "http://127.0.0.1:11434"
+                elif selected_compute == 'gpu_server':
+                    test_url = os.environ.get('OLLAMA_GPU_SERV_URL', 'http://localhost:11434')
+                elif selected_compute == 'thor_jetson':
+                    test_url = os.environ.get('OLLAMA_THOR_URL', 'http://localhost:11434')
+                elif selected_compute == 'auto':
+                    test_url = os.environ.get('OLLAMA_GPU_SERV_URL', 'http://127.0.0.1:11434')
+                
+                if test_url:
+                    with st.spinner(f"Testing connection to {test_url}..."):
+                        try:
+                            resp = httpx.get(f"{test_url}/api/tags", timeout=10.0)
+                            if resp.status_code == 200:
+                                data = resp.json()
+                                models = data.get('models', [])
+                                model_names = [m.get('name', m.get('model', str(m))) for m in models]
+                                st.session_state.batch_available_models = model_names
+                                st.session_state.batch_backend_connected = True
+                                st.session_state.batch_last_backend = selected_compute
+                                for key in ['deep_llm_model_select', 'quick_llm_model_select']:
+                                    if key in st.session_state:
+                                        del st.session_state[key]
+                                st.success(f"✅ Connected! {len(model_names)} model(s) loaded")
+                            else:
+                                st.session_state.batch_backend_connected = False
+                                st.error(f"❌ Connection failed: HTTP {resp.status_code}")
+                        except Exception as e:
+                            st.session_state.batch_backend_connected = False
+                            st.error(f"❌ Connection failed: {e}")
+                elif selected_compute == 'replit_cpu':
+                    st.info("ℹ️ Replit CPU mode uses local processing - no external backend needed")
+        
+        if st.session_state.get('batch_last_backend') and st.session_state.get('batch_last_backend') != selected_compute:
+            st.session_state.batch_backend_connected = False
+            st.session_state.batch_available_models = []
+            for key in ['deep_llm_model_select', 'quick_llm_model_select']:
+                if key in st.session_state:
+                    del st.session_state[key]
+        
+        st.markdown("---")
+        st.markdown("**AI Agent Models**")
+        
+        default_deep_model = 'qwen3:8b'
+        default_quick_model = 'phi4-mini-reasoning:3.8b'
+        fallback_deep_models = ['qwen3:8b', 'deepseek-r1:32b', 'qwen2.5:14b', 'llama3.1:70b']
+        fallback_quick_models = ['phi4-mini-reasoning:3.8b', 'qwen3:8b', 'llama3.2:latest', 'mistral:latest', 'qwen2.5:7b']
+        
+        if st.session_state.get('batch_backend_connected') and st.session_state.get('batch_available_models'):
+            available_models = st.session_state.batch_available_models
+            deep_thinking_models = available_models if available_models else fallback_deep_models
+            quick_thinking_models = available_models if available_models else fallback_quick_models
+            st.caption(f"📡 {len(available_models)} models loaded from backend")
+        else:
+            deep_thinking_models = fallback_deep_models
+            quick_thinking_models = fallback_quick_models
+            st.caption("⚠️ Test connection to load models from backend")
+        
+        deep_index = 0
+        if default_deep_model in deep_thinking_models:
+            deep_index = deep_thinking_models.index(default_deep_model)
+        
+        quick_index = 0
+        if default_quick_model in quick_thinking_models:
+            quick_index = quick_thinking_models.index(default_quick_model)
+        
+        model_col1, model_col2 = st.columns(2)
+        with model_col1:
             selected_deep_llm = st.selectbox(
                 "🧠 Deep Thinking Model",
                 options=deep_thinking_models,
+                index=deep_index,
                 help="Slow, thorough reasoning for complex analysis",
                 key="deep_llm_model_select"
             )
+        with model_col2:
             selected_quick_llm = st.selectbox(
                 "⚡ Quick Thinking Model",
                 options=quick_thinking_models,
+                index=quick_index,
                 help="Fast responses for quick summaries",
                 key="quick_llm_model_select"
             )
-        
-        if st.button("🔌 Test Backend Connection", key="batch_test_backend_btn"):
-            import httpx
-            test_url = None
-            if selected_compute == 'dgx_local':
-                test_url = "http://127.0.0.1:11434"
-            elif selected_compute == 'gpu_server':
-                test_url = os.environ.get('OLLAMA_GPU_SERV_URL', 'http://localhost:11434')
-            elif selected_compute == 'thor_jetson':
-                test_url = os.environ.get('OLLAMA_THOR_URL', 'http://localhost:11434')
-            elif selected_compute == 'auto':
-                test_url = os.environ.get('OLLAMA_GPU_SERV_URL', 'http://127.0.0.1:11434')
-            
-            if test_url:
-                with st.spinner(f"Testing connection to {test_url}..."):
-                    try:
-                        resp = httpx.get(f"{test_url}/api/tags", timeout=10.0)
-                        if resp.status_code == 200:
-                            data = resp.json()
-                            models = data.get('models', [])
-                            st.success(f"✅ Connected! {len(models)} model(s) available")
-                        else:
-                            st.error(f"❌ Connection failed: HTTP {resp.status_code}")
-                    except Exception as e:
-                        st.error(f"❌ Connection failed: {e}")
-            elif selected_compute == 'replit_cpu':
-                st.info("ℹ️ Replit CPU mode uses local processing - no external backend needed")
         
         step4_row2_col1, step4_row2_col2, step4_row2_col3, step4_row2_col4 = st.columns(4)
         
