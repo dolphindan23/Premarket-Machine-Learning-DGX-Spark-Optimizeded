@@ -288,7 +288,7 @@ class BatchJobRepository:
                 SELECT ji.*, bj.name as batch_name, bj.config_json as batch_config
                 FROM batch_job_items ji
                 JOIN batch_jobs bj ON ji.batch_id = bj.id
-                WHERE ji.status = 'queued'
+                WHERE ji.status = 'queued' AND bj.status NOT IN ('paused', 'cancelled')
                 ORDER BY ji.priority DESC, ji.created_at ASC
                 LIMIT 1
             """)
@@ -401,6 +401,48 @@ class BatchJobRepository:
             return True
     
     @staticmethod
+    def retry_failed_items(batch_id: str) -> int:
+        """Reset failed items to queued for retry with fresh attempt count. Returns count of items reset."""
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                UPDATE batch_job_items 
+                SET status = 'queued', error_message = NULL, attempts = 0, started_at = NULL
+                WHERE batch_id = ? AND status = 'failed'
+            """, (batch_id,))
+            count = cursor.rowcount
+            if count > 0:
+                cursor.execute("""
+                    UPDATE batch_jobs 
+                    SET status = 'queued', failed_items = 0
+                    WHERE id = ?
+                """, (batch_id,))
+            conn.commit()
+            return count
+    
+    @staticmethod
+    def requeue_for_retry(item_id: str) -> bool:
+        """Re-queue an item for retry after a failed attempt. Keeps attempt count."""
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                UPDATE batch_job_items 
+                SET status = 'queued', error_message = NULL, started_at = NULL
+                WHERE id = ?
+            """, (item_id,))
+            conn.commit()
+            return cursor.rowcount > 0
+    
+    @staticmethod
+    def get_item_attempts(item_id: str) -> int:
+        """Get current attempt count for an item."""
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT attempts FROM batch_job_items WHERE id = ?", (item_id,))
+            row = cursor.fetchone()
+            return row['attempts'] if row else 0
+    
+    @staticmethod
     def get_batch_results(batch_id: str) -> List[Dict]:
         with get_connection() as conn:
             cursor = conn.cursor()
@@ -449,12 +491,36 @@ class BatchJobRepository:
             return cursor.rowcount > 0
     
     @staticmethod
+    def pause_batch(batch_id: str) -> bool:
+        """Pause a running/queued batch. Items stay in current state but batch is marked paused."""
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                UPDATE batch_jobs SET status = 'paused'
+                WHERE id = ? AND status IN ('queued', 'running')
+            """, (batch_id,))
+            conn.commit()
+            return cursor.rowcount > 0
+    
+    @staticmethod
+    def resume_batch(batch_id: str) -> bool:
+        """Resume a paused batch."""
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                UPDATE batch_jobs SET status = 'queued'
+                WHERE id = ? AND status = 'paused'
+            """, (batch_id,))
+            conn.commit()
+            return cursor.rowcount > 0
+    
+    @staticmethod
     def cancel_batch(batch_id: str) -> bool:
         with get_connection() as conn:
             cursor = conn.cursor()
             cursor.execute("""
                 UPDATE batch_jobs SET status = 'cancelled', completed_at = CURRENT_TIMESTAMP
-                WHERE id = ? AND status IN ('draft', 'queued', 'scheduled')
+                WHERE id = ? AND status IN ('draft', 'queued', 'scheduled', 'paused')
             """, (batch_id,))
             
             cursor.execute("""

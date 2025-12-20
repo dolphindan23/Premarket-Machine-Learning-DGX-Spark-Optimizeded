@@ -7266,6 +7266,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     'queued': '⏳',
                     'scheduled': '📅',
                     'running': '🔄',
+                    'paused': '⏸️',
                     'completed': '✅',
                     'completed_with_errors': '⚠️',
                     'cancelled': '❌',
@@ -7293,6 +7294,10 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         
                         if failed > 0:
                             st.warning(f"{failed} job(s) failed")
+                            if st.button("🔄 Retry Failed", key=f"retry_{batch['id']}", use_container_width=True):
+                                retried = BatchJobRepository.retry_failed_items(batch['id'])
+                                st.success(f"Re-queued {retried} failed job(s)")
+                                st.rerun()
                     
                     with col_actions:
                         if status in ['completed', 'completed_with_errors']:
@@ -7301,7 +7306,17 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                 st.session_state.batch_subtab = "📋 View Reports"
                                 st.rerun()
                         
-                        if status in ['draft', 'queued', 'scheduled']:
+                        if status in ['queued', 'running']:
+                            if st.button("⏸️ Pause", key=f"pause_{batch['id']}", use_container_width=True):
+                                BatchJobRepository.pause_batch(batch['id'])
+                                st.rerun()
+                        
+                        if status == 'paused':
+                            if st.button("▶️ Resume", key=f"resume_{batch['id']}", use_container_width=True):
+                                BatchJobRepository.resume_batch(batch['id'])
+                                st.rerun()
+                        
+                        if status in ['draft', 'queued', 'scheduled', 'paused']:
                             if st.button("❌ Cancel", key=f"cancel_{batch['id']}", use_container_width=True):
                                 BatchJobRepository.cancel_batch(batch['id'])
                                 st.rerun()
