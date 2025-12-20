@@ -25,7 +25,7 @@ import os
 import sys
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import List, Dict, Any, Optional
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -184,6 +184,14 @@ def create_report_run(
         return None
 
 
+def get_template_scheduled_times(template_key: str) -> List[str]:
+    """Get scheduled run times for a template from config."""
+    config = load_scheduler_config()
+    templates = config.get("templates", {})
+    template = templates.get(template_key, {})
+    return template.get("times", ["09:30"])
+
+
 def enqueue_batch(
     name: str,
     tickers: List[str],
@@ -191,7 +199,8 @@ def enqueue_batch(
     config: Dict[str, Any],
     priority: int = 50,
     schedule_name: str = None,
-    run_key: str = None
+    run_key: str = None,
+    scheduled_at: datetime = None
 ) -> Optional[str]:
     """Create a batch with job items and queue it."""
     
@@ -216,7 +225,7 @@ def enqueue_batch(
         except Exception as e:
             logger.warning(f"Could not check/create report run: {e}")
     
-    batch_id = BatchJobRepository.create_batch(name=name, owner="scheduler", config=config)
+    batch_id = BatchJobRepository.create_batch(name=name, owner="scheduler", config=config, scheduled_at=scheduled_at)
     
     if report_run_id:
         try:
@@ -333,6 +342,77 @@ def run_hourly():
         logger.info(f"Hourly run already exists or failed: {schedule_name}/{run_key}")
 
 
+def run_auto():
+    """Run automation mode - creates scheduled batches based on configured times."""
+    config = load_scheduler_config()
+    
+    if not config.get("automation_enabled", False):
+        logger.info("Automation is disabled in config")
+        return
+    
+    templates = config.get("templates", {})
+    tz_name = config.get("timezone", "America/New_York")
+    
+    try:
+        from zoneinfo import ZoneInfo
+        tz = ZoneInfo(tz_name)
+    except:
+        tz = None
+    
+    today = datetime.now(tz) if tz else datetime.now()
+    
+    for template_key in ["daily_top25", "daily_debate"]:
+        template = templates.get(template_key, {})
+        if not template.get("enabled", False):
+            logger.info(f"Template {template_key} is disabled, skipping")
+            continue
+        
+        times = template.get("times", [])
+        tickers = template.get("tickers", [])
+        
+        if not tickers:
+            logger.warning(f"No tickers configured for {template_key}")
+            continue
+        
+        for time_str in times:
+            try:
+                hour, minute = map(int, time_str.split(":"))
+                scheduled_dt = today.replace(hour=hour, minute=minute, second=0, microsecond=0)
+                
+                if scheduled_dt <= datetime.now(tz) if tz else datetime.now():
+                    scheduled_dt = scheduled_dt + timedelta(days=1)
+                
+                run_key = f"{scheduled_dt.strftime('%Y-%m-%d')}T{time_str}"
+                
+                if template_key == "daily_top25":
+                    task_types = ["technical_analysis", "lstm_prediction", "agent_quick"]
+                    name = f"Auto Daily Top25 {run_key}"
+                else:
+                    task_types = ["agent_debate"]
+                    name = f"Auto Daily Debate {run_key}"
+                
+                batch_config = build_batch_config()
+                
+                batch_id = enqueue_batch(
+                    name=name,
+                    tickers=tickers[:25] if template_key == "daily_top25" else tickers[:5],
+                    task_types=task_types,
+                    config=batch_config,
+                    priority=40 if template_key == "daily_top25" else 35,
+                    schedule_name=template_key,
+                    run_key=run_key,
+                    scheduled_at=scheduled_dt
+                )
+                
+                if batch_id:
+                    logger.info(f"Created scheduled batch {batch_id} for {template_key} at {time_str}")
+                else:
+                    logger.info(f"Batch already exists for {template_key}/{run_key}")
+                    
+            except Exception as e:
+                logger.error(f"Error scheduling {template_key} at {time_str}: {e}")
+
+
 def main():
     """Main entry point for the scheduler."""
     init_database()
@@ -350,9 +430,11 @@ def main():
     elif mode == "all_daily":
         run_daily()
         run_daily_debate()
+    elif mode == "auto":
+        run_auto()
     else:
         logger.error(f"Unknown SCHEDULE_MODE: {mode}")
-        logger.info("Valid modes: daily, debate, hourly, all_daily")
+        logger.info("Valid modes: daily, debate, hourly, all_daily, auto")
         sys.exit(1)
     
     logger.info("Scheduler completed")

@@ -7577,6 +7577,11 @@ elif st.session_state.active_tab == "📦 Batch Lab":
             templates = scheduler_config.get("templates", {})
             updated_templates = {}
             
+            if 'template_times' not in st.session_state:
+                st.session_state.template_times = {}
+                for tkey in templates:
+                    st.session_state.template_times[tkey] = templates[tkey].get("times", ["09:30"])
+            
             for template_key, template_data in templates.items():
                 template_name = template_key.replace("_", " ").title()
                 st.markdown(f"**{template_name}**")
@@ -7599,11 +7604,49 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     )
                     new_tickers = [t.strip().upper() for t in tickers_str.split(",") if t.strip()]
                 
+                template_times = []
+                if template_key in ["daily_top25", "daily_debate"]:
+                    st.markdown("**Scheduled Run Times:**")
+                    current_times = st.session_state.template_times.get(template_key, template_data.get("times", ["09:30"]))
+                    
+                    times_to_remove = []
+                    for idx, time_val in enumerate(current_times):
+                        col_time, col_remove = st.columns([3, 1])
+                        with col_time:
+                            new_time = st.text_input(
+                                f"Time {idx + 1} (HH:MM, 24hr)",
+                                value=time_val,
+                                key=f"time_{template_key}_{idx}",
+                                max_chars=5
+                            )
+                            if len(new_time) == 5 and ":" in new_time:
+                                template_times.append(new_time)
+                            elif new_time:
+                                template_times.append(time_val)
+                        with col_remove:
+                            if len(current_times) > 1:
+                                if st.button("🗑️", key=f"remove_time_{template_key}_{idx}", help="Remove this time slot"):
+                                    times_to_remove.append(idx)
+                    
+                    for idx in sorted(times_to_remove, reverse=True):
+                        st.session_state.template_times[template_key].pop(idx)
+                        st.rerun()
+                    
+                    if st.button("➕ Add Time Slot", key=f"add_time_{template_key}"):
+                        st.session_state.template_times[template_key].append("12:00")
+                        st.rerun()
+                    
+                    if not template_times:
+                        template_times = current_times
+                
                 updated_templates[template_key] = {
                     "enabled": template_enabled,
                     "tickers": new_tickers,
                     "description": template_data.get("description", "")
                 }
+                if template_key in ["daily_top25", "daily_debate"]:
+                    updated_templates[template_key]["times"] = template_times
+                
                 st.markdown("")
             
             if st.button("💾 Save Template Settings", key="save_scheduler_config", type="primary"):
@@ -7611,11 +7654,14 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     updated_config = {
                         "automation_enabled": new_automation,
                         "templates": updated_templates,
+                        "timezone": scheduler_config.get("timezone", "America/New_York"),
                         "last_updated": dt.now().isoformat(),
                         "updated_by": st.session_state.get("user_email", "unknown")
                     }
                     with open(scheduler_config_path, 'w') as f:
                         json.dump(updated_config, f, indent=2)
+                    if 'template_times' in st.session_state:
+                        del st.session_state['template_times']
                     st.success("Template settings saved successfully!")
                     st.rerun()
                 except Exception as e:

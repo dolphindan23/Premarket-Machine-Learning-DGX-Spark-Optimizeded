@@ -10,12 +10,14 @@
         "HD", "CVX", "MRK", "ABBV", "LLY",
         "PEP", "KO", "AVGO", "COST", "TMO"
       ],
-      "description": "Daily analysis of top 25 stocks"
+      "description": "Daily analysis of top 25 stocks",
+      "times": ["09:30"]
     },
     "daily_debate": {
       "enabled": false,
       "tickers": ["NVDA", "TSLA", "AAPL", "META", "AMZN"],
-      "description": "Daily multi-agent debate on key stocks"
+      "description": "Daily multi-agent debate on key stocks",
+      "times": ["10:00"]
     },
     "hourly_hotlist": {
       "enabled": false,
@@ -26,6 +28,7 @@
       "description": "Hourly updates on hot stocks"
     }
   },
+  "timezone": "America/New_York",
   "last_updated": null,
   "updated_by": null
 }
