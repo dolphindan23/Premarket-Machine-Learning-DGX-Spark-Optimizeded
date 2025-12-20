@@ -377,7 +377,20 @@ class ModelTrainer:
         }
         return mapping.get(model_type, 'LSTM')
     
-    def train_model(self, df, config, progress_bar=None, status_text=None):
+    def train_model(self, df, config, progress_bar=None, status_text=None, extra_callbacks=None):
+        """
+        Train a model using the appropriate backend (remote or local).
+        
+        Args:
+            df: DataFrame with stock price data
+            config: Training configuration dict
+            progress_bar: Optional Streamlit progress bar
+            status_text: Optional Streamlit status text widget
+            extra_callbacks: Optional list of additional Keras callbacks (e.g., job control)
+            
+        Returns:
+            Dict with model, history, test_score, and success flag
+        """
         raw_model_type = config.get('model_type', 'LSTM')
         normalized_type = self._normalize_model_type(raw_model_type)
         
@@ -386,7 +399,7 @@ class ModelTrainer:
         if use_remote_now and normalized_type in ['LSTM', 'GRU', 'BiLSTM']:
             return self._train_model_remote(df, config, progress_bar, status_text)
         else:
-            return self._train_model_local(df, config, progress_bar, status_text)
+            return self._train_model_local(df, config, progress_bar, status_text, extra_callbacks)
     
     def _train_model_remote(self, df, config, progress_bar=None, status_text=None):
         """Train model on remote GPU server."""
@@ -539,8 +552,12 @@ class ModelTrainer:
         
         return weights
     
-    def _train_model_local(self, df, config, progress_bar=None, status_text=None):
-        """Train model locally with optional time-weighted learning."""
+    def _train_model_local(self, df, config, progress_bar=None, status_text=None, extra_callbacks=None):
+        """Train model locally with optional time-weighted learning.
+        
+        Args:
+            extra_callbacks: Optional list of additional Keras callbacks (e.g., job control)
+        """
         try:
             lookback = config.get('lookback', 60)
             epochs = config.get('epochs', 50)
@@ -587,6 +604,9 @@ class ModelTrainer:
                 patience=10,
                 restore_best_weights=True
             ))
+            
+            if extra_callbacks:
+                callbacks.extend(extra_callbacks)
             
             history = model.fit(
                 X_train, y_train,
