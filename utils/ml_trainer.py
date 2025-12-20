@@ -200,7 +200,29 @@ class ModelTrainer:
             self.gpu_available = False
             self.mixed_precision_enabled = False
     
-    def prepare_data(self, df, lookback=60):
+    def prepare_data(self, df, lookback=60, ticker=None, use_total_return=False):
+        """Prepare data for LSTM training with optional total return adjustment.
+        
+        Args:
+            df: DataFrame with 'close' column
+            lookback: Number of days to look back for each sample
+            ticker: Stock ticker (required for total return calculation)
+            use_total_return: If True and dividends exist, use total return instead of raw close
+            
+        Returns:
+            Tuple of (X_train, X_test, y_train, y_test)
+        """
+        self.used_total_return = False
+        
+        if use_total_return and ticker:
+            try:
+                from utils.dividend_fetcher import adjust_prices_for_total_return
+                df, self.used_total_return = adjust_prices_for_total_return(df, ticker)
+                if self.used_total_return:
+                    logger.info(f"Using total return prices for {ticker} LSTM training")
+            except Exception as e:
+                logger.warning(f"Failed to apply total return for {ticker}: {e}")
+        
         data = df[['close']].values
         
         scaled_data = self.scaler.fit_transform(data)
@@ -526,8 +548,12 @@ class ModelTrainer:
             batch_size = config.get('batch_size', 32)
             use_time_weights = config.get('use_time_weights', True)
             time_decay = config.get('time_decay', 0.01)
+            ticker = config.get('ticker')
+            use_total_return = config.get('use_total_return', False)
             
-            X_train, X_test, y_train, y_test = self.prepare_data(df, lookback)
+            X_train, X_test, y_train, y_test = self.prepare_data(
+                df, lookback, ticker=ticker, use_total_return=use_total_return
+            )
             
             # Compute time weights for training samples
             sample_weight = None
@@ -577,7 +603,8 @@ class ModelTrainer:
                 'success': True,
                 'model': model,
                 'history': history.history,
-                'test_score': model.evaluate(X_test, y_test, verbose=0)
+                'test_score': model.evaluate(X_test, y_test, verbose=0),
+                'used_total_return': getattr(self, 'used_total_return', False)
             }
             
         except Exception as e:

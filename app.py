@@ -23,8 +23,87 @@ from utils.auth import (
     render_upgrade_prompt, logout
 )
 from utils.cache_manager import startup_cache_check
+from utils.freshness import get_file_staleness, FRESHNESS_POLICY
+from utils.dividend_fetcher import has_dividends, get_dividend_data
+from pathlib import Path
 
 SUPPORT_EMAIL = "cavemanlabs@outlook.com"
+
+
+def render_freshness_badge(status: str, age_hours: float = None) -> str:
+    """Return a colored badge indicating data freshness."""
+    if status == "ok":
+        color = "#00ff88"
+        label = "Fresh"
+        icon = "🟢"
+    elif status == "stale":
+        color = "#ff6b6b"
+        label = "Stale"
+        icon = "🔴"
+    elif status == "missing":
+        color = "#888888"
+        label = "Missing"
+        icon = "⚫"
+    else:
+        color = "#ffaa00"
+        label = "Unknown"
+        icon = "🟡"
+    
+    age_text = f" ({age_hours:.1f}h)" if age_hours is not None else ""
+    return f'<span style="background:{color}20; color:{color}; padding:2px 8px; border-radius:4px; font-size:0.85em;">{icon} {label}{age_text}</span>'
+
+
+def render_dividend_panel(ticker_dir: Path, symbol: str):
+    """Render dividend information panel if dividend data exists."""
+    if not has_dividends(ticker_dir):
+        return
+    
+    dividend_data = get_dividend_data(ticker_dir)
+    if not dividend_data:
+        return
+    
+    data = dividend_data.get("data", {})
+    
+    st.markdown("#### 💰 Dividend Information")
+    
+    col1, col2, col3, col4 = st.columns(4)
+    
+    with col1:
+        div_yield = data.get("ttm_yield")
+        if div_yield is not None:
+            st.metric("Dividend Yield", f"{div_yield:.2%}")
+        else:
+            st.metric("Dividend Yield", "N/A")
+    
+    with col2:
+        payout = data.get("payout_ratio")
+        if payout is not None:
+            st.metric("Payout Ratio", f"{payout:.1%}")
+        else:
+            st.metric("Payout Ratio", "N/A")
+    
+    with col3:
+        annual_div = data.get("ttm_dividend_per_share")
+        if annual_div is not None:
+            st.metric("Annual Dividend", f"${annual_div:.2f}")
+        else:
+            st.metric("Annual Dividend", "N/A")
+    
+    with col4:
+        frequency = data.get("frequency", "N/A")
+        st.metric("Frequency", frequency.title() if frequency else "N/A")
+    
+    history = data.get("history", [])
+    if history:
+        with st.expander("📜 Recent Dividend History", expanded=False):
+            recent = history[:8]
+            hist_data = []
+            for div in recent:
+                hist_data.append({
+                    "Date": div.get("ex_date", "N/A"),
+                    "Amount": f"${div.get('amount', 0):.4f}"
+                })
+            st.dataframe(hist_data, hide_index=True, use_container_width=True)
 
 if 'cache_checked' not in st.session_state:
     cache_result = startup_cache_check()
@@ -7476,7 +7555,43 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     for symbol in sorted(symbols_in_results):
                         symbol_results = [r for r in results if r['symbol'] == symbol]
                         
-                        with st.expander(f"📊 **{symbol}** - {len(symbol_results)} analysis results", expanded=False):
+                        freshness_html = ""
+                        ticker_data_dir = None
+                        
+                        try:
+                            first_result = symbol_results[0] if symbol_results else None
+                            if first_result:
+                                result_json = json.loads(first_result.get('report_json', '{}')) if first_result.get('report_json') else {}
+                                run_key = result_json.get('run_key')
+                                schedule_name = result_json.get('schedule_name')
+                                
+                                if not run_key or not schedule_name:
+                                    report_path = result_json.get('report_path', '')
+                                    if report_path and '/' in report_path:
+                                        parts = report_path.replace('reports/', '').split('/')
+                                        if len(parts) >= 2:
+                                            schedule_name = parts[0]
+                                            run_key = parts[1]
+                                
+                                if schedule_name and run_key:
+                                    ticker_data_dir = Path("reports") / schedule_name / run_key / "tickers" / symbol.upper()
+                                    
+                                    if ticker_data_dir.exists():
+                                        price_staleness = get_file_staleness(ticker_data_dir / "price_history.json", "price_history")
+                                        freshness_html = render_freshness_badge(price_staleness['status'], price_staleness.get('age_hours'))
+                        except Exception:
+                            pass
+                        
+                        expander_label = f"📊 **{symbol}** - {len(symbol_results)} analysis results"
+                        
+                        with st.expander(expander_label, expanded=False):
+                            if freshness_html:
+                                st.markdown(f"**Data Freshness:** {freshness_html}", unsafe_allow_html=True)
+                                st.markdown("")
+                            
+                            if ticker_data_dir and ticker_data_dir.exists():
+                                render_dividend_panel(ticker_data_dir, symbol)
+                            
                             for result in symbol_results:
                                 task_type = result['task_type']
                                 task_emoji = {'lstm_prediction': '🧠', 'technical_analysis': '📊', 'agent_analysis': '🤖', 'agent_quick': '⚡', 'agent_debate': '🎭'}.get(task_type, '📋')
@@ -8236,6 +8351,28 @@ elif st.session_state.active_tab == "📄 Full Report":
                 with col_info:
                     st.markdown(f"**Source:** {source_label}")
                     st.markdown(f"**Tickers:** {ticker_preview}")
+                    
+                    bundle_config = bundle.get('config', {})
+                    if isinstance(bundle_config, str):
+                        try:
+                            bundle_config = json.loads(bundle_config)
+                        except:
+                            bundle_config = {}
+                    
+                    schedule_name = bundle_config.get('schedule_name')
+                    run_key = bundle_config.get('run_key')
+                    
+                    if schedule_name and run_key:
+                        freshness_badges = []
+                        for t in bundle['tickers'][:3]:
+                            t_dir = Path("reports") / schedule_name / run_key / "tickers" / t.upper()
+                            if t_dir.exists():
+                                staleness = get_file_staleness(t_dir / "price_history.json", "price_history")
+                                badge = render_freshness_badge(staleness['status'], staleness.get('age_hours'))
+                                freshness_badges.append(f"{t}: {badge}")
+                        
+                        if freshness_badges:
+                            st.markdown("**Data Freshness:** " + " | ".join(freshness_badges), unsafe_allow_html=True)
                     st.markdown(f"**Created:** {bundle['created_at']}")
                     if bundle['config']:
                         with st.expander("Bundle Config"):

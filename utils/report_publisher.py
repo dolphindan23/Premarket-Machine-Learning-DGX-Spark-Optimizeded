@@ -161,9 +161,11 @@ class ReportPublisher:
                 return None
             
             last_date = price_history[-1].get('t', '') if price_history else ''
+            now_utc = datetime.utcnow().isoformat() + 'Z'
             
             output = {
                 'ticker': result_data.get('symbol', '').upper(),
+                'fetched_at': now_utc,
                 'source': result_data.get('data_source', 'kaggle:premarketml'),
                 'timezone': 'America/New_York',
                 'interval': '1d',
@@ -171,7 +173,7 @@ class ReportPublisher:
                 'asof': last_date[:10] if last_date else datetime.utcnow().strftime('%Y-%m-%d'),
                 'candles': price_history,
                 'count': len(price_history),
-                'generated_at': datetime.utcnow().isoformat() + 'Z'
+                'generated_at': now_utc
             }
             
             path = ticker_dir / "price_history.json"
@@ -193,14 +195,18 @@ class ReportPublisher:
             if not indicator_series:
                 return None
             
+            now_utc = datetime.utcnow().isoformat() + 'Z'
+            
             output = {
                 'ticker': result_data.get('symbol', '').upper(),
+                'fetched_at': now_utc,
+                'source': result_data.get('data_source', 'kaggle:premarketml'),
                 'rsi14': indicator_series.get('rsi_14', []),
                 'sma20': indicator_series.get('sma_20', []),
                 'sma50': indicator_series.get('sma_50', []),
                 'macd': indicator_series.get('macd', []),
                 'macd_signal': indicator_series.get('macd_signal', []),
-                'generated_at': datetime.utcnow().isoformat() + 'Z'
+                'generated_at': now_utc
             }
             
             path = ticker_dir / "indicators.json"
@@ -283,8 +289,11 @@ class ReportPublisher:
                 result_data.get('training_samples')
             )
             
+            now_utc = datetime.utcnow().isoformat() + 'Z'
             output = {
                 'ticker': result_data.get('symbol', '').upper(),
+                'fetched_at': now_utc,
+                'source': 'premarketml:lstm',
                 'model_id': model_id,
                 'lookback_days': result_data.get('lookback_days'),
                 'forecast_days': forecast_days,
@@ -298,7 +307,7 @@ class ReportPublisher:
                 'mae_usd': round(float(mae_raw), 4) if mae_raw else None,
                 'asof': timestamp[:10] if timestamp else base_date.strftime('%Y-%m-%d'),
                 'model_type': result_data.get('model_type', 'lstm'),
-                'generated_at': datetime.utcnow().isoformat() + 'Z'
+                'generated_at': now_utc
             }
             
             output = {k: v for k, v in output.items() if v is not None}
@@ -430,13 +439,16 @@ class ReportPublisher:
                     'analysis_md': final_decision.get('risk_notes', '') or final_decision.get('analysis', '')
                 })
             
+            now_utc = datetime.utcnow().isoformat() + 'Z'
             output = {
                 'ticker': result_data.get('symbol', '').upper(),
+                'fetched_at': now_utc,
+                'source': 'premarketml:agents',
                 'agents': agents,
                 'agent_count': len(agents),
                 'final_recommendation': final_decision.get('action', 'HOLD').upper() if final_decision else 'HOLD',
                 'final_confidence': final_decision.get('confidence', 0.5) if final_decision else 0.5,
-                'generated_at': datetime.utcnow().isoformat() + 'Z'
+                'generated_at': now_utc
             }
             
             path = ticker_dir / "debate.json"
