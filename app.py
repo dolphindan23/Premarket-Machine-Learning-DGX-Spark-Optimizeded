@@ -3201,18 +3201,36 @@ elif st.session_state.active_tab == "🎯 Predictions":
             
             from utils.compute_orchestrator import get_orchestrator, ComputeBackend, TaskType
             orchestrator = get_orchestrator()
-            pred_backend = orchestrator.get_backend_for_task(TaskType.PREDICTION)
-            
-            backend_labels = {
-                ComputeBackend.GPU_SERVER: "GPU Server (Remote)",
-                ComputeBackend.DGX_LOCAL: "Local (DGX Spark)",
-                ComputeBackend.REPLIT_CPU: "Replit CPU (Fallback)",
-                ComputeBackend.GPU_5060TI: "GPU Server (Remote)",
-                ComputeBackend.GPU_A4500: "GPU Server (Remote)",
-            }
-            backend_name = backend_labels.get(pred_backend, "Local CPU")
             
             st.markdown("### ⚙️ Prediction Settings")
+            
+            pred_backend_options = {
+                'auto': '🔄 Auto (Best Available)',
+                'dgx_local': '⚡ DGX Spark (Local)',
+                'thor_jetson': '🤖 Thor Jetson',
+                'gpu_server': '🖥️ Remote GPU Server'
+            }
+            
+            backend_col1, backend_col2 = st.columns([1, 2])
+            with backend_col1:
+                selected_pred_backend = st.selectbox(
+                    "Compute Backend",
+                    options=list(pred_backend_options.keys()),
+                    format_func=lambda x: pred_backend_options.get(x, x),
+                    help="Select where to run predictions: Local DGX, Thor Jetson, or Remote GPU Server",
+                    key="prediction_compute_backend"
+                )
+            
+            with backend_col2:
+                backend_status_map = {
+                    'auto': 'System will auto-select the best available backend',
+                    'dgx_local': 'Running on local DGX Spark GPU',
+                    'thor_jetson': 'Running on Thor Jetson device',
+                    'gpu_server': 'Running on remote GPU server'
+                }
+                st.caption(f"💡 {backend_status_map.get(selected_pred_backend, '')}")
+            
+            st.markdown("")
             
             col1, col2 = st.columns(2)
             
