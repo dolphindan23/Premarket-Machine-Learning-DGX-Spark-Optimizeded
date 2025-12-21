@@ -293,6 +293,29 @@ class BatchJobRepository:
             return deleted
     
     @staticmethod
+    def delete_batch_item(item_id: str) -> bool:
+        """Delete a single batch job item and its associated results."""
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT batch_id, status FROM batch_job_items WHERE id = ?", (item_id,))
+            row = cursor.fetchone()
+            if not row:
+                return False
+            batch_id = row['batch_id']
+            item_status = row['status']
+            cursor.execute("DELETE FROM batch_results WHERE job_item_id = ?", (item_id,))
+            cursor.execute("DELETE FROM batch_job_items WHERE id = ?", (item_id,))
+            cursor.execute("""
+                UPDATE batch_jobs SET 
+                    total_items = (SELECT COUNT(*) FROM batch_job_items WHERE batch_id = ?),
+                    completed_items = (SELECT COUNT(*) FROM batch_job_items WHERE batch_id = ? AND status = 'completed'),
+                    failed_items = (SELECT COUNT(*) FROM batch_job_items WHERE batch_id = ? AND status = 'failed')
+                WHERE id = ?
+            """, (batch_id, batch_id, batch_id, batch_id))
+            conn.commit()
+            return True
+    
+    @staticmethod
     def get_next_queued_item() -> Optional[Dict]:
         with get_connection() as conn:
             cursor = conn.cursor()

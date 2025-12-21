@@ -7735,18 +7735,38 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                             st.markdown("")
                         
                         st.markdown("**Job Details:**")
-                        item_data = []
                         for item in items:
+                            item_id = item['id']
                             item_status = item['status']
                             item_emoji = {'pending': '⏸️', 'queued': '⏳', 'running': '🔄', 'completed': '✅', 'failed': '❌', 'cancelled': '⏹️'}.get(item_status, '❓')
                             task_display = {'lstm_prediction': '🧠 LSTM', 'technical_analysis': '📊 Tech', 'agent_analysis': '🤖 AI', 'agent_quick': '⚡ Quick AI', 'agent_debate': '🎭 Debate'}.get(item['task_type'], item['task_type'])
-                            item_data.append({
-                                'Symbol': item['symbol'],
-                                'Task': task_display,
-                                'Status': f"{item_emoji} {item_status}",
-                                'Error': item.get('error_message', '')[:50] if item.get('error_message') else ''
-                            })
-                        st.dataframe(item_data, use_container_width=True, hide_index=True)
+                            error_msg = item.get('error_message', '')[:50] if item.get('error_message') else ''
+                            
+                            item_col1, item_col2, item_col3, item_col4 = st.columns([2, 2, 2, 1])
+                            with item_col1:
+                                st.markdown(f"**{item['symbol']}** - {task_display}")
+                            with item_col2:
+                                st.markdown(f"{item_emoji} {item_status}")
+                            with item_col3:
+                                if error_msg:
+                                    st.caption(error_msg)
+                            with item_col4:
+                                if st.button("🗑️", key=f"del_item_{item_id}", help="Delete this item"):
+                                    st.session_state[f"confirm_del_item_{item_id}"] = True
+                            
+                            if st.session_state.get(f"confirm_del_item_{item_id}", False):
+                                st.warning(f"Delete {item['symbol']} - {task_display}?")
+                                cdel1, cdel2 = st.columns(2)
+                                with cdel1:
+                                    if st.button("✅ Yes", key=f"cdel_yes_{item_id}"):
+                                        if BatchJobRepository.delete_batch_item(item_id):
+                                            st.success("Deleted")
+                                            del st.session_state[f"confirm_del_item_{item_id}"]
+                                            st.rerun()
+                                with cdel2:
+                                    if st.button("❌ No", key=f"cdel_no_{item_id}"):
+                                        del st.session_state[f"confirm_del_item_{item_id}"]
+                                        st.rerun()
         
         if st.session_state.get('batch_auto_refresh', False):
             stats = BatchJobRepository.get_queue_stats()
