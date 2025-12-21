@@ -7794,7 +7794,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                 except:
                                     duration_str = ""
                             
-                            item_col1, item_col2, item_col3, item_col4, item_col5 = st.columns([2, 2, 1.5, 1.5, 1])
+                            item_col1, item_col2, item_col3, item_col4, item_col5, item_col6 = st.columns([2, 2, 1.5, 1.5, 0.8, 0.8])
                             with item_col1:
                                 st.markdown(f"**{item['symbol']}** - {task_display}")
                             with item_col2:
@@ -7806,6 +7806,14 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                 if error_msg:
                                     st.caption(error_msg)
                             with item_col5:
+                                if item_status in ('running', 'failed'):
+                                    if st.button("🔄", key=f"retry_item_{item_id}", help="Retry this stuck/failed job"):
+                                        if BatchJobRepository.retry_item(item_id):
+                                            st.success(f"Retrying {item['symbol']}")
+                                            st.rerun()
+                                        else:
+                                            st.error("Retry failed")
+                            with item_col6:
                                 if st.button("🗑️", key=f"del_item_{item_id}", help="Delete this item"):
                                     st.session_state[f"confirm_del_item_{item_id}"] = True
                             
