@@ -7601,6 +7601,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     'paused': '⏸️',
                     'completed': '✅',
                     'completed_with_errors': '⚠️',
+                    'completed_early': '⏩',
                     'cancelled': '❌',
                     'failed': '💥'
                 }.get(status, '❓')
@@ -7632,7 +7633,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                 st.rerun()
                     
                     with col_actions:
-                        if status in ['completed', 'completed_with_errors']:
+                        if status in ['completed', 'completed_with_errors', 'completed_early']:
                             if st.button("📋 View Reports", key=f"view_{batch['id']}", use_container_width=True):
                                 st.session_state.batch_view_id = batch['id']
                                 st.session_state.batch_subtab = "📋 View Reports"
@@ -7642,6 +7643,30 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                             if st.button("⏸️ Pause", key=f"pause_{batch['id']}", use_container_width=True):
                                 BatchJobRepository.pause_batch(batch['id'])
                                 st.rerun()
+                            
+                            end_early_key = f"end_early_{batch['id']}"
+                            confirm_key = f"confirm_end_early_{batch['id']}"
+                            
+                            if st.session_state.get(confirm_key):
+                                st.warning("End batch early? Completed items will be preserved for bundling.")
+                                col_yes, col_no = st.columns(2)
+                                with col_yes:
+                                    if st.button("✅ Yes, End Now", key=f"confirm_yes_{batch['id']}", use_container_width=True):
+                                        result = BatchJobRepository.end_batch_early(batch['id'])
+                                        if result['success']:
+                                            st.success(f"Ended early: {result['completed_items']} completed, {result['cancelled_items']} cancelled")
+                                            st.session_state[confirm_key] = False
+                                            st.rerun()
+                                        else:
+                                            st.error(result.get('error', 'Failed to end batch'))
+                                with col_no:
+                                    if st.button("❌ Cancel", key=f"confirm_no_{batch['id']}", use_container_width=True):
+                                        st.session_state[confirm_key] = False
+                                        st.rerun()
+                            else:
+                                if st.button("⏩ End Early", key=end_early_key, use_container_width=True, help="Stop batch and bundle completed results"):
+                                    st.session_state[confirm_key] = True
+                                    st.rerun()
                         
                         if status == 'paused':
                             if st.button("▶️ Resume", key=f"resume_{batch['id']}", use_container_width=True):
@@ -7653,7 +7678,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                 BatchJobRepository.cancel_batch(batch['id'])
                                 st.rerun()
                         
-                        if status in ['completed', 'completed_with_errors', 'cancelled', 'failed']:
+                        if status in ['completed', 'completed_with_errors', 'completed_early', 'cancelled', 'failed']:
                             if st.button("🗑️ Delete", key=f"delete_{batch['id']}", use_container_width=True):
                                 BatchJobRepository.delete_batch(batch['id'])
                                 st.rerun()

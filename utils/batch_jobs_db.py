@@ -288,7 +288,7 @@ class BatchJobRepository:
                 SELECT ji.*, bj.name as batch_name, bj.config_json as batch_config
                 FROM batch_job_items ji
                 JOIN batch_jobs bj ON ji.batch_id = bj.id
-                WHERE ji.status = 'queued' AND bj.status NOT IN ('paused', 'cancelled')
+                WHERE ji.status = 'queued' AND bj.status NOT IN ('paused', 'cancelled', 'completed_early')
                 ORDER BY ji.priority DESC, ji.created_at ASC
                 LIMIT 1
             """)
@@ -296,6 +296,35 @@ class BatchJobRepository:
             if row:
                 return dict(row)
         return None
+    
+    @staticmethod
+    def is_batch_still_active(batch_id: str) -> bool:
+        """Check if batch is still running and accepting results."""
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT status FROM batch_jobs WHERE id = ?
+            """, (batch_id,))
+            row = cursor.fetchone()
+            if row:
+                return row['status'] in ('queued', 'running')
+            return False
+    
+    @staticmethod
+    def is_item_still_active(item_id: str) -> bool:
+        """Check if job item is still running and should proceed with completion."""
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT ji.status as item_status, bj.status as batch_status
+                FROM batch_job_items ji
+                JOIN batch_jobs bj ON ji.batch_id = bj.id
+                WHERE ji.id = ?
+            """, (item_id,))
+            row = cursor.fetchone()
+            if row:
+                return row['item_status'] == 'running' and row['batch_status'] in ('queued', 'running')
+            return False
     
     @staticmethod
     def start_job_item(item_id: str) -> bool:
@@ -550,6 +579,63 @@ class BatchJobRepository:
             
             conn.commit()
             return cancelled_items
+    
+    @staticmethod
+    def end_batch_early(batch_id: str) -> Dict:
+        """
+        End a running batch early, keeping completed results available for bundling.
+        Cancels pending/queued/running items but preserves completed ones.
+        Updates batch counters so bundling and stats are accurate.
+        Returns stats about what was completed vs cancelled.
+        """
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            
+            cursor.execute("""
+                SELECT status FROM batch_jobs WHERE id = ?
+            """, (batch_id,))
+            row = cursor.fetchone()
+            if not row or row['status'] not in ('queued', 'running'):
+                return {'success': False, 'error': 'Batch not in running/queued state'}
+            
+            cursor.execute("""
+                SELECT 
+                    SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed,
+                    SUM(CASE WHEN status IN ('pending', 'queued') THEN 1 ELSE 0 END) as pending,
+                    SUM(CASE WHEN status = 'running' THEN 1 ELSE 0 END) as running,
+                    SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) as failed
+                FROM batch_job_items WHERE batch_id = ?
+            """, (batch_id,))
+            stats = dict(cursor.fetchone())
+            
+            cursor.execute("""
+                UPDATE batch_job_items SET status = 'cancelled'
+                WHERE batch_id = ? AND status IN ('pending', 'queued', 'running')
+            """, (batch_id,))
+            cancelled_count = cursor.rowcount
+            
+            completed_count = stats['completed'] or 0
+            failed_count = stats['failed'] or 0
+            final_status = 'completed_early' if completed_count > 0 else 'cancelled'
+            
+            cursor.execute("""
+                UPDATE batch_jobs 
+                SET status = ?, 
+                    completed_at = CURRENT_TIMESTAMP,
+                    completed_items = ?,
+                    failed_items = ?
+                WHERE id = ?
+            """, (final_status, completed_count, failed_count, batch_id))
+            
+            conn.commit()
+            
+            return {
+                'success': True,
+                'completed_items': completed_count,
+                'cancelled_items': cancelled_count,
+                'failed_items': failed_count,
+                'final_status': final_status
+            }
     
     @staticmethod
     def get_queue_stats() -> Dict:
