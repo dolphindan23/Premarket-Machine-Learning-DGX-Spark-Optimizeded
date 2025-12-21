@@ -1,0 +1,250 @@
+EAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:01:01.205 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] Cannot initialize API tables: no database connection
+[STREAMLIT] Cannot initialize scheduler tables: no database connection
+[STREAMLIT] 2025-12-20 20:01:17,324 - INFO - HTTP Request: GET https://gpuserv-compute.croptech.ai/health "HTTP/1.1 200 OK"
+[STREAMLIT] 2025-12-20 20:01:17,826 - INFO - HTTP Request: GET https://gpuserv-compute.croptech.ai/health "HTTP/1.1 200 OK"
+[STREAMLIT] 2025-12-20 20:01:25,902 - INFO - HTTP Request: GET https://gpuserv-compute.croptech.ai/health "HTTP/1.1 200 OK"
+[STREAMLIT] 2025-12-20 20:01:33,123 - INFO - HTTP Request: GET https://gpuserv-compute.croptech.ai/health "HTTP/1.1 200 OK"
+[STREAMLIT] 2025-12-20 20:01:34,858 - INFO - HTTP Request: GET https://gpuserv-compute.croptech.ai/health "HTTP/1.1 200 OK"
+[STREAMLIT] 2025-12-20 20:01:38,026 - INFO - HTTP Request: GET https://gpuserv-compute.croptech.ai/health "HTTP/1.1 200 OK"
+[STREAMLIT] 2025-12-20 20:01:42,062 - INFO - HTTP Request: GET https://gpuserv-compute.croptech.ai/health "HTTP/1.1 200 OK"
+[STREAMLIT] 2025-12-20 20:01:42,193 - INFO - HTTP Request: GET https://gpuserv.croptech.ai/api/tags "HTTP/1.1 200 OK"
+[STREAMLIT] 2025-12-20 20:01:50,003 - INFO - HTTP Request: GET https://gpuserv-compute.croptech.ai/health "HTTP/1.1 200 OK"
+[STREAMLIT] 2025-12-20 20:01:51,564 - INFO - HTTP Request: GET https://gpuserv-compute.croptech.ai/health "HTTP/1.1 200 OK"
+[STREAMLIT] 2025-12-20 20:01:51,685 - INFO - HTTP Request: GET https://gpuserv.croptech.ai/api/tags "HTTP/1.1 200 OK"
+[STREAMLIT] 2025-12-20 20:01:54,220 - INFO - HTTP Request: GET https://gpuserv-compute.croptech.ai/health "HTTP/1.1 200 OK"
+[STREAMLIT] 2025-12-20 20:01:55,205 - INFO - HTTP Request: GET https://gpuserv-compute.croptech.ai/health "HTTP/1.1 200 OK"
+[STREAMLIT] 2025-12-20 20:01:55,340 - INFO - HTTP Request: GET https://gpuserv.croptech.ai/api/tags "HTTP/1.1 200 OK"
+[STREAMLIT] 2025-12-20 20:02:22,038 - INFO - HTTP Request: GET https://gpuserv-compute.croptech.ai/health "HTTP/1.1 200 OK"
+[STREAMLIT] 2025-12-20 20:02:23,411 - INFO - HTTP Request: GET https://gpuserv-compute.croptech.ai/health "HTTP/1.1 200 OK"
+[STREAMLIT] 2025-12-20 20:02:23.436 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:23.448 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:23.459 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:23.471 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:23.480 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:23.492 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:23.502 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:23.514 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:23.524 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:23.534 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:23.545 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:23.555 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:23.565 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:23.571 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:28,131 - INFO - HTTP Request: GET https://gpuserv-compute.croptech.ai/health "HTTP/1.1 200 OK"
+[STREAMLIT] 2025-12-20 20:02:28.155 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:28.166 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:28.174 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:28.182 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:28.190 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:28.202 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:28.210 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:28.219 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:28.228 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:28.237 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:28.244 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:28.252 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:28.260 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:28.266 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:38,904 - INFO - HTTP Request: GET https://gpuserv-compute.croptech.ai/health "HTTP/1.1 200 OK"
+[STREAMLIT] 2025-12-20 20:02:38.922 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:38.933 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:38.941 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:38.948 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:38.954 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:38.961 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:38.966 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:38.970 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:38.974 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:38.979 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:38.983 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:38.987 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:38.992 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 20:02:39.002 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+^C[MAIN] Shutting down all services...
+[MAIN] Stopping streamlit...
+[STREAMLIT] Stopping...
+[STREAMLIT] Stopping...
+[COMPUTE] INFO:     Shutting down
+[COMPUTE] INFO:     Waiting for application shutdown.
+[COMPUTE] INFO:     Application shutdown complete.
+[COMPUTE] INFO:     Finished server process [256756]
+[BATCH] 2025-12-20 20:02:45,430 - INFO - Shutdown signal received
+[BATCH] 2025-12-20 20:02:45,430 - INFO - Batch worker stopped
+[MAIN] All services stopped.
