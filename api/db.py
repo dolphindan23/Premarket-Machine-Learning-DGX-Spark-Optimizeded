@@ -1837,7 +1837,7 @@ DEFAULT_TEMPLATES = {
         'forecast_days': 5,
         'epochs': 50,
         'model_type': 'lstm',
-        'backend_routing': {'agent_quick': 'gpuserv', 'lstm_prediction': 'local'},
+        'backend_routing': {'agent_quick': 'gpuserv', 'lstm_prediction': 'auto'},
         'schedule_cron': '0 6 * * 1-5',
         'is_enabled': False
     },
@@ -1851,7 +1851,7 @@ DEFAULT_TEMPLATES = {
         'forecast_days': 5,
         'epochs': 75,
         'model_type': 'lstm',
-        'backend_routing': {'agent_debate': 'gpuserv', 'lstm_prediction': 'local'},
+        'backend_routing': {'agent_debate': 'gpuserv', 'lstm_prediction': 'auto'},
         'schedule_cron': '0 7 * * 1-5',
         'is_enabled': False
     },
@@ -1879,7 +1879,7 @@ DEFAULT_TEMPLATES = {
         'forecast_days': 10,
         'epochs': 100,
         'model_type': 'lstm',
-        'backend_routing': {'agent_debate': 'gpuserv', 'agent_quick': 'gpuserv', 'lstm_prediction': 'local'},
+        'backend_routing': {'agent_debate': 'gpuserv', 'agent_quick': 'gpuserv', 'lstm_prediction': 'auto'},
         'schedule_cron': '0 8 * * 0',
         'is_enabled': False
     }
