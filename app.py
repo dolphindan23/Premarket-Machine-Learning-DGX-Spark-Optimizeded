@@ -7771,6 +7771,66 @@ elif st.session_state.active_tab == "📦 Batch Lab":
     elif st.session_state.batch_subtab == "📋 View Reports":
         st.subheader("Analysis Reports")
         
+        with st.expander("🗑️ Manage Batches", expanded=False):
+            st.markdown("**Delete incomplete or problematic batches**")
+            
+            manage_status_filter = st.selectbox(
+                "Filter by Status",
+                options=["all", "running", "queued", "failed", "completed", "completed_with_errors", "cancelled", "draft"],
+                index=0,
+                key="manage_batch_status_filter"
+            )
+            
+            if manage_status_filter == "all":
+                all_batches_manage = BatchJobRepository.get_all_batches(limit=50)
+            else:
+                all_batches_manage = BatchJobRepository.get_all_batches(status=manage_status_filter, limit=50)
+            
+            if not all_batches_manage:
+                st.info("No batches found with the selected filter.")
+            else:
+                for batch in all_batches_manage:
+                    batch_id = batch['id']
+                    batch_name = batch['name']
+                    batch_status = batch.get('status', 'unknown')
+                    created_at = batch.get('created_at', '')[:16] if batch.get('created_at') else 'N/A'
+                    
+                    status_emoji = {
+                        'completed': '✅', 'completed_with_errors': '⚠️', 'running': '🔄',
+                        'queued': '⏳', 'failed': '❌', 'cancelled': '🚫', 'draft': '📝'
+                    }.get(batch_status, '❓')
+                    
+                    col1, col2, col3 = st.columns([3, 1, 1])
+                    with col1:
+                        st.markdown(f"**{batch_name}** ({batch_id})")
+                        st.caption(f"{status_emoji} {batch_status} | Created: {created_at}")
+                    with col2:
+                        st.markdown(f"Items: {batch.get('total_items', 0)}")
+                    with col3:
+                        if st.button("🗑️ Delete", key=f"delete_batch_{batch_id}", type="secondary"):
+                            st.session_state[f"confirm_delete_{batch_id}"] = True
+                    
+                    if st.session_state.get(f"confirm_delete_{batch_id}", False):
+                        st.warning(f"⚠️ Are you sure you want to delete '{batch_name}'? This cannot be undone.")
+                        confirm_col1, confirm_col2 = st.columns(2)
+                        with confirm_col1:
+                            if st.button("✅ Yes, Delete", key=f"confirm_yes_{batch_id}", type="primary"):
+                                deleted = BatchJobRepository.delete_batch(batch_id)
+                                if deleted:
+                                    st.success(f"Deleted batch '{batch_name}'")
+                                    del st.session_state[f"confirm_delete_{batch_id}"]
+                                    st.rerun()
+                                else:
+                                    st.error("Failed to delete batch")
+                        with confirm_col2:
+                            if st.button("❌ Cancel", key=f"confirm_no_{batch_id}"):
+                                del st.session_state[f"confirm_delete_{batch_id}"]
+                                st.rerun()
+                    
+                    st.divider()
+        
+        st.markdown("---")
+        
         batches = BatchJobRepository.get_all_batches(status='completed', limit=20)
         batches_with_errors = BatchJobRepository.get_all_batches(status='completed_with_errors', limit=10)
         all_completed = batches + batches_with_errors

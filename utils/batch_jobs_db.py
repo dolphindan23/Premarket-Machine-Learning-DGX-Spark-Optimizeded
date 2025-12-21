@@ -281,6 +281,18 @@ class BatchJobRepository:
             return [dict(row) for row in cursor.fetchall()]
     
     @staticmethod
+    def delete_batch(batch_id: str) -> bool:
+        """Delete a batch and all its related items and results."""
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("DELETE FROM batch_results WHERE batch_id = ?", (batch_id,))
+            cursor.execute("DELETE FROM batch_job_items WHERE batch_id = ?", (batch_id,))
+            cursor.execute("DELETE FROM batch_jobs WHERE id = ?", (batch_id,))
+            deleted = cursor.rowcount > 0
+            conn.commit()
+            return deleted
+    
+    @staticmethod
     def get_next_queued_item() -> Optional[Dict]:
         with get_connection() as conn:
             cursor = conn.cursor()
