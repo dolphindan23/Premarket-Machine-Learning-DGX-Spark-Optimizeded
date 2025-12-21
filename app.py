@@ -3019,6 +3019,9 @@ elif st.session_state.active_tab == "🎯 Predictions":
                         architecture = nn_viz.get_architecture_from_config(config)
                         training_html = nn_viz.create_animated_training_html(architecture)
                         
+                        import time as time_module
+                        training_start_time = time_module.time()
+                        
                         try:
                             with nn_animation_placeholder.container():
                                 components.html(training_html, height=600, scrolling=False)
@@ -3026,6 +3029,9 @@ elif st.session_state.active_tab == "🎯 Predictions":
                             result = trainer.train_model(df, config, progress_bar, status_text)
                         finally:
                             nn_animation_placeholder.empty()
+                        
+                        training_end_time = time_module.time()
+                        training_elapsed = training_end_time - training_start_time
                         
                         if result.get('success', False):
                             st.session_state.trained_model = result['model']
@@ -3035,6 +3041,17 @@ elif st.session_state.active_tab == "🎯 Predictions":
                             st.session_state.training_backend = 'local'
                             
                             st.success("✓ Model trained successfully!")
+                            
+                            if training_elapsed < 60:
+                                training_time_str = f"{training_elapsed:.1f} seconds"
+                            elif training_elapsed < 3600:
+                                training_time_str = f"{training_elapsed/60:.1f} minutes"
+                            else:
+                                hours = int(training_elapsed // 3600)
+                                mins = int((training_elapsed % 3600) // 60)
+                                training_time_str = f"{hours}h {mins}m"
+                            
+                            st.info(f"⏱️ Training time: {training_time_str}")
                             
                             col1, col2 = st.columns(2)
                             with col1:
@@ -3375,6 +3392,9 @@ elif st.session_state.active_tab == "🎯 Predictions":
                         
                         predictor = get_cached_predictor()
                         
+                        import time as time_module
+                        prediction_start_time = time_module.time()
+                        
                         try:
                             scaler = st.session_state.get('scaler', None)
                             predictions = predictor.predict(
@@ -3389,6 +3409,9 @@ elif st.session_state.active_tab == "🎯 Predictions":
                         finally:
                             nn_prediction_placeholder.empty()
                         
+                        prediction_end_time = time_module.time()
+                        prediction_elapsed = prediction_end_time - prediction_start_time
+                        
                         progress_bar.progress(1.0)
                         status_text.text("✅ Predictions complete!")
                         
@@ -3398,6 +3421,17 @@ elif st.session_state.active_tab == "🎯 Predictions":
                             st.session_state.predictions = predictions
                             
                             st.success("✓ Predictions generated!")
+                            
+                            if prediction_elapsed < 60:
+                                prediction_time_str = f"{prediction_elapsed:.1f} seconds"
+                            elif prediction_elapsed < 3600:
+                                prediction_time_str = f"{prediction_elapsed/60:.1f} minutes"
+                            else:
+                                hours = int(prediction_elapsed // 3600)
+                                mins = int((prediction_elapsed % 3600) // 60)
+                                prediction_time_str = f"{hours}h {mins}m"
+                            
+                            st.info(f"⏱️ Prediction time: {prediction_time_str}")
                             
                             latest = predictions.iloc[-1]
                             price_min = latest['predicted_price'] - latest['uncertainty']
@@ -7742,15 +7776,36 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                             task_display = {'lstm_prediction': '🧠 LSTM', 'technical_analysis': '📊 Tech', 'agent_analysis': '🤖 AI', 'agent_quick': '⚡ Quick AI', 'agent_debate': '🎭 Debate'}.get(item['task_type'], item['task_type'])
                             error_msg = item.get('error_message', '')[:50] if item.get('error_message') else ''
                             
-                            item_col1, item_col2, item_col3, item_col4 = st.columns([2, 2, 2, 1])
+                            duration_str = ""
+                            if item.get('started_at') and item.get('completed_at'):
+                                try:
+                                    from datetime import datetime
+                                    start_ts = item['started_at']
+                                    end_ts = item['completed_at']
+                                    start = datetime.fromisoformat(start_ts.replace('Z', '+00:00')) if isinstance(start_ts, str) else start_ts
+                                    end = datetime.fromisoformat(end_ts.replace('Z', '+00:00')) if isinstance(end_ts, str) else end_ts
+                                    duration_secs = (end - start).total_seconds()
+                                    if duration_secs < 60:
+                                        duration_str = f"⏱️ {duration_secs:.1f}s"
+                                    elif duration_secs < 3600:
+                                        duration_str = f"⏱️ {duration_secs/60:.1f}m"
+                                    else:
+                                        duration_str = f"⏱️ {duration_secs/3600:.1f}h"
+                                except:
+                                    duration_str = ""
+                            
+                            item_col1, item_col2, item_col3, item_col4, item_col5 = st.columns([2, 2, 1.5, 1.5, 1])
                             with item_col1:
                                 st.markdown(f"**{item['symbol']}** - {task_display}")
                             with item_col2:
                                 st.markdown(f"{item_emoji} {item_status}")
                             with item_col3:
+                                if duration_str:
+                                    st.markdown(duration_str)
+                            with item_col4:
                                 if error_msg:
                                     st.caption(error_msg)
-                            with item_col4:
+                            with item_col5:
                                 if st.button("🗑️", key=f"del_item_{item_id}", help="Delete this item"):
                                     st.session_state[f"confirm_del_item_{item_id}"] = True
                             
@@ -7881,6 +7936,26 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                 if batch_info:
                     st.markdown(f"**Batch:** {batch_info['name']}")
                     st.markdown(f"**Total Results:** {len(results)}")
+                    
+                    if batch_info.get('started_at') and batch_info.get('completed_at'):
+                        try:
+                            from datetime import datetime
+                            batch_start = batch_info['started_at']
+                            batch_end = batch_info['completed_at']
+                            start_dt = datetime.fromisoformat(batch_start.replace('Z', '+00:00')) if isinstance(batch_start, str) else batch_start
+                            end_dt = datetime.fromisoformat(batch_end.replace('Z', '+00:00')) if isinstance(batch_end, str) else batch_end
+                            batch_duration_secs = (end_dt - start_dt).total_seconds()
+                            if batch_duration_secs < 60:
+                                batch_duration_str = f"{batch_duration_secs:.1f} seconds"
+                            elif batch_duration_secs < 3600:
+                                batch_duration_str = f"{batch_duration_secs/60:.1f} minutes"
+                            else:
+                                hours = int(batch_duration_secs // 3600)
+                                mins = int((batch_duration_secs % 3600) // 60)
+                                batch_duration_str = f"{hours}h {mins}m"
+                            st.markdown(f"**Total Batch Time:** ⏱️ {batch_duration_str}")
+                        except:
+                            pass
                 
                 batch_items = BatchJobRepository.get_batch_items(selected_batch_id)
                 if batch_items:
@@ -7985,7 +8060,26 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                 task_name = {'lstm_prediction': 'LSTM Prediction', 'technical_analysis': 'Technical Analysis', 'agent_analysis': 'AI Agent Analysis', 'agent_quick': 'Quick AI Analysis', 'agent_debate': 'Multi-Agent Debate'}.get(task_type, task_type)
                                 
                                 st.markdown(f"#### {task_emoji} {task_name}")
-                                st.caption(f"Generated: {result['created_at']}")
+                                
+                                result_duration_str = ""
+                                if result.get('started_at') and result.get('completed_at'):
+                                    try:
+                                        from datetime import datetime
+                                        r_start = result['started_at']
+                                        r_end = result['completed_at']
+                                        r_start_dt = datetime.fromisoformat(r_start.replace('Z', '+00:00')) if isinstance(r_start, str) else r_start
+                                        r_end_dt = datetime.fromisoformat(r_end.replace('Z', '+00:00')) if isinstance(r_end, str) else r_end
+                                        r_duration_secs = (r_end_dt - r_start_dt).total_seconds()
+                                        if r_duration_secs < 60:
+                                            result_duration_str = f" | ⏱️ {r_duration_secs:.1f}s"
+                                        elif r_duration_secs < 3600:
+                                            result_duration_str = f" | ⏱️ {r_duration_secs/60:.1f}m"
+                                        else:
+                                            result_duration_str = f" | ⏱️ {r_duration_secs/3600:.1f}h"
+                                    except:
+                                        pass
+                                
+                                st.caption(f"Generated: {result['created_at']}{result_duration_str}")
                                 
                                 if result.get('summary'):
                                     st.info(result['summary'])
