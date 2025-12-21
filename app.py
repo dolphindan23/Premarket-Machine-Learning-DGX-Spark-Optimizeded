@@ -6860,46 +6860,32 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                 index=model_index,
                 format_func=lambda x: x[1],
                 help="Neural networks for sequential patterns; tree models for feature-based predictions",
-                key="ml_model_select",
-                disabled=st.session_state.get('compute_backend_select') == 'thor_jetson'
+                key="ml_model_select"
             )
-            if st.session_state.get('compute_backend_select') == 'thor_jetson':
-                st.caption("*Thor Jetson handles LLM tasks only - ML training disabled*")
         
         with step4_row1_col2:
-            compute_backends = {
-                'auto': '🔄 Auto (Best Available)',
-                'gpu_server': '🖥️ Remote GPU Server',
-                'thor_jetson': '🤖 Thor Jetson'
-            }
-            selected_compute = st.selectbox(
+            selected_compute = 'gpu_server'
+            st.selectbox(
                 "Compute Backend",
-                options=list(compute_backends.keys()),
-                format_func=lambda x: compute_backends.get(x, x),
-                help="Where to run ML training and inference",
-                key="compute_backend_select"
+                options=["🖥️ GPU Server (Locked)"],
+                index=0,
+                help="Batch jobs run exclusively on GPU Server",
+                key="compute_backend_display",
+                disabled=True
             )
+            st.caption("*Batches run on GPU Server only. Use Thor for one-off debates.*")
             
-            if selected_compute == 'gpu_server':
-                cpu_gpu_parallel = st.checkbox(
-                    "CPU/GPU Parallel Mode",
-                    value=False,
-                    help="Run LSTM training on CPU while agent debates use GPU. Allows both to run simultaneously.",
-                    key="cpu_gpu_parallel_toggle"
-                )
-            else:
-                cpu_gpu_parallel = False
+            cpu_gpu_parallel = st.checkbox(
+                "CPU/GPU Parallel Mode",
+                value=False,
+                help="Run LSTM training on CPU while agent debates use GPU. Allows both to run simultaneously.",
+                key="cpu_gpu_parallel_toggle"
+            )
         
         with step4_row1_col3:
             if st.button("🔌 Test Backend Connection", key="batch_test_backend_btn"):
                 import httpx
-                test_url = None
-                if selected_compute == 'gpu_server':
-                    test_url = os.environ.get('OLLAMA_GPU_SERV_URL', 'http://localhost:11434')
-                elif selected_compute == 'thor_jetson':
-                    test_url = os.environ.get('OLLAMA_THOR_URL', 'http://localhost:11434')
-                elif selected_compute == 'auto':
-                    test_url = os.environ.get('OLLAMA_GPU_SERV_URL', 'http://127.0.0.1:11434')
+                test_url = os.environ.get('OLLAMA_GPU_SERV_URL', 'http://localhost:11434')
                 
                 if test_url:
                     with st.spinner(f"Testing connection to {test_url}..."):
@@ -7169,7 +7155,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                 if not symbols:
                     st.error("No valid symbols found")
                 else:
-                    # Build config
+                    # Build config - FORCE gpu_server for all batch jobs
                     config = {
                         'data_source': data_source,
                         'kaggle_dataset': kaggle_dataset,
@@ -7179,7 +7165,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         'epochs': epochs,
                         'model_type': ml_model_type[0],
                         'n_estimators': n_estimators,
-                        'compute_backend': selected_compute,
+                        'compute_backend': 'gpu_server',
                         'cpu_gpu_parallel': cpu_gpu_parallel,
                         'llm_model_deep': selected_deep_llm,
                         'llm_model_quick': selected_quick_llm,
@@ -8299,21 +8285,19 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     backend_row_top = st.columns([2, 1, 1])
                     with backend_row_top[0]:
                         backend_options = [
-                            ("dgx_local", "⚡ DGX Spark (Local)"),
-                            ("thor_jetson", "🤖 Jetson Thor"),
                             ("gpu_server", "🖥️ GPU Server")
                         ]
-                        saved_backend = template_data.get("compute_backend", "dgx_local")
-                        backend_idx = next((i for i, b in enumerate(backend_options) if b[0] == saved_backend), 0)
-                        compute_backend = st.selectbox(
+                        selected_backend = "gpu_server"
+                        st.selectbox(
                             "Compute Backend",
                             options=backend_options,
-                            index=backend_idx,
+                            index=0,
                             format_func=lambda x: x[1],
                             key=f"template_backend_{template_key}",
-                            help="Select which compute system to use for this template"
+                            help="Scheduled batches run on GPU Server only",
+                            disabled=True
                         )
-                        selected_backend = compute_backend[0]
+                        st.caption("*Batches locked to GPU Server*")
                     with backend_row_top[1]:
                         saved_locked = template_data.get("backend_locked", True)
                         backend_locked = st.checkbox(
@@ -8340,12 +8324,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     if has_ai_tasks:
                         fallback_deep = ["qwen3:8b", "llama3.1:8b", "mistral:7b", "gemma2:9b", "deepseek-r1:8b"]
                         fallback_quick = ["phi4-mini-reasoning:3.8b", "llama3.2:latest", "qwen3:1.7b", "gemma2:2b"]
-                        if selected_backend == "thor_jetson":
-                            backend_models = st.session_state.get('ollama_config', {}).get('thor_models', [])
-                        elif selected_backend == "gpu_server":
-                            backend_models = st.session_state.get('ollama_config', {}).get('gpu_serv_models', [])
-                        else:
-                            backend_models = st.session_state.get('ollama_config', {}).get('local_models', [])
+                        backend_models = st.session_state.get('ollama_config', {}).get('gpu_serv_models', [])
                         
                         deep_options = backend_models if backend_models else fallback_deep
                         quick_options = backend_models if backend_models else fallback_quick
@@ -8502,6 +8481,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     if not template_times:
                         template_times = current_times
                 
+                # FORCE gpu_server for all scheduled templates
                 updated_templates[template_key] = {
                     "enabled": template_enabled,
                     "tickers": new_tickers,
@@ -8516,8 +8496,8 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     "model_type": ml_model_type,
                     "epochs": epochs_val,
                     "hour_position": hour_position,
-                    "compute_backend": selected_backend,
-                    "backend_locked": backend_locked
+                    "compute_backend": "gpu_server",
+                    "backend_locked": True
                 }
                 if template_key in ["daily_top25", "daily_debate"]:
                     updated_templates[template_key]["times"] = template_times
