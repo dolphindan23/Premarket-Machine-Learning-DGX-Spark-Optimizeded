@@ -10,6 +10,7 @@ Backends:
 """
 
 import os
+import time
 import logging
 from enum import Enum
 from typing import Dict, Any, Optional, List
@@ -163,6 +164,7 @@ class ComputeOrchestrator:
         self._environment = self._detect_environment()
         self._task_overrides: Dict[TaskType, ComputeBackend] = {}
         self._default_backend: Optional[ComputeBackend] = None
+        self._fallback_state: Dict[str, Any] = {}
         
         self._set_default_routing()
         logger.info(f"ComputeOrchestrator initialized. Environment: {self._environment}")
@@ -358,26 +360,65 @@ class ComputeOrchestrator:
         2. Task-specific override
         3. Default backend
         4. Fallback through priority order
+        
+        Tracks fallback state when intended backend is unavailable.
         """
+        intended_backend: Optional[ComputeBackend] = None
+        
         if preferred:
             config = BACKEND_REGISTRY.get(preferred)
             if config and task in config.capabilities:
+                intended_backend = preferred
                 health = self.check_backend_health(preferred)
                 if health.get("available"):
+                    if self._fallback_state.get('active'):
+                        if self._fallback_state.get('intended_backend') == preferred:
+                            logger.info(f"Recovered to preferred backend: {preferred.value}")
+                            self._fallback_state = {}
                     return preferred
                 logger.warning(f"Preferred backend {preferred.value} unavailable, falling back")
         
         if task in self._task_overrides:
             override = self._task_overrides[task]
+            if intended_backend is None:
+                intended_backend = override
             health = self.check_backend_health(override)
             if health.get("available"):
+                if self._fallback_state.get('active') and self._fallback_state.get('intended_backend') == override:
+                    logger.info(f"Recovered to task override backend: {override.value}")
+                    self._fallback_state = {}
+                elif intended_backend and override != intended_backend:
+                    if not self._fallback_state.get('active'):
+                        logger.warning(f"Intended backend {intended_backend.value} unavailable, falling back to task override {override.value}")
+                        self._fallback_state = {
+                            'active': True,
+                            'intended_backend': intended_backend,
+                            'fallback_backend': override,
+                            'task': task,
+                            'fallback_time': time.time()
+                        }
                 return override
         
         if self._default_backend:
             config = BACKEND_REGISTRY.get(self._default_backend)
             if config and task in config.capabilities:
+                if intended_backend is None:
+                    intended_backend = self._default_backend
                 health = self.check_backend_health(self._default_backend)
                 if health.get("available"):
+                    if self._fallback_state.get('active') and self._fallback_state.get('intended_backend') == self._default_backend:
+                        logger.info(f"Recovered to default backend: {self._default_backend.value}")
+                        self._fallback_state = {}
+                    elif intended_backend and self._default_backend != intended_backend:
+                        if not self._fallback_state.get('active'):
+                            logger.warning(f"Intended backend {intended_backend.value} unavailable, falling back to default {self._default_backend.value}")
+                            self._fallback_state = {
+                                'active': True,
+                                'intended_backend': intended_backend,
+                                'fallback_backend': self._default_backend,
+                                'task': task,
+                                'fallback_time': time.time()
+                            }
                     return self._default_backend
         
         capable_backends = [
@@ -389,7 +430,28 @@ class ComputeOrchestrator:
         for backend, config in capable_backends:
             health = self.check_backend_health(backend)
             if health.get("available"):
+                if intended_backend and backend != intended_backend:
+                    if not self._fallback_state.get('active'):
+                        logger.warning(f"Intended backend {intended_backend.value} unavailable, falling back to {backend.value}")
+                        self._fallback_state = {
+                            'active': True,
+                            'intended_backend': intended_backend,
+                            'fallback_backend': backend,
+                            'task': task,
+                            'fallback_time': time.time()
+                        }
                 return backend
+        
+        if intended_backend:
+            if not self._fallback_state.get('active'):
+                logger.warning(f"Intended backend {intended_backend.value} unavailable, falling back to REPLIT_CPU")
+                self._fallback_state = {
+                    'active': True,
+                    'intended_backend': intended_backend,
+                    'fallback_backend': ComputeBackend.REPLIT_CPU,
+                    'task': task,
+                    'fallback_time': time.time()
+                }
         
         return ComputeBackend.REPLIT_CPU
     
@@ -411,6 +473,69 @@ class ComputeOrchestrator:
     def get_task_overrides(self) -> Dict[TaskType, ComputeBackend]:
         """Get current task overrides."""
         return self._task_overrides.copy()
+    
+    def get_fallback_state(self) -> Dict[str, Any]:
+        """Get current fallback state info."""
+        return self._fallback_state.copy()
+    
+    def is_in_fallback(self) -> bool:
+        """Check if currently in fallback mode."""
+        return self._fallback_state.get('active', False)
+    
+    def check_preferred_backend_recovery(self) -> Optional[ComputeBackend]:
+        """
+        Check if intended backend has recovered and is available again.
+        Returns the recovered backend if available, None otherwise.
+        Call this after job completion to attempt recovery.
+        """
+        if not self._fallback_state.get('active'):
+            return None
+        
+        intended = self._fallback_state.get('intended_backend')
+        if not intended:
+            return None
+        
+        self._health_cache.pop(intended, None)
+        health = self.check_backend_health(intended, force_refresh=True)
+        
+        if health.get('available'):
+            fallback_duration = time.time() - self._fallback_state.get('fallback_time', time.time())
+            logger.info(f"Intended backend {intended.value} recovered after {fallback_duration:.1f}s")
+            self._fallback_state = {}
+            return intended
+        
+        return None
+    
+    def post_job_recovery_check(self, intended_backend: Optional[ComputeBackend] = None) -> Dict[str, Any]:
+        """
+        Post-job hook to check backend health and attempt recovery.
+        Call this after each job completes.
+        
+        Returns dict with recovery status info.
+        """
+        result = {
+            'was_in_fallback': self.is_in_fallback(),
+            'recovered': False,
+            'recovered_backend': None,
+            'fallback_info': self._fallback_state.copy() if self.is_in_fallback() else None
+        }
+        
+        if intended_backend:
+            self._health_cache.pop(intended_backend, None)
+            health = self.check_backend_health(intended_backend, force_refresh=True)
+            if health.get('available') and self._fallback_state.get('intended_backend') == intended_backend:
+                result['recovered'] = True
+                result['recovered_backend'] = intended_backend
+                self._fallback_state = {}
+                logger.info(f"Post-job recovery: reconnected to {intended_backend.value}")
+                return result
+        
+        recovered = self.check_preferred_backend_recovery()
+        if recovered:
+            result['recovered'] = True
+            result['recovered_backend'] = recovered
+        
+        return result
     
     def get_ollama_url(self, for_vision: bool = False) -> str:
         """Get the appropriate Ollama URL for LLM/vision tasks."""

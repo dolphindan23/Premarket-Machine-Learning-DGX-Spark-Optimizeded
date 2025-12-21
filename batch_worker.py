@@ -1166,6 +1166,15 @@ class BatchWorker:
             )
             
             logger.info(f"[GPU {gpu_index}] Completed job: {item_id}")
+            
+            if self.compute_orchestrator:
+                try:
+                    recovery_info = self.compute_orchestrator.post_job_recovery_check()
+                    if recovery_info.get('recovered'):
+                        logger.info(f"Backend recovered to: {recovery_info.get('recovered_backend')}")
+                except Exception as recovery_err:
+                    logger.debug(f"Post-job recovery check failed: {recovery_err}")
+            
             return (item_id, result, True)
         except Exception as e:
             processing_time = time.time() - start_time
