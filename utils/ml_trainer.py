@@ -521,10 +521,8 @@ class ModelTrainer:
             }
             
         except Exception as e:
-            logger.warning(f"Remote training failed, falling back to local: {e}")
-            if status_text:
-                status_text.text("Remote training failed, using local CPU...")
-            return self._train_model_local(df, config, progress_bar, status_text)
+            logger.error(f"Remote training failed: {e}")
+            raise RuntimeError(f"Remote GPU training failed and local fallback is disabled: {e}")
     
     def _compute_time_weights(self, n_samples, decay_factor=0.01):
         """

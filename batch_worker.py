@@ -122,6 +122,8 @@ class BatchWorker:
     
     PARALLEL_BACKENDS = ['gpu_server', 'thor_jetson']
     
+    THOR_ONLY_TASKS = ['agent_debate', 'technical_analysis']
+    
     def __init__(self, poll_interval: int = 30, max_attempts: int = 3, parallel_mode: bool = True):
         self.poll_interval = poll_interval
         self.max_attempts = max_attempts
@@ -731,12 +733,7 @@ class BatchWorker:
         
         if use_remote and model_type in neural_network_models:
             logger.info(f"Using remote GPU training for {symbol} ({model_type}, backend: {resolved_backend})")
-            try:
-                return self._run_remote_training(symbol, df, config, batch_id=batch_id, gpu_index=gpu_index)
-            except Exception as e:
-                logger.warning(f"Remote training failed for {symbol}: {e}, falling back to local")
-                if resolved_backend == 'gpu_server':
-                    raise
+            return self._run_remote_training(symbol, df, config, batch_id=batch_id, gpu_index=gpu_index)
         
         self._lazy_load_ml_components()
         
@@ -1277,9 +1274,12 @@ class BatchWorker:
         """
         Process a single job for a specific backend.
         Called by backend worker threads.
-        Includes fallback retry logic across configured backends.
+        
+        Thor Jetson is restricted to THOR_ONLY_TASKS (agent_debate, technical_analysis).
+        GPU Server can handle any task type.
         """
-        item = BatchJobRepository.get_next_queued_item_for_backend(backend)
+        allowed_tasks = self.THOR_ONLY_TASKS if backend == 'thor_jetson' else None
+        item = BatchJobRepository.get_next_queued_item_for_backend(backend, allowed_task_types=allowed_tasks)
         
         if not item:
             return False
@@ -1305,29 +1305,13 @@ class BatchWorker:
         
         result = None
         last_error = None
-        fallback_backends = self._get_fallback_backends()
         
-        original_config_json = item.get('config_json', '{}') or '{}'
-        
-        for backend_idx, try_backend in enumerate(fallback_backends):
-            try:
-                if backend_idx > 0:
-                    logger.info(f"[{backend}] Retrying job {item_id} with fallback backend: {try_backend}")
-                    working_config = json.loads(original_config_json)
-                    working_config['compute_backend'] = try_backend
-                    item['config_json'] = json.dumps(working_config)
-                
-                result = self.process_job_item(item, gpu_index=gpu_index)
-                break
-            except Exception as e:
-                last_error = e
-                error_msg = f"{type(e).__name__}: {str(e)}"
-                if backend_idx < len(fallback_backends) - 1:
-                    logger.warning(f"[{backend}] Job {item_id} failed on {try_backend}, trying next backend: {error_msg}")
-                else:
-                    logger.error(f"[{backend}] Job {item_id} failed on all backends: {error_msg}")
-        
-        item['config_json'] = original_config_json
+        try:
+            result = self.process_job_item(item, gpu_index=gpu_index)
+        except Exception as e:
+            last_error = e
+            error_msg = f"{type(e).__name__}: {str(e)}"
+            logger.error(f"[{backend}] Job {item_id} failed: {error_msg}")
         
         if result is not None:
             processing_time = time.time() - start_time

@@ -109,12 +109,11 @@ class StockPredictor:
         use_remote = self._should_use_remote_prediction()
         
         if use_remote:
-            try:
-                client = get_remote_compute_client() if ORCHESTRATOR_AVAILABLE else None
-                if client and client.is_available() and hasattr(model, 'to_json'):
-                    return self._predict_remote(model, df, config, scaler, days_ahead, mc_samples, progress_callback)
-            except Exception as e:
-                logger.warning(f"Remote prediction failed, falling back to local: {e}")
+            client = get_remote_compute_client() if ORCHESTRATOR_AVAILABLE else None
+            if client and client.is_available() and hasattr(model, 'to_json'):
+                return self._predict_remote(model, df, config, scaler, days_ahead, mc_samples, progress_callback)
+            else:
+                raise RuntimeError("Remote prediction requested but compute server not available")
         
         return self._predict_local(model, df, config, scaler, days_ahead, mc_samples, progress_callback)
     
