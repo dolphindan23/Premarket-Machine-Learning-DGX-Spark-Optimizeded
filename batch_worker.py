@@ -12,6 +12,7 @@ import json
 import logging
 import argparse
 import traceback
+import threading
 from datetime import datetime
 from typing import Dict, Any, Optional, List
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -119,15 +120,20 @@ class BatchWorker:
     
     CACHE_CLEANUP_INTERVAL_SECONDS = 3600
     
-    def __init__(self, poll_interval: int = 30, max_attempts: int = 3):
+    PARALLEL_BACKENDS = ['gpu_server', 'thor_jetson']
+    
+    def __init__(self, poll_interval: int = 30, max_attempts: int = 3, parallel_mode: bool = True):
         self.poll_interval = poll_interval
         self.max_attempts = max_attempts
         self.running = True
+        self.parallel_mode = parallel_mode
         self.predictor = None
         self.trainer = None
         self.agents_orchestrator = None
         self.compute_orchestrator = None
         self.last_cache_cleanup = 0
+        self.status_lock = threading.Lock()
+        self.backend_threads = {}
         self._setup_compute_orchestrator()
     
     def _setup_compute_orchestrator(self):
@@ -1267,116 +1273,362 @@ class BatchWorker:
         
         return results
     
-    def run(self):
-        logger.info(f"Batch worker started. Poll interval: {self.poll_interval}s")
-        init_database()
+    def _process_single_backend_job(self, backend: str):
+        """
+        Process a single job for a specific backend.
+        Called by backend worker threads.
+        Includes fallback retry logic across configured backends.
+        """
+        item = BatchJobRepository.get_next_queued_item_for_backend(backend)
+        
+        if not item:
+            return False
+        
+        item_id = item['id']
+        symbol = item['symbol']
+        task_type = item['task_type']
+        
+        logger.info(f"[{backend}] Starting job: {item_id} ({symbol} - {task_type})")
+        
+        if not BatchJobRepository.start_job_item(item_id):
+            logger.warning(f"[{backend}] Could not start job {item_id} - may have been claimed by another worker")
+            return True
+        
+        gpu_index = 0
+        if self.compute_orchestrator and self._should_use_remote_training():
+            try:
+                gpu_index = self.compute_orchestrator.select_gpu_for_training()
+            except Exception:
+                pass
+        
+        start_time = time.time()
+        
+        result = None
+        last_error = None
+        fallback_backends = self._get_fallback_backends()
+        
+        original_config_json = item.get('config_json', '{}') or '{}'
+        
+        for backend_idx, try_backend in enumerate(fallback_backends):
+            try:
+                if backend_idx > 0:
+                    logger.info(f"[{backend}] Retrying job {item_id} with fallback backend: {try_backend}")
+                    working_config = json.loads(original_config_json)
+                    working_config['compute_backend'] = try_backend
+                    item['config_json'] = json.dumps(working_config)
+                
+                result = self.process_job_item(item, gpu_index=gpu_index)
+                break
+            except Exception as e:
+                last_error = e
+                error_msg = f"{type(e).__name__}: {str(e)}"
+                if backend_idx < len(fallback_backends) - 1:
+                    logger.warning(f"[{backend}] Job {item_id} failed on {try_backend}, trying next backend: {error_msg}")
+                else:
+                    logger.error(f"[{backend}] Job {item_id} failed on all backends: {error_msg}")
+        
+        item['config_json'] = original_config_json
+        
+        if result is not None:
+            processing_time = time.time() - start_time
+            
+            if not BatchJobRepository.is_item_still_active(item_id):
+                logger.warning(f"[{backend}] Job {item_id} was cancelled during processing, discarding results")
+            else:
+                summary = self._generate_summary(result)
+                
+                with self.status_lock:
+                    BatchJobRepository.complete_job_item(
+                        item_id=item_id,
+                        report=result,
+                        summary=summary
+                    )
+                
+                self._write_report_artifact(
+                    item=item,
+                    result=result,
+                    success=True,
+                    processing_time=processing_time
+                )
+                
+                logger.info(f"[{backend}] Completed job: {item_id} in {processing_time:.1f}s")
+        else:
+            processing_time = time.time() - start_time
+            error_msg = f"{type(last_error).__name__}: {str(last_error)}" if last_error else "Unknown error"
+            current_attempts = BatchJobRepository.get_item_attempts(item_id)
+            
+            if current_attempts < self.max_attempts:
+                logger.warning(f"[{backend}] Job {item_id} failed (attempt {current_attempts}/{self.max_attempts}), will retry: {error_msg}")
+                with self.status_lock:
+                    BatchJobRepository.requeue_for_retry(item_id)
+            else:
+                logger.error(f"[{backend}] Job {item_id} failed after {current_attempts} attempts: {error_msg}")
+                with self.status_lock:
+                    BatchJobRepository.fail_job_item(item_id, error_msg)
+                
+                self._write_report_artifact(
+                    item=item,
+                    result=None,
+                    success=False,
+                    error_message=error_msg,
+                    processing_time=processing_time
+                )
+        
+        return True
+    
+    def _backend_worker_loop(self, backend: str):
+        """
+        Dedicated worker loop for a specific backend.
+        Runs in its own thread and only processes jobs for this backend.
+        """
+        logger.info(f"[{backend}] Backend worker thread started")
         
         while self.running:
             try:
-                self._maybe_run_cache_cleanup()
+                processed = self._process_single_backend_job(backend)
                 
-                self._check_scheduled_batches()
-                
-                # Process one job at a time (sequential) to avoid race conditions
-                item = BatchJobRepository.get_next_queued_item()
-                
-                if item:
-                    item_id = item['id']
-                    symbol = item['symbol']
-                    task_type = item['task_type']
-                    
-                    logger.info(f"Starting job: {item_id} ({symbol} - {task_type})")
-                    
-                    if not BatchJobRepository.start_job_item(item_id):
-                        logger.warning(f"Could not start job {item_id} - may have been claimed by another worker")
-                        continue
-                    
-                    gpu_index = 0
-                    if self.compute_orchestrator and self._should_use_remote_training():
-                        try:
-                            gpu_index = self.compute_orchestrator.select_gpu_for_training()
-                        except Exception:
-                            pass
-                    
-                    start_time = time.time()
-                    
-                    result = None
-                    last_error = None
-                    fallback_backends = self._get_fallback_backends()
-                    
-                    for backend_idx, backend in enumerate(fallback_backends):
-                        try:
-                            if backend_idx > 0:
-                                logger.info(f"Retrying job {item_id} with fallback backend: {backend}")
-                                item_config = json.loads(item.get('config_json', '{}') or '{}')
-                                item_config['compute_backend'] = backend
-                                item['config_json'] = json.dumps(item_config)
-                            
-                            result = self.process_job_item(item, gpu_index=gpu_index)
-                            break
-                        except Exception as e:
-                            last_error = e
-                            error_msg = f"{type(e).__name__}: {str(e)}"
-                            if backend_idx < len(fallback_backends) - 1:
-                                logger.warning(f"Job {item_id} failed on {backend}, trying next backend: {error_msg}")
-                            else:
-                                logger.error(f"Job {item_id} failed on all backends: {error_msg}")
-                    
-                    if result is not None:
-                        processing_time = time.time() - start_time
-                        
-                        if not BatchJobRepository.is_item_still_active(item_id):
-                            logger.warning(f"Job {item_id} was cancelled during processing (batch ended early), discarding results")
-                        else:
-                            summary = self._generate_summary(result)
-                            
-                            BatchJobRepository.complete_job_item(
-                                item_id=item_id,
-                                report=result,
-                                summary=summary
-                            )
-                            
-                            self._write_report_artifact(
-                                item=item,
-                                result=result,
-                                success=True,
-                                processing_time=processing_time
-                            )
-                            
-                            logger.info(f"Completed job: {item_id}")
-                    else:
-                        processing_time = time.time() - start_time
-                        error_msg = f"{type(last_error).__name__}: {str(last_error)}" if last_error else "Unknown error"
-                        current_attempts = BatchJobRepository.get_item_attempts(item_id)
-                        
-                        if current_attempts < self.max_attempts:
-                            logger.warning(f"Job {item_id} failed (attempt {current_attempts}/{self.max_attempts}), will retry: {error_msg}")
-                            BatchJobRepository.requeue_for_retry(item_id)
-                        else:
-                            logger.error(f"Job {item_id} failed after {current_attempts} attempts: {error_msg}")
-                            logger.error(traceback.format_exc())
-                            BatchJobRepository.fail_job_item(item_id, error_msg)
-                            
-                            self._write_report_artifact(
-                                item=item,
-                                result=None,
-                                success=False,
-                                error_message=error_msg,
-                                processing_time=processing_time
-                            )
-                    
+                if processed:
                     time.sleep(1)
                 else:
-                    logger.debug("No queued jobs. Sleeping...")
                     time.sleep(self.poll_interval)
                     
-            except KeyboardInterrupt:
-                logger.info("Shutdown signal received")
-                self.running = False
             except Exception as e:
-                logger.error(f"Worker error: {e}")
+                logger.error(f"[{backend}] Worker error: {e}")
                 logger.error(traceback.format_exc())
                 time.sleep(self.poll_interval)
+        
+        logger.info(f"[{backend}] Backend worker thread stopped")
+    
+    def run(self):
+        logger.info(f"Batch worker started. Poll interval: {self.poll_interval}s, Parallel mode: {self.parallel_mode}")
+        init_database()
+        
+        if self.parallel_mode:
+            for backend in self.PARALLEL_BACKENDS:
+                thread = threading.Thread(
+                    target=self._backend_worker_loop,
+                    args=(backend,),
+                    name=f"BackendWorker-{backend}",
+                    daemon=True
+                )
+                self.backend_threads[backend] = thread
+                thread.start()
+                logger.info(f"Started backend worker thread for: {backend}")
+            
+            while self.running:
+                try:
+                    self._maybe_run_cache_cleanup()
+                    self._check_scheduled_batches()
+                    
+                    item = BatchJobRepository.get_next_queued_item_for_backend('auto')
+                    if not item:
+                        item = BatchJobRepository.get_next_queued_item_for_backend('dgx_local')
+                    
+                    if item:
+                        item_id = item['id']
+                        symbol = item['symbol']
+                        task_type = item['task_type']
+                        
+                        logger.info(f"[main] Starting job: {item_id} ({symbol} - {task_type})")
+                        
+                        if not BatchJobRepository.start_job_item(item_id):
+                            logger.warning(f"[main] Could not start job {item_id} - may have been claimed by another worker")
+                            continue
+                        
+                        gpu_index = 0
+                        start_time = time.time()
+                        
+                        result = None
+                        last_error = None
+                        fallback_backends = self._get_fallback_backends()
+                        
+                        for backend_idx, backend in enumerate(fallback_backends):
+                            try:
+                                if backend_idx > 0:
+                                    logger.info(f"[main] Retrying job {item_id} with fallback backend: {backend}")
+                                    item_config = json.loads(item.get('config_json', '{}') or '{}')
+                                    item_config['compute_backend'] = backend
+                                    item['config_json'] = json.dumps(item_config)
+                                
+                                result = self.process_job_item(item, gpu_index=gpu_index)
+                                break
+                            except Exception as e:
+                                last_error = e
+                                error_msg = f"{type(e).__name__}: {str(e)}"
+                                if backend_idx < len(fallback_backends) - 1:
+                                    logger.warning(f"[main] Job {item_id} failed on {backend}, trying next backend: {error_msg}")
+                                else:
+                                    logger.error(f"[main] Job {item_id} failed on all backends: {error_msg}")
+                        
+                        if result is not None:
+                            processing_time = time.time() - start_time
+                            
+                            if not BatchJobRepository.is_item_still_active(item_id):
+                                logger.warning(f"[main] Job {item_id} was cancelled during processing, discarding results")
+                            else:
+                                summary = self._generate_summary(result)
+                                
+                                with self.status_lock:
+                                    BatchJobRepository.complete_job_item(
+                                        item_id=item_id,
+                                        report=result,
+                                        summary=summary
+                                    )
+                                
+                                self._write_report_artifact(
+                                    item=item,
+                                    result=result,
+                                    success=True,
+                                    processing_time=processing_time
+                                )
+                                
+                                logger.info(f"[main] Completed job: {item_id}")
+                        else:
+                            processing_time = time.time() - start_time
+                            error_msg = f"{type(last_error).__name__}: {str(last_error)}" if last_error else "Unknown error"
+                            current_attempts = BatchJobRepository.get_item_attempts(item_id)
+                            
+                            if current_attempts < self.max_attempts:
+                                logger.warning(f"[main] Job {item_id} failed (attempt {current_attempts}/{self.max_attempts}), will retry: {error_msg}")
+                                with self.status_lock:
+                                    BatchJobRepository.requeue_for_retry(item_id)
+                            else:
+                                logger.error(f"[main] Job {item_id} failed after {current_attempts} attempts: {error_msg}")
+                                logger.error(traceback.format_exc())
+                                with self.status_lock:
+                                    BatchJobRepository.fail_job_item(item_id, error_msg)
+                                
+                                self._write_report_artifact(
+                                    item=item,
+                                    result=None,
+                                    success=False,
+                                    error_message=error_msg,
+                                    processing_time=processing_time
+                                )
+                        
+                        time.sleep(1)
+                    else:
+                        logger.debug("[main] No auto/dgx_local jobs. Sleeping...")
+                        time.sleep(self.poll_interval)
+                        
+                except KeyboardInterrupt:
+                    logger.info("Shutdown signal received")
+                    self.running = False
+                except Exception as e:
+                    logger.error(f"[main] Worker error: {e}")
+                    logger.error(traceback.format_exc())
+                    time.sleep(self.poll_interval)
+            
+            for backend, thread in self.backend_threads.items():
+                logger.info(f"Waiting for {backend} worker to finish...")
+                thread.join(timeout=5)
+        
+        else:
+            while self.running:
+                try:
+                    self._maybe_run_cache_cleanup()
+                    
+                    self._check_scheduled_batches()
+                    
+                    item = BatchJobRepository.get_next_queued_item()
+                    
+                    if item:
+                        item_id = item['id']
+                        symbol = item['symbol']
+                        task_type = item['task_type']
+                        
+                        logger.info(f"Starting job: {item_id} ({symbol} - {task_type})")
+                        
+                        if not BatchJobRepository.start_job_item(item_id):
+                            logger.warning(f"Could not start job {item_id} - may have been claimed by another worker")
+                            continue
+                        
+                        gpu_index = 0
+                        if self.compute_orchestrator and self._should_use_remote_training():
+                            try:
+                                gpu_index = self.compute_orchestrator.select_gpu_for_training()
+                            except Exception:
+                                pass
+                        
+                        start_time = time.time()
+                        
+                        result = None
+                        last_error = None
+                        fallback_backends = self._get_fallback_backends()
+                        
+                        for backend_idx, backend in enumerate(fallback_backends):
+                            try:
+                                if backend_idx > 0:
+                                    logger.info(f"Retrying job {item_id} with fallback backend: {backend}")
+                                    item_config = json.loads(item.get('config_json', '{}') or '{}')
+                                    item_config['compute_backend'] = backend
+                                    item['config_json'] = json.dumps(item_config)
+                                
+                                result = self.process_job_item(item, gpu_index=gpu_index)
+                                break
+                            except Exception as e:
+                                last_error = e
+                                error_msg = f"{type(e).__name__}: {str(e)}"
+                                if backend_idx < len(fallback_backends) - 1:
+                                    logger.warning(f"Job {item_id} failed on {backend}, trying next backend: {error_msg}")
+                                else:
+                                    logger.error(f"Job {item_id} failed on all backends: {error_msg}")
+                        
+                        if result is not None:
+                            processing_time = time.time() - start_time
+                            
+                            if not BatchJobRepository.is_item_still_active(item_id):
+                                logger.warning(f"Job {item_id} was cancelled during processing (batch ended early), discarding results")
+                            else:
+                                summary = self._generate_summary(result)
+                                
+                                BatchJobRepository.complete_job_item(
+                                    item_id=item_id,
+                                    report=result,
+                                    summary=summary
+                                )
+                                
+                                self._write_report_artifact(
+                                    item=item,
+                                    result=result,
+                                    success=True,
+                                    processing_time=processing_time
+                                )
+                                
+                                logger.info(f"Completed job: {item_id}")
+                        else:
+                            processing_time = time.time() - start_time
+                            error_msg = f"{type(last_error).__name__}: {str(last_error)}" if last_error else "Unknown error"
+                            current_attempts = BatchJobRepository.get_item_attempts(item_id)
+                            
+                            if current_attempts < self.max_attempts:
+                                logger.warning(f"Job {item_id} failed (attempt {current_attempts}/{self.max_attempts}), will retry: {error_msg}")
+                                BatchJobRepository.requeue_for_retry(item_id)
+                            else:
+                                logger.error(f"Job {item_id} failed after {current_attempts} attempts: {error_msg}")
+                                logger.error(traceback.format_exc())
+                                BatchJobRepository.fail_job_item(item_id, error_msg)
+                                
+                                self._write_report_artifact(
+                                    item=item,
+                                    result=None,
+                                    success=False,
+                                    error_message=error_msg,
+                                    processing_time=processing_time
+                                )
+                        
+                        time.sleep(1)
+                    else:
+                        logger.debug("No queued jobs. Sleeping...")
+                        time.sleep(self.poll_interval)
+                        
+                except KeyboardInterrupt:
+                    logger.info("Shutdown signal received")
+                    self.running = False
+                except Exception as e:
+                    logger.error(f"Worker error: {e}")
+                    logger.error(traceback.format_exc())
+                    time.sleep(self.poll_interval)
         
         logger.info("Batch worker stopped")
     
