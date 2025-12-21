@@ -1126,17 +1126,14 @@ class BatchWorker:
         return backend
     
     def _get_ollama_config_for_backend(self, config: dict) -> dict:
-        """Get Ollama URL and model based on config settings and resolved backend."""
+        """Get Ollama URL and model - always uses GPU Server for batches."""
         llm_model = config.get('llm_model', 'qwen3:8b')
         vision_model = config.get('vision_model', 'llava:latest')
-        resolved_backend = config.get('_resolved_backend', 'gpu_server')
         
         from tradingagents_integration.llm_backend_manager import OLLAMA_BACKENDS
         
-        if resolved_backend == 'thor_jetson':
-            llm_url = OLLAMA_BACKENDS['thor']['base_url']
-        else:
-            llm_url = OLLAMA_BACKENDS['gpu_serv']['base_url']
+        # ENFORCE: Batch jobs always use GPU Server for LLM
+        llm_url = OLLAMA_BACKENDS['gpu_serv']['base_url']
         
         return {
             'llm_url': llm_url,
@@ -1152,13 +1149,14 @@ class BatchWorker:
         config = json.loads(item.get('config_json', '{}') or '{}')
         batch_config = json.loads(item.get('batch_config', '{}') or '{}')
         
-        batch_backend = batch_config.get('compute_backend', 'NOT_SET')
-        item_backend = config.get('compute_backend', 'NOT_SET')
-        logger.debug(f"Backend from batch_config: {batch_backend}, from item config: {item_backend}")
+        # ENFORCE: All batch jobs run on gpu_server only (Thor is for one-off debates)
+        batch_config['compute_backend'] = 'gpu_server'
+        config['compute_backend'] = 'gpu_server'
         
         merged_config = {**batch_config, **config}
+        merged_config['compute_backend'] = 'gpu_server'
         
-        resolved_backend = self._resolve_compute_backend(merged_config)
+        resolved_backend = 'gpu_server'
         merged_config['_resolved_backend'] = resolved_backend
         ollama_config = self._get_ollama_config_for_backend(merged_config)
         merged_config['_ollama_config'] = ollama_config
