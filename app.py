@@ -6833,8 +6833,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
             compute_backends = {
                 'auto': '🔄 Auto (Best Available)',
                 'gpu_server': '🖥️ Remote GPU Server',
-                'thor_jetson': '🤖 Thor Jetson',
-                'dgx_local': '⚡ DGX Spark Local'
+                'thor_jetson': '🤖 Thor Jetson'
             }
             selected_compute = st.selectbox(
                 "Compute Backend",
@@ -6848,9 +6847,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
             if st.button("🔌 Test Backend Connection", key="batch_test_backend_btn"):
                 import httpx
                 test_url = None
-                if selected_compute == 'dgx_local':
-                    test_url = "http://127.0.0.1:11434"
-                elif selected_compute == 'gpu_server':
+                if selected_compute == 'gpu_server':
                     test_url = os.environ.get('OLLAMA_GPU_SERV_URL', 'http://localhost:11434')
                 elif selected_compute == 'thor_jetson':
                     test_url = os.environ.get('OLLAMA_THOR_URL', 'http://localhost:11434')
