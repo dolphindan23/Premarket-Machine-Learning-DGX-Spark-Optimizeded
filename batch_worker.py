@@ -124,6 +124,8 @@ class BatchWorker:
     
     THOR_ONLY_TASKS = ['agent_debate', 'technical_analysis']
     
+    GPU_SERVER_ONLY_TASKS = ['lstm_prediction']
+    
     def __init__(self, poll_interval: int = 30, max_attempts: int = 3, parallel_mode: bool = True):
         self.poll_interval = poll_interval
         self.max_attempts = max_attempts
@@ -733,7 +735,8 @@ class BatchWorker:
         if resolved_backend == 'gpu_server':
             use_remote = True
         elif resolved_backend == 'thor_jetson':
-            use_remote = True
+            logger.warning(f"Thor Jetson cannot run LSTM training - Thor is LLM-only. Failing job.")
+            raise RuntimeError("Thor Jetson does not support LSTM training. Only GPU Server can run training tasks.")
         else:
             if model_type in neural_network_models:
                 use_remote = self._should_use_remote_training()
@@ -1283,9 +1286,12 @@ class BatchWorker:
         Called by backend worker threads.
         
         Thor Jetson is restricted to THOR_ONLY_TASKS (agent_debate, technical_analysis).
-        GPU Server can handle any task type.
+        GPU Server can handle any task type (including training).
         """
-        allowed_tasks = self.THOR_ONLY_TASKS if backend == 'thor_jetson' else None
+        if backend == 'thor_jetson':
+            allowed_tasks = self.THOR_ONLY_TASKS
+        else:
+            allowed_tasks = None
         item = BatchJobRepository.get_next_queued_item_for_backend(backend, allowed_task_types=allowed_tasks)
         
         if not item:
