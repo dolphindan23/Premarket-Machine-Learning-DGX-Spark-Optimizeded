@@ -284,6 +284,33 @@ def enqueue_batch(
     return batch_id
 
 
+def apply_template_settings(batch_config: Dict[str, Any], template_key: str) -> Dict[str, Any]:
+    """Apply template settings (compute_backend, epochs, etc.) to batch config."""
+    scheduler_config = load_scheduler_config()
+    template = scheduler_config.get("templates", {}).get(template_key, {})
+    
+    if template.get("compute_backend"):
+        batch_config["compute_backend"] = template["compute_backend"]
+    if template.get("backend_locked") is not None:
+        batch_config["backend_locked"] = template["backend_locked"]
+    if template.get("lookback_days"):
+        batch_config["lookback_days"] = template["lookback_days"]
+    if template.get("forecast_days"):
+        batch_config["forecast_days"] = template["forecast_days"]
+    if template.get("epochs"):
+        batch_config["epochs"] = template["epochs"]
+    if template.get("model_type"):
+        batch_config["model_type"] = template["model_type"]
+    if template.get("monte_carlo_samples"):
+        batch_config["monte_carlo_samples"] = template["monte_carlo_samples"]
+    if template.get("deep_llm_model"):
+        batch_config["llm_model_deep"] = template["deep_llm_model"]
+    if template.get("quick_llm_model"):
+        batch_config["llm_model_quick"] = template["quick_llm_model"]
+    
+    return batch_config
+
+
 def run_daily():
     """Run daily top 25 analysis batch."""
     dt = utc_now()
@@ -292,7 +319,7 @@ def run_daily():
     
     tickers = get_tickers_from_env(limit=25, default_list=get_daily_tickers())
     task_types = ["technical_analysis", "lstm_prediction", "agent_quick"]
-    config = build_batch_config()
+    config = apply_template_settings(build_batch_config(), schedule_name)
     
     batch_id = enqueue_batch(
         name=f"Daily Top25 {run_key}",
@@ -318,7 +345,7 @@ def run_daily_debate():
     
     tickers = get_tickers_from_env(limit=5, default_list=get_debate_tickers())
     task_types = ["agent_debate"]
-    config = build_batch_config()
+    config = apply_template_settings(build_batch_config(), schedule_name)
     
     batch_id = enqueue_batch(
         name=f"Daily Debate {run_key}",
@@ -344,7 +371,7 @@ def run_hourly():
     
     tickers = get_tickers_from_env(limit=10, default_list=get_hourly_tickers())
     task_types = ["agent_quick"]
-    config = build_batch_config()
+    config = apply_template_settings(build_batch_config(), schedule_name)
     
     batch_id = enqueue_batch(
         name=f"Hourly Hotlist {run_key}",
@@ -381,6 +408,7 @@ def run_auto():
     
     today = datetime.now(tz) if tz else datetime.now()
     
+    # Handle daily templates (daily_top25, daily_debate) - scheduled at specific times
     for template_key in ["daily_top25", "daily_debate"]:
         template = templates.get(template_key, {})
         if not template.get("enabled", False):
@@ -411,27 +439,7 @@ def run_auto():
                     task_types = template.get("task_types", ["agent_debate"])
                     name = f"Auto Daily Debate {run_key}"
                 
-                batch_config = build_batch_config()
-                
-                # Override with template settings
-                if template.get("compute_backend"):
-                    batch_config["compute_backend"] = template["compute_backend"]
-                if template.get("backend_locked") is not None:
-                    batch_config["backend_locked"] = template["backend_locked"]
-                if template.get("lookback_days"):
-                    batch_config["lookback_days"] = template["lookback_days"]
-                if template.get("forecast_days"):
-                    batch_config["forecast_days"] = template["forecast_days"]
-                if template.get("epochs"):
-                    batch_config["epochs"] = template["epochs"]
-                if template.get("model_type"):
-                    batch_config["model_type"] = template["model_type"]
-                if template.get("monte_carlo_samples"):
-                    batch_config["monte_carlo_samples"] = template["monte_carlo_samples"]
-                if template.get("deep_llm_model"):
-                    batch_config["llm_model_deep"] = template["deep_llm_model"]
-                if template.get("quick_llm_model"):
-                    batch_config["llm_model_quick"] = template["quick_llm_model"]
+                batch_config = apply_template_settings(build_batch_config(), template_key)
                 
                 batch_id = enqueue_batch(
                     name=name,
@@ -451,6 +459,40 @@ def run_auto():
                     
             except Exception as e:
                 logger.error(f"Error scheduling {template_key} at {time_str}: {e}")
+    
+    # Handle hourly_hotlist template - runs every hour on the hour
+    hourly_template = templates.get("hourly_hotlist", {})
+    if hourly_template.get("enabled", False):
+        tickers = hourly_template.get("tickers", [])
+        if not tickers:
+            tickers = get_hourly_tickers()
+        
+        # Schedule for the next hour
+        next_hour = today.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+        hour_position = hourly_template.get("hour_position", 0)  # minutes offset within the hour
+        scheduled_dt = next_hour.replace(minute=hour_position)
+        
+        run_key = run_key_hourly(scheduled_dt)
+        task_types = hourly_template.get("task_types", ["agent_quick"])
+        name = f"Auto Hourly Hotlist {run_key}"
+        
+        batch_config = apply_template_settings(build_batch_config(), "hourly_hotlist")
+        
+        batch_id = enqueue_batch(
+            name=name,
+            tickers=tickers[:10],
+            task_types=task_types,
+            config=batch_config,
+            priority=60,
+            schedule_name="hourly_hotlist",
+            run_key=run_key,
+            scheduled_at=scheduled_dt
+        )
+        
+        if batch_id:
+            logger.info(f"Created scheduled batch {batch_id} for hourly_hotlist at {scheduled_dt}")
+        else:
+            logger.info(f"Batch already exists for hourly_hotlist/{run_key}")
 
 
 def main():
