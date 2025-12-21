@@ -6876,6 +6876,16 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                 help="Where to run ML training and inference",
                 key="compute_backend_select"
             )
+            
+            if selected_compute == 'gpu_server':
+                cpu_gpu_parallel = st.checkbox(
+                    "CPU/GPU Parallel Mode",
+                    value=False,
+                    help="Run LSTM training on CPU while agent debates use GPU. Allows both to run simultaneously.",
+                    key="cpu_gpu_parallel_toggle"
+                )
+            else:
+                cpu_gpu_parallel = False
         
         with step4_row1_col3:
             if st.button("🔌 Test Backend Connection", key="batch_test_backend_btn"):
@@ -7167,6 +7177,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         'model_type': ml_model_type[0],
                         'n_estimators': n_estimators,
                         'compute_backend': selected_compute,
+                        'cpu_gpu_parallel': cpu_gpu_parallel,
                         'llm_model_deep': selected_deep_llm,
                         'llm_model_quick': selected_quick_llm,
                         'retention_days': retention_days,
