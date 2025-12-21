@@ -1287,22 +1287,26 @@ class BatchWorker:
                     
                     if result is not None:
                         processing_time = time.time() - start_time
-                        summary = self._generate_summary(result)
                         
-                        BatchJobRepository.complete_job_item(
-                            item_id=item_id,
-                            report=result,
-                            summary=summary
-                        )
-                        
-                        self._write_report_artifact(
-                            item=item,
-                            result=result,
-                            success=True,
-                            processing_time=processing_time
-                        )
-                        
-                        logger.info(f"Completed job: {item_id}")
+                        if not BatchJobRepository.is_item_still_active(item_id):
+                            logger.warning(f"Job {item_id} was cancelled during processing (batch ended early), discarding results")
+                        else:
+                            summary = self._generate_summary(result)
+                            
+                            BatchJobRepository.complete_job_item(
+                                item_id=item_id,
+                                report=result,
+                                summary=summary
+                            )
+                            
+                            self._write_report_artifact(
+                                item=item,
+                                result=result,
+                                success=True,
+                                processing_time=processing_time
+                            )
+                            
+                            logger.info(f"Completed job: {item_id}")
                     else:
                         processing_time = time.time() - start_time
                         error_msg = f"{type(last_error).__name__}: {str(last_error)}" if last_error else "Unknown error"
