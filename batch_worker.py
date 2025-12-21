@@ -1126,14 +1126,20 @@ class BatchWorker:
         return backend
     
     def _get_ollama_config_for_backend(self, config: dict) -> dict:
-        """Get Ollama URL and model based on config settings."""
+        """Get Ollama URL and model based on config settings and resolved backend."""
         llm_model = config.get('llm_model', 'qwen3:8b')
         vision_model = config.get('vision_model', 'llava:latest')
+        resolved_backend = config.get('_resolved_backend', 'gpu_server')
         
         from tradingagents_integration.llm_backend_manager import OLLAMA_BACKENDS
         
+        if resolved_backend == 'thor_jetson':
+            llm_url = OLLAMA_BACKENDS['thor']['base_url']
+        else:
+            llm_url = OLLAMA_BACKENDS['gpu_serv']['base_url']
+        
         return {
-            'llm_url': OLLAMA_BACKENDS['gpu_serv']['base_url'],
+            'llm_url': llm_url,
             'llm_model': llm_model,
             'vision_url': OLLAMA_BACKENDS['thor']['base_url'],
             'vision_model': vision_model
@@ -1153,8 +1159,8 @@ class BatchWorker:
         merged_config = {**batch_config, **config}
         
         resolved_backend = self._resolve_compute_backend(merged_config)
-        ollama_config = self._get_ollama_config_for_backend(merged_config)
         merged_config['_resolved_backend'] = resolved_backend
+        ollama_config = self._get_ollama_config_for_backend(merged_config)
         merged_config['_ollama_config'] = ollama_config
         
         logger.info(f"Processing {task_type} for {symbol} (GPU {gpu_index}, backend: {resolved_backend})")
