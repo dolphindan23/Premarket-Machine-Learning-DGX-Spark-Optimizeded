@@ -717,8 +717,8 @@ class BatchWorker:
         use_remote = False
         if resolved_backend == 'gpu_server':
             use_remote = True
-        elif resolved_backend in ['dgx_local', 'thor_jetson', 'replit_cpu']:
-            use_remote = False
+        elif resolved_backend == 'thor_jetson':
+            use_remote = True
         else:
             if model_type in neural_network_models:
                 use_remote = self._should_use_remote_training()
@@ -1040,19 +1040,22 @@ class BatchWorker:
             }
     
     def _get_fallback_backends(self) -> list:
-        """Get ordered list of available backends for fallback."""
+        """Get ordered list of available backends for fallback.
+        
+        Note: Only remote backends (gpu_server, thor_jetson) are included.
+        Local backends (dgx_local, replit_cpu) are excluded from scheduled batch fallback.
+        """
         backends = []
         if self.compute_orchestrator:
             try:
                 from utils.compute_orchestrator import ComputeBackend
-                for backend in [ComputeBackend.GPU_SERVER, ComputeBackend.THOR_JETSON, 
-                               ComputeBackend.DGX_LOCAL, ComputeBackend.REPLIT_CPU]:
+                for backend in [ComputeBackend.GPU_SERVER, ComputeBackend.THOR_JETSON]:
                     if self.compute_orchestrator.is_backend_available(backend):
                         backends.append(backend.value)
             except Exception as e:
                 logger.warning(f"Error getting fallback backends: {e}")
         if not backends:
-            backends = ['replit_cpu']
+            backends = ['gpu_server']
         return backends
     
     def _resolve_compute_backend(self, config: dict) -> str:
@@ -1098,14 +1101,13 @@ class BatchWorker:
                     
                     self.compute_orchestrator.reset_health_cache()
                     
-                    for try_backend in [ComputeBackend.GPU_SERVER, ComputeBackend.THOR_JETSON, 
-                                       ComputeBackend.DGX_LOCAL, ComputeBackend.REPLIT_CPU]:
+                    for try_backend in [ComputeBackend.GPU_SERVER, ComputeBackend.THOR_JETSON]:
                         if self.compute_orchestrator.is_backend_available(try_backend, force_refresh=True):
                             logger.info(f"Auto-selected compute backend: {try_backend.value}")
                             return try_backend.value
                 except Exception as e:
                     logger.warning(f"Error checking backend availability: {e}")
-            return 'replit_cpu'
+            return 'gpu_server'
         
         logger.info(f"Using explicitly selected backend: {backend}")
         return backend
