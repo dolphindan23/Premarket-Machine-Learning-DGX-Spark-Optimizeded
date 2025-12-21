@@ -571,6 +571,46 @@ class BatchJobRepository:
             return cursor.rowcount > 0
     
     @staticmethod
+    def retry_item(item_id: str) -> bool:
+        """Reset a stuck or failed item to queued status with fresh attempt count.
+        
+        Use this when a job appears stuck (running forever) or failed and needs to be retried.
+        Resets attempts to 0 so it gets a fresh start.
+        """
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT batch_id, status FROM batch_job_items WHERE id = ?
+            """, (item_id,))
+            item = cursor.fetchone()
+            if not item:
+                return False
+            
+            cursor.execute("""
+                UPDATE batch_job_items 
+                SET status = 'queued', error_message = NULL, attempts = 0, 
+                    started_at = NULL, completed_at = NULL
+                WHERE id = ?
+            """, (item_id,))
+            
+            if item['status'] == 'failed':
+                cursor.execute("""
+                    UPDATE batch_jobs 
+                    SET failed_items = failed_items - 1,
+                        status = CASE WHEN status IN ('completed', 'completed_with_errors') THEN 'running' ELSE status END
+                    WHERE id = ?
+                """, (item['batch_id'],))
+            elif item['status'] == 'running':
+                cursor.execute("""
+                    UPDATE batch_jobs 
+                    SET status = CASE WHEN status = 'completed' THEN 'running' ELSE status END
+                    WHERE id = ?
+                """, (item['batch_id'],))
+            
+            conn.commit()
+            return cursor.rowcount > 0
+    
+    @staticmethod
     def get_item_attempts(item_id: str) -> int:
         """Get current attempt count for an item."""
         with get_connection() as conn:
