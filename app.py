@@ -3542,7 +3542,8 @@ elif st.session_state.active_tab == "🎯 Predictions":
                             )
             
             st.markdown("---")
-            st.caption(f"🖥️ Compute: **{backend_name}** | ⚠️ Not financial advice - for educational purposes only")
+            display_backend_name = pred_backend_options.get(st.session_state.get('prediction_compute_backend', 'auto'), '🔄 Auto')
+            st.caption(f"🖥️ Compute: **{display_backend_name}** | ⚠️ Not financial advice - for educational purposes only")
         
         else:
             st.info("📊 **Ready to predict!** Load stock data first using the **Get Data** tab to generate predictions.")
