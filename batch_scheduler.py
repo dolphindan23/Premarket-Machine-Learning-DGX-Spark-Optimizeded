@@ -405,13 +405,33 @@ def run_auto():
                 run_key = f"{scheduled_dt.strftime('%Y-%m-%d')}T{time_str}"
                 
                 if template_key == "daily_top25":
-                    task_types = ["technical_analysis", "lstm_prediction", "agent_quick"]
+                    task_types = template.get("task_types", ["technical_analysis", "lstm_prediction", "agent_quick"])
                     name = f"Auto Daily Top25 {run_key}"
                 else:
-                    task_types = ["agent_debate"]
+                    task_types = template.get("task_types", ["agent_debate"])
                     name = f"Auto Daily Debate {run_key}"
                 
                 batch_config = build_batch_config()
+                
+                # Override with template settings
+                if template.get("compute_backend"):
+                    batch_config["compute_backend"] = template["compute_backend"]
+                if template.get("backend_locked") is not None:
+                    batch_config["backend_locked"] = template["backend_locked"]
+                if template.get("lookback_days"):
+                    batch_config["lookback_days"] = template["lookback_days"]
+                if template.get("forecast_days"):
+                    batch_config["forecast_days"] = template["forecast_days"]
+                if template.get("epochs"):
+                    batch_config["epochs"] = template["epochs"]
+                if template.get("model_type"):
+                    batch_config["model_type"] = template["model_type"]
+                if template.get("monte_carlo_samples"):
+                    batch_config["monte_carlo_samples"] = template["monte_carlo_samples"]
+                if template.get("deep_llm_model"):
+                    batch_config["llm_model_deep"] = template["deep_llm_model"]
+                if template.get("quick_llm_model"):
+                    batch_config["llm_model_quick"] = template["quick_llm_model"]
                 
                 batch_id = enqueue_batch(
                     name=name,
