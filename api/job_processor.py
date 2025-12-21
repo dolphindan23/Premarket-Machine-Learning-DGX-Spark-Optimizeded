@@ -99,7 +99,7 @@ class APIJobProcessor:
         try:
             from utils.compute_orchestrator import TaskType
             return self.compute_orchestrator.should_use_remote_compute(TaskType.TRAINING)
-        except:
+        except Exception:
             return False
     
     def _run_prediction(self, job: Dict[str, Any]) -> Dict[str, Any]:
