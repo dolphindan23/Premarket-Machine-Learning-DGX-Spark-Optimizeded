@@ -1060,23 +1060,28 @@ class BatchWorker:
         Resolve which compute backend to use based on config and fallback chain.
         
         Fallback order for 'auto': gpu_server -> thor_jetson -> dgx_local -> replit_cpu
+        User's explicit selection is always honored (no fallback).
         """
         backend = config.get('compute_backend', 'auto')
+        logger.debug(f"Config compute_backend value: '{backend}' (from config keys: {list(config.keys())})")
         
         if backend == 'auto':
             if self.compute_orchestrator:
                 try:
                     from utils.compute_orchestrator import ComputeBackend
                     
+                    self.compute_orchestrator.reset_health_cache()
+                    
                     for try_backend in [ComputeBackend.GPU_SERVER, ComputeBackend.THOR_JETSON, 
                                        ComputeBackend.DGX_LOCAL, ComputeBackend.REPLIT_CPU]:
-                        if self.compute_orchestrator.is_backend_available(try_backend):
+                        if self.compute_orchestrator.is_backend_available(try_backend, force_refresh=True):
                             logger.info(f"Auto-selected compute backend: {try_backend.value}")
                             return try_backend.value
                 except Exception as e:
                     logger.warning(f"Error checking backend availability: {e}")
             return 'replit_cpu'
         
+        logger.info(f"Using explicitly selected backend: {backend}")
         return backend
     
     def _get_ollama_config_for_backend(self, config: dict) -> dict:
@@ -1099,6 +1104,10 @@ class BatchWorker:
         batch_id = item.get('batch_id')
         config = json.loads(item.get('config_json', '{}') or '{}')
         batch_config = json.loads(item.get('batch_config', '{}') or '{}')
+        
+        batch_backend = batch_config.get('compute_backend', 'NOT_SET')
+        item_backend = config.get('compute_backend', 'NOT_SET')
+        logger.debug(f"Backend from batch_config: {batch_backend}, from item config: {item_backend}")
         
         merged_config = {**batch_config, **config}
         
