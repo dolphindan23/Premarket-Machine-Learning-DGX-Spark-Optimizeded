@@ -6860,8 +6860,11 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                 index=model_index,
                 format_func=lambda x: x[1],
                 help="Neural networks for sequential patterns; tree models for feature-based predictions",
-                key="ml_model_select"
+                key="ml_model_select",
+                disabled=st.session_state.get('compute_backend_select') == 'thor_jetson'
             )
+            if st.session_state.get('compute_backend_select') == 'thor_jetson':
+                st.caption("*Thor Jetson handles LLM tasks only - ML training disabled*")
         
         with step4_row1_col2:
             compute_backends = {
