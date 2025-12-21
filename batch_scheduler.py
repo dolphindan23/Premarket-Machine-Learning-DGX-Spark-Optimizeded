@@ -142,7 +142,11 @@ def get_tickers_from_env(limit: int = 25, default_list: List[str] = None) -> Lis
 
 
 def build_batch_config() -> Dict[str, Any]:
-    """Build batch configuration from environment variables."""
+    """Build batch configuration from environment variables.
+    
+    Note: Scheduled batches default to gpu_server (remote) and are LOCKED to prevent
+    fallback to local DGX Spark. Only gpu_server and thor_jetson are allowed.
+    """
     return {
         "data_source": os.getenv("DATA_SOURCE", "kaggle"),
         "kaggle_dataset": os.getenv("KAGGLE_DATASET", "sp100"),
@@ -154,6 +158,9 @@ def build_batch_config() -> Dict[str, Any]:
         "n_estimators": int(os.getenv("N_ESTIMATORS", "100")),
         "prompt_version": os.getenv("PROMPT_VERSION", "agents_v1"),
         "engine": os.getenv("ENGINE", "multi_agent_orchestrator"),
+        "compute_backend": os.getenv("BATCH_COMPUTE_BACKEND", "gpu_server"),
+        "backend_locked": True,
+        "allowed_backends": ["gpu_server", "thor_jetson"],
     }
 
 

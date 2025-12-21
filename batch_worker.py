@@ -1059,11 +1059,37 @@ class BatchWorker:
         """
         Resolve which compute backend to use based on config and fallback chain.
         
-        Fallback order for 'auto': gpu_server -> thor_jetson -> dgx_local -> replit_cpu
+        If backend_locked=True, only allowed_backends are considered (no local fallback).
+        Fallback order for 'auto': gpu_server -> thor_jetson -> (dgx_local -> replit_cpu only if not locked)
         User's explicit selection is always honored (no fallback).
         """
         backend = config.get('compute_backend', 'auto')
-        logger.debug(f"Config compute_backend value: '{backend}' (from config keys: {list(config.keys())})")
+        backend_locked = config.get('backend_locked', False)
+        allowed_backends = config.get('allowed_backends', None)
+        
+        logger.debug(f"Config compute_backend='{backend}', locked={backend_locked}, allowed={allowed_backends}")
+        
+        if backend_locked and allowed_backends:
+            from utils.compute_orchestrator import ComputeBackend
+            
+            backend_map = {
+                'gpu_server': ComputeBackend.GPU_SERVER,
+                'thor_jetson': ComputeBackend.THOR_JETSON,
+                'dgx_local': ComputeBackend.DGX_LOCAL,
+                'replit_cpu': ComputeBackend.REPLIT_CPU,
+            }
+            
+            if self.compute_orchestrator:
+                self.compute_orchestrator.reset_health_cache()
+                
+                for backend_name in allowed_backends:
+                    try_backend = backend_map.get(backend_name)
+                    if try_backend and self.compute_orchestrator.is_backend_available(try_backend, force_refresh=True):
+                        logger.info(f"Locked backend selected: {try_backend.value} (from allowed: {allowed_backends})")
+                        return try_backend.value
+            
+            logger.warning(f"No allowed backends available ({allowed_backends}), using first allowed: {allowed_backends[0]}")
+            return allowed_backends[0]
         
         if backend == 'auto':
             if self.compute_orchestrator:
