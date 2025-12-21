@@ -333,6 +333,68 @@ class BatchJobRepository:
         return None
     
     @staticmethod
+    def get_next_queued_item_for_backend(backend: str) -> Optional[Dict]:
+        """
+        Get the next queued job item that is configured for a specific compute backend.
+        Backend can be: 'gpu_server', 'thor_jetson', 'dgx_local', 'auto', etc.
+        Returns None if no matching jobs are found.
+        """
+        import json
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT ji.*, bj.name as batch_name, bj.config_json as batch_config
+                FROM batch_job_items ji
+                JOIN batch_jobs bj ON ji.batch_id = bj.id
+                WHERE ji.status = 'queued' AND bj.status NOT IN ('paused', 'cancelled', 'completed_early')
+                ORDER BY ji.priority DESC, ji.created_at ASC
+            """)
+            rows = cursor.fetchall()
+            
+            for row in rows:
+                item_dict = dict(row)
+                try:
+                    item_config = json.loads(item_dict.get('config_json') or '{}')
+                    batch_config = json.loads(item_dict.get('batch_config') or '{}')
+                    item_backend = item_config.get('compute_backend') or batch_config.get('compute_backend') or 'auto'
+                    
+                    if item_backend == backend:
+                        return item_dict
+                except json.JSONDecodeError:
+                    continue
+            
+        return None
+    
+    @staticmethod
+    def get_queued_backends() -> list:
+        """
+        Get a list of distinct compute backends that have queued jobs.
+        Returns list of backend names like ['gpu_server', 'thor_jetson'].
+        """
+        import json
+        backends = set()
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT ji.config_json, bj.config_json as batch_config
+                FROM batch_job_items ji
+                JOIN batch_jobs bj ON ji.batch_id = bj.id
+                WHERE ji.status = 'queued' AND bj.status NOT IN ('paused', 'cancelled', 'completed_early')
+            """)
+            rows = cursor.fetchall()
+            
+            for row in rows:
+                try:
+                    item_config = json.loads(row['config_json'] or '{}')
+                    batch_config = json.loads(row['batch_config'] or '{}')
+                    backend = item_config.get('compute_backend') or batch_config.get('compute_backend') or 'auto'
+                    backends.add(backend)
+                except json.JSONDecodeError:
+                    continue
+        
+        return list(backends)
+    
+    @staticmethod
     def is_batch_still_active(batch_id: str) -> bool:
         """Check if batch is still running and accepting results."""
         with get_connection() as conn:
