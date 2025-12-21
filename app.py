@@ -7072,7 +7072,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
             st.markdown("**Settings**")
             st.markdown(f"- **Model:** {ml_model_type[1]}")
             st.markdown(f"- **Lookback:** {lookback_days}d | Forecast: {forecast_days}d")
-            st.markdown(f"- **Backend:** {compute_backends.get(selected_compute, selected_compute)}")
+            st.markdown("- **Backend:** GPU Server (Locked)")
             if run_timing == "scheduled" and schedule_date and schedule_time:
                 st.markdown(f"- **Scheduled:** {schedule_date.strftime('%b %d, %Y')} at {schedule_time.strftime('%I:%M %p')}")
             else:
