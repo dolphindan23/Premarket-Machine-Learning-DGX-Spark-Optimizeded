@@ -1,0 +1,46 @@
+[STREAMLIT] 2025-12-20 19:45:33.228 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-20 19:45:33.231 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] Remote compute health check failed: [Errno -5] No address associated with hostname
+[STREAMLIT] Health check failed for gpu_server: [Errno -5] No address associated with hostname
+[STREAMLIT] Health check failed for thor_jetson: [Errno -5] No address associated with hostname
+[STREAMLIT] Remote compute health check failed: [Errno -5] No address associated with hostname
+[STREAMLIT] Health check failed for gpu_server: [Errno -5] No address associated with hostname
+[STREAMLIT] Health check failed for thor_jetson: [Errno -5] No address associated with hostname
+[STREAMLIT] Cannot initialize API tables: no database connection
+[STREAMLIT] Cannot initialize scheduler tables: no database connection
+[STREAMLIT] 2025-12-20 19:46:02,976 - WARNING - Remote compute health check failed: [Errno -5] No address associated with hostname
+[STREAMLIT] 2025-12-20 19:46:02,982 - WARNING - Health check failed for gpu_server: [Errno -5] No address associated with hostname
+[STREAMLIT] 2025-12-20 19:46:02,987 - WARNING - Health check failed for thor_jetson: [Errno -5] No address associated with hostname
+[STREAMLIT] 2025-12-20 19:46:03,085 - WARNING - Remote compute health check failed: [Errno -5] No address associated with hostname
+[STREAMLIT] 2025-12-20 19:46:03,091 - WARNING - Health check failed for gpu_server: [Errno -5] No address associated with hostname
+[STREAMLIT] 2025-12-20 19:46:03,096 - WARNING - Health check failed for thor_jetson: [Errno -5] No address associated with hostname
+[STREAMLIT] 2025-12-20 19:46:11,384 - WARNING - Remote compute health check failed: [Errno -5] No address associated with hostname
+[STREAMLIT] 2025-12-20 19:46:11,389 - WARNING - Health check failed for gpu_server: [Errno -5] No address associated with hostname
+[STREAMLIT] 2025-12-20 19:46:11,394 - WARNING - Health check failed for thor_jetson: [Errno -5] No address associated with hostname
+test489tr[STREAMLIT] 2025-12-20 19:46:39,409 - WARNING - Remote compute health check failed: [Errno -5] No address associated with hostname
+[STREAMLIT] 2025-12-20 19:46:39,419 - WARNING - Health check failed for gpu_server: [Errno -5] No address associated with hostname
+[STREAMLIT] 2025-12-20 19:46:39,427 - WARNING - Health check failed for thor_jetson: [Errno -5] No address associated with hostname
+[STREAMLIT] 2025-12-20 19:47:40,883 - WARNING - Remote compute health check failed: [Errno -5] No address associated with hostname
+[STREAMLIT] 2025-12-20 19:47:40,889 - WARNING - Health check failed for gpu_server: [Errno -5] No address associated with hostname
+[STREAMLIT] 2025-12-20 19:47:40,894 - WARNING - Health check failed for thor_jetson: [Errno -5] No address associated with hostname
+[STREAMLIT] 2025-12-20 19:47:43,039 - WARNING - Remote compute health check failed: [Errno -5] No address associated with hostname
+[STREAMLIT] 2025-12-20 19:47:43,049 - WARNING - Health check failed for gpu_server: [Errno -5] No address associated with hostname
+[STREAMLIT] 2025-12-20 19:47:43,058 - WARNING - Health check failed for thor_jetson: [Errno -5] No address associated with hostname
+[STREAMLIT] 2025-12-20 19:47:47,922 - WARNING - Remote compute health check failed: [Errno -5] No address associated with hostname
+[STREAMLIT] 2025-12-20 19:47:47,933 - WARNING - Health check failed for gpu_server: [Errno -5] No address associated with hostname
+[STREAMLIT] 2025-12-20 19:47:47,943 - WARNING - Health check failed for thor_jetson: [Errno -5] No address associated with hostname
+[STREAMLIT] 2025-12-20 19:47:54,212 - WARNING - Remote compute health check failed: [Errno -5] No address associated with hostname
+[STREAMLIT] 2025-12-20 19:47:54,218 - WARNING - Health check failed for gpu_server: [Errno -5] No address associated with hostname
+[STREAMLIT] 2025-12-20 19:47:54,223 - WARNING - Health check failed for thor_jetson: [Errno -5] No address associated with hostname
+[STREAMLIT] 2025-12-20 19:47:55,714 - WARNING - Remote compute health check failed: [Errno -5] No address associated with hostname
+[STREAMLIT] 2025-12-20 19:47:55,724 - WARNING - Health check failed for gpu_server: [Errno -5] No address associated with hostname
+[STREAMLIT] 2025-12-20 19:47:55,734 - WARNING - Health check failed for thor_jetson: [Errno -5] No address associated with hostname
+ive never had to ID by hostname when running htis program 
