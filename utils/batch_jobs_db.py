@@ -333,10 +333,17 @@ class BatchJobRepository:
         return None
     
     @staticmethod
-    def get_next_queued_item_for_backend(backend: str) -> Optional[Dict]:
+    def get_next_queued_item_for_backend(backend: str, allowed_task_types: list = None) -> Optional[Dict]:
         """
         Get the next queued job item that is configured for a specific compute backend.
         Backend can be: 'gpu_server', 'thor_jetson', 'dgx_local', 'auto', etc.
+        
+        Args:
+            backend: The compute backend to filter by
+            allowed_task_types: Optional list of task types this backend can process.
+                               If None, all task types are allowed (e.g., gpu_server).
+                               If provided, only jobs with matching task_type are returned.
+        
         Returns None if no matching jobs are found.
         """
         import json
@@ -359,6 +366,10 @@ class BatchJobRepository:
                     item_backend = item_config.get('compute_backend') or batch_config.get('compute_backend') or 'auto'
                     
                     if item_backend == backend:
+                        if allowed_task_types is not None:
+                            task_type = item_dict.get('task_type', '')
+                            if task_type not in allowed_task_types:
+                                continue
                         return item_dict
                 except json.JSONDecodeError:
                     continue
