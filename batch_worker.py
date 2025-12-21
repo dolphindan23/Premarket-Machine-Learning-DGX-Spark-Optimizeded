@@ -525,9 +525,13 @@ class BatchWorker:
             "gpu_index": gpu_index
         }
         
+        if config.get('cpu_gpu_parallel', False):
+            train_request["device"] = "cpu"
+        
         start_time = time.time()
         
-        logger.info(f"Sending training request to remote GPU server for {symbol} (GPU {gpu_index})")
+        device_info = "CPU" if config.get('cpu_gpu_parallel', False) else f"GPU {gpu_index}"
+        logger.info(f"Sending training request to remote GPU server for {symbol} ({device_info})")
         
         try:
             with httpx.Client(timeout=600.0) as client:
@@ -564,6 +568,9 @@ class BatchWorker:
                 "monte_carlo_runs": 50,
                 "gpu_index": gpu_index
             }
+            
+            if config.get('cpu_gpu_parallel', False):
+                predict_request["device"] = "cpu"
             
             with httpx.Client(timeout=120.0) as client:
                 pred_response = client.post(
