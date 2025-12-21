@@ -48,8 +48,8 @@ PyJWT>=2.9.0
 # AI Integration (optional - for OpenAI features)
 openai>=1.50.0
 
-# Database (optional - only needed if using PostgreSQL)
-# psycopg2-binary>=2.9.9
+# Database (required for PostgreSQL)
+psycopg2-binary>=2.9.9
 
 # Payment (optional - only needed for Stripe)
 # stripe>=11.0.0
