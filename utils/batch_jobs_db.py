@@ -333,79 +333,6 @@ class BatchJobRepository:
         return None
     
     @staticmethod
-    def get_next_queued_item_for_backend(backend: str, allowed_task_types: list = None) -> Optional[Dict]:
-        """
-        Get the next queued job item that is configured for a specific compute backend.
-        Backend can be: 'gpu_server', 'thor_jetson', 'dgx_local', 'auto', etc.
-        
-        Args:
-            backend: The compute backend to filter by
-            allowed_task_types: Optional list of task types this backend can process.
-                               If None, all task types are allowed (e.g., gpu_server).
-                               If provided, only jobs with matching task_type are returned.
-        
-        Returns None if no matching jobs are found.
-        """
-        import json
-        with get_connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-                SELECT ji.*, bj.name as batch_name, bj.config_json as batch_config
-                FROM batch_job_items ji
-                JOIN batch_jobs bj ON ji.batch_id = bj.id
-                WHERE ji.status = 'queued' AND bj.status NOT IN ('paused', 'cancelled', 'completed_early')
-                ORDER BY ji.priority DESC, ji.created_at ASC
-            """)
-            rows = cursor.fetchall()
-            
-            for row in rows:
-                item_dict = dict(row)
-                try:
-                    item_config = json.loads(item_dict.get('config_json') or '{}')
-                    batch_config = json.loads(item_dict.get('batch_config') or '{}')
-                    item_backend = item_config.get('compute_backend') or batch_config.get('compute_backend') or 'auto'
-                    
-                    if item_backend == backend:
-                        if allowed_task_types is not None:
-                            task_type = item_dict.get('task_type', '')
-                            if task_type not in allowed_task_types:
-                                continue
-                        return item_dict
-                except json.JSONDecodeError:
-                    continue
-            
-        return None
-    
-    @staticmethod
-    def get_queued_backends() -> list:
-        """
-        Get a list of distinct compute backends that have queued jobs.
-        Returns list of backend names like ['gpu_server', 'thor_jetson'].
-        """
-        import json
-        backends = set()
-        with get_connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-                SELECT ji.config_json, bj.config_json as batch_config
-                FROM batch_job_items ji
-                JOIN batch_jobs bj ON ji.batch_id = bj.id
-                WHERE ji.status = 'queued' AND bj.status NOT IN ('paused', 'cancelled', 'completed_early')
-            """)
-            rows = cursor.fetchall()
-            
-            for row in rows:
-                try:
-                    item_config = json.loads(row['config_json'] or '{}')
-                    batch_config = json.loads(row['batch_config'] or '{}')
-                    backend = item_config.get('compute_backend') or batch_config.get('compute_backend') or 'auto'
-                    backends.add(backend)
-                except json.JSONDecodeError:
-                    continue
-        
-        return list(backends)
-    
-    @staticmethod
     def is_batch_still_active(batch_id: str) -> bool:
         """Check if batch is still running and accepting results."""
         with get_connection() as conn:
@@ -567,46 +494,6 @@ class BatchJobRepository:
                 SET status = 'queued', error_message = NULL, started_at = NULL
                 WHERE id = ?
             """, (item_id,))
-            conn.commit()
-            return cursor.rowcount > 0
-    
-    @staticmethod
-    def retry_item(item_id: str) -> bool:
-        """Reset a stuck or failed item to queued status with fresh attempt count.
-        
-        Use this when a job appears stuck (running forever) or failed and needs to be retried.
-        Resets attempts to 0 so it gets a fresh start.
-        """
-        with get_connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-                SELECT batch_id, status FROM batch_job_items WHERE id = ?
-            """, (item_id,))
-            item = cursor.fetchone()
-            if not item:
-                return False
-            
-            cursor.execute("""
-                UPDATE batch_job_items 
-                SET status = 'queued', error_message = NULL, attempts = 0, 
-                    started_at = NULL, completed_at = NULL
-                WHERE id = ?
-            """, (item_id,))
-            
-            if item['status'] == 'failed':
-                cursor.execute("""
-                    UPDATE batch_jobs 
-                    SET failed_items = failed_items - 1,
-                        status = CASE WHEN status IN ('completed', 'completed_with_errors') THEN 'running' ELSE status END
-                    WHERE id = ?
-                """, (item['batch_id'],))
-            elif item['status'] == 'running':
-                cursor.execute("""
-                    UPDATE batch_jobs 
-                    SET status = CASE WHEN status = 'completed' THEN 'running' ELSE status END
-                    WHERE id = ?
-                """, (item['batch_id'],))
-            
             conn.commit()
             return cursor.rowcount > 0
     
