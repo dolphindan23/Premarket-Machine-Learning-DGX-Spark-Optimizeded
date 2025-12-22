@@ -147,17 +147,18 @@ class TradingAgentsOrchestrator:
         """Initialize all agents"""
         deep_model = self.config.deep_think_model
         quick_model = self.config.quick_think_model
+        enable_fallback = self.config.enable_fallback
         
-        self.fundamentals = FundamentalsAnalyst(self.client, quick_model)
-        self.sentiment = SentimentAnalyst(self.client, quick_model)
-        self.news = NewsAnalyst(self.client, quick_model)
-        self.technical = TechnicalAnalyst(self.client, quick_model)
+        self.fundamentals = FundamentalsAnalyst(self.client, quick_model, enable_fallback=enable_fallback)
+        self.sentiment = SentimentAnalyst(self.client, quick_model, enable_fallback=enable_fallback)
+        self.news = NewsAnalyst(self.client, quick_model, enable_fallback=enable_fallback)
+        self.technical = TechnicalAnalyst(self.client, quick_model, enable_fallback=enable_fallback)
         
-        self.bull = BullResearcher(self.client, deep_model)
-        self.bear = BearResearcher(self.client, deep_model)
+        self.bull = BullResearcher(self.client, deep_model, enable_fallback=enable_fallback)
+        self.bear = BearResearcher(self.client, deep_model, enable_fallback=enable_fallback)
         
-        self.trader = Trader(self.client, deep_model)
-        self.risk_manager = RiskManager(self.client, deep_model)
+        self.trader = Trader(self.client, deep_model, enable_fallback=enable_fallback)
+        self.risk_manager = RiskManager(self.client, deep_model, enable_fallback=enable_fallback)
     
     def _report_progress(self, stage: str, progress: float):
         """Report progress to callback if set"""

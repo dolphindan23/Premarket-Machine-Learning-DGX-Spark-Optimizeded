@@ -18,13 +18,14 @@ class BullResearcher(BaseAgent):
     Synthesizes analyst reports to build a case for buying.
     """
     
-    def __init__(self, llm_client: Any, model: str):
+    def __init__(self, llm_client: Any, model: str, enable_fallback: bool = True):
         super().__init__(
             name="Bull Researcher",
             agent_type="bull_researcher",
             system_prompt=AGENT_SYSTEM_PROMPTS["bull_researcher"],
             llm_client=llm_client,
-            model=model
+            model=model,
+            enable_fallback=enable_fallback
         )
     
     def analyze(self, symbol: str, data: Dict) -> AgentReport:
@@ -124,13 +125,14 @@ class BearResearcher(BaseAgent):
     Identifies risks and challenges bullish assumptions.
     """
     
-    def __init__(self, llm_client: Any, model: str):
+    def __init__(self, llm_client: Any, model: str, enable_fallback: bool = True):
         super().__init__(
             name="Bear Researcher",
             agent_type="bear_researcher",
             system_prompt=AGENT_SYSTEM_PROMPTS["bear_researcher"],
             llm_client=llm_client,
-            model=model
+            model=model,
+            enable_fallback=enable_fallback
         )
     
     def analyze(self, symbol: str, data: Dict) -> AgentReport:

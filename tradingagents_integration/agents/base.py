@@ -83,13 +83,15 @@ class BaseAgent(ABC):
         agent_type: str,
         system_prompt: str,
         llm_client: Any,
-        model: str
+        model: str,
+        enable_fallback: bool = True
     ):
         self.name = name
         self.agent_type = agent_type
         self.system_prompt = system_prompt
         self.llm_client = llm_client
         self.model = model
+        self.enable_fallback = enable_fallback
         self.history: List[AgentReport] = []
     
     @abstractmethod
@@ -248,7 +250,8 @@ Be concise but thorough. Focus on actionable insights.
                 fallback_chain=chain,
                 temperature=temperature,
                 max_tokens=max_tokens,
-                last_successful_model=last_successful
+                last_successful_model=last_successful,
+                allow_fallback=self.enable_fallback
             )
             
             if response.finish_reason in ["stop", "length"]:

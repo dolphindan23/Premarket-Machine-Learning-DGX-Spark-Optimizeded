@@ -5209,6 +5209,12 @@ elif st.session_state.active_tab == "🤖 AI Agents":
             test_models = st.button("🧪 Test Models", use_container_width=True)
         
         warmup_models = st.checkbox("🔥 Warm up models before test (loads models into GPU memory)", value=True, key="warmup_checkbox")
+        allow_model_fallback = st.checkbox(
+            "🔄 Allow model fallback (if selected model fails, try smaller models)",
+            value=True,
+            help="When enabled, if the selected model fails or times out, the system will automatically try smaller backup models. Disable this to force using only your selected model.",
+            key="agents_allow_fallback"
+        )
         
         if test_models and st.session_state.ollama_config.get('connected', False):
             from tradingagents_integration import OllamaClient
@@ -5417,7 +5423,8 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                         ollama_base_url=server_url,
                         deep_think_model=deep_model,
                         quick_think_model=quick_model,
-                        max_debate_rounds=2 if run_full else 1
+                        max_debate_rounds=2 if run_full else 1,
+                        enable_fallback=allow_model_fallback
                     )
                     
                     orchestrator = TradingAgentsOrchestrator(
@@ -6961,6 +6968,13 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                 key="quick_llm_model_select"
             )
         
+        batch_allow_fallback = st.checkbox(
+            "🔄 Allow model fallback (if selected model fails, try smaller models)",
+            value=True,
+            help="When enabled, if the selected model fails or times out, the system will automatically try smaller backup models. Disable this to force using only your selected model.",
+            key="batch_allow_fallback"
+        )
+        
         step4_row2_col1, step4_row2_col2, step4_row2_col3, step4_row2_col4 = st.columns(4)
         
         with step4_row2_col1:
@@ -7170,7 +7184,8 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         'llm_model_deep': selected_deep_llm,
                         'llm_model_quick': selected_quick_llm,
                         'retention_days': retention_days,
-                        'description': batch_description
+                        'description': batch_description,
+                        'allow_fallback': batch_allow_fallback
                     }
                     
                     # Calculate scheduled datetime
