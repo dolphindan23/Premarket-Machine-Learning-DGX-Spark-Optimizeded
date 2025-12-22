@@ -714,23 +714,11 @@ class BatchWorker:
         
         neural_network_models = ['lstm', 'gru', 'bidirectional_lstm']
         
-        use_remote = False
-        if resolved_backend == 'gpu_server':
-            use_remote = True
-        elif resolved_backend == 'thor_jetson':
-            use_remote = True
-        else:
-            if model_type in neural_network_models:
-                use_remote = self._should_use_remote_training()
+        use_remote = (resolved_backend == 'gpu_server') or (model_type in neural_network_models and self._should_use_remote_training())
         
         if use_remote and model_type in neural_network_models:
-            logger.info(f"Using remote GPU training for {symbol} ({model_type}, backend: {resolved_backend})")
-            try:
-                return self._run_remote_training(symbol, df, config, batch_id=batch_id, gpu_index=gpu_index)
-            except Exception as e:
-                logger.warning(f"Remote training failed for {symbol}: {e}, falling back to local")
-                if resolved_backend == 'gpu_server':
-                    raise
+            logger.info(f"Using remote GPU training for {symbol} ({model_type}, backend: gpu_server)")
+            return self._run_remote_training(symbol, df, config, batch_id=batch_id, gpu_index=gpu_index)
         
         self._lazy_load_ml_components()
         
@@ -1042,28 +1030,17 @@ class BatchWorker:
     def _get_fallback_backends(self) -> list:
         """Get ordered list of available backends for fallback.
         
-        Note: Only remote backends (gpu_server, thor_jetson) are included.
-        Local backends (dgx_local, replit_cpu) are excluded from scheduled batch fallback.
+        Note: Only gpu_server is used for batch processing.
+        Thor/DGX are reserved for interactive one-off tests.
         """
-        backends = []
-        if self.compute_orchestrator:
-            try:
-                from utils.compute_orchestrator import ComputeBackend
-                for backend in [ComputeBackend.GPU_SERVER, ComputeBackend.THOR_JETSON]:
-                    if self.compute_orchestrator.is_backend_available(backend):
-                        backends.append(backend.value)
-            except Exception as e:
-                logger.warning(f"Error getting fallback backends: {e}")
-        if not backends:
-            backends = ['gpu_server']
-        return backends
+        return ['gpu_server']
     
     def _resolve_compute_backend(self, config: dict) -> str:
         """
         Resolve which compute backend to use based on config and fallback chain.
         
         If backend_locked=True, only allowed_backends are considered (no local fallback).
-        Fallback order for 'auto': gpu_server -> thor_jetson -> (dgx_local -> replit_cpu only if not locked)
+        For batch processing, always use gpu_server (no fallback to Thor/DGX).
         User's explicit selection is always honored (no fallback).
         """
         backend = config.get('compute_backend', 'auto')
@@ -1095,18 +1072,7 @@ class BatchWorker:
             return allowed_backends[0]
         
         if backend == 'auto':
-            if self.compute_orchestrator:
-                try:
-                    from utils.compute_orchestrator import ComputeBackend
-                    
-                    self.compute_orchestrator.reset_health_cache()
-                    
-                    for try_backend in [ComputeBackend.GPU_SERVER, ComputeBackend.THOR_JETSON]:
-                        if self.compute_orchestrator.is_backend_available(try_backend, force_refresh=True):
-                            logger.info(f"Auto-selected compute backend: {try_backend.value}")
-                            return try_backend.value
-                except Exception as e:
-                    logger.warning(f"Error checking backend availability: {e}")
+            logger.info("Batch processing: using gpu_server (no Thor/DGX fallback)")
             return 'gpu_server'
         
         logger.info(f"Using explicitly selected backend: {backend}")
