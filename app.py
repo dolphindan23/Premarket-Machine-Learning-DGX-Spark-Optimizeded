@@ -7276,13 +7276,14 @@ elif st.session_state.active_tab == "📦 Batch Lab":
         # ===== Get Completed Batches =====
         try:
             all_batches = BatchJobRepository.get_all_batches()
-            completed_batches = [b for b in all_batches if b.get('status') == 'completed']
+            finished_statuses = ('completed', 'completed_with_errors', 'completed_early')
+            completed_batches = [b for b in all_batches if b.get('status') in finished_statuses]
         except Exception as e:
             completed_batches = []
             st.warning(f"Could not load batches: {e}")
         
         if not completed_batches:
-            st.info("📭 No completed batches available. Create and run a batch first using the Create Batch tab.")
+            st.info("📭 No finished batches available. Create and run a batch first using the Create Batch tab.")
         else:
             st.markdown("### Step 1: Select Batch")
             
