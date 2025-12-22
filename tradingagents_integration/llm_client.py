@@ -273,7 +273,8 @@ class OllamaClient:
         model: str,
         temperature: float = 0.7,
         max_tokens: Optional[int] = None,
-        stream: bool = False
+        stream: bool = False,
+        timeout_override: Optional[float] = None
     ) -> ChatResponse:
         """
         Send a chat completion request.
@@ -284,11 +285,13 @@ class OllamaClient:
             temperature: Sampling temperature (0.0-2.0)
             max_tokens: Maximum tokens to generate
             stream: Whether to stream the response
+            timeout_override: Optional timeout override in seconds (uses self.timeout if None)
             
         Returns:
             ChatResponse with the model's reply
         """
         start_time = time.time()
+        effective_timeout = timeout_override if timeout_override is not None else self.timeout
         
         payload = {
             "model": model,
@@ -307,7 +310,7 @@ class OllamaClient:
                 response = self.session.post(
                     f"{self.base_url}/v1/chat/completions",
                     json=payload,
-                    timeout=self.timeout
+                    timeout=effective_timeout
                 )
                 
                 latency_ms = (time.time() - start_time) * 1000
@@ -406,7 +409,13 @@ class OllamaClient:
         # Always try the primary model FIRST - this respects the agent's intended model
         models_to_try.append(primary_model)
         
-        # If fallback is disabled, only try the primary model
+        # If fallback is disabled, only try the primary model but with extended timeout
+        # to give larger models more time to load/respond
+        NO_FALLBACK_TIMEOUT_MULTIPLIER = 3.0
+        timeout_override = None
+        if not allow_fallback:
+            timeout_override = self.timeout * NO_FALLBACK_TIMEOUT_MULTIPLIER
+        
         if allow_fallback:
             # Add last_successful_model as FIRST FALLBACK (not before primary)
             # This optimizes fallback by trying what worked recently
@@ -429,7 +438,8 @@ class OllamaClient:
                 model=model,
                 temperature=temperature,
                 max_tokens=max_tokens,
-                stream=False
+                stream=False,
+                timeout_override=timeout_override
             )
             
             if response.finish_reason in ["stop", "length"]:
