@@ -22,13 +22,14 @@ class FundamentalsAnalyst(BaseAgent):
     Analyzes company financials, valuation metrics, and business fundamentals.
     """
     
-    def __init__(self, llm_client: Any, model: str):
+    def __init__(self, llm_client: Any, model: str, enable_fallback: bool = True):
         super().__init__(
             name="Fundamentals Analyst",
             agent_type="fundamentals_analyst",
             system_prompt=AGENT_SYSTEM_PROMPTS["fundamentals_analyst"],
             llm_client=llm_client,
-            model=model
+            model=model,
+            enable_fallback=enable_fallback
         )
     
     def analyze(self, symbol: str, data: Dict) -> AgentReport:
@@ -142,13 +143,14 @@ class SentimentAnalyst(BaseAgent):
     Analyzes market sentiment from social media, options flow, and investor positioning.
     """
     
-    def __init__(self, llm_client: Any, model: str):
+    def __init__(self, llm_client: Any, model: str, enable_fallback: bool = True):
         super().__init__(
             name="Sentiment Analyst",
             agent_type="sentiment_analyst",
             system_prompt=AGENT_SYSTEM_PROMPTS["sentiment_analyst"],
             llm_client=llm_client,
-            model=model
+            model=model,
+            enable_fallback=enable_fallback
         )
     
     def analyze(self, symbol: str, data: Dict) -> AgentReport:
@@ -274,13 +276,14 @@ class NewsAnalyst(BaseAgent):
     Analyzes news, events, and macroeconomic factors affecting the stock.
     """
     
-    def __init__(self, llm_client: Any, model: str):
+    def __init__(self, llm_client: Any, model: str, enable_fallback: bool = True):
         super().__init__(
             name="News Analyst",
             agent_type="news_analyst",
             system_prompt=AGENT_SYSTEM_PROMPTS["news_analyst"],
             llm_client=llm_client,
-            model=model
+            model=model,
+            enable_fallback=enable_fallback
         )
     
     def analyze(self, symbol: str, data: Dict) -> AgentReport:
@@ -383,13 +386,14 @@ class TechnicalAnalyst(BaseAgent):
     Analyzes price patterns, indicators, and chart formations.
     """
     
-    def __init__(self, llm_client: Any, model: str):
+    def __init__(self, llm_client: Any, model: str, enable_fallback: bool = True):
         super().__init__(
             name="Technical Analyst",
             agent_type="technical_analyst",
             system_prompt=AGENT_SYSTEM_PROMPTS["technical_analyst"],
             llm_client=llm_client,
-            model=model
+            model=model,
+            enable_fallback=enable_fallback
         )
     
     def analyze(self, symbol: str, data: Dict) -> AgentReport:

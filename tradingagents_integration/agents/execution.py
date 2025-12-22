@@ -52,13 +52,14 @@ class Trader(BaseAgent):
     Professional trader that weighs research and makes trading decisions.
     """
     
-    def __init__(self, llm_client: Any, model: str):
+    def __init__(self, llm_client: Any, model: str, enable_fallback: bool = True):
         super().__init__(
             name="Trader",
             agent_type="trader",
             system_prompt=AGENT_SYSTEM_PROMPTS["trader"],
             llm_client=llm_client,
-            model=model
+            model=model,
+            enable_fallback=enable_fallback
         )
     
     def analyze(self, symbol: str, data: Dict) -> AgentReport:
@@ -244,13 +245,14 @@ class RiskManager(BaseAgent):
     Risk manager that evaluates and approves/rejects trading decisions.
     """
     
-    def __init__(self, llm_client: Any, model: str):
+    def __init__(self, llm_client: Any, model: str, enable_fallback: bool = True):
         super().__init__(
             name="Risk Manager",
             agent_type="risk_manager",
             system_prompt=AGENT_SYSTEM_PROMPTS["risk_manager"],
             llm_client=llm_client,
-            model=model
+            model=model,
+            enable_fallback=enable_fallback
         )
     
     def analyze(self, symbol: str, data: Dict) -> AgentReport:

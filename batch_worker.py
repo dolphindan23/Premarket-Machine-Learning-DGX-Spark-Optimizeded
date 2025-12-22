@@ -126,6 +126,7 @@ class BatchWorker:
         self.predictor = None
         self.trainer = None
         self.agents_orchestrator = None
+        self._current_fallback_setting = None
         self.compute_orchestrator = None
         self.last_cache_cleanup = 0
         self._setup_compute_orchestrator()
@@ -156,12 +157,27 @@ class BatchWorker:
             except Exception as e:
                 logger.warning(f"Could not load StockPredictor: {e}")
     
-    def _lazy_load_agent_components(self):
-        if self.agents_orchestrator is None:
+    def _lazy_load_agent_components(self, enable_fallback: bool = True):
+        needs_reload = self.agents_orchestrator is None
+        
+        if self._current_fallback_setting is not None and self._current_fallback_setting != enable_fallback:
+            logger.info(f"Fallback setting changed ({self._current_fallback_setting} -> {enable_fallback}), reloading orchestrator")
+            needs_reload = True
+        
+        if needs_reload:
             try:
                 from tradingagents_integration.orchestrator import TradingAgentsOrchestrator
-                self.agents_orchestrator = TradingAgentsOrchestrator()
-                logger.info("Loaded TradingAgentsOrchestrator")
+                from tradingagents_integration.config import TradingAgentsConfig, DEFAULT_CONFIG
+                config = TradingAgentsConfig(
+                    ollama_base_url=DEFAULT_CONFIG.ollama_base_url,
+                    deep_think_model=DEFAULT_CONFIG.deep_think_model,
+                    quick_think_model=DEFAULT_CONFIG.quick_think_model,
+                    request_timeout=DEFAULT_CONFIG.request_timeout,
+                    enable_fallback=enable_fallback
+                )
+                self.agents_orchestrator = TradingAgentsOrchestrator(config=config)
+                self._current_fallback_setting = enable_fallback
+                logger.info(f"Loaded TradingAgentsOrchestrator (enable_fallback={enable_fallback})")
             except Exception as e:
                 logger.warning(f"Could not load TradingAgentsOrchestrator: {e}")
     
@@ -876,7 +892,8 @@ class BatchWorker:
         }
     
     def _run_agent_analysis(self, symbol: str, df: 'pd.DataFrame', config: dict) -> dict:
-        self._lazy_load_agent_components()
+        enable_fallback = config.get('allow_fallback', True)
+        self._lazy_load_agent_components(enable_fallback=enable_fallback)
         
         if self.agents_orchestrator is None:
             return {

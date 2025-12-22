@@ -377,7 +377,8 @@ class OllamaClient:
         temperature: float = 0.7,
         max_tokens: Optional[int] = None,
         stream: bool = False,
-        last_successful_model: Optional[str] = None
+        last_successful_model: Optional[str] = None,
+        allow_fallback: bool = True
     ) -> Tuple[ChatResponse, str]:
         """
         Send a chat request with automatic fallback to backup models on failure.
@@ -393,6 +394,7 @@ class OllamaClient:
             max_tokens: Maximum tokens to generate
             stream: Whether to stream (not supported with fallback)
             last_successful_model: If set, try this model first (it worked recently)
+            allow_fallback: If False, only try primary model and return error on failure
             
         Returns:
             Tuple of (ChatResponse, model_used) - the response and which model succeeded
@@ -404,17 +406,19 @@ class OllamaClient:
         # Always try the primary model FIRST - this respects the agent's intended model
         models_to_try.append(primary_model)
         
-        # Add last_successful_model as FIRST FALLBACK (not before primary)
-        # This optimizes fallback by trying what worked recently
-        if last_successful_model and last_successful_model != primary_model:
-            models_to_try.append(last_successful_model)
-        
-        for fallback in fallback_chain:
-            if fallback not in models_to_try:
-                models_to_try.append(fallback)
-        
-        if EMERGENCY_FALLBACK_MODEL not in models_to_try:
-            models_to_try.append(EMERGENCY_FALLBACK_MODEL)
+        # If fallback is disabled, only try the primary model
+        if allow_fallback:
+            # Add last_successful_model as FIRST FALLBACK (not before primary)
+            # This optimizes fallback by trying what worked recently
+            if last_successful_model and last_successful_model != primary_model:
+                models_to_try.append(last_successful_model)
+            
+            for fallback in fallback_chain:
+                if fallback not in models_to_try:
+                    models_to_try.append(fallback)
+            
+            if EMERGENCY_FALLBACK_MODEL not in models_to_try:
+                models_to_try.append(EMERGENCY_FALLBACK_MODEL)
         
         last_error = None
         validation_errors = []

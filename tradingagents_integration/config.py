@@ -15,7 +15,10 @@ OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3:8b")
 RECOMMENDED_DEEP_MODEL = OLLAMA_MODEL
 RECOMMENDED_QUICK_MODEL = "phi4-mini-reasoning:3.8b"
 
-FALLBACK_MODEL_CHAIN = [
+# Fallback model chain - can be customized via environment variable
+# Set FALLBACK_MODEL_CHAIN in .env as comma-separated list, e.g.:
+# FALLBACK_MODEL_CHAIN=qwen3:8b,phi4-mini-reasoning:3.8b,mistral:7b
+_DEFAULT_FALLBACK_CHAIN = [
     "qwen3:8b",
     "phi4-mini-reasoning:3.8b",
     "qwen2.5:7b",
@@ -25,7 +28,13 @@ FALLBACK_MODEL_CHAIN = [
     "phi3:mini",
 ]
 
-EMERGENCY_FALLBACK_MODEL = "llama3.2:latest"
+_env_fallback_chain = os.getenv("FALLBACK_MODEL_CHAIN", "")
+if _env_fallback_chain.strip():
+    FALLBACK_MODEL_CHAIN = [m.strip() for m in _env_fallback_chain.split(",") if m.strip()]
+else:
+    FALLBACK_MODEL_CHAIN = _DEFAULT_FALLBACK_CHAIN
+
+EMERGENCY_FALLBACK_MODEL = os.getenv("EMERGENCY_FALLBACK_MODEL", "llama3.2:latest")
 
 
 @dataclass
