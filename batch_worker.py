@@ -1277,8 +1277,16 @@ class BatchWorker:
                 
                 self._check_scheduled_batches()
                 
-                # Process one job at a time (sequential) to avoid race conditions
-                item = BatchJobRepository.get_next_queued_item()
+                items = self._get_queued_batch_items(max_items=2)
+                
+                if len(items) >= 2 and self._should_use_remote_training():
+                    logger.info(f"Processing {len(items)} jobs in parallel across GPUs")
+                    results = self._process_jobs_parallel(items)
+                    logger.info(f"Parallel batch completed: {len([r for r in results if r[2]])} succeeded, {len([r for r in results if not r[2]])} failed")
+                    time.sleep(1)
+                    continue
+                
+                item = items[0] if items else None
                 
                 if item:
                     item_id = item['id']
