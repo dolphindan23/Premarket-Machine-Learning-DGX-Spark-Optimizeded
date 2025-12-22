@@ -7915,10 +7915,11 @@ elif st.session_state.active_tab == "📦 Batch Lab":
         
         batches = BatchJobRepository.get_all_batches(status='completed', limit=20)
         batches_with_errors = BatchJobRepository.get_all_batches(status='completed_with_errors', limit=10)
-        all_completed = batches + batches_with_errors
+        batches_early = BatchJobRepository.get_all_batches(status='completed_early', limit=10)
+        all_completed = batches + batches_with_errors + batches_early
         
         if not all_completed:
-            st.info("No completed batches yet. Check the Queue Monitor for progress.")
+            st.info("No finished batches yet. Check the Queue Monitor for progress.")
         else:
             batch_options_list = [(b['id'], f"{b['name']} ({b['completed_at'][:10] if b['completed_at'] else 'N/A'})") for b in all_completed]
             
