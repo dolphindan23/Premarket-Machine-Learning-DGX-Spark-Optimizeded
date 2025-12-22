@@ -9006,6 +9006,32 @@ elif st.session_state.active_tab == "📄 Full Report":
             
             with st.expander("📊 Raw Report Data (JSON)"):
                 st.json(report)
+            
+            st.markdown("---")
+            st.subheader("💾 Save to Reports Library")
+            st.caption("Save this report to the reports library for later bundling and export")
+            
+            if st.button("💾 Save Report to Library", key="save_to_reports_btn"):
+                from pathlib import Path
+                
+                date_key = datetime.now().strftime('%Y%m%d_%H%M%S')
+                report_dir = Path("reports") / "oneoff" / date_key / report['meta']['symbol']
+                report_dir.mkdir(parents=True, exist_ok=True)
+                
+                with open(report_dir / "report.json", 'w') as f:
+                    json.dump(report, f, indent=2, default=str)
+                
+                html_content_save = builder.to_html()
+                with open(report_dir / "report.html", 'w') as f:
+                    f.write(html_content_save)
+                
+                pdf_bytes_save = builder.to_pdf_bytes()
+                if pdf_bytes_save:
+                    with open(report_dir / "report.pdf", 'wb') as f:
+                        f.write(pdf_bytes_save)
+                
+                st.success(f"Report saved to reports/oneoff/{date_key}/{report['meta']['symbol']}/")
+                st.info("You can now bundle this report from the Bundle History section below")
     
     st.markdown("---")
     st.markdown("---")
@@ -9091,6 +9117,132 @@ elif st.session_state.active_tab == "📄 Full Report":
                     if st.button("🗑️ Delete", key=f"del_bundle_{bundle['id']}", use_container_width=True):
                         BundleHistoryRepository.delete_bundle(bundle['id'])
                         st.success("Bundle deleted from history")
+                        st.rerun()
+    
+    st.markdown("---")
+    st.subheader("📝 Saved One-Off Reports")
+    st.caption("Reports saved from the Full Report tab above")
+    
+    oneoff_base = Path("reports") / "oneoff"
+    oneoff_reports = []
+    
+    if oneoff_base.exists():
+        for date_dir in sorted(oneoff_base.iterdir(), reverse=True):
+            if date_dir.is_dir():
+                for ticker_dir in date_dir.iterdir():
+                    if ticker_dir.is_dir() and (ticker_dir / "report.json").exists():
+                        try:
+                            with open(ticker_dir / "report.json", 'r') as f:
+                                report_data = json.load(f)
+                            oneoff_reports.append({
+                                'date_key': date_dir.name,
+                                'ticker': ticker_dir.name,
+                                'path': ticker_dir,
+                                'report': report_data
+                            })
+                        except:
+                            pass
+    
+    if not oneoff_reports:
+        st.info("📭 No saved one-off reports found. Generate a report above and click 'Save Report to Library' to save it here.")
+    else:
+        for idx, oneoff in enumerate(oneoff_reports[:20]):
+            ticker = oneoff['ticker']
+            date_key = oneoff['date_key']
+            report_path = oneoff['path']
+            
+            created_str = f"{date_key[:4]}-{date_key[4:6]}-{date_key[6:8]} {date_key[9:11]}:{date_key[11:13]}:{date_key[13:15]}" if len(date_key) >= 15 else date_key
+            
+            with st.expander(f"📝 {ticker} - {created_str}"):
+                col_info, col_actions = st.columns([3, 1])
+                
+                with col_info:
+                    st.markdown(f"**Ticker:** {ticker}")
+                    st.markdown(f"**Saved:** {created_str}")
+                    st.markdown(f"**Path:** `{report_path}`")
+                    
+                    files_present = []
+                    if (report_path / "report.json").exists():
+                        files_present.append("JSON")
+                    if (report_path / "report.html").exists():
+                        files_present.append("HTML")
+                    if (report_path / "report.pdf").exists():
+                        files_present.append("PDF")
+                    st.markdown(f"**Files:** {', '.join(files_present)}")
+                
+                with col_actions:
+                    if (report_path / "report.pdf").exists():
+                        with open(report_path / "report.pdf", 'rb') as f:
+                            pdf_data = f.read()
+                        st.download_button(
+                            label="📄 PDF",
+                            data=pdf_data,
+                            file_name=f"{ticker}_report.pdf",
+                            mime="application/pdf",
+                            key=f"dl_oneoff_pdf_{idx}",
+                            use_container_width=True
+                        )
+                    
+                    if (report_path / "report.html").exists():
+                        with open(report_path / "report.html", 'r') as f:
+                            html_data = f.read()
+                        st.download_button(
+                            label="🌐 HTML",
+                            data=html_data,
+                            file_name=f"{ticker}_report.html",
+                            mime="text/html",
+                            key=f"dl_oneoff_html_{idx}",
+                            use_container_width=True
+                        )
+                    
+                    if st.button("📦 Create Bundle", key=f"bundle_oneoff_{idx}", use_container_width=True):
+                        import zipfile
+                        import io
+                        import uuid
+                        
+                        zip_buffer = io.BytesIO()
+                        with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zf:
+                            manifest = {
+                                "version": "1.0",
+                                "source": "oneoff",
+                                "created_at": datetime.now().isoformat(),
+                                "tickers": [ticker]
+                            }
+                            zf.writestr("manifest.json", json.dumps(manifest, indent=2))
+                            
+                            for file_name in ["report.json", "report.html", "report.pdf"]:
+                                file_path = report_path / file_name
+                                if file_path.exists():
+                                    zf.write(file_path, f"{ticker}/{file_name}")
+                        
+                        zip_buffer.seek(0)
+                        unique_id = str(uuid.uuid4())[:8]
+                        bundle_name = f"oneoff_{ticker}_{date_key}_{unique_id}.zip"
+                        
+                        bundles_dir = Path("bundles")
+                        bundles_dir.mkdir(exist_ok=True)
+                        bundle_path = bundles_dir / bundle_name
+                        with open(bundle_path, 'wb') as f:
+                            f.write(zip_buffer.getvalue())
+                        
+                        BundleHistoryRepository.save_bundle(
+                            name=f"One-Off: {ticker}",
+                            file_path=str(bundle_path),
+                            tickers=[ticker],
+                            source="oneoff",
+                            config={"date_key": date_key, "report_path": str(report_path)}
+                        )
+                        
+                        st.success(f"Bundle created: {bundle_name}")
+                        st.rerun()
+                    
+                    if st.button("🗑️ Delete", key=f"del_oneoff_{idx}", use_container_width=True):
+                        import shutil
+                        parent_dir = report_path.parent
+                        shutil.rmtree(report_path)
+                        if parent_dir.exists() and not any(parent_dir.iterdir()):
+                            parent_dir.rmdir()
+                        st.success(f"Report deleted: {ticker}")
                         st.rerun()
 
 elif st.session_state.active_tab == "💡 Support":
