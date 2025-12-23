@@ -6456,25 +6456,7 @@ elif st.session_state.active_tab == "⚙️ Settings":
         
         orchestrator = get_orchestrator()
         
-        lock_col1, lock_col2 = st.columns([1, 2])
-        with lock_col1:
-            backend_lock = st.toggle(
-                "🔒 Lock Backend Settings",
-                value=st.session_state.backend_lock_enabled,
-                key="backend_lock_toggle",
-                help="When ON, these global settings override all tab-specific selections"
-            )
-            if backend_lock != st.session_state.backend_lock_enabled:
-                st.session_state.backend_lock_enabled = backend_lock
-                st.rerun()
-        
-        with lock_col2:
-            if st.session_state.backend_lock_enabled:
-                st.info("🔒 **Lock ON**: Global settings below override all tabs (Predictions, Batch Lab, etc.)")
-            else:
-                st.success("🔓 **Lock OFF**: Each tab uses its own backend selection independently")
-        
-        st.markdown("---")
+        st.info("💡 Backend selection is configured independently in each feature tab. Use Batch Lab for batch-specific settings.")
         
         env_col1, env_col2 = st.columns([2, 1])
         with env_col1:
@@ -6519,61 +6501,6 @@ elif st.session_state.active_tab == "⚙️ Settings":
                     else:
                         st.error(f"❌ {name}")
                         st.caption(health.get("detail", "Unreachable")[:50])
-        
-        st.markdown("---")
-        st.markdown("### Task Routing")
-        if st.session_state.backend_lock_enabled:
-            st.markdown("Choose which backend handles each type of task. **These settings will override all tab-specific selections.**")
-        else:
-            st.markdown("Choose which backend handles each type of task. *(Lock is OFF - these are defaults only, each tab can override)*")
-        
-        task_names = {
-            TaskType.TRAINING: ("🎯 ML Training", "LSTM, GRU, BiLSTM model training"),
-            TaskType.PREDICTION: ("📈 Predictions", "Stock price predictions"),
-            TaskType.LLM_AGENTS: ("🤖 AI Agents", "Multi-agent market analysis"),
-            TaskType.VISION_ANALYSIS: ("👁️ Vision Analysis", "Chart image analysis"),
-        }
-        
-        available_backends = [
-            (b, c) for b, c in BACKEND_REGISTRY.items()
-            if status.get(b, {}).get("available", False) or c.is_local
-        ]
-        
-        current_overrides = orchestrator.get_task_overrides()
-        
-        for task, (display_name, description) in task_names.items():
-            col1, col2 = st.columns([1, 2])
-            with col1:
-                st.markdown(f"**{display_name}**")
-                st.caption(description)
-            with col2:
-                capable_backends = [
-                    (b, c) for b, c in available_backends
-                    if task in c.capabilities
-                ]
-                
-                if capable_backends:
-                    options = [c.name for _, c in capable_backends]
-                    backend_map = {c.name: b for b, c in capable_backends}
-                    
-                    current = current_overrides.get(task)
-                    current_config = BACKEND_REGISTRY.get(current) if current else None
-                    current_name = current_config.name if current_config else options[0]
-                    
-                    default_idx = options.index(current_name) if current_name in options else 0
-                    
-                    selected = st.selectbox(
-                        f"Backend for {task.value}",
-                        options=options,
-                        index=default_idx,
-                        key=f"compute_backend_{task.value}",
-                        label_visibility="collapsed"
-                    )
-                    
-                    if selected and backend_map.get(selected) and st.session_state.backend_lock_enabled:
-                        orchestrator.set_task_override(task, backend_map[selected])
-                else:
-                    st.warning("No backends available")
         
         st.markdown("---")
         st.markdown("### Connection Status")
@@ -7042,28 +6969,46 @@ elif st.session_state.active_tab == "📦 Batch Lab":
             )
         
         with step4_row1_col2:
-            compute_backends = {
-                'auto': '🔄 Auto (Best Available)',
+            ml_compute_backends = {
+                'dgx_spark': '🚀 DGX Spark (Local)',
                 'gpu_server': '🖥️ Remote GPU Server',
-                'thor_jetson': '🤖 Thor Jetson'
+                'auto': '🔄 Auto (Best Available)'
             }
-            selected_compute = st.selectbox(
-                "Compute Backend",
-                options=list(compute_backends.keys()),
-                format_func=lambda x: compute_backends.get(x, x),
-                help="Where to run ML training and inference",
-                key="compute_backend_select"
+            selected_ml_compute = st.selectbox(
+                "ML Training Backend",
+                options=list(ml_compute_backends.keys()),
+                format_func=lambda x: ml_compute_backends.get(x, x),
+                help="Where to run ML training and predictions (LSTM, XGBoost, Ensemble)",
+                key="ml_compute_backend_select"
             )
         
         with step4_row1_col3:
-            if st.button("🔌 Test Backend Connection", key="batch_test_backend_btn"):
+            ai_compute_backends = {
+                'gpu_server': '🖥️ Remote GPU Server',
+                'thor_jetson': '🤖 Thor Jetson',
+                'auto': '🔄 Auto (Best Available)'
+            }
+            selected_ai_compute = st.selectbox(
+                "AI Agent Backend",
+                options=list(ai_compute_backends.keys()),
+                format_func=lambda x: ai_compute_backends.get(x, x),
+                help="Where to run AI agent analysis (Multi-Agent Debate, Quick AI)",
+                key="ai_compute_backend_select"
+            )
+        
+        st.markdown("---")
+        st.markdown("**Backend Connection Test**")
+        
+        test_col1, test_col2 = st.columns(2)
+        with test_col1:
+            if st.button("🔌 Test AI Backend", key="batch_test_ai_backend_btn"):
                 import httpx
                 test_url = None
-                if selected_compute == 'gpu_server':
+                if selected_ai_compute == 'gpu_server':
                     test_url = os.environ.get('OLLAMA_GPU_SERV_URL', 'http://localhost:11434')
-                elif selected_compute == 'thor_jetson':
+                elif selected_ai_compute == 'thor_jetson':
                     test_url = os.environ.get('OLLAMA_THOR_URL', 'http://localhost:11434')
-                elif selected_compute == 'auto':
+                elif selected_ai_compute == 'auto':
                     test_url = os.environ.get('OLLAMA_GPU_SERV_URL', 'http://127.0.0.1:11434')
                 
                 if test_url:
@@ -7074,23 +7019,50 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                 data = resp.json()
                                 models = data.get('models', [])
                                 model_names = [m.get('name', m.get('model', str(m))) for m in models]
-                                st.session_state.batch_available_models = model_names
-                                st.session_state.batch_backend_connected = True
-                                st.session_state.batch_last_backend = selected_compute
+                                st.session_state.batch_ai_available_models = model_names
+                                st.session_state.batch_ai_backend_connected = True
+                                st.session_state.batch_ai_last_backend = selected_ai_compute
                                 for key in ['deep_llm_model_select', 'quick_llm_model_select']:
                                     if key in st.session_state:
                                         del st.session_state[key]
                                 st.success(f"✅ Connected! {len(model_names)} model(s) loaded")
                             else:
-                                st.session_state.batch_backend_connected = False
+                                st.session_state.batch_ai_backend_connected = False
                                 st.error(f"❌ Connection failed: HTTP {resp.status_code}")
                         except Exception as e:
-                            st.session_state.batch_backend_connected = False
+                            st.session_state.batch_ai_backend_connected = False
                             st.error(f"❌ Connection failed: {e}")
         
-        if st.session_state.get('batch_last_backend') and st.session_state.get('batch_last_backend') != selected_compute:
-            st.session_state.batch_backend_connected = False
-            st.session_state.batch_available_models = []
+        with test_col2:
+            if st.button("🔌 Test ML Backend", key="batch_test_ml_backend_btn"):
+                import httpx
+                test_url = None
+                if selected_ml_compute == 'gpu_server':
+                    test_url = os.environ.get('REMOTE_COMPUTE_URL', 'http://localhost:8000')
+                elif selected_ml_compute == 'dgx_spark':
+                    st.session_state.batch_ml_backend_connected = True
+                    st.success("✅ DGX Spark uses local compute (no remote connection needed)")
+                    test_url = None
+                elif selected_ml_compute == 'auto':
+                    test_url = os.environ.get('REMOTE_COMPUTE_URL', None)
+                
+                if test_url:
+                    with st.spinner(f"Testing connection to {test_url}..."):
+                        try:
+                            resp = httpx.get(f"{test_url.rstrip('/')}/health", timeout=10.0)
+                            if resp.status_code == 200:
+                                st.session_state.batch_ml_backend_connected = True
+                                st.success("✅ Remote ML server connected!")
+                            else:
+                                st.session_state.batch_ml_backend_connected = False
+                                st.error(f"❌ Connection failed: HTTP {resp.status_code}")
+                        except Exception as e:
+                            st.session_state.batch_ml_backend_connected = False
+                            st.error(f"❌ Connection failed: {e}")
+        
+        if st.session_state.get('batch_ai_last_backend') and st.session_state.get('batch_ai_last_backend') != selected_ai_compute:
+            st.session_state.batch_ai_backend_connected = False
+            st.session_state.batch_ai_available_models = []
             for key in ['deep_llm_model_select', 'quick_llm_model_select']:
                 if key in st.session_state:
                     del st.session_state[key]
@@ -7103,15 +7075,15 @@ elif st.session_state.active_tab == "📦 Batch Lab":
         fallback_deep_models = ['qwen3:8b', 'deepseek-r1:32b', 'qwen2.5:14b', 'llama3.1:70b']
         fallback_quick_models = ['phi4-mini-reasoning:3.8b', 'qwen3:8b', 'llama3.2:latest', 'mistral:latest', 'qwen2.5:7b']
         
-        if st.session_state.get('batch_backend_connected') and st.session_state.get('batch_available_models'):
-            available_models = st.session_state.batch_available_models
+        if st.session_state.get('batch_ai_backend_connected') and st.session_state.get('batch_ai_available_models'):
+            available_models = st.session_state.batch_ai_available_models
             deep_thinking_models = available_models if available_models else fallback_deep_models
             quick_thinking_models = available_models if available_models else fallback_quick_models
-            st.caption(f"📡 {len(available_models)} models loaded from backend")
+            st.caption(f"📡 {len(available_models)} models loaded from AI backend")
         else:
             deep_thinking_models = fallback_deep_models
             quick_thinking_models = fallback_quick_models
-            st.caption("⚠️ Test connection to load models from backend")
+            st.caption("⚠️ Test AI Backend connection to load models")
         
         deep_index = 0
         if default_deep_model in deep_thinking_models:
@@ -7258,7 +7230,8 @@ elif st.session_state.active_tab == "📦 Batch Lab":
             st.markdown("**Settings**")
             st.markdown(f"- **Model:** {ml_model_type[1]}")
             st.markdown(f"- **Lookback:** {lookback_days}d | Forecast: {forecast_days}d")
-            st.markdown(f"- **Backend:** {compute_backends.get(selected_compute, selected_compute)}")
+            st.markdown(f"- **ML Backend:** {ml_compute_backends.get(selected_ml_compute, selected_ml_compute)}")
+            st.markdown(f"- **AI Backend:** {ai_compute_backends.get(selected_ai_compute, selected_ai_compute)}")
             if run_timing == "scheduled" and schedule_date and schedule_time:
                 st.markdown(f"- **Scheduled:** {schedule_date.strftime('%b %d, %Y')} at {schedule_time.strftime('%I:%M %p')}")
             else:
@@ -7351,7 +7324,8 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         'epochs': epochs,
                         'model_type': ml_model_type[0],
                         'n_estimators': n_estimators,
-                        'compute_backend': selected_compute,
+                        'ml_compute_backend': selected_ml_compute,
+                        'ai_compute_backend': selected_ai_compute,
                         'llm_model_deep': selected_deep_llm,
                         'llm_model_quick': selected_quick_llm,
                         'retention_days': retention_days,

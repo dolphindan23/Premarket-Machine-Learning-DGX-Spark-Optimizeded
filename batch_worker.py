@@ -1146,47 +1146,42 @@ class BatchWorker:
         """
         return ['gpu_server']
     
-    def _resolve_compute_backend(self, config: dict) -> str:
+    def _resolve_compute_backend(self, config: dict, task_type: str = None) -> str:
         """
-        Resolve which compute backend to use based on config and fallback chain.
+        Resolve which compute backend to use based on config and task type.
         
-        If backend_locked=True, only allowed_backends are considered (no local fallback).
-        For batch processing, always use gpu_server (no fallback to Thor/DGX).
-        User's explicit selection is always honored (no fallback).
+        Uses separate backend settings for ML tasks vs AI agent tasks:
+        - ML tasks (lstm_prediction, technical_analysis): use ml_compute_backend
+        - AI tasks (agent_analysis, agent_quick, agent_debate): use ai_compute_backend
         """
-        backend = config.get('compute_backend', 'auto')
-        backend_locked = config.get('backend_locked', False)
-        allowed_backends = config.get('allowed_backends', None)
+        is_ai_task = task_type in ['agent_analysis', 'agent_quick', 'agent_debate']
         
-        logger.debug(f"Config compute_backend='{backend}', locked={backend_locked}, allowed={allowed_backends}")
-        
-        if backend_locked and allowed_backends:
-            from utils.compute_orchestrator import ComputeBackend
-            
-            backend_map = {
-                'gpu_server': ComputeBackend.GPU_SERVER,
-                'thor_jetson': ComputeBackend.THOR_JETSON,
-                'dgx_local': ComputeBackend.DGX_LOCAL,
-                'replit_cpu': ComputeBackend.REPLIT_CPU,
-            }
-            
-            if self.compute_orchestrator:
-                self.compute_orchestrator.reset_health_cache()
-                
-                for backend_name in allowed_backends:
-                    try_backend = backend_map.get(backend_name)
-                    if try_backend and self.compute_orchestrator.is_backend_available(try_backend, force_refresh=True):
-                        logger.info(f"Locked backend selected: {try_backend.value} (from allowed: {allowed_backends})")
-                        return try_backend.value
-            
-            logger.warning(f"No allowed backends available ({allowed_backends}), using first allowed: {allowed_backends[0]}")
-            return allowed_backends[0]
+        if is_ai_task:
+            backend = config.get('ai_compute_backend', config.get('compute_backend', 'auto'))
+            logger.debug(f"AI task '{task_type}': using ai_compute_backend='{backend}'")
+        else:
+            backend = config.get('ml_compute_backend', config.get('compute_backend', 'auto'))
+            logger.debug(f"ML task '{task_type}': using ml_compute_backend='{backend}'")
         
         if backend == 'auto':
-            logger.info("Batch processing: using gpu_server (no Thor/DGX fallback)")
-            return 'gpu_server'
+            if is_ai_task:
+                import os
+                thor_url = os.environ.get('OLLAMA_THOR_URL', '')
+                gpu_serv_url = os.environ.get('OLLAMA_GPU_SERV_URL', '')
+                if gpu_serv_url:
+                    logger.info(f"Auto-selecting gpu_server for AI task '{task_type}'")
+                    return 'gpu_server'
+                elif thor_url:
+                    logger.info(f"Auto-selecting thor_jetson for AI task '{task_type}'")
+                    return 'thor_jetson'
+                else:
+                    logger.info(f"No AI backend configured, defaulting to gpu_server for '{task_type}'")
+                    return 'gpu_server'
+            else:
+                logger.info(f"Auto-selecting dgx_spark (local) for ML task '{task_type}'")
+                return 'dgx_spark'
         
-        logger.info(f"Using explicitly selected backend: {backend}")
+        logger.info(f"Using explicitly selected backend '{backend}' for {task_type}")
         return backend
     
     def _get_ollama_config_for_backend(self, config: dict) -> dict:
@@ -1210,13 +1205,13 @@ class BatchWorker:
         config = json.loads(item.get('config_json', '{}') or '{}')
         batch_config = json.loads(item.get('batch_config', '{}') or '{}')
         
-        batch_backend = batch_config.get('compute_backend', 'NOT_SET')
-        item_backend = config.get('compute_backend', 'NOT_SET')
-        logger.debug(f"Backend from batch_config: {batch_backend}, from item config: {item_backend}")
+        ml_backend = batch_config.get('ml_compute_backend', config.get('ml_compute_backend', 'NOT_SET'))
+        ai_backend = batch_config.get('ai_compute_backend', config.get('ai_compute_backend', 'NOT_SET'))
+        logger.debug(f"Backend config - ML: {ml_backend}, AI: {ai_backend}")
         
         merged_config = {**batch_config, **config}
         
-        resolved_backend = self._resolve_compute_backend(merged_config)
+        resolved_backend = self._resolve_compute_backend(merged_config, task_type)
         ollama_config = self._get_ollama_config_for_backend(merged_config)
         merged_config['_resolved_backend'] = resolved_backend
         merged_config['_ollama_config'] = ollama_config
