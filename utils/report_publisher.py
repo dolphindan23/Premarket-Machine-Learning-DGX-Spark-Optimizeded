@@ -1004,6 +1004,10 @@ def publish_completed_run(run_id: str) -> Optional[str]:
                 if paths:
                     update_artifact_paths(str(artifact['id']), paths)
                 
+                # Generate chart_data.json for frontend visualization
+                ticker_dir = get_ticker_dir(schedule_name, run_key, artifact['ticker'])
+                publisher.generate_chart_data_json(ticker_dir, result_data, as_of)
+                
                 direction = artifact['direction']
                 if direction in highlights:
                     highlights[direction] += 1
