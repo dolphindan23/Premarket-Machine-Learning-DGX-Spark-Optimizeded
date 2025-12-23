@@ -460,18 +460,31 @@ class StockPredictor:
             'days_ahead': days_ahead
         }
     
-    def plot_predictions(self, predictions_df):
+    def plot_predictions(self, predictions_df, actual_data=None):
         fig = go.Figure()
         
         x_data = predictions_df['date'] if 'date' in predictions_df.columns else predictions_df.index
         
-        fig.add_trace(go.Scatter(
-            x=x_data,
-            y=predictions_df['close'],
-            mode='lines',
-            name='Actual Price',
-            line=dict(color='#4a9eff', width=2)
-        ))
+        # Get actual prices - prefer from actual_data if provided (needed for remote predictions)
+        if actual_data is not None and 'close' in actual_data.columns:
+            actual_prices = actual_data['close'].values[-len(predictions_df):]
+            actual_x = actual_data['date'].values[-len(predictions_df):] if 'date' in actual_data.columns else actual_data.index[-len(predictions_df):]
+        elif 'close' in predictions_df.columns:
+            actual_prices = predictions_df['close'].values
+            actual_x = x_data
+        else:
+            actual_prices = None
+            actual_x = None
+        
+        # Only add actual price trace if we have the data
+        if actual_prices is not None:
+            fig.add_trace(go.Scatter(
+                x=actual_x,
+                y=actual_prices,
+                mode='lines',
+                name='Actual Price',
+                line=dict(color='#4a9eff', width=2)
+            ))
         
         fig.add_trace(go.Scatter(
             x=x_data,
@@ -504,12 +517,30 @@ class StockPredictor:
             showlegend=True
         ))
         
+        # BUY signals - use actual prices if available
         buy_signals = predictions_df[predictions_df['signal'] == 'BUY']
-        if len(buy_signals) > 0:
+        if len(buy_signals) > 0 and actual_prices is not None:
+            buy_indices = [predictions_df.index.get_loc(idx) for idx in buy_signals.index]
+            buy_x = buy_signals['date'] if 'date' in buy_signals.columns else buy_signals.index
+            buy_y = [actual_prices[i] if i < len(actual_prices) else buy_signals.iloc[j]['predicted_price'] 
+                     for j, i in enumerate(buy_indices)]
+            fig.add_trace(go.Scatter(
+                x=buy_x,
+                y=buy_y,
+                mode='markers',
+                name='BUY Signal',
+                marker=dict(
+                    color='#00ff88',
+                    size=10,
+                    symbol='triangle-up',
+                    line=dict(color='white', width=1)
+                )
+            ))
+        elif len(buy_signals) > 0:
             buy_x = buy_signals['date'] if 'date' in buy_signals.columns else buy_signals.index
             fig.add_trace(go.Scatter(
                 x=buy_x,
-                y=buy_signals['close'],
+                y=buy_signals['predicted_price'],
                 mode='markers',
                 name='BUY Signal',
                 marker=dict(

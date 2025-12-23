@@ -3645,7 +3645,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                             
                             st.subheader("📊 Historical Predictions vs Actual")
                             
-                            fig = predictor.plot_predictions(predictions)
+                            fig = predictor.plot_predictions(predictions, actual_data=df_filtered)
                             st.plotly_chart(fig, use_container_width=True)
                             
                             st.markdown("---")
