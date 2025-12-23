@@ -206,7 +206,7 @@ class StockPredictor:
         }
     
     def _predict_local(self, model, df, config, scaler=None, days_ahead=1, mc_samples=30, progress_callback=None):
-        """Run predictions locally."""
+        """Enhanced local predictor with Ensemble support and Consensus scoring."""
         try:
             lookback = config.get('lookback', 60)
             
@@ -221,35 +221,99 @@ class StockPredictor:
             
             scaled_data = scaler.transform(data)
             
+            # Check if this is an ensemble model with sub_models
+            is_ensemble = isinstance(model, dict) and model.get('model_type') == 'ensemble'
+            
             predictions = []
             uncertainties = []
             actual_prices = []
+            consensus_scores = []  # Track model agreement for ensemble
+            individual_predictions = []  # Store per-model predictions for display
             
             total_steps = len(scaled_data) - lookback
             
+            # For single models, test if training mode works
             use_training_mode = True
-            test_X = scaled_data[0:lookback, 0]
-            test_X = np.reshape(test_X, (1, lookback, 1))
-            try:
-                test_pred = model(test_X, training=True)
-                test_pred.numpy()
-            except Exception as e:
-                print(f"⚠️ Model does not support training=True mode, falling back to predict(): {e}")
-                use_training_mode = False
+            if not is_ensemble:
+                test_X = scaled_data[0:lookback, 0]
+                test_X = np.reshape(test_X, (1, lookback, 1))
+                try:
+                    test_pred = model(test_X, training=True)
+                    test_pred.numpy()
+                except Exception as e:
+                    print(f"⚠️ Model does not support training=True mode, falling back to predict(): {e}")
+                    use_training_mode = False
             
             for i in range(lookback, len(scaled_data)):
                 X = scaled_data[i-lookback:i, 0]
-                X = np.reshape(X, (1, lookback, 1))
+                X_lstm = np.reshape(X, (1, lookback, 1))  # Reshape for LSTM/GRU
+                X_flat = np.reshape(X, (1, lookback))     # Reshape for XGB/RF
                 
-                mc_predictions = []
-                if use_training_mode:
-                    for _ in range(mc_samples):
-                        pred = model(X, training=True)
-                        mc_predictions.append(pred.numpy()[0][0])
+                current_price = data[i-1][0] if i > 0 else data[i][0]
+                
+                if is_ensemble:
+                    # Ensemble mode: Run predictions through all sub-models
+                    weights = model.get('weights', {})
+                    sub_models = model.get('sub_models', {})
+                    
+                    model_directions = []  # Track UP/DOWN direction for each model
+                    weighted_preds = []
+                    step_individual_preds = {}
+                    all_mc_samples = []  # Collect all MC samples for uncertainty
+                    
+                    for m_name, m_obj in sub_models.items():
+                        weight = weights.get(m_name, 1.0 / len(sub_models))
+                        
+                        # Generate prediction based on model type
+                        if m_name in ['lstm', 'gru', 'bidirectional_lstm']:
+                            # Deep Learning models use MC Dropout for uncertainty
+                            mc_res = []
+                            for _ in range(mc_samples):
+                                try:
+                                    p = m_obj(X_lstm, training=True).numpy()[0][0]
+                                except Exception:
+                                    p = m_obj.predict(X_lstm, verbose=0)[0][0]
+                                mc_res.append(p)
+                            p = np.mean(mc_res)
+                            all_mc_samples.extend(mc_res)
+                        else:
+                            # ML models (XGB/RF) use point prediction
+                            p = m_obj.predict(X_flat)[0]
+                            all_mc_samples.append(p)
+                        
+                        # Track direction for consensus calculation
+                        p_price = scaler.inverse_transform([[p]])[0][0]
+                        model_directions.append(1 if p_price > current_price else -1)
+                        weighted_preds.append(p * weight)
+                        step_individual_preds[m_name] = p_price
+                    
+                    # Calculate weighted average prediction
+                    final_p = sum(weighted_preds)
+                    pred_price = scaler.inverse_transform([[final_p]])[0][0]
+                    
+                    # Consensus Score: 1.0 means all agree, 0.0 means perfect split
+                    consensus = abs(sum(model_directions)) / len(model_directions) if model_directions else 1.0
+                    consensus_scores.append(consensus)
+                    individual_predictions.append(step_individual_preds)
+                    
+                    # Calculate uncertainty from all MC samples
+                    pred_std = np.std(all_mc_samples) if all_mc_samples else 0.0
                 else:
-                    for _ in range(mc_samples):
-                        pred = model.predict(X, verbose=0)
-                        mc_predictions.append(pred[0][0])
+                    # Single model mode (existing logic)
+                    mc_predictions = []
+                    if use_training_mode:
+                        for _ in range(mc_samples):
+                            pred = model(X_lstm, training=True)
+                            mc_predictions.append(pred.numpy()[0][0])
+                    else:
+                        for _ in range(mc_samples):
+                            pred = model.predict(X_lstm, verbose=0)
+                            mc_predictions.append(pred[0][0])
+                    
+                    pred_mean = np.mean(mc_predictions)
+                    pred_std = np.std(mc_predictions)
+                    pred_price = scaler.inverse_transform([[pred_mean]])[0][0]
+                    consensus_scores.append(1.0)  # Single model always has full consensus
                 
                 if progress_callback:
                     if days_ahead == 1:
@@ -258,11 +322,6 @@ class StockPredictor:
                     else:
                         progress = int(((i - lookback + 1) / total_steps) * 50)
                         progress_callback(progress)
-                
-                pred_mean = np.mean(mc_predictions)
-                pred_std = np.std(mc_predictions)
-                
-                pred_price = scaler.inverse_transform([[pred_mean]])[0][0]
                 
                 # Convert uncertainty to price space using scaler-appropriate method
                 uncertainty_in_price = _convert_uncertainty_to_price(pred_std, scaler)
@@ -276,6 +335,11 @@ class StockPredictor:
             results_df = df.iloc[lookback:].copy()
             results_df['predicted_price'] = predictions
             results_df['uncertainty'] = uncertainties
+            results_df['consensus_score'] = consensus_scores  # Add consensus score
+            
+            # Store individual predictions for ensemble display
+            if is_ensemble and individual_predictions:
+                results_df['individual_predictions'] = individual_predictions
             
             prob_up = []
             signals = []
@@ -285,6 +349,7 @@ class StockPredictor:
                     current_price = actual_prices[i]
                     pred_price = predictions[i]
                     uncertainty = uncertainties[i]
+                    consensus = consensus_scores[i] if i < len(consensus_scores) else 1.0
                     
                     if current_price == 0 or abs(current_price) < 0.01:
                         prob_up.append(0.5)
@@ -302,15 +367,23 @@ class StockPredictor:
                     else:
                         confidence_factor = 0.6
                     
-                    adjusted_change = price_change_pct * confidence_factor
+                    # Factor in consensus for ensemble models
+                    # High consensus (all models agree) boosts confidence
+                    consensus_factor = 0.5 + (consensus * 0.5)  # Range: 0.5 to 1.0
+                    combined_factor = confidence_factor * consensus_factor
+                    
+                    adjusted_change = price_change_pct * combined_factor
                     scaling_factor = 50
                     prob = 1 / (1 + np.exp(-adjusted_change * scaling_factor))
                     prob = max(0.05, min(0.95, prob))
                     
                     prob_up.append(prob)
                     
-                    if prob > 0.6 and relative_uncertainty < 0.05:
+                    # Enhanced signal logic with consensus consideration
+                    if prob > 0.6 and relative_uncertainty < 0.05 and consensus >= 0.75:
                         signals.append('BUY')
+                    elif prob < 0.4 and relative_uncertainty < 0.05 and consensus >= 0.75:
+                        signals.append('SELL')
                     else:
                         signals.append('HOLD')
                 else:
