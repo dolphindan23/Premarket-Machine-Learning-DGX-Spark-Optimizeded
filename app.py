@@ -7614,6 +7614,83 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                                     break
                                         
                                         zf.writestr(f"{ticker}/report.json", json.dumps(report_data, indent=2, default=str))
+                                        
+                                        # Generate chart_data.json for backtest visualization
+                                        lstm_analysis = report_data.get("analyses", {}).get("lstm_prediction", {})
+                                        if lstm_analysis:
+                                            chart_data = {"ticker": ticker}
+                                            
+                                            # Extract backtest data (local training only)
+                                            backtest_raw = lstm_analysis.get("backtest", {})
+                                            if backtest_raw and isinstance(backtest_raw, dict):
+                                                predictions = backtest_raw.get("predictions", [])
+                                                actuals = backtest_raw.get("actuals", [])
+                                                dates = backtest_raw.get("dates", [])
+                                                backtest_arr = []
+                                                for i in range(min(len(predictions), len(actuals))):
+                                                    entry = {
+                                                        "predicted": round(float(predictions[i]), 2) if predictions[i] else 0,
+                                                        "actual": round(float(actuals[i]), 2) if actuals[i] else 0
+                                                    }
+                                                    if dates and i < len(dates):
+                                                        entry["date"] = dates[i]
+                                                    backtest_arr.append(entry)
+                                                if backtest_arr:
+                                                    chart_data["backtest"] = backtest_arr
+                                            
+                                            # Extract metrics (check both local and remote training formats)
+                                            metrics_raw = lstm_analysis.get("metrics", {})
+                                            if not metrics_raw:
+                                                # Remote training stores metrics under remote_metrics
+                                                metrics_raw = lstm_analysis.get("remote_metrics", {})
+                                            if metrics_raw and isinstance(metrics_raw, dict):
+                                                mae_val = metrics_raw.get("mae", 0) or 0
+                                                mse_val = metrics_raw.get("mse", 0) or 0
+                                                rmse_val = metrics_raw.get("rmse") or (float(mse_val ** 0.5) if mse_val else 0)
+                                                chart_data["metrics"] = {
+                                                    "mae": round(float(mae_val), 4),
+                                                    "mse": round(float(mse_val), 6),
+                                                    "rmse": round(float(rmse_val), 4)
+                                                }
+                                            
+                                            # Extract price history and calculate Bollinger bands
+                                            price_history = lstm_analysis.get("price_history", [])
+                                            if price_history and len(price_history) >= 20:
+                                                try:
+                                                    import numpy as np
+                                                    closes = [c.get('c', c.get('close', 0)) for c in price_history]
+                                                    closes = np.array(closes, dtype=float)
+                                                    
+                                                    window = 20
+                                                    sma = np.convolve(closes, np.ones(window)/window, mode='valid')
+                                                    rolling_std = []
+                                                    for i in range(len(sma)):
+                                                        window_data = closes[i:i+window]
+                                                        rolling_std.append(np.std(window_data))
+                                                    rolling_std = np.array(rolling_std)
+                                                    
+                                                    upper = sma + 2 * rolling_std
+                                                    lower = sma - 2 * rolling_std
+                                                    
+                                                    bollinger_arr = []
+                                                    for i in range(len(sma)):
+                                                        idx = window - 1 + i
+                                                        if idx < len(price_history):
+                                                            t = price_history[idx].get('t', '')
+                                                            bollinger_arr.append({
+                                                                "date": t,
+                                                                "upper": round(float(upper[i]), 2),
+                                                                "middle": round(float(sma[i]), 2),
+                                                                "lower": round(float(lower[i]), 2)
+                                                            })
+                                                    if bollinger_arr:
+                                                        chart_data["bollinger"] = bollinger_arr
+                                                except Exception:
+                                                    pass
+                                            
+                                            # Only write if we have meaningful data
+                                            if chart_data.get("backtest") or chart_data.get("metrics"):
+                                                zf.writestr(f"{ticker}/chart_data.json", json.dumps(chart_data, indent=2, default=str))
                                     
                                     progress_bar.empty()
                                 
