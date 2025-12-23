@@ -3539,7 +3539,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                             st.markdown("---")
                             st.markdown("### 📊 Detailed Metrics")
                             
-                            metrics = predictor.calculate_metrics(predictions)
+                            metrics = predictor.calculate_metrics(predictions, actual_data=df_filtered)
                             
                             alpha = st.session_state.alpha_data
                             symbol = alpha.get('symbol', '') or st.session_state.get('ticker_symbol', 'Unknown')
