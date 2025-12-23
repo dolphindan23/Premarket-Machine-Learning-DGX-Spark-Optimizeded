@@ -643,9 +643,29 @@ class StockPredictor:
         
         return fig
     
-    def calculate_metrics(self, predictions_df):
-        actual = predictions_df['close'].values
+    def calculate_metrics(self, predictions_df, actual_data=None):
+        # Get actual prices - prefer from actual_data if provided (needed for remote predictions)
+        if actual_data is not None and 'close' in actual_data.columns:
+            # Align lengths - take last N values from actual_data to match predictions
+            actual = actual_data['close'].values[-len(predictions_df):]
+        elif 'close' in predictions_df.columns:
+            actual = predictions_df['close'].values
+        else:
+            # No actual data available - return None for accuracy metrics
+            return {
+                'MSE': None,
+                'RMSE': None,
+                'MAE': None,
+                'MAPE': None,
+                'confidence': None
+            }
+        
         predicted = predictions_df['predicted_price'].values
+        
+        # Ensure same length
+        min_len = min(len(actual), len(predicted))
+        actual = actual[-min_len:]
+        predicted = predicted[-min_len:]
         
         valid_mask = (actual > 0) & ~np.isnan(actual) & ~np.isnan(predicted)
         
@@ -663,17 +683,15 @@ class StockPredictor:
             mae = None
             mape = None
         
-        if 'uncertainty' in predictions_df.columns and 'close' in predictions_df.columns:
-            valid_mask_conf = (predictions_df['close'] > 0) & ~np.isnan(predictions_df['close']) & ~np.isnan(predictions_df['uncertainty'])
-            valid_data = predictions_df[valid_mask_conf].copy()
-            
-            if len(valid_data) > 0:
-                avg_uncertainty = valid_data['uncertainty'].mean()
-                avg_price = valid_data['close'].mean()
+        # Calculate confidence from uncertainty
+        if 'uncertainty' in predictions_df.columns:
+            valid_uncertainty = predictions_df['uncertainty'].dropna()
+            if len(valid_uncertainty) > 0 and len(actual) > 0:
+                avg_uncertainty = valid_uncertainty.mean()
+                avg_price = np.mean(actual[actual > 0]) if np.any(actual > 0) else None
                 
-                if avg_price > 0 and avg_uncertainty > 0 and not np.isnan(avg_uncertainty) and not np.isnan(avg_price):
+                if avg_price and avg_price > 0 and avg_uncertainty > 0 and not np.isnan(avg_uncertainty):
                     relative_uncertainty = (avg_uncertainty / avg_price) * 100
-                    
                     confidence = max(0, min(100, 100 - (relative_uncertainty * 2)))
                 else:
                     confidence = None
