@@ -146,6 +146,8 @@ class TrainRequest(BaseModel):
     hidden_units: int = 50
     dropout: float = 0.2
     gpu_index: int = 0
+    n_estimators: int = 100
+    forecast_days: int = 5
 
 
 class TrainResponse(BaseModel):
@@ -156,35 +158,116 @@ class TrainResponse(BaseModel):
     training_history: Dict[str, List[float]]
     metrics: Dict[str, float]
     training_time_seconds: float
+    model_bytes: Optional[str] = None
+    ensemble_weights: Optional[Dict[str, float]] = None
+    sub_model_bytes: Optional[Dict[str, str]] = None
+
+
+def _build_keras_model(model_type: str, sequence_length: int, hidden_units: int, dropout: float):
+    """Build a Keras neural network model."""
+    os.environ['TF_CPP_MIN_LOG_LEVEL'] = '2'
+    import tensorflow as tf
+    from tensorflow.keras.models import Sequential
+    from tensorflow.keras.layers import LSTM, GRU, Dense, Dropout, Bidirectional
+    
+    model = Sequential()
+    
+    if model_type == "LSTM":
+        model.add(LSTM(hidden_units, return_sequences=True, input_shape=(sequence_length, 1)))
+        model.add(Dropout(dropout))
+        model.add(LSTM(hidden_units, return_sequences=False))
+        model.add(Dropout(dropout))
+    elif model_type == "GRU":
+        model.add(GRU(hidden_units, return_sequences=True, input_shape=(sequence_length, 1)))
+        model.add(Dropout(dropout))
+        model.add(GRU(hidden_units, return_sequences=False))
+        model.add(Dropout(dropout))
+    elif model_type == "BiLSTM":
+        model.add(Bidirectional(LSTM(hidden_units, return_sequences=True), input_shape=(sequence_length, 1)))
+        model.add(Dropout(dropout))
+        model.add(Bidirectional(LSTM(hidden_units, return_sequences=False)))
+        model.add(Dropout(dropout))
+    else:
+        model.add(LSTM(hidden_units, return_sequences=True, input_shape=(sequence_length, 1)))
+        model.add(Dropout(dropout))
+        model.add(LSTM(hidden_units, return_sequences=False))
+        model.add(Dropout(dropout))
+    
+    model.add(Dense(25, activation='relu'))
+    model.add(Dense(1))
+    model.compile(optimizer='adam', loss='mse', metrics=['mae'])
+    
+    return model
+
+
+def _serialize_model(model) -> str:
+    """Serialize a sklearn/xgboost model to base64 string."""
+    import pickle
+    buffer = BytesIO()
+    pickle.dump(model, buffer)
+    return base64.b64encode(buffer.getvalue()).decode('utf-8')
+
+
+def _train_xgboost(X_train_2d, y_train, X_val_2d, y_val, n_estimators: int):
+    """Train XGBoost model."""
+    import xgboost as xgb
+    
+    model = xgb.XGBRegressor(
+        n_estimators=n_estimators,
+        learning_rate=0.1,
+        max_depth=6,
+        random_state=42,
+        tree_method='hist',
+        n_jobs=-1
+    )
+    model.fit(X_train_2d, y_train, eval_set=[(X_val_2d, y_val)], verbose=False)
+    
+    val_preds = model.predict(X_val_2d)
+    mse = float(np.mean((val_preds - y_val) ** 2))
+    mae = float(np.mean(np.abs(val_preds - y_val)))
+    
+    return model, {'mse': mse, 'mae': mae}
+
+
+def _train_random_forest(X_train_2d, y_train, X_val_2d, y_val, n_estimators: int):
+    """Train Random Forest model."""
+    from sklearn.ensemble import RandomForestRegressor
+    
+    model = RandomForestRegressor(
+        n_estimators=n_estimators,
+        max_depth=10,
+        random_state=42,
+        n_jobs=-1
+    )
+    model.fit(X_train_2d, y_train)
+    
+    val_preds = model.predict(X_val_2d)
+    mse = float(np.mean((val_preds - y_val) ** 2))
+    mae = float(np.mean(np.abs(val_preds - y_val)))
+    
+    return model, {'mse': mse, 'mae': mae}
 
 
 @app.post("/train", response_model=TrainResponse, dependencies=[Depends(verify_token)])
 async def train_model(request: TrainRequest):
-    """Train LSTM/GRU model on GPU."""
+    """Train LSTM/GRU/XGBoost/RandomForest/Ensemble model."""
     import time
     start_time = time.time()
     
     try:
         import pandas as pd
         from sklearn.preprocessing import MinMaxScaler
-        
-        os.environ['TF_CPP_MIN_LOG_LEVEL'] = '2'
-        import tensorflow as tf
-        from tensorflow.keras.models import Sequential
-        from tensorflow.keras.layers import LSTM, GRU, Dense, Dropout, Bidirectional
         from tensorflow.keras.callbacks import EarlyStopping
+        import tensorflow as tf
         
         gpus = tf.config.list_physical_devices('GPU')
         if gpus:
             for gpu in gpus:
                 tf.config.experimental.set_memory_growth(gpu, True)
-            
             gpu_index = min(request.gpu_index, len(gpus) - 1)
             if gpu_index >= 0 and gpu_index < len(gpus):
                 tf.config.set_visible_devices(gpus[gpu_index], 'GPU')
                 logger.info(f"Training on GPU {gpu_index}: {gpus[gpu_index].name}")
-            else:
-                logger.info(f"Training on {len(gpus)} GPU(s)")
         
         df = pd.DataFrame(request.data)
         
@@ -202,91 +285,168 @@ async def train_model(request: TrainRequest):
             y.append(scaled_data[i, 0])
         
         X, y = np.array(X), np.array(y)
-        X = X.reshape((X.shape[0], X.shape[1], 1))
         
         split_idx = int(len(X) * 0.8)
-        X_train, X_val = X[:split_idx], X[split_idx:]
+        X_train_2d, X_val_2d = X[:split_idx], X[split_idx:]
         y_train, y_val = y[:split_idx], y[split_idx:]
         
-        model = Sequential()
-        
-        if request.model_type == "LSTM":
-            model.add(LSTM(request.hidden_units, return_sequences=True, input_shape=(request.sequence_length, 1)))
-            model.add(Dropout(request.dropout))
-            model.add(LSTM(request.hidden_units, return_sequences=False))
-            model.add(Dropout(request.dropout))
-        elif request.model_type == "GRU":
-            model.add(GRU(request.hidden_units, return_sequences=True, input_shape=(request.sequence_length, 1)))
-            model.add(Dropout(request.dropout))
-            model.add(GRU(request.hidden_units, return_sequences=False))
-            model.add(Dropout(request.dropout))
-        elif request.model_type == "BiLSTM":
-            model.add(Bidirectional(LSTM(request.hidden_units, return_sequences=True), input_shape=(request.sequence_length, 1)))
-            model.add(Dropout(request.dropout))
-            model.add(Bidirectional(LSTM(request.hidden_units, return_sequences=False)))
-            model.add(Dropout(request.dropout))
-        else:
-            model.add(LSTM(request.hidden_units, return_sequences=True, input_shape=(request.sequence_length, 1)))
-            model.add(Dropout(request.dropout))
-            model.add(LSTM(request.hidden_units, return_sequences=False))
-            model.add(Dropout(request.dropout))
-        
-        model.add(Dense(25, activation='relu'))
-        model.add(Dense(1))
-        
-        model.compile(optimizer='adam', loss='mse', metrics=['mae'])
-        
-        early_stop = EarlyStopping(monitor='val_loss', patience=10, restore_best_weights=True)
-        
-        history = model.fit(
-            X_train, y_train,
-            epochs=request.epochs,
-            batch_size=request.batch_size,
-            validation_data=(X_val, y_val),
-            callbacks=[early_stop],
-            verbose=1
-        )
-        
-        model_config_json = model.to_json()
-        
-        weights_list = []
-        for w in model.get_weights():
-            weights_list.append(w.tolist())
+        X_train_3d = X_train_2d.reshape((X_train_2d.shape[0], X_train_2d.shape[1], 1))
+        X_val_3d = X_val_2d.reshape((X_val_2d.shape[0], X_val_2d.shape[1], 1))
         
         scaler_params = {
             "data_min": scaler.data_min_.tolist(),
             "data_max": scaler.data_max_.tolist(),
             "scale": scaler.scale_.tolist(),
-            "min": scaler.min_.tolist()
+            "min": scaler.min_.tolist(),
+            "sequence_length": request.sequence_length
         }
         
-        val_predictions = model.predict(X_val)
-        mse = float(np.mean((val_predictions.flatten() - y_val) ** 2))
-        mae = float(np.mean(np.abs(val_predictions.flatten() - y_val)))
+        if request.model_type == "xgboost":
+            logger.info(f"Training XGBoost model with {request.n_estimators} estimators")
+            model, metrics = _train_xgboost(X_train_2d, y_train, X_val_2d, y_val, request.n_estimators)
+            model_bytes = _serialize_model(model)
+            training_time = time.time() - start_time
+            
+            return TrainResponse(
+                success=True,
+                model_config_json="xgboost",
+                scaler_params=scaler_params,
+                model_weights=[],
+                training_history={"loss": [], "val_loss": []},
+                metrics={"mse": metrics['mse'], "mae": metrics['mae'], "n_estimators": request.n_estimators},
+                training_time_seconds=round(training_time, 2),
+                model_bytes=model_bytes
+            )
         
-        training_time = time.time() - start_time
+        elif request.model_type == "random_forest":
+            logger.info(f"Training Random Forest model with {request.n_estimators} estimators")
+            model, metrics = _train_random_forest(X_train_2d, y_train, X_val_2d, y_val, request.n_estimators)
+            model_bytes = _serialize_model(model)
+            training_time = time.time() - start_time
+            
+            return TrainResponse(
+                success=True,
+                model_config_json="random_forest",
+                scaler_params=scaler_params,
+                model_weights=[],
+                training_history={"loss": [], "val_loss": []},
+                metrics={"mse": metrics['mse'], "mae": metrics['mae'], "n_estimators": request.n_estimators},
+                training_time_seconds=round(training_time, 2),
+                model_bytes=model_bytes
+            )
         
-        return TrainResponse(
-            success=True,
-            model_config_json=model_config_json,
-            scaler_params=scaler_params,
-            model_weights=weights_list,
-            training_history={
-                "loss": [float(x) for x in history.history['loss']],
-                "val_loss": [float(x) for x in history.history['val_loss']],
-                "mae": [float(x) for x in history.history.get('mae', [])],
-                "val_mae": [float(x) for x in history.history.get('val_mae', [])]
-            },
-            metrics={
-                "mse": mse,
-                "mae": mae,
-                "epochs_trained": len(history.history['loss'])
-            },
-            training_time_seconds=round(training_time, 2)
-        )
+        elif request.model_type == "ensemble":
+            logger.info("Training ensemble model (LSTM + GRU + XGBoost + Random Forest)")
+            early_stop = EarlyStopping(monitor='val_loss', patience=10, restore_best_weights=True)
+            
+            sub_models = {}
+            sub_model_bytes = {}
+            sub_metrics = {}
+            
+            lstm_model = _build_keras_model("LSTM", request.sequence_length, request.hidden_units, request.dropout)
+            lstm_model.fit(X_train_3d, y_train, epochs=request.epochs, batch_size=request.batch_size,
+                          validation_data=(X_val_3d, y_val), callbacks=[early_stop], verbose=1)
+            lstm_preds = lstm_model.predict(X_val_3d, verbose=0).flatten()
+            sub_metrics['lstm'] = {'mse': float(np.mean((lstm_preds - y_val) ** 2))}
+            sub_models['lstm'] = {'config': lstm_model.to_json(), 'weights': [w.tolist() for w in lstm_model.get_weights()]}
+            logger.info("Ensemble: LSTM trained")
+            
+            gru_model = _build_keras_model("GRU", request.sequence_length, request.hidden_units, request.dropout)
+            gru_model.fit(X_train_3d, y_train, epochs=request.epochs, batch_size=request.batch_size,
+                         validation_data=(X_val_3d, y_val), callbacks=[early_stop], verbose=1)
+            gru_preds = gru_model.predict(X_val_3d, verbose=0).flatten()
+            sub_metrics['gru'] = {'mse': float(np.mean((gru_preds - y_val) ** 2))}
+            sub_models['gru'] = {'config': gru_model.to_json(), 'weights': [w.tolist() for w in gru_model.get_weights()]}
+            logger.info("Ensemble: GRU trained")
+            
+            xgb_model, xgb_metrics = _train_xgboost(X_train_2d, y_train, X_val_2d, y_val, request.n_estimators)
+            xgb_preds = xgb_model.predict(X_val_2d)
+            sub_metrics['xgboost'] = xgb_metrics
+            sub_model_bytes['xgboost'] = _serialize_model(xgb_model)
+            logger.info("Ensemble: XGBoost trained")
+            
+            rf_model, rf_metrics = _train_random_forest(X_train_2d, y_train, X_val_2d, y_val, request.n_estimators)
+            rf_preds = rf_model.predict(X_val_2d)
+            sub_metrics['random_forest'] = rf_metrics
+            sub_model_bytes['random_forest'] = _serialize_model(rf_model)
+            logger.info("Ensemble: Random Forest trained")
+            
+            all_mse = [sub_metrics[k]['mse'] for k in ['lstm', 'gru', 'xgboost', 'random_forest']]
+            inv_mse = [1.0 / (m + 1e-10) for m in all_mse]
+            total_inv = sum(inv_mse)
+            weights = {k: inv_mse[i] / total_inv for i, k in enumerate(['lstm', 'gru', 'xgboost', 'random_forest'])}
+            logger.info(f"Ensemble weights: {weights}")
+            
+            ensemble_preds = (
+                weights['lstm'] * lstm_preds +
+                weights['gru'] * gru_preds +
+                weights['xgboost'] * xgb_preds +
+                weights['random_forest'] * rf_preds
+            )
+            mse = float(np.mean((ensemble_preds - y_val) ** 2))
+            mae = float(np.mean(np.abs(ensemble_preds - y_val)))
+            
+            training_time = time.time() - start_time
+            
+            return TrainResponse(
+                success=True,
+                model_config_json="ensemble",
+                scaler_params=scaler_params,
+                model_weights=[],
+                training_history={"loss": [], "val_loss": []},
+                metrics={"mse": mse, "mae": mae, "epochs_trained": request.epochs},
+                training_time_seconds=round(training_time, 2),
+                ensemble_weights=weights,
+                sub_model_bytes=sub_model_bytes,
+                model_bytes=base64.b64encode(str(sub_models).encode()).decode('utf-8')
+            )
+        
+        else:
+            logger.info(f"Training {request.model_type} neural network model")
+            model = _build_keras_model(request.model_type, request.sequence_length, request.hidden_units, request.dropout)
+            early_stop = EarlyStopping(monitor='val_loss', patience=10, restore_best_weights=True)
+            
+            history = model.fit(
+                X_train_3d, y_train,
+                epochs=request.epochs,
+                batch_size=request.batch_size,
+                validation_data=(X_val_3d, y_val),
+                callbacks=[early_stop],
+                verbose=1
+            )
+            
+            model_config_json = model.to_json()
+            weights_list = [w.tolist() for w in model.get_weights()]
+            
+            val_predictions = model.predict(X_val_3d)
+            mse = float(np.mean((val_predictions.flatten() - y_val) ** 2))
+            mae = float(np.mean(np.abs(val_predictions.flatten() - y_val)))
+            
+            training_time = time.time() - start_time
+            
+            return TrainResponse(
+                success=True,
+                model_config_json=model_config_json,
+                scaler_params=scaler_params,
+                model_weights=weights_list,
+                training_history={
+                    "loss": [float(x) for x in history.history['loss']],
+                    "val_loss": [float(x) for x in history.history['val_loss']],
+                    "mae": [float(x) for x in history.history.get('mae', [])],
+                    "val_mae": [float(x) for x in history.history.get('val_mae', [])]
+                },
+                metrics={
+                    "mse": mse,
+                    "mae": mae,
+                    "epochs_trained": len(history.history['loss'])
+                },
+                training_time_seconds=round(training_time, 2)
+            )
         
     except Exception as e:
         logger.error(f"Training error: {e}")
+        import traceback
+        traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -295,6 +455,9 @@ class PredictRequest(BaseModel):
     model_config_json: str
     scaler_params: Dict[str, Any]
     model_weights: Optional[List[Any]] = None
+    model_bytes: Optional[str] = None
+    ensemble_weights: Optional[Dict[str, float]] = None
+    sub_model_bytes: Optional[Dict[str, str]] = None
     days_ahead: int = 30
     monte_carlo_runs: int = 100
     gpu_index: int = 0
@@ -308,35 +471,55 @@ class PredictResponse(BaseModel):
     last_known_price: float
 
 
+def _deserialize_model(model_bytes: str):
+    """Deserialize a sklearn/xgboost model from base64 string."""
+    import pickle
+    buffer = BytesIO(base64.b64decode(model_bytes))
+    return pickle.load(buffer)
+
+
+def _predict_tree_model(model, scaled_data, sequence_length: int, days_ahead: int):
+    """Generate predictions using tree-based model."""
+    last_sequence = scaled_data[-sequence_length:].flatten()
+    predictions = []
+    
+    for _ in range(days_ahead):
+        pred = model.predict(last_sequence.reshape(1, -1))[0]
+        predictions.append(pred)
+        last_sequence = np.append(last_sequence[1:], pred)
+    
+    return predictions
+
+
+def _predict_keras_model(model, scaled_data, sequence_length: int, days_ahead: int, monte_carlo_runs: int = 50):
+    """Generate predictions using Keras model with Monte Carlo dropout."""
+    last_sequence = scaled_data[-sequence_length:].reshape(1, sequence_length, 1)
+    all_predictions = []
+    
+    for _ in range(monte_carlo_runs):
+        current_sequence = last_sequence.copy()
+        run_predictions = []
+        
+        for _ in range(days_ahead):
+            pred = model.predict(current_sequence, verbose=0)[0, 0]
+            noise = np.random.normal(0, 0.01)
+            pred_with_noise = pred + noise
+            run_predictions.append(pred_with_noise)
+            
+            current_sequence = np.roll(current_sequence, -1, axis=1)
+            current_sequence[0, -1, 0] = pred_with_noise
+        
+        all_predictions.append(run_predictions)
+    
+    return np.mean(all_predictions, axis=0), np.std(all_predictions, axis=0)
+
+
 @app.post("/predict", response_model=PredictResponse, dependencies=[Depends(verify_token)])
 async def predict(request: PredictRequest):
-    """Generate predictions using trained model."""
+    """Generate predictions using trained model (neural network, tree, or ensemble)."""
     try:
         import pandas as pd
         from sklearn.preprocessing import MinMaxScaler
-        
-        os.environ['TF_CPP_MIN_LOG_LEVEL'] = '2'
-        import tensorflow as tf
-        from tensorflow.keras.models import model_from_json
-        
-        gpus = tf.config.list_physical_devices('GPU')
-        if gpus:
-            for gpu in gpus:
-                tf.config.experimental.set_memory_growth(gpu, True)
-            
-            gpu_index = min(request.gpu_index, len(gpus) - 1)
-            if gpu_index >= 0 and gpu_index < len(gpus):
-                tf.config.set_visible_devices(gpus[gpu_index], 'GPU')
-                logger.info(f"Predicting on GPU {gpu_index}")
-        
-        model = model_from_json(request.model_config_json)
-        
-        weights_list = request.model_weights or request.scaler_params.get("weights", [])
-        if weights_list:
-            weights = [np.array(w) for w in weights_list]
-            model.set_weights(weights)
-        
-        model.compile(optimizer='adam', loss='mse')
         
         scaler = MinMaxScaler(feature_range=(0, 1))
         scaler.data_min_ = np.array(request.scaler_params["data_min"])
@@ -348,29 +531,80 @@ async def predict(request: PredictRequest):
         close_prices = df['Close'].values.reshape(-1, 1)
         scaled_data = scaler.transform(close_prices)
         
-        sequence_length = model.input_shape[1]
-        last_sequence = scaled_data[-sequence_length:].reshape(1, sequence_length, 1)
+        sequence_length = request.scaler_params.get("sequence_length", 60)
         
-        all_predictions = []
+        if request.model_config_json in ["xgboost", "random_forest"]:
+            logger.info(f"Predicting with {request.model_config_json} model")
+            model = _deserialize_model(request.model_bytes)
+            predictions = _predict_tree_model(model, scaled_data, sequence_length, request.days_ahead)
+            mean_predictions = np.array(predictions)
+            std_predictions = np.zeros_like(mean_predictions)
         
-        for _ in range(request.monte_carlo_runs):
-            current_sequence = last_sequence.copy()
-            run_predictions = []
+        elif request.model_config_json == "ensemble":
+            logger.info("Predicting with ensemble model")
+            os.environ['TF_CPP_MIN_LOG_LEVEL'] = '2'
+            import tensorflow as tf
+            from tensorflow.keras.models import model_from_json
             
-            for _ in range(request.days_ahead):
-                pred = model.predict(current_sequence, verbose=0)[0, 0]
-                noise = np.random.normal(0, 0.01)
-                pred_with_noise = pred + noise
-                run_predictions.append(pred_with_noise)
+            gpus = tf.config.list_physical_devices('GPU')
+            if gpus:
+                for gpu in gpus:
+                    tf.config.experimental.set_memory_growth(gpu, True)
+            
+            sub_models_str = base64.b64decode(request.model_bytes).decode('utf-8')
+            sub_models = eval(sub_models_str)
+            
+            weights = request.ensemble_weights or {'lstm': 0.25, 'gru': 0.25, 'xgboost': 0.25, 'random_forest': 0.25}
+            
+            all_preds = {}
+            
+            for name in ['lstm', 'gru']:
+                if name in sub_models:
+                    keras_model = model_from_json(sub_models[name]['config'])
+                    keras_model.set_weights([np.array(w) for w in sub_models[name]['weights']])
+                    keras_model.compile(optimizer='adam', loss='mse')
+                    mean_preds, _ = _predict_keras_model(keras_model, scaled_data, sequence_length, request.days_ahead, 20)
+                    all_preds[name] = mean_preds
+            
+            for name in ['xgboost', 'random_forest']:
+                if name in request.sub_model_bytes:
+                    tree_model = _deserialize_model(request.sub_model_bytes[name])
+                    all_preds[name] = np.array(_predict_tree_model(tree_model, scaled_data, sequence_length, request.days_ahead))
+            
+            weighted_sum = np.zeros(request.days_ahead)
+            for name, preds in all_preds.items():
+                weighted_sum += weights.get(name, 0.25) * preds
+            
+            mean_predictions = weighted_sum
+            std_predictions = np.zeros_like(mean_predictions)
+        
+        else:
+            logger.info("Predicting with neural network model")
+            os.environ['TF_CPP_MIN_LOG_LEVEL'] = '2'
+            import tensorflow as tf
+            from tensorflow.keras.models import model_from_json
+            
+            gpus = tf.config.list_physical_devices('GPU')
+            if gpus:
+                for gpu in gpus:
+                    tf.config.experimental.set_memory_growth(gpu, True)
                 
-                current_sequence = np.roll(current_sequence, -1, axis=1)
-                current_sequence[0, -1, 0] = pred_with_noise
+                gpu_index = min(request.gpu_index, len(gpus) - 1)
+                if gpu_index >= 0 and gpu_index < len(gpus):
+                    tf.config.set_visible_devices(gpus[gpu_index], 'GPU')
+                    logger.info(f"Predicting on GPU {gpu_index}")
             
-            all_predictions.append(run_predictions)
-        
-        all_predictions = np.array(all_predictions)
-        mean_predictions = np.mean(all_predictions, axis=0)
-        std_predictions = np.std(all_predictions, axis=0)
+            model = model_from_json(request.model_config_json)
+            
+            weights_list = request.model_weights or request.scaler_params.get("weights", [])
+            if weights_list:
+                model.set_weights([np.array(w) for w in weights_list])
+            
+            model.compile(optimizer='adam', loss='mse')
+            
+            mean_predictions, std_predictions = _predict_keras_model(
+                model, scaled_data, sequence_length, request.days_ahead, request.monte_carlo_runs
+            )
         
         mean_predictions_unscaled = scaler.inverse_transform(mean_predictions.reshape(-1, 1)).flatten()
         
@@ -399,6 +633,8 @@ async def predict(request: PredictRequest):
         
     except Exception as e:
         logger.error(f"Prediction error: {e}")
+        import traceback
+        traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
 
 
