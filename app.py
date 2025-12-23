@@ -3056,7 +3056,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                                 with nn_animation_placeholder.container():
                                     components.html(training_html, height=600, scrolling=False)
                                 
-                                from utils.remote_compute import RemoteComputeClient
+                                from utils.remote_compute_client import RemoteComputeClient
                                 remote_client = RemoteComputeClient()
                                 
                                 ticker = st.session_state.get('ticker', 'UNKNOWN')
