@@ -3039,68 +3039,99 @@ elif st.session_state.active_tab == "🎯 Predictions":
                     status_text = st.empty()
                     nn_animation_placeholder = st.empty()
                     
-                    with st.spinner("Training model locally... This may take a few minutes."):
-                        status_text.text("🔧 Training model on local CPU/GPU...")
-                        trainer = get_cached_trainer()
-                        
-                        architecture = nn_viz.get_architecture_from_config(config)
-                        training_html = nn_viz.create_animated_training_html(architecture)
-                        
-                        import time as time_module
-                        training_start_time = time_module.time()
-                        
-                        try:
-                            with nn_animation_placeholder.container():
-                                components.html(training_html, height=600, scrolling=False)
+                    training_backend = orchestrator.get_backend_for_task(TaskType.TRAINING)
+                    use_remote = training_backend == ComputeBackend.GPU_SERVER
+                    
+                    import time as time_module
+                    training_start_time = time_module.time()
+                    
+                    if use_remote:
+                        with st.spinner("Training model on remote GPU server..."):
+                            status_text.text("🌐 Sending training job to remote GPU server...")
                             
-                            result = trainer.train_model(df, config, progress_bar, status_text)
-                        finally:
-                            nn_animation_placeholder.empty()
-                        
-                        training_end_time = time_module.time()
-                        training_elapsed = training_end_time - training_start_time
-                        
-                        if result.get('success', False):
-                            st.session_state.trained_model = result['model']
-                            st.session_state.training_history = result['history']
-                            st.session_state.model_config = config
-                            st.session_state.scaler = trainer.scaler
-                            st.session_state.training_backend = 'local'
+                            architecture = nn_viz.get_architecture_from_config(config)
+                            training_html = nn_viz.create_animated_training_html(architecture)
                             
-                            st.success("✓ Model trained successfully!")
-                            
-                            if training_elapsed < 60:
-                                training_time_str = f"{training_elapsed:.1f} seconds"
-                            elif training_elapsed < 3600:
-                                training_time_str = f"{training_elapsed/60:.1f} minutes"
-                            else:
-                                hours = int(training_elapsed // 3600)
-                                mins = int((training_elapsed % 3600) // 60)
-                                training_time_str = f"{hours}h {mins}m"
-                            
-                            st.info(f"⏱️ Training time: {training_time_str}")
-                            
-                            # Display ensemble-specific info if this was an ensemble model
-                            if result.get('model_type') == 'ensemble' and result.get('weights'):
-                                st.markdown("### 🎯 Ensemble Model Breakdown")
-                                weights = result.get('weights', {})
-                                maes = result.get('maes', {})
+                            try:
+                                with nn_animation_placeholder.container():
+                                    components.html(training_html, height=600, scrolling=False)
                                 
-                                # Display individual model performance
-                                ens_cols = st.columns(len(weights))
-                                for idx, (model_name, weight) in enumerate(weights.items()):
-                                    with ens_cols[idx]:
-                                        mae_val = maes.get(model_name, 0)
-                                        weight_pct = weight * 100
-                                        st.metric(
-                                            model_name.upper(),
-                                            f"{weight_pct:.1f}%",
-                                            f"MAE: {mae_val:.4f}",
-                                            help=f"Weight in ensemble: {weight_pct:.1f}% (based on inverse MAE)"
-                                        )
+                                from utils.remote_compute import RemoteComputeClient
+                                remote_client = RemoteComputeClient()
                                 
-                                st.info("💡 **Consensus Mode**: Models with lower error get higher voting weight. When all 4 models agree on direction, confidence is highest.")
+                                ticker = st.session_state.get('ticker', 'UNKNOWN')
+                                result = remote_client.train_model(ticker=ticker, config=config, data=df)
+                                
+                                if result.get('success'):
+                                    st.session_state.trained_model = result.get('model')
+                                    st.session_state.training_history = result.get('history', {'loss': [], 'val_loss': []})
+                                    st.session_state.model_config = config
+                                    st.session_state.training_backend = 'remote'
+                            finally:
+                                nn_animation_placeholder.empty()
+                    else:
+                        with st.spinner("Training model locally... This may take a few minutes."):
+                            backend_name = "DGX Spark" if training_backend == ComputeBackend.DGX_LOCAL else "Thor Jetson" if training_backend == ComputeBackend.THOR_JETSON else "Local"
+                            status_text.text(f"🔧 Training model on {backend_name}...")
+                            trainer = get_cached_trainer()
                             
+                            architecture = nn_viz.get_architecture_from_config(config)
+                            training_html = nn_viz.create_animated_training_html(architecture)
+                            
+                            try:
+                                with nn_animation_placeholder.container():
+                                    components.html(training_html, height=600, scrolling=False)
+                                
+                                result = trainer.train_model(df, config, progress_bar, status_text)
+                            finally:
+                                nn_animation_placeholder.empty()
+                            
+                            if result.get('success', False):
+                                st.session_state.trained_model = result['model']
+                                st.session_state.training_history = result['history']
+                                st.session_state.model_config = config
+                                st.session_state.scaler = trainer.scaler
+                                st.session_state.training_backend = 'local'
+                    
+                    training_end_time = time_module.time()
+                    training_elapsed = training_end_time - training_start_time
+                    
+                    if result.get('success', False):
+                        st.success("✓ Model trained successfully!")
+                        
+                        if training_elapsed < 60:
+                            training_time_str = f"{training_elapsed:.1f} seconds"
+                        elif training_elapsed < 3600:
+                            training_time_str = f"{training_elapsed/60:.1f} minutes"
+                        else:
+                            hours = int(training_elapsed // 3600)
+                            mins = int((training_elapsed % 3600) // 60)
+                            training_time_str = f"{hours}h {mins}m"
+                        
+                        backend_label = "Remote GPU" if use_remote else backend_name
+                        st.info(f"⏱️ Training time: {training_time_str} on {backend_label}")
+                        
+                        if result.get('model_type') == 'ensemble' and result.get('weights'):
+                            st.markdown("### 🎯 Ensemble Model Breakdown")
+                            weights = result.get('weights', {})
+                            maes = result.get('maes', {})
+                            
+                            ens_cols = st.columns(len(weights))
+                            for idx, (model_name, weight) in enumerate(weights.items()):
+                                with ens_cols[idx]:
+                                    mae_val = maes.get(model_name, 0)
+                                    weight_pct = weight * 100
+                                    st.metric(
+                                        model_name.upper(),
+                                        f"{weight_pct:.1f}%",
+                                        f"MAE: {mae_val:.4f}",
+                                        help=f"Weight in ensemble: {weight_pct:.1f}% (based on inverse MAE)"
+                                    )
+                            
+                            st.info("💡 **Consensus Mode**: Models with lower error get higher voting weight. When all 4 models agree on direction, confidence is highest.")
+                        
+                        if not use_remote and 'history' in result:
+                            trainer = get_cached_trainer()
                             col1, col2 = st.columns(2)
                             with col1:
                                 st.subheader("Training Loss")
@@ -3127,11 +3158,11 @@ elif st.session_state.active_tab == "🎯 Predictions":
                             
                             st.info(f"✅ Model saved to registry (ID: {model_id})")
                             
-                            model_name = f"lstm_model_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
-                            trainer.save_model(result['model'], model_name, config)
-                            st.caption(f"Legacy backup: {model_name}")
-                        else:
-                            st.error(f"Training failed: {result.get('error', 'Unknown error')}")
+                            model_file_name = f"lstm_model_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+                            trainer.save_model(result['model'], model_file_name, config)
+                            st.caption(f"Legacy backup: {model_file_name}")
+                    else:
+                        st.error(f"Training failed: {result.get('error', 'Unknown error')}")
             
             if 'training_history' in st.session_state:
                 st.markdown("---")
