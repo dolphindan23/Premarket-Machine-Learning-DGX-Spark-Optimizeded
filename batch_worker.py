@@ -730,11 +730,14 @@ class BatchWorker:
         
         neural_network_models = ['lstm', 'gru', 'bidirectional_lstm']
         
-        use_remote = (resolved_backend == 'gpu_server') or (model_type in neural_network_models and self._should_use_remote_training())
+        use_remote = (resolved_backend == 'gpu_server')
+        logger.debug(f"Backend decision: resolved_backend={resolved_backend}, model_type={model_type}, use_remote={use_remote}")
         
         if use_remote and model_type in neural_network_models:
-            logger.info(f"Using remote GPU training for {symbol} ({model_type}, backend: gpu_server)")
+            logger.info(f"Using remote GPU training for {symbol} ({model_type}, backend: {resolved_backend})")
             return self._run_remote_training(symbol, df, config, batch_id=batch_id, gpu_index=gpu_index)
+        elif use_remote:
+            logger.info(f"Remote GPU requested but {model_type} not supported remotely - using local training")
         
         self._lazy_load_ml_components()
         

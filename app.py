@@ -702,6 +702,9 @@ if 'agents_subtab' not in st.session_state:
 if 'settings_subtab' not in st.session_state:
     st.session_state.settings_subtab = "🔑 API Keys"
 
+if 'backend_lock_enabled' not in st.session_state:
+    st.session_state.backend_lock_enabled = False
+
 def init_alpha_data():
     """Initialize unified Alpha Vantage data bundle for persistent cross-tab access"""
     if 'alpha_data' not in st.session_state:
@@ -6453,6 +6456,26 @@ elif st.session_state.active_tab == "⚙️ Settings":
         
         orchestrator = get_orchestrator()
         
+        lock_col1, lock_col2 = st.columns([1, 2])
+        with lock_col1:
+            backend_lock = st.toggle(
+                "🔒 Lock Backend Settings",
+                value=st.session_state.backend_lock_enabled,
+                key="backend_lock_toggle",
+                help="When ON, these global settings override all tab-specific selections"
+            )
+            if backend_lock != st.session_state.backend_lock_enabled:
+                st.session_state.backend_lock_enabled = backend_lock
+                st.rerun()
+        
+        with lock_col2:
+            if st.session_state.backend_lock_enabled:
+                st.info("🔒 **Lock ON**: Global settings below override all tabs (Predictions, Batch Lab, etc.)")
+            else:
+                st.success("🔓 **Lock OFF**: Each tab uses its own backend selection independently")
+        
+        st.markdown("---")
+        
         env_col1, env_col2 = st.columns([2, 1])
         with env_col1:
             st.markdown(f"### Detected Environment: **{orchestrator.environment.replace('_', ' ').title()}**")
@@ -6499,7 +6522,10 @@ elif st.session_state.active_tab == "⚙️ Settings":
         
         st.markdown("---")
         st.markdown("### Task Routing")
-        st.markdown("Choose which backend handles each type of task.")
+        if st.session_state.backend_lock_enabled:
+            st.markdown("Choose which backend handles each type of task. **These settings will override all tab-specific selections.**")
+        else:
+            st.markdown("Choose which backend handles each type of task. *(Lock is OFF - these are defaults only, each tab can override)*")
         
         task_names = {
             TaskType.TRAINING: ("🎯 ML Training", "LSTM, GRU, BiLSTM model training"),
@@ -6544,7 +6570,7 @@ elif st.session_state.active_tab == "⚙️ Settings":
                         label_visibility="collapsed"
                     )
                     
-                    if selected and backend_map.get(selected):
+                    if selected and backend_map.get(selected) and st.session_state.backend_lock_enabled:
                         orchestrator.set_task_override(task, backend_map[selected])
                 else:
                     st.warning("No backends available")
