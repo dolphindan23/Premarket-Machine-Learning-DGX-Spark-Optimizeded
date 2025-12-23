@@ -388,6 +388,9 @@ async def train_model(request: TrainRequest):
             
             training_time = time.time() - start_time
             
+            import json
+            sub_models_json = json.dumps(sub_models)
+            
             return TrainResponse(
                 success=True,
                 model_config_json="ensemble",
@@ -398,7 +401,7 @@ async def train_model(request: TrainRequest):
                 training_time_seconds=round(training_time, 2),
                 ensemble_weights=weights,
                 sub_model_bytes=sub_model_bytes,
-                model_bytes=base64.b64encode(str(sub_models).encode()).decode('utf-8')
+                model_bytes=base64.b64encode(sub_models_json.encode()).decode('utf-8')
             )
         
         else:
@@ -543,6 +546,7 @@ async def predict(request: PredictRequest):
         elif request.model_config_json == "ensemble":
             logger.info("Predicting with ensemble model")
             os.environ['TF_CPP_MIN_LOG_LEVEL'] = '2'
+            import json
             import tensorflow as tf
             from tensorflow.keras.models import model_from_json
             
@@ -552,7 +556,7 @@ async def predict(request: PredictRequest):
                     tf.config.experimental.set_memory_growth(gpu, True)
             
             sub_models_str = base64.b64decode(request.model_bytes).decode('utf-8')
-            sub_models = eval(sub_models_str)
+            sub_models = json.loads(sub_models_str)
             
             weights = request.ensemble_weights or {'lstm': 0.25, 'gru': 0.25, 'xgboost': 0.25, 'random_forest': 0.25}
             
@@ -566,14 +570,23 @@ async def predict(request: PredictRequest):
                     mean_preds, _ = _predict_keras_model(keras_model, scaled_data, sequence_length, request.days_ahead, 20)
                     all_preds[name] = mean_preds
             
-            for name in ['xgboost', 'random_forest']:
-                if name in request.sub_model_bytes:
-                    tree_model = _deserialize_model(request.sub_model_bytes[name])
-                    all_preds[name] = np.array(_predict_tree_model(tree_model, scaled_data, sequence_length, request.days_ahead))
+            if request.sub_model_bytes:
+                for name in ['xgboost', 'random_forest']:
+                    if name in request.sub_model_bytes:
+                        tree_model = _deserialize_model(request.sub_model_bytes[name])
+                        all_preds[name] = np.array(_predict_tree_model(tree_model, scaled_data, sequence_length, request.days_ahead))
             
             weighted_sum = np.zeros(request.days_ahead)
+            total_weight = 0.0
             for name, preds in all_preds.items():
-                weighted_sum += weights.get(name, 0.25) * preds
+                w = weights.get(name, 0.25)
+                weighted_sum += w * preds
+                total_weight += w
+            
+            if total_weight > 0:
+                mean_predictions = weighted_sum / total_weight * total_weight
+            else:
+                mean_predictions = weighted_sum
             
             mean_predictions = weighted_sum
             std_predictions = np.zeros_like(mean_predictions)
