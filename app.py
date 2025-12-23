@@ -3472,12 +3472,15 @@ elif st.session_state.active_tab == "🎯 Predictions":
                             price_min = latest['predicted_price'] - latest['uncertainty']
                             price_max = latest['predicted_price'] + latest['uncertainty']
                             
+                            # Get current close price from original data (predictions may not have 'close' column for remote/ensemble)
+                            current_close = df_filtered['close'].iloc[-1] if 'close' in df_filtered.columns else latest.get('close', latest['predicted_price'])
+                            
                             st.markdown("### 🎯 Main Price Target")
                             col1, col2 = st.columns([1, 1])
                             with col1:
                                 st.markdown('<div class="metric-card">', unsafe_allow_html=True)
                                 st.metric("Target Price", f"${latest['predicted_price']:.2f}", 
-                                         f"{((latest['predicted_price'] - latest['close']) / latest['close'] * 100):+.2f}%")
+                                         f"{((latest['predicted_price'] - current_close) / current_close * 100):+.2f}%")
                                 st.markdown('</div>', unsafe_allow_html=True)
                             
                             with col2:
