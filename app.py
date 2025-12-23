@@ -3063,7 +3063,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                                 
                                 result = remote_client.train_model(
                                     data=data_records,
-                                    target_column='close',
+                                    target_column='Close',
                                     sequence_length=config.get('lookback', 60),
                                     epochs=config.get('epochs', 50),
                                     batch_size=config.get('batch_size', 32),
