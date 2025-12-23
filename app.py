@@ -2903,6 +2903,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                     "LSTM (Long Short-Term Memory)",
                     "GRU (Gated Recurrent Unit)",
                     "Bidirectional LSTM",
+                    "Ensemble (LSTM + XGBoost)",
                     "XGBoost (Coming Soon)",
                     "Transformer (Coming Soon)"
                 ],
@@ -2915,6 +2916,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                 "LSTM (Long Short-Term Memory)": "lstm",
                 "GRU (Gated Recurrent Unit)": "gru",
                 "Bidirectional LSTM": "bidirectional_lstm",
+                "Ensemble (LSTM + XGBoost)": "ensemble",
                 "XGBoost (Coming Soon)": "xgboost",
                 "Transformer (Coming Soon)": "transformer"
             }
@@ -2922,12 +2924,13 @@ elif st.session_state.active_tab == "🎯 Predictions":
             selected_model_type = model_type_mapping[ml_method]
             
             if ml_method in ["XGBoost (Coming Soon)", "Transformer (Coming Soon)"]:
-                st.info("🚧 This ML method is not yet implemented. Currently LSTM, GRU, and Bidirectional LSTM are available.")
+                st.info("🚧 This ML method is not yet implemented. Currently LSTM, GRU, Bidirectional LSTM, and Ensemble are available.")
             else:
                 model_descriptions = {
                     "LSTM (Long Short-Term Memory)": "📘 LSTM excels at learning long-term dependencies in time series data. Uses memory cells to remember important patterns over time.",
                     "GRU (Gated Recurrent Unit)": "⚡ GRU is similar to LSTM but simpler and faster to train. Great for when you need quick results with good accuracy.",
-                    "Bidirectional LSTM": "🔄 Bi-LSTM processes data in both forward and backward directions, capturing context from past and future. Best for complex patterns."
+                    "Bidirectional LSTM": "🔄 Bi-LSTM processes data in both forward and backward directions, capturing context from past and future. Best for complex patterns.",
+                    "Ensemble (LSTM + XGBoost)": "🎯 Ensemble combines LSTM neural networks with XGBoost gradient boosting for robust predictions. Averages both models to reduce individual model bias."
                 }
                 if ml_method in model_descriptions:
                     st.info(model_descriptions[ml_method])
@@ -3436,8 +3439,26 @@ elif st.session_state.active_tab == "🎯 Predictions":
                         progress_bar.progress(1.0)
                         status_text.text("✅ Predictions complete!")
                         
-                        if len(predictions) == 0 or 'predicted_price' not in predictions.columns:
+                        # Handle both dict and DataFrame returns from predictor
+                        predictions_valid = False
+                        if isinstance(predictions, dict):
+                            # Dict return - check for predictions key
+                            if predictions.get('predictions') and len(predictions.get('predictions', [])) > 0:
+                                predictions_valid = True
+                        elif hasattr(predictions, 'columns'):
+                            # DataFrame return
+                            if len(predictions) > 0 and 'predicted_price' in predictions.columns:
+                                predictions_valid = True
+                        elif hasattr(predictions, '__len__') and len(predictions) > 0:
+                            predictions_valid = True
+                        
+                        if not predictions_valid:
                             st.error("⚠️ Prediction generation failed. The model encountered an error. Please try with fewer Monte Carlo samples or a shorter prediction horizon.")
+                        # Check if predictions is a proper DataFrame with required columns
+                        elif not hasattr(predictions, 'columns'):
+                            st.error("⚠️ Prediction format error. The model returned an unexpected format. Please try retraining the model.")
+                        elif 'predicted_price' not in predictions.columns:
+                            st.error("⚠️ Prediction data incomplete. Missing price predictions. Please try with different settings.")
                         else:
                             st.session_state.predictions = predictions
                             
