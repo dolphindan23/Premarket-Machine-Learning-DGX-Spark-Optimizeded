@@ -3039,8 +3039,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                     status_text = st.empty()
                     nn_animation_placeholder = st.empty()
                     
-                    training_backend = orchestrator.get_backend_for_task(TaskType.TRAINING)
-                    use_remote = training_backend == ComputeBackend.GPU_SERVER
+                    use_remote = selected_backend == ComputeBackend.GPU_SERVER
                     
                     import time as time_module
                     training_start_time = time_module.time()
@@ -3081,7 +3080,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                                 nn_animation_placeholder.empty()
                     else:
                         with st.spinner("Training model locally... This may take a few minutes."):
-                            backend_name = "DGX Spark" if training_backend == ComputeBackend.DGX_LOCAL else "Thor Jetson" if training_backend == ComputeBackend.THOR_JETSON else "Local"
+                            backend_name = "DGX Spark" if selected_backend == ComputeBackend.DGX_LOCAL else "Thor Jetson" if selected_backend == ComputeBackend.THOR_JETSON else "Local"
                             status_text.text(f"🔧 Training model on {backend_name}...")
                             trainer = get_cached_trainer()
                             
