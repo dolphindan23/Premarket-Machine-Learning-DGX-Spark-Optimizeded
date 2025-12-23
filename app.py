@@ -3554,9 +3554,9 @@ elif st.session_state.active_tab == "🎯 Predictions":
                             }
                             log_prediction(symbol, company_name, predictions, metrics, prediction_settings)
                             
-                            current_price = latest['close']
+                            # Use current_close defined earlier (from df_filtered, not predictions)
                             predicted_price = latest['predicted_price']
-                            price_change_pct_calc = ((predicted_price - current_price) / current_price) * 100
+                            price_change_pct_calc = ((predicted_price - current_close) / current_close) * 100
                             direction = "UP" if price_change_pct_calc > 0 else "DOWN" if price_change_pct_calc < 0 else "FLAT"
                             
                             ContextManager.update_model_insights(
@@ -3577,7 +3577,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                             
                             with col1:
                                 st.markdown('<div class="metric-card">', unsafe_allow_html=True)
-                                st.metric("Current Price", f"${latest['close']:.2f}")
+                                st.metric("Current Price", f"${current_close:.2f}")
                                 st.markdown('</div>', unsafe_allow_html=True)
                             
                             with col2:
