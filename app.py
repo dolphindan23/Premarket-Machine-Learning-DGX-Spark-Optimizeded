@@ -3440,25 +3440,18 @@ elif st.session_state.active_tab == "🎯 Predictions":
                         status_text.text("✅ Predictions complete!")
                         
                         # Handle both dict and DataFrame returns from predictor
+                        # Remote prediction returns dict with 'predictions_df' key
+                        if isinstance(predictions, dict) and 'predictions_df' in predictions:
+                            predictions = predictions['predictions_df']
+                        
+                        # Validate the predictions DataFrame
                         predictions_valid = False
-                        if isinstance(predictions, dict):
-                            # Dict return - check for predictions key
-                            if predictions.get('predictions') and len(predictions.get('predictions', [])) > 0:
+                        if hasattr(predictions, 'columns') and len(predictions) > 0:
+                            if 'predicted_price' in predictions.columns:
                                 predictions_valid = True
-                        elif hasattr(predictions, 'columns'):
-                            # DataFrame return
-                            if len(predictions) > 0 and 'predicted_price' in predictions.columns:
-                                predictions_valid = True
-                        elif hasattr(predictions, '__len__') and len(predictions) > 0:
-                            predictions_valid = True
                         
                         if not predictions_valid:
                             st.error("⚠️ Prediction generation failed. The model encountered an error. Please try with fewer Monte Carlo samples or a shorter prediction horizon.")
-                        # Check if predictions is a proper DataFrame with required columns
-                        elif not hasattr(predictions, 'columns'):
-                            st.error("⚠️ Prediction format error. The model returned an unexpected format. Please try retraining the model.")
-                        elif 'predicted_price' not in predictions.columns:
-                            st.error("⚠️ Prediction data incomplete. Missing price predictions. Please try with different settings.")
                         else:
                             st.session_state.predictions = predictions
                             
