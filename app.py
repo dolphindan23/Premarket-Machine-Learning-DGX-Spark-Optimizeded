@@ -3059,8 +3059,18 @@ elif st.session_state.active_tab == "🎯 Predictions":
                                 from utils.remote_compute_client import RemoteComputeClient
                                 remote_client = RemoteComputeClient()
                                 
-                                ticker = st.session_state.get('ticker', 'UNKNOWN')
-                                result = remote_client.train_model(ticker=ticker, config=config, data=df)
+                                data_records = df.to_dict(orient='records')
+                                
+                                result = remote_client.train_model(
+                                    data=data_records,
+                                    target_column='close',
+                                    sequence_length=config.get('lookback', 60),
+                                    epochs=config.get('epochs', 50),
+                                    batch_size=config.get('batch_size', 32),
+                                    model_type=config.get('model_type', 'lstm').upper(),
+                                    hidden_units=config.get('lstm_units_1', 128),
+                                    dropout=config.get('dropout_rate', 0.2)
+                                )
                                 
                                 if result.get('success'):
                                     st.session_state.trained_model = result.get('model')
