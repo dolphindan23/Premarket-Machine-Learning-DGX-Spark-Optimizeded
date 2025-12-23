@@ -507,8 +507,11 @@ class BatchWorker:
             'lstm': 'LSTM',
             'gru': 'GRU',
             'bidirectional_lstm': 'BiLSTM',
+            'ensemble': 'ensemble',
+            'xgboost': 'xgboost',
+            'random_forest': 'random_forest',
         }
-        remote_model_type = model_type_map.get(model_type, 'LSTM')
+        remote_model_type = model_type_map.get(model_type, model_type)
         
         df_copy = df.copy()
         if close_col != 'Close':
@@ -530,7 +533,9 @@ class BatchWorker:
             "model_type": remote_model_type,
             "hidden_units": config.get('lstm_units_1', 128),
             "dropout": config.get('dropout_rate', 0.2),
-            "gpu_index": gpu_index
+            "gpu_index": gpu_index,
+            "n_estimators": config.get('n_estimators', 100),
+            "forecast_days": forecast_days
         }
         
         start_time = time.time()
@@ -605,8 +610,8 @@ class BatchWorker:
             'predictions': pred_prices,
             'forecast_days': forecast_days,
             'lookback_days': lookback,
-            'training_epochs': result.get('metrics', {}).get('epochs_trained', epochs),
-            'n_estimators': None,
+            'training_epochs': result.get('metrics', {}).get('epochs_trained', epochs) if model_type in ['lstm', 'gru', 'bidirectional_lstm', 'ensemble'] else None,
+            'n_estimators': config.get('n_estimators', 100) if model_type in ['xgboost', 'random_forest', 'ensemble'] else None,
             'training_loss': training_loss,
             'price_change_pct': ((pred_prices[-1] - last_price) / last_price * 100) if pred_prices else None,
             'direction': 'bullish' if pred_prices and pred_prices[-1] > last_price else 'bearish',
@@ -728,16 +733,12 @@ class BatchWorker:
             logger.error(error_msg)
             raise ValueError(error_msg)
         
-        neural_network_models = ['lstm', 'gru', 'bidirectional_lstm']
-        
         use_remote = (resolved_backend == 'gpu_server')
         logger.debug(f"Backend decision: resolved_backend={resolved_backend}, model_type={model_type}, use_remote={use_remote}")
         
-        if use_remote and model_type in neural_network_models:
+        if use_remote:
             logger.info(f"Using remote GPU training for {symbol} ({model_type}, backend: {resolved_backend})")
             return self._run_remote_training(symbol, df, config, batch_id=batch_id, gpu_index=gpu_index)
-        elif use_remote:
-            logger.info(f"Remote GPU requested but {model_type} not supported remotely - using local training")
         
         self._lazy_load_ml_components()
         
