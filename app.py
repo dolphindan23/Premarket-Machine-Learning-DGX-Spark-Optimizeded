@@ -3053,6 +3053,27 @@ elif st.session_state.active_tab == "🎯 Predictions":
                             
                             st.info(f"⏱️ Training time: {training_time_str}")
                             
+                            # Display ensemble-specific info if this was an ensemble model
+                            if result.get('model_type') == 'ensemble' and result.get('weights'):
+                                st.markdown("### 🎯 Ensemble Model Breakdown")
+                                weights = result.get('weights', {})
+                                maes = result.get('maes', {})
+                                
+                                # Display individual model performance
+                                ens_cols = st.columns(len(weights))
+                                for idx, (model_name, weight) in enumerate(weights.items()):
+                                    with ens_cols[idx]:
+                                        mae_val = maes.get(model_name, 0)
+                                        weight_pct = weight * 100
+                                        st.metric(
+                                            model_name.upper(),
+                                            f"{weight_pct:.1f}%",
+                                            f"MAE: {mae_val:.4f}",
+                                            help=f"Weight in ensemble: {weight_pct:.1f}% (based on inverse MAE)"
+                                        )
+                                
+                                st.info("💡 **Consensus Mode**: Models with lower error get higher voting weight. When all 4 models agree on direction, confidence is highest.")
+                            
                             col1, col2 = st.columns(2)
                             with col1:
                                 st.subheader("Training Loss")
@@ -3450,6 +3471,53 @@ elif st.session_state.active_tab == "🎯 Predictions":
                                 st.markdown(f"**Price Range:** ${price_min:.2f} - ${price_max:.2f}")
                                 st.markdown(f"**Confidence:** ±${latest['uncertainty']:.2f}")
                                 st.markdown('</div>', unsafe_allow_html=True)
+                            
+                            # Display consensus score for ensemble models
+                            if 'consensus_score' in predictions.columns:
+                                latest_consensus = latest.get('consensus_score', 1.0)
+                                avg_consensus = predictions['consensus_score'].mean()
+                                
+                                st.markdown("### 🤝 Model Consensus")
+                                cons_col1, cons_col2, cons_col3 = st.columns(3)
+                                
+                                with cons_col1:
+                                    # Convert consensus to interpretable format
+                                    if latest_consensus >= 0.75:
+                                        consensus_label = "Strong Agreement"
+                                        consensus_color = "🟢"
+                                    elif latest_consensus >= 0.5:
+                                        consensus_label = "Moderate Agreement"
+                                        consensus_color = "🟡"
+                                    else:
+                                        consensus_label = "Mixed Signals"
+                                        consensus_color = "🔴"
+                                    
+                                    st.metric(
+                                        "Latest Consensus",
+                                        f"{latest_consensus*100:.0f}%",
+                                        consensus_label
+                                    )
+                                
+                                with cons_col2:
+                                    st.metric(
+                                        "Average Consensus",
+                                        f"{avg_consensus*100:.0f}%",
+                                        help="How often models agreed on direction throughout the prediction period"
+                                    )
+                                
+                                with cons_col3:
+                                    # Show individual predictions if available
+                                    if 'individual_predictions' in predictions.columns:
+                                        latest_individual = latest.get('individual_predictions', {})
+                                        if isinstance(latest_individual, dict) and latest_individual:
+                                            st.markdown("**Model Predictions:**")
+                                            for m_name, m_pred in latest_individual.items():
+                                                st.caption(f"{m_name.upper()}: ${m_pred:.2f}")
+                                
+                                st.info(f"{consensus_color} **Interpretation**: {consensus_label} - " + 
+                                       ("All models agree on price direction, high confidence signal." if latest_consensus >= 0.75 else
+                                        "Models show some disagreement, consider additional analysis." if latest_consensus >= 0.5 else
+                                        "Models disagree significantly, treat prediction with caution."))
                             
                             st.markdown("---")
                             st.markdown("### 📊 Detailed Metrics")
@@ -8424,7 +8492,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     
                     with settings_row2[1]:
                         if has_ml_tasks:
-                            ml_models = ["lstm", "gru", "bidirectional_lstm", "xgboost", "ensemble"]
+                            ml_models = ["lstm", "gru", "bidirectional_lstm", "xgboost", "random_forest", "ensemble"]
                             saved_model = template_data.get("model_type", "lstm")
                             model_idx = ml_models.index(saved_model) if saved_model in ml_models else 0
                             ml_model_type = st.selectbox(

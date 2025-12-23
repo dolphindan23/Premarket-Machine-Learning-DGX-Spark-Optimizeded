@@ -797,7 +797,8 @@ class ModelTrainer:
     
     def train_ensemble_model(self, df, config, progress_bar=None, status_text=None):
         """
-        Train an ensemble model combining LSTM and XGBoost predictions.
+        Train an ensemble model combining LSTM, GRU, XGBoost, and Random Forest.
+        Weights models based on their validation performance (Inverse MAE).
         
         Args:
             df: DataFrame with stock price data
@@ -806,45 +807,105 @@ class ModelTrainer:
             status_text: Optional Streamlit status text widget
             
         Returns:
-            Dict with combined predictions and metrics
+            Dict with ensemble payload including sub_models, weights, and consensus data
         """
         try:
+            results = {}
+            # Define the diverse architectures to include in the consensus
+            model_types = ['lstm', 'gru', 'xgboost', 'random_forest']
+            total_models = len(model_types)
+            
+            for i, m_type in enumerate(model_types):
+                if status_text:
+                    status_text.text(f"Training {m_type.upper()} component ({i+1}/{total_models})...")
+                
+                # Logic for Keras-based temporal models
+                if m_type in ['lstm', 'gru']:
+                    m_config = config.copy()
+                    m_config['model_type'] = m_type
+                    res = self.train_model(df, m_config, progress_bar=None, status_text=None)
+                # Logic for Gradient Boosting
+                elif m_type == 'xgboost':
+                    res = self.train_xgboost_model(df, config, progress_bar=None, status_text=None)
+                # Logic for Bagging/Trees
+                elif m_type == 'random_forest':
+                    res = self.train_random_forest_model(df, config, progress_bar=None, status_text=None)
+                
+                if res.get('success'):
+                    results[m_type] = res
+                    logger.info(f"Ensemble: {m_type.upper()} trained successfully")
+                else:
+                    logger.warning(f"Ensemble: {m_type.upper()} failed - {res.get('error', 'unknown error')}")
+                
+                if progress_bar:
+                    progress_bar.progress((i + 1) / total_models)
+
+            if not results:
+                return {'success': False, 'error': "All models in ensemble failed to train."}
+
+            # --- CALCULATE PERFORMANCE-BASED WEIGHTS ---
+            # We use Inverse MAE weighting: Better models get higher weights.
+            maes = {}
+            for m_type, res in results.items():
+                # LSTM/GRU store MAE at index 1 of test_score; Others use 'mae' key
+                if m_type in ['lstm', 'gru']:
+                    maes[m_type] = res['test_score'][1]
+                else:
+                    maes[m_type] = res.get('mae', res.get('test_score', [0, 1])[1])
+            
+            epsilon = 1e-10  # Prevent division by zero
+            inv_maes = {m: 1.0 / (mae + epsilon) for m, mae in maes.items()}
+            total_inv_mae = sum(inv_maes.values())
+            weights = {m: inv / total_inv_mae for m, inv in inv_maes.items()}
+            
             if status_text:
-                status_text.text("Training LSTM component...")
+                status_text.text("Ensemble complete with performance-based weighting!")
+                
+            logger.info(f"Ensemble weights calculated: {weights}")
+
+            # Prepare the ensemble structure for the predictor
+            ensemble_payload = {
+                'sub_models': {m: results[m]['model'] for m in results},
+                'weights': weights,
+                'model_type': 'ensemble'
+            }
             
-            lstm_result = self.train_model(df, config, progress_bar=None, status_text=None)
+            # Aggregate average metrics for UI display
+            mse_values = []
+            mae_values = []
+            for res in results.values():
+                if 'mse' in res:
+                    mse_values.append(res['mse'])
+                elif 'test_score' in res and len(res['test_score']) >= 1:
+                    mse_values.append(res['test_score'][0])
+                if 'mae' in res:
+                    mae_values.append(res['mae'])
+                elif 'test_score' in res and len(res['test_score']) >= 2:
+                    mae_values.append(res['test_score'][1])
             
-            if progress_bar:
-                progress_bar.progress(0.5)
+            avg_mse = np.mean(mse_values) if mse_values else 0.0
+            avg_mae = np.mean(mae_values) if mae_values else 0.0
             
-            if status_text:
-                status_text.text("Training XGBoost component...")
-            
-            xgb_result = self.train_xgboost_model(df, config, progress_bar=None, status_text=None)
-            
-            if progress_bar:
-                progress_bar.progress(1.0)
-            
-            if not lstm_result.get('success') or not xgb_result.get('success'):
-                error = lstm_result.get('error', '') or xgb_result.get('error', '')
-                return {'success': False, 'error': f"Ensemble training failed: {error}"}
-            
-            if status_text:
-                status_text.text("Ensemble training complete!")
-            
+            # Extract history from LSTM/GRU for UI display (use first available)
+            ensemble_history = {'loss': [], 'val_loss': []}
+            for m_type in ['lstm', 'gru']:
+                if m_type in results and 'history' in results[m_type]:
+                    ensemble_history = results[m_type]['history']
+                    break
+
             return {
                 'success': True,
-                'model': {'lstm': lstm_result['model'], 'xgboost': xgb_result['model']},
+                'model': ensemble_payload,
                 'model_type': 'ensemble',
-                'lstm_result': lstm_result,
-                'xgboost_result': xgb_result,
-                'test_score': [
-                    (lstm_result['test_score'][0] + xgb_result['mse']) / 2,
-                    (lstm_result['test_score'][1] + xgb_result['mae']) / 2
-                ]
+                'individual_results': results,
+                'weights': weights,
+                'maes': maes,
+                'test_score': [avg_mse, avg_mae],
+                'history': ensemble_history
             }
             
         except Exception as e:
+            logger.error(f"Ensemble training failed: {e}")
             return {
                 'success': False,
                 'error': str(e)

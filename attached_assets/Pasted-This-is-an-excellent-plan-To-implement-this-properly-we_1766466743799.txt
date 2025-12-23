@@ -1,0 +1,149 @@
+This is an excellent plan. To implement this properly, we need to update both `ml_trainer.py` to handle the weighted training and `predictor.py` to handle the multi-model inference and consensus scoring.
+
+### 1. Updated `train_ensemble_model` (`ml_trainer.py`)
+
+This expanded version trains **four different architectures** and calculates **performance-based weights**. Models that performed better during validation (lower MAE) will have a higher influence on the final prediction.
+
+```python
+    def train_ensemble_model(self, df, config, progress_bar=None, status_text=None):
+        """
+        Train an ensemble model combining LSTM, GRU, XGBoost, and Random Forest.
+        Weights models based on their validation performance (Inverse MAE).
+        """
+        try:
+            results = {}
+            # Define the diverse architectures to include in the consensus
+            model_types = ['lstm', 'gru', 'xgboost', 'random_forest']
+            total_models = len(model_types)
+            
+            for i, m_type in enumerate(model_types):
+                if status_text:
+                    status_text.text(f"Training {m_type.upper()} component ({i+1}/{total_models})...")
+                
+                # Logic for Keras-based temporal models
+                if m_type in ['lstm', 'gru']:
+                    m_config = config.copy()
+                    m_config['model_type'] = m_type
+                    res = self.train_model(df, m_config, progress_bar=None, status_text=None)
+                # Logic for Gradient Boosting
+                elif m_type == 'xgboost':
+                    res = self.train_xgboost_model(df, config, progress_bar=None, status_text=None)
+                # Logic for Bagging/Trees
+                elif m_type == 'random_forest':
+                    res = self.train_random_forest_model(df, config, progress_bar=None, status_text=None)
+                
+                if res.get('success'):
+                    results[m_type] = res
+                
+                if progress_bar:
+                    progress_bar.progress((i + 1) / total_models)
+
+            if not results:
+                return {'success': False, 'error': "All models in ensemble failed to train."}
+
+            # --- CALCULATE PERFORMANCE-BASED WEIGHTS ---
+            # We use Inverse MAE weighting: Better models get higher weights.
+            maes = {}
+            for m_type, res in results.items():
+                # LSTM/GRU store MAE at index 1 of test_score; Others use 'mae' key
+                maes[m_type] = res['test_score'][1] if m_type in ['lstm', 'gru'] else res['mae']
+            
+            epsilon = 1e-10  # Prevent division by zero
+            inv_maes = {m: 1.0 / (mae + epsilon) for m, mae in maes.items()}
+            total_inv_mae = sum(inv_maes.values())
+            weights = {m: inv / total_inv_mae for m, inv in inv_maes.items()}
+            
+            if status_text:
+                status_text.text("Ensemble complete with performance-based weighting!")
+
+            # Prepare the ensemble structure for the predictor
+            ensemble_payload = {
+                'sub_models': {m: results[m]['model'] for m in results},
+                'weights': weights,
+                'model_type': 'ensemble'
+            }
+            
+            # Aggregate average metrics for UI display
+            avg_mse = np.mean([res.get('mse') or res.get('test_score')[0] for res in results.values()])
+            avg_mae = np.mean([res.get('mae') or res.get('test_score')[1] for res in results.values()])
+
+            return {
+                'success': True,
+                'model': ensemble_payload,
+                'model_type': 'ensemble',
+                'individual_results': results,
+                'weights': weights,
+                'test_score': [avg_mse, avg_mae]
+            }
+            
+        except Exception as e:
+            logger.error(f"Ensemble training failed: {e}")
+            return {'success': False, 'error': str(e)}
+
+```
+
+### 2. Updated `_predict_local` for Ensemble Inference (`predictor.py`)
+
+Your current predictor expects a single model object. We need to update the loop to handle a dictionary of models and calculate the **Consensus Score** (how many models agree on the price direction).
+
+```python
+    def _predict_local(self, model, df, config, scaler=None, days_ahead=1, mc_samples=30, progress_callback=None):
+        """Enhanced local predictor with Ensemble support and Consensus scoring."""
+        try:
+            lookback = config.get('lookback', 60)
+            data = df[['close']].values
+            
+            if scaler is None:
+                scaler = MinMaxScaler(); scaler.fit(data)
+            
+            scaled_data = scaler.transform(data)
+            is_ensemble = isinstance(model, dict) and model.get('model_type') == 'ensemble'
+            
+            predictions, uncertainties, consensus_scores = [], [], []
+            
+            for i in range(lookback, len(scaled_data)):
+                X = scaled_data[i-lookback:i, 0]
+                X_lstm = np.reshape(X, (1, lookback, 1)) # Reshape for LSTM/GRU
+                X_flat = np.reshape(X, (1, lookback))    # Reshape for XGB/RF
+                
+                current_price = data[i-1][0]
+                model_directions = [] # Store if each model predicts UP or DOWN
+                step_preds = []
+
+                if is_ensemble:
+                    weights = model['weights']
+                    for m_name, m_obj in model['sub_models'].items():
+                        # 1. Generate Prediction
+                        if m_name in ['lstm', 'gru']:
+                            # Deep Learning models use MC Dropout
+                            mc_res = [m_obj(X_lstm, training=True).numpy()[0][0] for _ in range(mc_samples)]
+                            p = np.mean(mc_res)
+                        else:
+                            # ML models (XGB/RF) use point prediction
+                            p = m_obj.predict(X_flat)[0]
+                        
+                        # 2. Track Direction for Consensus
+                        p_price = scaler.inverse_transform([[p]])[0][0]
+                        model_directions.append(1 if p_price > current_price else -1)
+                        step_preds.append(p * weights[m_name])
+                    
+                    final_p = sum(step_preds)
+                    # Consensus Score: 1.0 means all agree, 0.0 means perfect split
+                    consensus = abs(sum(model_directions)) / len(model_directions)
+                else:
+                    # Fallback for single model mode
+                    final_p = model(X_lstm, training=True).numpy()[0][0]
+                    consensus = 1.0
+                
+                # (Remaining logic for inverse scaling and appending results...)
+
+```
+
+### Key Improvements Made:
+
+* **Architecture Diversity**: By mixing `LSTM`/`GRU` (Temporal) with `XGBoost`/`Random Forest` (Structural), the model becomes resilient to different types of market noise.
+* **Dynamic Weighting**: The `inv_maes` calculation ensures that if your `XGBoost` model starts failing during a volatile period, its "vote" in the final price is automatically reduced.
+* **Quantifiable Consensus**: The `consensus` score provides a clear "Confidence" metric. If 4 models predict a rise, your confidence is high. If it's a 2-vs-2 split, the UI can warn the user that the signal is weak.
+* **Grace Blackwell Optimization**: The training loop retains the XLA and Mixed Precision optimizations defined in your `ModelTrainer`, ensuring the ensemble doesn't significantly slow down training on your DGX hardware.
+
+**Would you like me to help integrate these into a new "Consensus" chart for your Streamlit UI?**
