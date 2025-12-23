@@ -7620,6 +7620,17 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                         if lstm_analysis:
                                             chart_data = {"ticker": ticker}
                                             
+                                            # Add company name from ticker database
+                                            try:
+                                                ticker_db_path = os.path.join(os.path.dirname(__file__), 'utils', 'ticker_database.json')
+                                                with open(ticker_db_path, 'r') as f:
+                                                    ticker_db = json.load(f)
+                                                company_name = ticker_db.get(ticker.upper())
+                                                if company_name:
+                                                    chart_data["name"] = company_name
+                                            except Exception:
+                                                pass
+                                            
                                             # Extract backtest data (local training only)
                                             backtest_raw = lstm_analysis.get("backtest", {})
                                             if backtest_raw and isinstance(backtest_raw, dict):
@@ -7638,6 +7649,34 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                                 if backtest_arr:
                                                     chart_data["backtest"] = backtest_arr
                                             
+                                            # Extract forecast (future predictions)
+                                            forecast_prices = lstm_analysis.get("predictions", [])
+                                            if forecast_prices:
+                                                from datetime import datetime as dt, timedelta
+                                                forecast_arr = []
+                                                # Start from the day after the last data point
+                                                price_history = lstm_analysis.get("price_history", [])
+                                                if price_history:
+                                                    last_date_str = price_history[-1].get('t', '')
+                                                    try:
+                                                        last_date = dt.strptime(last_date_str[:10], '%Y-%m-%d')
+                                                    except Exception:
+                                                        last_date = dt.now()
+                                                else:
+                                                    last_date = dt.now()
+                                                
+                                                for i, pred in enumerate(forecast_prices):
+                                                    forecast_date = last_date + timedelta(days=i+1)
+                                                    # Skip weekends
+                                                    while forecast_date.weekday() >= 5:
+                                                        forecast_date += timedelta(days=1)
+                                                    forecast_arr.append({
+                                                        "date": forecast_date.strftime('%Y-%m-%d'),
+                                                        "predicted": round(float(pred), 2)
+                                                    })
+                                                if forecast_arr:
+                                                    chart_data["forecast"] = forecast_arr
+                                            
                                             # Extract metrics (check both local and remote training formats)
                                             metrics_raw = lstm_analysis.get("metrics", {})
                                             if not metrics_raw:
@@ -7653,43 +7692,62 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                                     "rmse": round(float(rmse_val), 4)
                                                 }
                                             
-                                            # Extract price history and calculate Bollinger bands
+                                            # Extract price history and calculate Bollinger bands + candles
                                             price_history = lstm_analysis.get("price_history", [])
-                                            if price_history and len(price_history) >= 20:
-                                                try:
-                                                    import numpy as np
-                                                    closes = [c.get('c', c.get('close', 0)) for c in price_history]
-                                                    closes = np.array(closes, dtype=float)
-                                                    
-                                                    window = 20
-                                                    sma = np.convolve(closes, np.ones(window)/window, mode='valid')
-                                                    rolling_std = []
-                                                    for i in range(len(sma)):
-                                                        window_data = closes[i:i+window]
-                                                        rolling_std.append(np.std(window_data))
-                                                    rolling_std = np.array(rolling_std)
-                                                    
-                                                    upper = sma + 2 * rolling_std
-                                                    lower = sma - 2 * rolling_std
-                                                    
-                                                    bollinger_arr = []
-                                                    for i in range(len(sma)):
-                                                        idx = window - 1 + i
-                                                        if idx < len(price_history):
-                                                            t = price_history[idx].get('t', '')
-                                                            bollinger_arr.append({
-                                                                "date": t,
-                                                                "upper": round(float(upper[i]), 2),
-                                                                "middle": round(float(sma[i]), 2),
-                                                                "lower": round(float(lower[i]), 2)
-                                                            })
-                                                    if bollinger_arr:
-                                                        chart_data["bollinger"] = bollinger_arr
-                                                except Exception:
-                                                    pass
+                                            if price_history:
+                                                # Generate candles array for candlestick charts
+                                                candles_arr = []
+                                                for ph in price_history:
+                                                    candle = {
+                                                        "date": ph.get('t', ''),
+                                                        "open": round(float(ph.get('o', ph.get('open', 0))), 2),
+                                                        "high": round(float(ph.get('h', ph.get('high', 0))), 2),
+                                                        "low": round(float(ph.get('l', ph.get('low', 0))), 2),
+                                                        "close": round(float(ph.get('c', ph.get('close', 0))), 2),
+                                                    }
+                                                    vol = ph.get('v', ph.get('volume', 0))
+                                                    if vol:
+                                                        candle["volume"] = int(vol)
+                                                    candles_arr.append(candle)
+                                                if candles_arr:
+                                                    chart_data["candles"] = candles_arr
+                                                
+                                                # Calculate Bollinger bands
+                                                if len(price_history) >= 20:
+                                                    try:
+                                                        import numpy as np
+                                                        closes = [c.get('c', c.get('close', 0)) for c in price_history]
+                                                        closes = np.array(closes, dtype=float)
+                                                        
+                                                        window = 20
+                                                        sma = np.convolve(closes, np.ones(window)/window, mode='valid')
+                                                        rolling_std = []
+                                                        for i in range(len(sma)):
+                                                            window_data = closes[i:i+window]
+                                                            rolling_std.append(np.std(window_data))
+                                                        rolling_std = np.array(rolling_std)
+                                                        
+                                                        upper = sma + 2 * rolling_std
+                                                        lower = sma - 2 * rolling_std
+                                                        
+                                                        bollinger_arr = []
+                                                        for i in range(len(sma)):
+                                                            idx = window - 1 + i
+                                                            if idx < len(price_history):
+                                                                t = price_history[idx].get('t', '')
+                                                                bollinger_arr.append({
+                                                                    "date": t,
+                                                                    "upper": round(float(upper[i]), 2),
+                                                                    "middle": round(float(sma[i]), 2),
+                                                                    "lower": round(float(lower[i]), 2)
+                                                                })
+                                                        if bollinger_arr:
+                                                            chart_data["bollinger"] = bollinger_arr
+                                                    except Exception:
+                                                        pass
                                             
                                             # Only write if we have meaningful data
-                                            if chart_data.get("backtest") or chart_data.get("metrics"):
+                                            if chart_data.get("backtest") or chart_data.get("metrics") or chart_data.get("forecast"):
                                                 zf.writestr(f"{ticker}/chart_data.json", json.dumps(chart_data, indent=2, default=str))
                                     
                                     progress_bar.empty()
