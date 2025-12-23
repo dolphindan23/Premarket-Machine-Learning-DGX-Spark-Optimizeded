@@ -573,12 +573,15 @@ class BatchWorker:
                 "model_config_json": result.get('model_config_json', ''),
                 "scaler_params": result.get('scaler_params', {}),
                 "model_weights": result.get('model_weights', []),
+                "model_bytes": result.get('model_bytes'),
+                "ensemble_weights": result.get('ensemble_weights'),
+                "sub_model_bytes": result.get('sub_model_bytes'),
                 "days_ahead": forecast_days,
                 "monte_carlo_runs": 50,
                 "gpu_index": gpu_index
             }
             
-            with httpx.Client(timeout=120.0) as client:
+            with httpx.Client(timeout=300.0) as client:
                 pred_response = client.post(
                     f"{url.rstrip('/')}/predict",
                     json=predict_request,
