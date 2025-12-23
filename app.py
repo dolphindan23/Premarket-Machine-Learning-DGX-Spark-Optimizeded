@@ -2940,8 +2940,8 @@ elif st.session_state.active_tab == "🎯 Predictions":
             col1, col2 = st.columns(2)
             
             with col1:
-                if selected_model_type in ['lstm', 'gru', 'bidirectional_lstm']:
-                    layer_name = "LSTM" if selected_model_type == 'lstm' else "GRU" if selected_model_type == 'gru' else "Bi-LSTM"
+                if selected_model_type in ['lstm', 'gru', 'bidirectional_lstm', 'ensemble']:
+                    layer_name = "LSTM" if selected_model_type in ['lstm', 'ensemble'] else "GRU" if selected_model_type == 'gru' else "Bi-LSTM"
                     st.subheader(f"{layer_name} Architecture")
                     lstm_units_1 = st.slider(
                         f"{layer_name} Layer 1 Units", 32, 256, 128, 32, key='lstm_units_1',
@@ -2959,6 +2959,26 @@ elif st.session_state.active_tab == "🎯 Predictions":
                     lstm_units_1 = 128
                     lstm_units_2 = 64
                     dropout_rate = 0.2
+                
+                if selected_model_type == 'ensemble':
+                    st.markdown("---")
+                    st.subheader("🌲 XGBoost Hyperparameters")
+                    n_estimators = st.slider(
+                        "Number of Trees", 50, 500, 100, 50, key='xgb_n_estimators',
+                        help="Number of boosting trees to build. More trees = better accuracy but slower training."
+                    )
+                    max_depth = st.slider(
+                        "Max Depth", 3, 15, 6, 1, key='xgb_max_depth',
+                        help="Maximum depth of each tree. Deeper = more complex patterns but risk of overfitting."
+                    )
+                    learning_rate = st.slider(
+                        "Learning Rate", 0.01, 0.3, 0.1, 0.01, key='xgb_learning_rate',
+                        help="How much each tree contributes. Lower = slower learning but more robust."
+                    )
+                else:
+                    n_estimators = 100
+                    max_depth = 6
+                    learning_rate = 0.1
                 
             with col2:
                 st.subheader("Training Parameters")
@@ -3010,6 +3030,10 @@ elif st.session_state.active_tab == "🎯 Predictions":
                         'batch_size': batch_size,
                         'lookback': lookback
                     }
+                    if selected_model_type == 'ensemble':
+                        config['n_estimators'] = n_estimators
+                        config['max_depth'] = max_depth
+                        config['learning_rate'] = learning_rate
                     
                     progress_bar = st.progress(0)
                     status_text = st.empty()
