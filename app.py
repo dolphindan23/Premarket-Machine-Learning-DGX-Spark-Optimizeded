@@ -2878,13 +2878,9 @@ elif st.session_state.active_tab == "🎯 Predictions":
                     help="Choose where to run model training"
                 )
                 
-                if selected_compute and backend_map.get(selected_compute):
-                    selected_backend = backend_map[selected_compute]
-                    orchestrator.set_task_override(TaskType.TRAINING, selected_backend)
-                    orchestrator.set_task_override(TaskType.PREDICTION, selected_backend)
+                selected_backend = backend_map.get(selected_compute, ComputeBackend.GPU_SERVER)
             
             with compute_col2:
-                selected_backend = orchestrator.get_backend_for_task(TaskType.TRAINING)
                 health = status.get(selected_backend, {})
                 if health.get("available"):
                     if health.get("gpu_available"):
