@@ -618,12 +618,34 @@ class ModelTrainer:
                 verbose=0
             )
             
+            # Generate backtest data: predictions on test set vs actuals
+            test_predictions_scaled = model.predict(X_test, verbose=0).flatten()
+            test_actuals_scaled = y_test.flatten()
+            
+            # Inverse transform to get real USD prices
+            test_predictions = self.scaler.inverse_transform(test_predictions_scaled.reshape(-1, 1)).flatten()
+            test_actuals = self.scaler.inverse_transform(test_actuals_scaled.reshape(-1, 1)).flatten()
+            
+            # Calculate metrics in real USD price space (not scaled space)
+            mse = float(np.mean((test_actuals - test_predictions) ** 2))
+            mae = float(np.mean(np.abs(test_actuals - test_predictions)))
+            rmse = float(np.sqrt(mse))
+            
+            # Build backtest trace (will be aligned with dates in batch_worker)
+            backtest = {
+                'predictions': test_predictions.tolist(),
+                'actuals': test_actuals.tolist(),
+                'count': len(test_predictions)
+            }
+            
             return {
                 'success': True,
                 'model': model,
                 'history': history.history,
                 'test_score': model.evaluate(X_test, y_test, verbose=0),
-                'used_total_return': getattr(self, 'used_total_return', False)
+                'used_total_return': getattr(self, 'used_total_return', False),
+                'backtest': backtest,
+                'metrics': {'mse': mse, 'mae': mae, 'rmse': rmse}
             }
             
         except Exception as e:
@@ -696,23 +718,39 @@ class ModelTrainer:
             if progress_bar:
                 progress_bar.progress(1.0)
             
-            y_pred = model.predict(X_test)
-            mse = np.mean((y_test - y_pred) ** 2)
-            mae = np.mean(np.abs(y_test - y_pred))
+            y_pred_scaled = model.predict(X_test)
+            
+            # Inverse transform to get real USD prices for backtest and metrics
+            test_predictions = self.scaler.inverse_transform(y_pred_scaled.reshape(-1, 1)).flatten()
+            test_actuals = self.scaler.inverse_transform(y_test.reshape(-1, 1)).flatten()
+            
+            # Calculate metrics in real USD price space
+            mse = float(np.mean((test_actuals - test_predictions) ** 2))
+            mae = float(np.mean(np.abs(test_actuals - test_predictions)))
+            rmse = float(np.sqrt(mse))
+            
+            backtest = {
+                'predictions': test_predictions.tolist(),
+                'actuals': test_actuals.tolist(),
+                'count': len(test_predictions)
+            }
             
             if status_text:
-                status_text.text(f"Training complete! MSE: {mse:.6f}, MAE: {mae:.6f}")
+                status_text.text(f"Training complete! MAE: ${mae:.2f}, RMSE: ${rmse:.2f}")
             
             return {
                 'success': True,
                 'model': model,
                 'model_type': 'xgboost',
                 'device': device,
-                'predictions': y_pred,
+                'predictions': y_pred_scaled,
                 'actuals': y_test,
                 'mse': mse,
                 'mae': mae,
-                'test_score': [mse, mae]
+                'rmse': rmse,
+                'test_score': [mse, mae],
+                'backtest': backtest,
+                'metrics': {'mse': mse, 'mae': mae, 'rmse': rmse}
             }
             
         except Exception as e:
@@ -771,22 +809,38 @@ class ModelTrainer:
             if progress_bar:
                 progress_bar.progress(1.0)
             
-            y_pred = model.predict(X_test)
-            mse = np.mean((y_test - y_pred) ** 2)
-            mae = np.mean(np.abs(y_test - y_pred))
+            y_pred_scaled = model.predict(X_test)
+            
+            # Inverse transform to get real USD prices for backtest and metrics
+            test_predictions = self.scaler.inverse_transform(y_pred_scaled.reshape(-1, 1)).flatten()
+            test_actuals = self.scaler.inverse_transform(y_test.reshape(-1, 1)).flatten()
+            
+            # Calculate metrics in real USD price space
+            mse = float(np.mean((test_actuals - test_predictions) ** 2))
+            mae = float(np.mean(np.abs(test_actuals - test_predictions)))
+            rmse = float(np.sqrt(mse))
+            
+            backtest = {
+                'predictions': test_predictions.tolist(),
+                'actuals': test_actuals.tolist(),
+                'count': len(test_predictions)
+            }
             
             if status_text:
-                status_text.text(f"Training complete! MSE: {mse:.6f}, MAE: {mae:.6f}")
+                status_text.text(f"Training complete! MAE: ${mae:.2f}, RMSE: ${rmse:.2f}")
             
             return {
                 'success': True,
                 'model': model,
                 'model_type': 'random_forest',
-                'predictions': y_pred,
+                'predictions': y_pred_scaled,
                 'actuals': y_test,
                 'mse': mse,
                 'mae': mae,
-                'test_score': [mse, mae]
+                'rmse': rmse,
+                'test_score': [mse, mae],
+                'backtest': backtest,
+                'metrics': {'mse': mse, 'mae': mae, 'rmse': rmse}
             }
             
         except Exception as e:
@@ -885,6 +939,7 @@ class ModelTrainer:
             
             avg_mse = np.mean(mse_values) if mse_values else 0.0
             avg_mae = np.mean(mae_values) if mae_values else 0.0
+            avg_rmse = float(np.sqrt(avg_mse))
             
             # Extract history from LSTM/GRU for UI display (use first available)
             ensemble_history = {'loss': [], 'val_loss': []}
@@ -892,6 +947,30 @@ class ModelTrainer:
                 if m_type in results and 'history' in results[m_type]:
                     ensemble_history = results[m_type]['history']
                     break
+            
+            # Combine backtest data from all models using weighted average
+            # Use the first model with backtest data as base structure
+            combined_backtest = None
+            for m_type in ['lstm', 'gru', 'xgboost', 'random_forest']:
+                if m_type in results and 'backtest' in results[m_type]:
+                    bt = results[m_type]['backtest']
+                    if combined_backtest is None:
+                        combined_backtest = {
+                            'predictions': np.zeros(bt['count']),
+                            'actuals': np.array(bt['actuals']),
+                            'count': bt['count']
+                        }
+                    # Weighted average of predictions
+                    w = weights.get(m_type, 0)
+                    combined_backtest['predictions'] += np.array(bt['predictions']) * w
+            
+            backtest = None
+            if combined_backtest is not None:
+                backtest = {
+                    'predictions': combined_backtest['predictions'].tolist(),
+                    'actuals': combined_backtest['actuals'].tolist(),
+                    'count': combined_backtest['count']
+                }
 
             return {
                 'success': True,
@@ -901,7 +980,9 @@ class ModelTrainer:
                 'weights': weights,
                 'maes': maes,
                 'test_score': [avg_mse, avg_mae],
-                'history': ensemble_history
+                'history': ensemble_history,
+                'backtest': backtest,
+                'metrics': {'mse': float(avg_mse), 'mae': float(avg_mae), 'rmse': avg_rmse}
             }
             
         except Exception as e:
