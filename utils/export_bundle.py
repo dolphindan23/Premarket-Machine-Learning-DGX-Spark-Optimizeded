@@ -94,7 +94,7 @@ class ExportBundleGenerator:
                         logger.warning(f"Ticker directory missing: {ticker_dir}")
                         continue
                     
-                    for artifact_file in ["report.json", "report.html", "report.pdf"]:
+                    for artifact_file in ["report.json", "report.html", "report.pdf", "chart_data.json", "price_history.json", "indicators.json", "lstm.json"]:
                         file_path = ticker_dir / artifact_file
                         if file_path.exists():
                             arc_name = f"{ticker.upper()}/{artifact_file}"
@@ -150,7 +150,7 @@ class ExportBundleGenerator:
             },
             "contents": {
                 "tickers": len(self.tickers),
-                "expected_files_per_ticker": ["report.json", "report.html", "report.pdf"]
+                "expected_files_per_ticker": ["report.json", "report.html", "report.pdf", "chart_data.json", "price_history.json", "indicators.json", "lstm.json"]
             }
         }
     

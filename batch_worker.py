@@ -901,6 +901,60 @@ class BatchWorker:
         price_history = self._extract_price_history(df)
         indicator_series = self._extract_indicator_series(df)
         
+        # Extract backtest data with dates from training result
+        backtest_with_dates = None
+        backtest = result.get('backtest')
+        if backtest and 'predictions' in backtest and 'actuals' in backtest:
+            # Calculate dates for backtest data
+            # Test set starts at 80% split after lookback
+            split_idx = int(0.8 * (len(df) - lookback)) + lookback
+            test_dates = []
+            
+            if 'date' in df.columns:
+                date_col = df['date']
+            elif hasattr(df.index, 'strftime'):
+                date_col = df.index
+            else:
+                date_col = None
+            
+            if date_col is not None:
+                try:
+                    for i in range(backtest['count']):
+                        idx = split_idx + i
+                        if idx < len(df):
+                            if hasattr(date_col, 'iloc'):
+                                d = date_col.iloc[idx]
+                            else:
+                                d = date_col[idx]
+                            if hasattr(d, 'strftime'):
+                                test_dates.append(d.strftime('%Y-%m-%d'))
+                            else:
+                                test_dates.append(str(d)[:10])
+                except Exception as e:
+                    logger.warning(f"Failed to extract backtest dates: {e}")
+                    test_dates = []
+            
+            backtest_with_dates = {
+                'dates': test_dates if test_dates else None,
+                'predictions': backtest['predictions'],
+                'actuals': backtest['actuals'],
+                'count': backtest['count']
+            }
+        
+        # Extract metrics from training result
+        metrics = result.get('metrics', {})
+        if not metrics:
+            # Build metrics from test_score if not provided
+            test_score = result.get('test_score', [])
+            if len(test_score) >= 2:
+                mse_val = float(test_score[0])
+                mae_val = float(test_score[1])
+                metrics = {
+                    'mse': mse_val,
+                    'mae': mae_val,
+                    'rmse': float(mse_val ** 0.5)
+                }
+        
         return {
             'symbol': symbol,
             'task_type': 'lstm_prediction',
@@ -919,7 +973,9 @@ class BatchWorker:
             'model_id': model_id,
             'training_time_seconds': training_time,
             'price_history': price_history,
-            'indicator_series': indicator_series
+            'indicator_series': indicator_series,
+            'backtest': backtest_with_dates,
+            'metrics': metrics
         }
     
     def _run_agent_analysis(self, symbol: str, df: 'pd.DataFrame', config: dict) -> dict:

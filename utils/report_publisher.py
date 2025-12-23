@@ -137,6 +137,11 @@ class ReportPublisher:
             lstm_path = self.generate_lstm_json(ticker_dir, result_data)
             if lstm_path:
                 paths['lstm_path'] = lstm_path
+            
+            # Generate comprehensive chart data for frontend visualization
+            chart_data_path = self.generate_chart_data_json(ticker_dir, result_data)
+            if chart_data_path:
+                paths['chart_data_path'] = chart_data_path
         
         if task_type in ['agent_quick', 'agent_debate', 'agent_analysis']:
             debate_path = self.generate_debate_json(ticker_dir, result_data)
@@ -318,6 +323,152 @@ class ReportPublisher:
             return str(path)
         except Exception as e:
             logger.warning(f"Failed to generate lstm.json: {e}")
+            return None
+    
+    def generate_chart_data_json(self, ticker_dir: Path, result_data: Dict[str, Any], as_of: datetime = None) -> Optional[str]:
+        """Generate chart_data.json with all data needed for frontend visualization.
+        
+        Includes:
+        - OHLCV candles (historical price data)
+        - Forward predictions (forecast_days ahead)
+        - Backtest traces (predictions vs actuals on test set)
+        - Model metrics (MAE, MSE, RMSE)
+        - Bollinger bands (pre-calculated)
+        """
+        try:
+            now_utc = datetime.utcnow().isoformat() + 'Z'
+            ticker = result_data.get('symbol', '').upper()
+            
+            # --- OHLCV Candles ---
+            price_history = result_data.get('price_history', [])
+            
+            # --- Forward Predictions with dates ---
+            predictions = result_data.get('predictions', [])
+            forecast_days = result_data.get('forecast_days', len(predictions))
+            current_price = result_data.get('current_price')
+            timestamp = result_data.get('timestamp', '')
+            
+            from datetime import timedelta
+            base_date = as_of or datetime.utcnow()
+            if isinstance(timestamp, str) and timestamp:
+                try:
+                    base_date = datetime.fromisoformat(timestamp.replace('Z', '+00:00'))
+                except:
+                    pass
+            
+            forecast = []
+            for i, pred in enumerate(predictions):
+                future_date = base_date + timedelta(days=i + 1)
+                while future_date.weekday() >= 5:
+                    future_date += timedelta(days=1)
+                forecast.append({
+                    't': future_date.strftime('%Y-%m-%d'),
+                    'y': round(float(pred), 2)
+                })
+            
+            # --- Backtest Traces ---
+            backtest = result_data.get('backtest')
+            backtest_traces = None
+            if backtest and 'predictions' in backtest and 'actuals' in backtest:
+                dates = backtest.get('dates', [])
+                backtest_traces = []
+                for i in range(backtest.get('count', 0)):
+                    entry = {
+                        'predicted': round(float(backtest['predictions'][i]), 2),
+                        'actual': round(float(backtest['actuals'][i]), 2)
+                    }
+                    if dates and i < len(dates):
+                        entry['t'] = dates[i]
+                    backtest_traces.append(entry)
+            
+            # --- Model Metrics ---
+            metrics = result_data.get('metrics', {})
+            if not metrics:
+                # Fallback to remote_metrics or training_loss
+                remote_metrics = result_data.get('remote_metrics', {})
+                mae_raw = remote_metrics.get('mae') or result_data.get('training_loss')
+                mse_raw = remote_metrics.get('mse')
+                if mae_raw is not None or mse_raw is not None:
+                    metrics = {}
+                    if mae_raw is not None:
+                        metrics['mae'] = round(float(mae_raw), 6)
+                    if mse_raw is not None:
+                        metrics['mse'] = round(float(mse_raw), 8)
+                        metrics['rmse'] = round(float(mse_raw ** 0.5), 6)
+            
+            # --- Bollinger Bands (calculate from price history) ---
+            bollinger = None
+            if price_history and len(price_history) >= 20:
+                try:
+                    import numpy as np
+                    closes = [c.get('c', c.get('close', 0)) for c in price_history]
+                    closes = np.array(closes, dtype=float)
+                    
+                    window = 20
+                    sma = np.convolve(closes, np.ones(window)/window, mode='valid')
+                    
+                    # Calculate rolling std
+                    rolling_std = []
+                    for i in range(len(sma)):
+                        window_data = closes[i:i+window]
+                        rolling_std.append(np.std(window_data))
+                    rolling_std = np.array(rolling_std)
+                    
+                    upper = sma + 2 * rolling_std
+                    lower = sma - 2 * rolling_std
+                    
+                    # Align with dates from price_history
+                    bollinger = []
+                    for i in range(len(sma)):
+                        idx = window - 1 + i
+                        if idx < len(price_history):
+                            t = price_history[idx].get('t', '')
+                            bollinger.append({
+                                't': t,
+                                'sma20': round(float(sma[i]), 2),
+                                'upper': round(float(upper[i]), 2),
+                                'lower': round(float(lower[i]), 2)
+                            })
+                except Exception as e:
+                    logger.warning(f"Failed to calculate Bollinger bands: {e}")
+                    bollinger = None
+            
+            output = {
+                'ticker': ticker,
+                'generated_at': now_utc,
+                'source': 'premarketml',
+                'model_type': result_data.get('model_type', 'lstm'),
+                'current_price': round(float(current_price), 2) if current_price else None,
+                'asof': timestamp[:10] if timestamp else base_date.strftime('%Y-%m-%d'),
+                'candles': {
+                    'data': price_history,
+                    'count': len(price_history)
+                },
+                'forecast': {
+                    'data': forecast,
+                    'days_ahead': forecast_days
+                },
+                'backtest': {
+                    'data': backtest_traces,
+                    'count': len(backtest_traces) if backtest_traces else 0
+                } if backtest_traces else None,
+                'metrics': metrics if metrics else None,
+                'bollinger': {
+                    'window': 20,
+                    'std_dev': 2,
+                    'data': bollinger
+                } if bollinger else None
+            }
+            
+            output = {k: v for k, v in output.items() if v is not None}
+            
+            path = ticker_dir / "chart_data.json"
+            with open(path, 'w') as f:
+                json.dump(output, f, separators=(',', ':'))
+            logger.info(f"Wrote {path}")
+            return str(path)
+        except Exception as e:
+            logger.warning(f"Failed to generate chart_data.json: {e}")
             return None
     
     def generate_debate_json(self, ticker_dir: Path, result_data: Dict[str, Any]) -> Optional[str]:
