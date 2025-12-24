@@ -6427,7 +6427,7 @@ elif st.session_state.active_tab == "⚙️ Settings":
     st.markdown("Configure API keys and application settings for your local installation.")
     st.markdown("---")
     
-    settings_options = ["🔑 API Keys", "🖥️ Compute Backends", "🖥️ System Status"]
+    settings_options = ["🔑 API Keys", "🖥️ System Status"]
     settings_index = settings_options.index(st.session_state.settings_subtab) if st.session_state.settings_subtab in settings_options else 0
     selected_settings = st.radio(
         "Settings Options",
@@ -6444,79 +6444,6 @@ elif st.session_state.active_tab == "⚙️ Settings":
     if st.session_state.settings_subtab == "🔑 API Keys":
         from utils.settings_manager import render_settings_ui
         render_settings_ui()
-    
-    elif st.session_state.settings_subtab == "🖥️ Compute Backends":
-        st.subheader("🖥️ Compute Backend Configuration")
-        st.markdown("Configure where ML training, predictions, and AI agents run.")
-        st.markdown("---")
-        
-        from utils.compute_orchestrator import (
-            get_orchestrator, ComputeBackend, TaskType, BACKEND_REGISTRY
-        )
-        
-        orchestrator = get_orchestrator()
-        
-        st.info("💡 Backend selection is configured independently in each feature tab. Use Batch Lab for batch-specific settings.")
-        
-        env_col1, env_col2 = st.columns([2, 1])
-        with env_col1:
-            st.markdown(f"### Detected Environment: **{orchestrator.environment.replace('_', ' ').title()}**")
-        with env_col2:
-            if orchestrator.is_local_gpu_available:
-                st.success("🎮 Local GPU Available")
-            elif orchestrator.is_replit:
-                st.info("☁️ Running on Replit")
-            else:
-                st.warning("💻 CPU Mode")
-        
-        st.markdown("---")
-        st.markdown("### Backend Health Status")
-        
-        if st.button("🔄 Refresh Health Status", key="refresh_compute_health"):
-            orchestrator.reset_health_cache()
-            st.rerun()
-        
-        status = orchestrator.get_all_backend_status()
-        
-        cols = st.columns(4)
-        for i, (backend, health) in enumerate(status.items()):
-            with cols[i % 4]:
-                config = BACKEND_REGISTRY.get(backend)
-                name = config.name if config else backend.value
-                
-                if health.get("available"):
-                    st.success(f"✅ {name}")
-                    if health.get("gpu_available"):
-                        st.caption(f"GPU: {health.get('gpu_name', 'Yes')}")
-                    if health.get("cuda_version"):
-                        st.caption(f"CUDA {health.get('cuda_version')}")
-                else:
-                    status_msg = health.get("status", "unknown")
-                    if status_msg == "not_configured":
-                        st.warning(f"⚙️ {name}")
-                        st.caption("Not configured")
-                    elif status_msg == "no_gpu":
-                        st.info(f"💻 {name}")
-                        st.caption("No local GPU")
-                    else:
-                        st.error(f"❌ {name}")
-                        st.caption(health.get("detail", "Unreachable")[:50])
-        
-        st.markdown("---")
-        st.markdown("### Connection Status")
-        
-        import os
-        gpu_configured = bool(os.environ.get('REMOTE_COMPUTE_URL') and os.environ.get('REMOTE_COMPUTE_TOKEN'))
-        vision_configured = bool(os.environ.get('OLLAMA_THOR_URL'))
-        llm_configured = bool(os.environ.get('OLLAMA_GPU_SERV_URL'))
-        
-        col1, col2, col3 = st.columns(3)
-        with col1:
-            st.metric("GPU Server", "✅ Connected" if gpu_configured else "⚪ Not configured")
-        with col2:
-            st.metric("Vision Server", "✅ Connected" if vision_configured else "⚪ Not configured")
-        with col3:
-            st.metric("LLM Server", "✅ Connected" if llm_configured else "⚪ Not configured")
     
     elif st.session_state.settings_subtab == "🖥️ System Status":
         st.subheader("🖥️ DGX Spark System Status")
@@ -6971,7 +6898,8 @@ elif st.session_state.active_tab == "📦 Batch Lab":
         with step4_row1_col2:
             ml_compute_backends = {
                 'dgx_spark': '🚀 DGX Spark (Local)',
-                'gpu_server': '🖥️ Remote GPU Server',
+                'gpu_server': '🖥️ Remote GPU Server (Dual-GPU)',
+                'thor_jetson': '🤖 Thor Jetson',
                 'auto': '🔄 Auto (Best Available)'
             }
             selected_ml_compute = st.selectbox(
@@ -6984,7 +6912,8 @@ elif st.session_state.active_tab == "📦 Batch Lab":
         
         with step4_row1_col3:
             ai_compute_backends = {
-                'gpu_server': '🖥️ Remote GPU Server',
+                'dgx_spark': '🚀 DGX Spark (Local)',
+                'gpu_server': '🖥️ Remote GPU Server (Dual-GPU)',
                 'thor_jetson': '🤖 Thor Jetson',
                 'auto': '🔄 Auto (Best Available)'
             }
@@ -7008,6 +6937,8 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     test_url = os.environ.get('OLLAMA_GPU_SERV_URL', 'http://localhost:11434')
                 elif selected_ai_compute == 'thor_jetson':
                     test_url = os.environ.get('OLLAMA_THOR_URL', 'http://localhost:11434')
+                elif selected_ai_compute == 'dgx_spark':
+                    test_url = 'http://127.0.0.1:11434'
                 elif selected_ai_compute == 'auto':
                     test_url = os.environ.get('OLLAMA_GPU_SERV_URL', 'http://127.0.0.1:11434')
                 
@@ -7038,10 +6969,14 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                 import httpx
                 test_url = None
                 if selected_ml_compute == 'gpu_server':
-                    test_url = os.environ.get('REMOTE_COMPUTE_URL', 'http://localhost:8000')
+                    test_url = os.environ.get('REMOTE_COMPUTE_URL', 'http://localhost:8001')
                 elif selected_ml_compute == 'dgx_spark':
                     st.session_state.batch_ml_backend_connected = True
                     st.success("✅ DGX Spark uses local compute (no remote connection needed)")
+                    test_url = None
+                elif selected_ml_compute == 'thor_jetson':
+                    st.session_state.batch_ml_backend_connected = True
+                    st.success("✅ Thor Jetson uses local compute (no remote connection needed)")
                     test_url = None
                 elif selected_ml_compute == 'auto':
                     test_url = os.environ.get('REMOTE_COMPUTE_URL', None)
