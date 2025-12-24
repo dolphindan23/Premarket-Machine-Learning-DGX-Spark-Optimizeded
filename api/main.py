@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="PreMarketML API",
-    description="Credit-based stock prediction and AI market analysis API",
+    description="Local stock prediction and AI market analysis API",
     version="1.0.0",
     docs_url="/docs",
     redoc_url="/redoc"
@@ -77,15 +77,15 @@ class APIKeyResponse(BaseModel):
 
 class PredictRequest(BaseModel):
     symbol: str = Field(..., description="Stock ticker symbol (e.g., AAPL, NVDA)")
-    mode: str = Field(default="quick", description="Prediction mode: 'quick' (2 credits) or 'full' (5 credits)")
+    mode: str = Field(default="quick", description="Prediction mode: 'quick' or 'full'")
     forecast_days: int = Field(default=5, ge=1, le=30, description="Days to forecast")
     model_type: str = Field(default="lstm", description="Model type: lstm, gru, xgboost, random_forest")
 
 
 class AnalyzeRequest(BaseModel):
     symbol: str = Field(..., description="Stock ticker symbol")
-    mode: str = Field(default="quick", description="Analysis mode: 'quick' (3 credits) or 'debate' (10 credits)")
-    skip_cache: bool = Field(default=False, description="Skip cache and force fresh analysis (still costs credits)")
+    mode: str = Field(default="quick", description="Analysis mode: 'quick' or 'debate'")
+    skip_cache: bool = Field(default=False, description="Skip cache and force fresh analysis")
 
 
 class JobSubmitResponse(BaseModel):
@@ -222,13 +222,14 @@ async def root():
         "service": "PreMarketML API",
         "version": "1.0.0",
         "status": "healthy",
+        "mode": "local",
         "docs": "/docs",
         "endpoints": {
             "auth": "/auth/token",
-            "credits": "/credits/balance",
             "predict": "/predict",
             "analyze": "/agent/analyze",
-            "jobs": "/job/{job_id}"
+            "jobs": "/job/{job_id}",
+            "reports": "/reports/latest"
         }
     }
 
@@ -366,15 +367,15 @@ async def submit_analysis(
     request: AnalyzeRequest,
     user: Dict = Depends(get_current_user)
 ):
-    """Submit an AI market analysis job. Returns cached result if available (0 credits) or creates a new job.
+    """Submit an AI market analysis job. Returns cached result if available or creates a new job.
     
     Cache behavior:
     - Quick mode: cached for 12 hours
     - Debate mode: cached for 48 hours
-    - Use skip_cache=true to force fresh analysis (costs credits)
+    - Use skip_cache=true to force fresh analysis
     
     Deduplication:
-    - If another job for the same ticker/mode is already running, returns that job (0 credits)
+    - If another job for the same ticker/mode is already running, returns that job
     """
     symbol = request.symbol.upper()
     mode = request.mode
