@@ -79,3 +79,8 @@ The application is 100% local-only, prioritizing data privacy and performance. N
 - Simplified to local-only architecture
 - API now operates without credit checks (LOCAL_MODE=True)
 - Fixed GPU scheduling for 2-job parallel distribution
+- Enhanced remote compute client with TTL health caching (5-second interval)
+- Added /gpus endpoint to remote compute server for GPU discovery
+- Implemented per-GPU async locks in remote server for true parallel training
+- Fixed GPU lock to use effective (clamped) index preventing concurrent job collisions
+- Token verification now uses timing-safe comparison (secrets.compare_digest)
