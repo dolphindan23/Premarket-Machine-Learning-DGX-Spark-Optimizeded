@@ -1,0 +1,456 @@
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-23 14:06:32.574 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-23 14:06:34.169 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-23 14:06:34.179 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-23 14:06:37.102 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] /home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/keras/src/layers/convolutional/base_conv.py:113: UserWarning:
+[STREAMLIT] 
+[STREAMLIT] Do not pass an `input_shape`/`input_dim` argument to a layer. When using Sequential models, prefer using an `Input(shape)` object as the first layer in the model instead.
+[STREAMLIT] 
+[STREAMLIT] 2025-12-23 14:07:49.212 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-23 14:07:49.219 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] WARNING:absl:You are saving your model as an HDF5 file via `model.save()` or `keras.saving.save_model(model)`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')` or `keras.saving.save_model(model, 'my_model.keras')`.
+[STREAMLIT] 2025-12-23 14:07:49.320 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-23 14:13:22.114 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-23 14:13:22.116 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-23 14:13:22.126 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-23 14:13:22.128 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[BATCH] Cannot initialize API tables: no database connection
+[BATCH] Cannot initialize scheduler tables: no database connection
+[BATCH] 2025-12-23 14:29:43,265 - INFO - Starting job: 729b2f56 (AAPL - lstm_prediction)
+[BATCH] 2025-12-23 14:29:43,289 - INFO - Using explicitly selected backend 'gpu_server' for lstm_prediction
+[BATCH] 2025-12-23 14:29:43,312 - INFO - Processing lstm_prediction for AAPL (GPU 0, backend: gpu_server)
+[BATCH] 2025-12-23 14:29:43.312 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] 2025-12-23 14:29:43.313 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] 2025-12-23 14:29:43.313 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] 2025-12-23 14:29:43.313 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] 2025-12-23 14:29:43.314 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] 2025-12-23 14:29:44,338 - WARNING - Alpha Vantage fetch failed for AAPL: API Info: Thank you for using Alpha Vantage! The outputsize=full parameter value is a premium feature for the TIME_SERIES_DAILY endpoint. You may subscribe to any of the premium plans at https://www.alphavantage.co/premium/ to instantly unlock all premium features
+[BATCH] 2025-12-23 14:29:44,351 - INFO - Normalized OHLCV data: 11349 rows, columns: ['date', 'open', 'high', 'low', 'close', 'volume']
+[BATCH] 2025-12-23 14:29:44,352 - INFO - Returning 11349 rows for AAPL from cache
+[BATCH] 2025-12-23 14:29:44,352 - INFO - Loaded 11349 rows from price_provider for AAPL
+[BATCH] 2025-12-23 14:29:44,352 - INFO - Fetched 11349 data points for AAPL
+[BATCH] 2025-12-23 14:29:44,352 - INFO - Using remote GPU training for AAPL (ensemble, backend: gpu_server)
+[BATCH] 2025-12-23 14:29:44,400 - INFO - Sending training request to remote GPU server for AAPL (GPU 0)
+[BATCH] 2025-12-23 14:29:45,003 - INFO - HTTP Request: POST https://gpuserv-compute.croptech.ai/train "HTTP/1.1 403 Forbidden"
+[BATCH] 2025-12-23 14:29:45,004 - ERROR - Job 729b2f56 failed on all backends: RuntimeError: Remote training request failed: Remote training failed: 403 - {"detail":"Invalid API token"}
+[BATCH] 2025-12-23 14:29:45,005 - WARNING - Job 729b2f56 failed (attempt 1/3), will retry: RuntimeError: Remote training request failed: Remote training failed: 403 - {"detail":"Invalid API token"}
+[BATCH] 2025-12-23 14:29:46,027 - INFO - Starting job: 729b2f56 (AAPL - lstm_prediction)
+[BATCH] 2025-12-23 14:29:46,048 - INFO - Using explicitly selected backend 'gpu_server' for lstm_prediction
+[BATCH] 2025-12-23 14:29:46,048 - INFO - Processing lstm_prediction for AAPL (GPU 0, backend: gpu_server)
+[BATCH] 2025-12-23 14:29:56,318 - WARNING - Alpha Vantage fetch failed for AAPL: API Info: Thank you for using Alpha Vantage! The outputsize=full parameter value is a premium feature for the TIME_SERIES_DAILY endpoint. You may subscribe to any of the premium plans at https://www.alphavantage.co/premium/ to instantly unlock all premium features
+[BATCH] 2025-12-23 14:29:56,327 - INFO - Normalized OHLCV data: 11349 rows, columns: ['date', 'open', 'high', 'low', 'close', 'volume']
+[BATCH] 2025-12-23 14:29:56,327 - INFO - Returning 11349 rows for AAPL from cache
+[BATCH] 2025-12-23 14:29:56,327 - INFO - Loaded 11349 rows from price_provider for AAPL
+[BATCH] 2025-12-23 14:29:56,327 - INFO - Fetched 11349 data points for AAPL
+[BATCH] 2025-12-23 14:29:56,327 - INFO - Using remote GPU training for AAPL (ensemble, backend: gpu_server)
+[BATCH] 2025-12-23 14:29:56,335 - INFO - Sending training request to remote GPU server for AAPL (GPU 0)
+[BATCH] 2025-12-23 14:29:56,717 - INFO - HTTP Request: POST https://gpuserv-compute.croptech.ai/train "HTTP/1.1 403 Forbidden"
+[BATCH] 2025-12-23 14:29:56,718 - ERROR - Job 729b2f56 failed on all backends: RuntimeError: Remote training request failed: Remote training failed: 403 - {"detail":"Invalid API token"}
+[BATCH] 2025-12-23 14:29:56,718 - WARNING - Job 729b2f56 failed (attempt 2/3), will retry: RuntimeError: Remote training request failed: Remote training failed: 403 - {"detail":"Invalid API token"}
+[BATCH] 2025-12-23 14:29:57,740 - INFO - Starting job: 729b2f56 (AAPL - lstm_prediction)
+[BATCH] 2025-12-23 14:29:57,761 - INFO - Using explicitly selected backend 'gpu_server' for lstm_prediction
+[BATCH] 2025-12-23 14:29:57,761 - INFO - Processing lstm_prediction for AAPL (GPU 0, backend: gpu_server)
+^C[BATCH] 2025-12-23 14:30:03,396 - INFO - Shutdown signal received
+[BATCH] 2025-12-23 14:30:03,396 - INFO - Batch worker stopped
+[MAIN] Shutting down all services...
+[MAIN] Stopping streamlit...
+[STREAMLIT] ⚠ No GPU detected - training will use CPU with float32
+[STREAMLIT] Cannot initialize API tables: no database connection
+[STREAMLIT] Cannot initialize scheduler tables: no database connection
+[STREAMLIT] Stopping...
+[STREAMLIT] Traceback (most recent call last):
+[STREAMLIT] File "<frozen runpy>", line 198, in _run_module_as_main
+[STREAMLIT] File "<frozen runpy>", line 88, in _run_code
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/streamlit/__main__.py", line 20, in <module>
+[STREAMLIT] main(prog_name="streamlit")
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/click/core.py", line 1485, in __call__
+[STREAMLIT] return self.main(*args, **kwargs)
+[STREAMLIT] ^^^^^^^^^^^^^^^^^^^^^^^^^^
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/click/core.py", line 1406, in main
+[STREAMLIT] rv = self.invoke(ctx)
+[STREAMLIT] ^^^^^^^^^^^^^^^^
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/click/core.py", line 1873, in invoke
+[STREAMLIT] return _process_result(sub_ctx.command.invoke(sub_ctx))
+[STREAMLIT] ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/click/core.py", line 1269, in invoke
+[STREAMLIT] return ctx.invoke(self.callback, **ctx.params)
+[STREAMLIT] ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/click/core.py", line 824, in invoke
+[STREAMLIT] return callback(*args, **kwargs)
+[STREAMLIT] ^^^^^^^^^^^^^^^^^^^^^^^^^
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/streamlit/web/cli.py", line 251, in main_run
+[STREAMLIT] _main_run(path_str, args, flag_options=kwargs)
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/streamlit/web/cli.py", line 308, in _main_run
+[STREAMLIT] bootstrap.run(file, is_hello, args, flag_options)
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/streamlit/web/bootstrap.py", line 356, in run
+[STREAMLIT] asyncio.run(main())
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/asyncio/runners.py", line 190, in run
+[STREAMLIT] return runner.run(main)
+[STREAMLIT] ^^^^^^^^^^^^^^^^
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/asyncio/runners.py", line 118, in run
+[STREAMLIT] return self._loop.run_until_complete(task)
+[STREAMLIT] ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/asyncio/base_events.py", line 641, in run_until_complete
+[STREAMLIT] self.run_forever()
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/asyncio/base_events.py", line 608, in run_forever
+[STREAMLIT] self._run_once()
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/asyncio/base_events.py", line 1898, in _run_once
+[STREAMLIT] event_list = self._selector.select(timeout)
+[STREAMLIT] ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/selectors.py", line 468, in select
+[STREAMLIT] fd_event_list = self._selector.poll(timeout, max_ev)
+[STREAMLIT] ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/streamlit/web/bootstrap.py", line 42, in signal_handler
+[STREAMLIT] server.stop()
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/streamlit/web/server/server.py", line 518, in stop
+[STREAMLIT] cli_util.print_to_cli("  Stopping...", fg="blue")
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/streamlit/cli_util.py", line 35, in print_to_cli
+[STREAMLIT] click.secho(message, **kwargs)
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/click/termui.py", line 690, in secho
+[STREAMLIT] return echo(message, file=file, nl=nl, err=err, color=color)
+[STREAMLIT] ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/click/utils.py", line 322, in echo
+[STREAMLIT] file.flush()
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/streamlit/web/bootstrap.py", line 42, in signal_handler
+[STREAMLIT] server.stop()
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/streamlit/web/server/server.py", line 518, in stop
+[STREAMLIT] cli_util.print_to_cli("  Stopping...", fg="blue")
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/streamlit/cli_util.py", line 35, in print_to_cli
+[STREAMLIT] click.secho(message, **kwargs)
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/click/termui.py", line 690, in secho
+[STREAMLIT] return echo(message, file=file, nl=nl, err=err, color=color)
+[STREAMLIT] ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/click/utils.py", line 322, in echo
+[STREAMLIT] file.flush()
+[STREAMLIT] RuntimeError: reentrant call inside <_io.BufferedWriter name='<stdout>'>
+[COMPUTE] INFO:     Shutting down
+[COMPUTE] INFO:     Waiting for application shutdown.
+[COMPUTE] INFO:     Application shutdown complete.
+[COMPUTE] INFO:     Finished server process [476435]
+[STREAMLIT] Exception in thread ScriptRunner.scriptThread:
+[STREAMLIT] Traceback (most recent call last):
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/threading.py", line 1045, in _bootstrap_inner
+[STREAMLIT] self.run()
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/threading.py", line 982, in run
+[STREAMLIT] self._target(*self._args, **self._kwargs)
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/streamlit/runtime/scriptrunner/script_runner.py", line 378, in _run_script_thread
+[STREAMLIT] self._run_script(request.rerun_data)
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/streamlit/runtime/scriptrunner/script_runner.py", line 720, in _run_script
+[STREAMLIT] self._on_script_finished(ctx, finished_event, premature_stop)
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/streamlit/runtime/scriptrunner/script_runner.py", line 743, in _on_script_finished
+[STREAMLIT] self.on_event.send(self, event=event)
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/blinker/base.py", line 249, in send
+[STREAMLIT] result = receiver(sender, **kwargs)
+[STREAMLIT] ^^^^^^^^^^^^^^^^^^^^^^^^^^
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/streamlit/runtime/app_session.py", line 530, in _on_scriptrunner_event
+[STREAMLIT] self._event_loop.call_soon_threadsafe(
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/asyncio/base_events.py", line 807, in call_soon_threadsafe
+[STREAMLIT] self._check_closed()
+[STREAMLIT] File "/home/djeetx/miniconda3/envs/premarketml/lib/python3.11/asyncio/base_events.py", line 520, in _check_closed
+[STREAMLIT] raise RuntimeError('Event loop is closed')
+[STREAMLIT] RuntimeError: Event loop is closed
+[MAIN] All services stopped.
+(premarketml) djeetx@djeetx:~/Downloads/PreMarketML-ULTRA-v69/PreMarketML-Batch-Lab-Pro-LOCAL$ python start_all.py
+
+    ╔════════════════════════════════════════════════════════════════╗
+    ║              PreMarketML - Unified Startup                     ║
+    ╠════════════════════════════════════════════════════════════════╣
+    ║  Starting services:                                            ║
+    ║    • Streamlit App         → http://localhost:5000             ║
+    ║    • Remote Compute Server → http://localhost:8001             ║
+    ║    • Batch Worker          → Background processor              ║
+    ╚════════════════════════════════════════════════════════════════╝
+    
+[STREAMLIT] Starting Streamlit app on port 5000...
+[COMPUTE] Starting Remote Compute Server on port 8001...
+[BATCH] Starting Batch Worker (poll interval: 30s)...
+[MAIN] All services started. Press Ctrl+C to stop.
+[MAIN] Open http://localhost:5000 in your browser
+
+[STREAMLIT] 
+[STREAMLIT] You can now view your Streamlit app in your browser.
+[STREAMLIT] 
+[STREAMLIT] URL: http://0.0.0.0:5000
+[STREAMLIT] 
+[STREAMLIT] /home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/torch/cuda/__init__.py:63: FutureWarning: The pynvml package is deprecated. Please install nvidia-ml-py instead. If you did not install pynvml directly, please report this to the maintainers of the package that installed pynvml for you.
+[STREAMLIT] import pynvml  # type: ignore[import]
+[STREAMLIT] /home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/torch/cuda/__init__.py:283: UserWarning:
+[STREAMLIT] Found GPU0 NVIDIA GB10 which is of cuda capability 12.1.
+[STREAMLIT] Minimum and Maximum cuda capability supported by this version of PyTorch is
+[STREAMLIT] (8.0) - (12.0)
+[STREAMLIT] 
+[STREAMLIT] warnings.warn(
+[COMPUTE] INFO:     Started server process [486002]
+[COMPUTE] INFO:     Waiting for application startup.
+[COMPUTE] INFO:     Application startup complete.
+[COMPUTE] INFO:     Uvicorn running on http://0.0.0.0:8001 (Press CTRL+C to quit)
+[BATCH] /home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/torch/cuda/__init__.py:63: FutureWarning: The pynvml package is deprecated. Please install nvidia-ml-py instead. If you did not install pynvml directly, please report this to the maintainers of the package that installed pynvml for you.
+[BATCH] import pynvml  # type: ignore[import]
+[BATCH] /home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/torch/cuda/__init__.py:283: UserWarning:
+[BATCH] Found GPU0 NVIDIA GB10 which is of cuda capability 12.1.
+[BATCH] Minimum and Maximum cuda capability supported by this version of PyTorch is
+[BATCH] (8.0) - (12.0)
+[BATCH] 
+[BATCH] warnings.warn(
+[BATCH] 2025-12-23 14:30:14,544 - INFO - Detected DGX Spark environment: nvidia gb10
+[BATCH] 2025-12-23 14:30:14,544 - INFO - ComputeOrchestrator initialized. Environment: dgx_local
+[BATCH] 2025-12-23 14:30:14,544 - INFO - Compute orchestrator initialized. Environment: dgx_local
+[BATCH] 2025-12-23 14:30:14,544 - INFO - Batch worker started. Poll interval: 30s
+[BATCH] Cannot initialize API tables: no database connection
+[BATCH] Cannot initialize scheduler tables: no database connection
+[BATCH] 2025-12-23 14:30:14,552 - INFO - Starting job: fba61952 (AAPL - technical_analysis)
+[BATCH] 2025-12-23 14:30:14,575 - INFO - Using explicitly selected backend 'gpu_server' for technical_analysis
+[BATCH] 2025-12-23 14:30:14,596 - INFO - Processing technical_analysis for AAPL (GPU 0, backend: gpu_server)
+[BATCH] 2025-12-23 14:30:14.597 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] 2025-12-23 14:30:14.597 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] 2025-12-23 14:30:14.598 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] 2025-12-23 14:30:14.598 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] 2025-12-23 14:30:14.599 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] 2025-12-23 14:30:17,007 - WARNING - Alpha Vantage fetch failed for AAPL: API Info: Thank you for using Alpha Vantage! The outputsize=full parameter value is a premium feature for the TIME_SERIES_DAILY endpoint. You may subscribe to any of the premium plans at https://www.alphavantage.co/premium/ to instantly unlock all premium features
+[BATCH] 2025-12-23 14:30:17,022 - INFO - Normalized OHLCV data: 11349 rows, columns: ['date', 'open', 'high', 'low', 'close', 'volume']
+[BATCH] 2025-12-23 14:30:17,022 - INFO - Returning 11349 rows for AAPL from cache
+[BATCH] 2025-12-23 14:30:17,022 - INFO - Loaded 11349 rows from price_provider for AAPL
+[BATCH] 2025-12-23 14:30:17,022 - INFO - Fetched 11349 data points for AAPL
+[BATCH] 2025-12-23 14:30:17,334 - INFO - Completed job: fba61952
+[BATCH] 2025-12-23 14:30:18,335 - INFO - Starting job: edcd589d (AAPL - agent_debate)
+[BATCH] 2025-12-23 14:30:18,356 - INFO - Using explicitly selected backend 'gpu_server' for agent_debate
+[BATCH] 2025-12-23 14:30:18,356 - INFO - Processing agent_debate for AAPL (GPU 0, backend: gpu_server)
+[BATCH] 2025-12-23 14:30:27,514 - WARNING - Alpha Vantage fetch failed for AAPL: API Info: Thank you for using Alpha Vantage! The outputsize=full parameter value is a premium feature for the TIME_SERIES_DAILY endpoint. You may subscribe to any of the premium plans at https://www.alphavantage.co/premium/ to instantly unlock all premium features
+[BATCH] 2025-12-23 14:30:27,523 - INFO - Normalized OHLCV data: 11349 rows, columns: ['date', 'open', 'high', 'low', 'close', 'volume']
+[BATCH] 2025-12-23 14:30:27,523 - INFO - Returning 11349 rows for AAPL from cache
+[BATCH] 2025-12-23 14:30:27,523 - INFO - Loaded 11349 rows from price_provider for AAPL
+[BATCH] 2025-12-23 14:30:27,523 - INFO - Fetched 11349 data points for AAPL
+[BATCH] 2025-12-23 14:30:27,523 - INFO - Loaded TradingAgentsOrchestrator (enable_fallback=True)
+[BATCH] 2025-12-23 14:30:27.523 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-23 14:30:27.523 WARNING streamlit.runtime.state.session_state_proxy: Session state does not function when running a script without `streamlit run`
+[BATCH] 2025-12-23 14:30:27.523 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-23 14:30:27.523 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-23 14:30:27.523 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-23 14:30:27.523 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-23 14:30:27.523 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-23 14:33:41,104 - INFO - Completed job: edcd589d
+[BATCH] 2025-12-23 14:33:42,106 - INFO - Starting job: b3685e0f (NVDA - lstm_prediction)
+[BATCH] 2025-12-23 14:33:42,127 - INFO - Using explicitly selected backend 'gpu_server' for lstm_prediction
+[BATCH] 2025-12-23 14:33:42,127 - INFO - Processing lstm_prediction for NVDA (GPU 0, backend: gpu_server)
+[BATCH] 2025-12-23 14:33:42,216 - INFO - Fetched 6054 data points for NVDA
+[BATCH] 2025-12-23 14:33:42,217 - INFO - Using remote GPU training for NVDA (ensemble, backend: gpu_server)
+[BATCH] 2025-12-23 14:33:42,222 - INFO - Sending training request to remote GPU server for NVDA (GPU 0)
+[BATCH] 2025-12-23 14:33:42,527 - INFO - HTTP Request: POST https://gpuserv-compute.croptech.ai/train "HTTP/1.1 403 Forbidden"
+[BATCH] 2025-12-23 14:33:42,528 - ERROR - Job b3685e0f failed on all backends: RuntimeError: Remote training request failed: Remote training failed: 403 - {"detail":"Invalid API token"}
+[BATCH] 2025-12-23 14:33:42,528 - WARNING - Job b3685e0f failed (attempt 1/3), will retry: RuntimeError: Remote training request failed: Remote training failed: 403 - {"detail":"Invalid API token"}
+[BATCH] 2025-12-23 14:33:43,550 - INFO - Starting job: b3685e0f (NVDA - lstm_prediction)
+[BATCH] 2025-12-23 14:33:43,571 - INFO - Using explicitly selected backend 'gpu_server' for lstm_prediction
+[BATCH] 2025-12-23 14:33:43,571 - INFO - Processing lstm_prediction for NVDA (GPU 0, backend: gpu_server)
+[BATCH] 2025-12-23 14:33:43,640 - INFO - Fetched 6054 data points for NVDA
+[BATCH] 2025-12-23 14:33:43,641 - INFO - Using remote GPU training for NVDA (ensemble, backend: gpu_server)
+[BATCH] 2025-12-23 14:33:43,647 - INFO - Sending training request to remote GPU server for NVDA (GPU 0)
+[BATCH] 2025-12-23 14:33:43,910 - INFO - HTTP Request: POST https://gpuserv-compute.croptech.ai/train "HTTP/1.1 403 Forbidden"
+[BATCH] 2025-12-23 14:33:43,911 - ERROR - Job b3685e0f failed on all backends: RuntimeError: Remote training request failed: Remote training failed: 403 - {"detail":"Invalid API token"}
+[BATCH] 2025-12-23 14:33:43,912 - WARNING - Job b3685e0f failed (attempt 2/3), will retry: RuntimeError: Remote training request failed: Remote training failed: 403 - {"detail":"Invalid API token"}
+[BATCH] 2025-12-23 14:33:44,934 - INFO - Starting job: b3685e0f (NVDA - lstm_prediction)
+[BATCH] 2025-12-23 14:33:44,955 - INFO - Using explicitly selected backend 'gpu_server' for lstm_prediction
+[BATCH] 2025-12-23 14:33:44,955 - INFO - Processing lstm_prediction for NVDA (GPU 0, backend: gpu_server)
+[BATCH] 2025-12-23 14:33:45,035 - INFO - Fetched 6054 data points for NVDA
+[BATCH] 2025-12-23 14:33:45,035 - INFO - Using remote GPU training for NVDA (ensemble, backend: gpu_server)
+[BATCH] 2025-12-23 14:33:45,041 - INFO - Sending training request to remote GPU server for NVDA (GPU 0)
+[BATCH] 2025-12-23 14:33:45,357 - INFO - HTTP Request: POST https://gpuserv-compute.croptech.ai/train "HTTP/1.1 403 Forbidden"
+[BATCH] 2025-12-23 14:33:45,357 - ERROR - Job b3685e0f failed on all backends: RuntimeError: Remote training request failed: Remote training failed: 403 - {"detail":"Invalid API token"}
+[BATCH] 2025-12-23 14:33:45,357 - ERROR - Job b3685e0f failed after 3 attempts: RuntimeError: Remote training request failed: Remote training failed: 403 - {"detail":"Invalid API token"}
+[BATCH] 2025-12-23 14:33:45,358 - ERROR - NoneType: None
+[BATCH] 
+[BATCH] 2025-12-23 14:33:46,378 - INFO - Starting job: 437548cc (NVDA - technical_analysis)
+[BATCH] 2025-12-23 14:33:46,400 - INFO - Using explicitly selected backend 'gpu_server' for technical_analysis
+[BATCH] 2025-12-23 14:33:46,400 - INFO - Processing technical_analysis for NVDA (GPU 0, backend: gpu_server)
+[BATCH] 2025-12-23 14:33:46,469 - INFO - Fetched 6054 data points for NVDA
+[BATCH] 2025-12-23 14:33:46,490 - INFO - Completed job: 437548cc
+[BATCH] 2025-12-23 14:33:47,491 - INFO - Starting job: e7ca50d1 (NVDA - agent_debate)
+[BATCH] 2025-12-23 14:33:47,512 - INFO - Using explicitly selected backend 'gpu_server' for agent_debate
+[BATCH] 2025-12-23 14:33:47,512 - INFO - Processing agent_debate for NVDA (GPU 0, backend: gpu_server)
+[BATCH] 2025-12-23 14:33:47,578 - INFO - Fetched 6054 data points for NVDA
+[BATCH] 2025-12-23 14:33:47.578 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-23 14:33:47.578 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-23 14:33:47.578 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-23 14:33:47.578 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-23 14:36:56,396 - INFO - Completed job: e7ca50d1
+[BATCH] 2025-12-23 14:36:57,398 - INFO - Starting job: 09c585ca (META - lstm_prediction)
+[BATCH] 2025-12-23 14:36:57,418 - INFO - Using explicitly selected backend 'gpu_server' for lstm_prediction
+[BATCH] 2025-12-23 14:36:57,418 - INFO - Processing lstm_prediction for META (GPU 0, backend: gpu_server)
+[BATCH] 2025-12-23 14:36:57,782 - WARNING - Alpha Vantage fetch failed for META: API Info: Thank you for using Alpha Vantage! The outputsize=full parameter value is a premium feature for the TIME_SERIES_DAILY endpoint. You may subscribe to any of the premium plans at https://www.alphavantage.co/premium/ to instantly unlock all premium features
+[BATCH] 2025-12-23 14:36:57,790 - INFO - Normalized OHLCV data: 3419 rows, columns: ['date', 'open', 'high', 'low', 'close', 'volume']
+[BATCH] 2025-12-23 14:36:57,790 - INFO - Returning 3419 rows for META from cache
+[BATCH] 2025-12-23 14:36:57,790 - INFO - Loaded 3419 rows from price_provider for META
+[BATCH] 2025-12-23 14:36:57,790 - INFO - Fetched 3419 data points for META
+[BATCH] 2025-12-23 14:36:57,790 - INFO - Using remote GPU training for META (ensemble, backend: gpu_server)
+[BATCH] 2025-12-23 14:36:57,797 - INFO - Sending training request to remote GPU server for META (GPU 0)
+[BATCH] 2025-12-23 14:36:58,013 - INFO - HTTP Request: POST https://gpuserv-compute.croptech.ai/train "HTTP/1.1 403 Forbidden"
+[BATCH] 2025-12-23 14:36:58,014 - ERROR - Job 09c585ca failed on all backends: RuntimeError: Remote training request failed: Remote training failed: 403 - {"detail":"Invalid API token"}
+[BATCH] 2025-12-23 14:36:58,014 - WARNING - Job 09c585ca failed (attempt 1/3), will retry: RuntimeError: Remote training request failed: Remote training failed: 403 - {"detail":"Invalid API token"}
+[BATCH] 2025-12-23 14:38:29,040 - INFO - Starting job: 6a3e51a6 (AAPL - lstm_prediction)
+[BATCH] 2025-12-23 14:38:29,062 - INFO - Using explicitly selected backend 'dgx_spark' for lstm_prediction
+[BATCH] 2025-12-23 14:38:29,062 - INFO - Processing lstm_prediction for AAPL (GPU 0, backend: dgx_spark)
+[BATCH] 2025-12-23 14:38:29,305 - WARNING - Alpha Vantage fetch failed for AAPL: API Info: Thank you for using Alpha Vantage! The outputsize=full parameter value is a premium feature for the TIME_SERIES_DAILY endpoint. You may subscribe to any of the premium plans at https://www.alphavantage.co/premium/ to instantly unlock all premium features
+[BATCH] 2025-12-23 14:38:29,373 - INFO - Normalized OHLCV data: 11349 rows, columns: ['date', 'open', 'high', 'low', 'close', 'volume']
+[BATCH] 2025-12-23 14:38:29,373 - INFO - Returning 11349 rows for AAPL from cache
+[BATCH] 2025-12-23 14:38:29,373 - INFO - Loaded 11349 rows from price_provider for AAPL
+[BATCH] 2025-12-23 14:38:29,373 - INFO - Fetched 11349 data points for AAPL
+[BATCH] 2025-12-23 14:38:30.419 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-23 14:38:30.501
+[BATCH] Warning: to view this Streamlit app on a browser, run it with the following
+[BATCH] command:
+[BATCH] 
+[BATCH] streamlit run batch_worker.py [ARGUMENTS]
+[BATCH] 2025-12-23 14:38:30.501 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-23 14:38:30.501 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-23 14:38:30.501 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-23 14:38:30.501 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-23 14:38:30.502 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-23 14:38:30.502 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] ⚠ No GPU detected - training will use CPU with float32
+[BATCH] 2025-12-23 14:38:30,502 - INFO - Using local training (environment: dgx_local)
+[BATCH] 2025-12-23 14:38:30,502 - INFO - Loaded ModelTrainer
+[BATCH] 2025-12-23 14:38:30,502 - INFO - Loaded StockPredictor
+[BATCH] 2025-12-23 14:38:30,507 - INFO - Using time-weighted training (decay=0.01)
+[BATCH] 2025-12-23 14:40:07,533 - INFO - Ensemble: LSTM trained successfully
+[BATCH] 2025-12-23 14:40:07,538 - INFO - Using time-weighted training (decay=0.01)
+[BATCH] 2025-12-23 14:41:54,894 - INFO - Ensemble: GRU trained successfully
+[BATCH] 2025-12-23 14:41:54,895 - INFO - Running on ARM64 architecture (DGX Spark compatible CPU)
+[BATCH] 2025-12-23 14:41:54,895 - INFO - Blackwell GPU detected: NVIDIA GB10 (CC 12.1)
+[BATCH] 2025-12-23 14:41:54,895 - INFO - GPU Memory: 119.7GB
+[BATCH] 2025-12-23 14:41:54,895 - INFO - CUDA Version: 13.0
+[BATCH] 2025-12-23 14:41:54,895 - INFO - DGX Spark configuration detected (ARM Grace + Blackwell GPU)
+[BATCH] 2025-12-23 14:41:54,895 - INFO - Unified Memory: 128GB available
+[BATCH] 2025-12-23 14:41:55,001 - INFO - CuPy GPU acceleration available
+[BATCH] 2025-12-23 14:41:56,496 - INFO - Ensemble: XGBOOST trained successfully
+[BATCH] 2025-12-23 14:41:57,486 - INFO - Ensemble: RANDOM_FOREST trained successfully
+[BATCH] 2025-12-23 14:41:57,487 - INFO - Ensemble weights calculated: {'lstm': 0.3273150821736957, 'gru': 0.6660585842359559, 'xgboost': 0.0033051145947741805, 'random_forest': 0.003321218995574185}
+[BATCH] 2025-12-23 14:41:57,582 - INFO - Saved model to registry: c9198a8f
+[BATCH] 2025-12-23 14:41:58,314 - INFO - Completed job: 6a3e51a6
+[BATCH] 2025-12-23 14:41:59,315 - INFO - Starting job: 24d73575 (AAPL - technical_analysis)
+[BATCH] 2025-12-23 14:41:59,336 - INFO - Using explicitly selected backend 'dgx_spark' for technical_analysis
+[BATCH] 2025-12-23 14:41:59,337 - INFO - Processing technical_analysis for AAPL (GPU 0, backend: dgx_spark)
+[BATCH] 2025-12-23 14:41:59,676 - WARNING - Alpha Vantage fetch failed for AAPL: API Info: Thank you for using Alpha Vantage! The outputsize=full parameter value is a premium feature for the TIME_SERIES_DAILY endpoint. You may subscribe to any of the premium plans at https://www.alphavantage.co/premium/ to instantly unlock all premium features
+[BATCH] 2025-12-23 14:41:59,684 - INFO - Normalized OHLCV data: 11349 rows, columns: ['date', 'open', 'high', 'low', 'close', 'volume']
+[BATCH] 2025-12-23 14:41:59,684 - INFO - Returning 11349 rows for AAPL from cache
+[BATCH] 2025-12-23 14:41:59,684 - INFO - Loaded 11349 rows from price_provider for AAPL
+[BATCH] 2025-12-23 14:41:59,684 - INFO - Fetched 11349 data points for AAPL
+[BATCH] 2025-12-23 14:41:59,719 - INFO - Completed job: 24d73575
+[BATCH] 2025-12-23 14:43:30,723 - INFO - Starting job: b5f698a2 (AAPL - lstm_prediction)
+[BATCH] 2025-12-23 14:43:30,744 - INFO - Using explicitly selected backend 'gpu_server' for lstm_prediction
+[BATCH] 2025-12-23 14:43:30,744 - INFO - Processing lstm_prediction for AAPL (GPU 0, backend: gpu_server)
+[BATCH] 2025-12-23 14:43:30,978 - WARNING - Alpha Vantage fetch failed for AAPL: API Info: Thank you for using Alpha Vantage! The outputsize=full parameter value is a premium feature for the TIME_SERIES_DAILY endpoint. You may subscribe to any of the premium plans at https://www.alphavantage.co/premium/ to instantly unlock all premium features
+[BATCH] 2025-12-23 14:43:30,989 - INFO - Normalized OHLCV data: 11349 rows, columns: ['date', 'open', 'high', 'low', 'close', 'volume']
+[BATCH] 2025-12-23 14:43:30,989 - INFO - Returning 11349 rows for AAPL from cache
+[BATCH] 2025-12-23 14:43:30,989 - INFO - Loaded 11349 rows from price_provider for AAPL
+[BATCH] 2025-12-23 14:43:30,989 - INFO - Fetched 11349 data points for AAPL
+[BATCH] 2025-12-23 14:43:30,990 - INFO - Using remote GPU training for AAPL (ensemble, backend: gpu_server)
+[BATCH] 2025-12-23 14:43:31,010 - INFO - Sending training request to remote GPU server for AAPL (GPU 0)
+[BATCH] 2025-12-23 14:43:31,384 - INFO - HTTP Request: POST https://gpuserv-compute.croptech.ai/train "HTTP/1.1 403 Forbidden"
+[BATCH] 2025-12-23 14:43:31,384 - ERROR - Job b5f698a2 failed on all backends: RuntimeError: Remote training request failed: Remote training failed: 403 - {"detail":"Invalid API token"}
+[BATCH] 2025-12-23 14:43:31,385 - WARNING - Job b5f698a2 failed (attempt 1/3), will retry: RuntimeError: Remote training request failed: Remote training failed: 403 - {"detail":"Invalid API token"}
+[BATCH] 2025-12-23 14:43:32,408 - INFO - Starting job: b5f698a2 (AAPL - lstm_prediction)
+[BATCH] 2025-12-23 14:43:32,429 - INFO - Using explicitly selected backend 'gpu_server' for lstm_prediction
+[BATCH] 2025-12-23 14:43:32,429 - INFO - Processing lstm_prediction for AAPL (GPU 0, backend: gpu_server)
+[BATCH] 2025-12-23 14:43:42,981 - WARNING - Alpha Vantage fetch failed for AAPL: API Info: Thank you for using Alpha Vantage! The outputsize=full parameter value is a premium feature for the TIME_SERIES_DAILY endpoint. You may subscribe to any of the premium plans at https://www.alphavantage.co/premium/ to instantly unlock all premium features
+[BATCH] 2025-12-23 14:43:42,993 - INFO - Normalized OHLCV data: 11349 rows, columns: ['date', 'open', 'high', 'low', 'close', 'volume']
+[BATCH] 2025-12-23 14:43:42,994 - INFO - Returning 11349 rows for AAPL from cache
+[BATCH] 2025-12-23 14:43:42,994 - INFO - Loaded 11349 rows from price_provider for AAPL
+[BATCH] 2025-12-23 14:43:42,994 - INFO - Fetched 11349 data points for AAPL
+[BATCH] 2025-12-23 14:43:42,994 - INFO - Using remote GPU training for AAPL (ensemble, backend: gpu_server)
+[BATCH] 2025-12-23 14:43:43,013 - INFO - Sending training request to remote GPU server for AAPL (GPU 0)
+[BATCH] 2025-12-23 14:43:43,451 - INFO - HTTP Request: POST https://gpuserv-compute.croptech.ai/train "HTTP/1.1 403 Forbidden"
+[BATCH] 2025-12-23 14:43:43,451 - ERROR - Job b5f698a2 failed on all backends: RuntimeError: Remote training request failed: Remote training failed: 403 - {"detail":"Invalid API token"}
+[BATCH] 2025-12-23 14:43:43,452 - WARNING - Job b5f698a2 failed (attempt 2/3), will retry: RuntimeError: Remote training request failed: Remote training failed: 403 - {"detail":"Invalid API token"}
+[BATCH] 2025-12-23 14:43:44,476 - INFO - Starting job: b5f698a2 (AAPL - lstm_prediction)
+[BATCH] 2025-12-23 14:43:44,497 - INFO - Using explicitly selected backend 'gpu_server' for lstm_prediction
+[BATCH] 2025-12-23 14:43:44,497 - INFO - Processing lstm_prediction for AAPL (GPU 0, backend: gpu_server)
+[BATCH] 2025-12-23 14:43:54,980 - WARNING - Alpha Vantage fetch failed for AAPL: API Info: Thank you for using Alpha Vantage! The outputsize=full parameter value is a premium feature for the TIME_SERIES_DAILY endpoint. You may subscribe to any of the premium plans at https://www.alphavantage.co/premium/ to instantly unlock all premium features
+[BATCH] 2025-12-23 14:43:54,988 - INFO - Normalized OHLCV data: 11349 rows, columns: ['date', 'open', 'high', 'low', 'close', 'volume']
+[BATCH] 2025-12-23 14:43:54,988 - INFO - Returning 11349 rows for AAPL from cache
+[BATCH] 2025-12-23 14:43:54,988 - INFO - Loaded 11349 rows from price_provider for AAPL
+[BATCH] 2025-12-23 14:43:54,988 - INFO - Fetched 11349 data points for AAPL
+[BATCH] 2025-12-23 14:43:54,989 - INFO - Using remote GPU training for AAPL (ensemble, backend: gpu_server)
+[BATCH] 2025-12-23 14:43:54,997 - INFO - Sending training request to remote GPU server for AAPL (GPU 0)
+[BATCH] 2025-12-23 14:43:55,379 - INFO - HTTP Request: POST https://gpuserv-compute.croptech.ai/train "HTTP/1.1 403 Forbidden"
+[BATCH] 2025-12-23 14:43:55,380 - ERROR - Job b5f698a2 failed on all backends: RuntimeError: Remote training request failed: Remote training failed: 403 - {"detail":"Invalid API token"}
+[BATCH] 2025-12-23 14:43:55,380 - ERROR - Job b5f698a2 failed after 3 attempts: RuntimeError: Remote training request failed: Remote training failed: 403 - {"detail":"Invalid API token"}
+[BATCH] 2025-12-23 14:43:55,380 - ERROR - NoneType: None
+[BATCH] 
+[BATCH] 2025-12-23 14:43:56,404 - INFO - Starting job: 2a581769 (AAPL - technical_analysis)
+[BATCH] 2025-12-23 14:43:56,425 - INFO - Using explicitly selected backend 'gpu_server' for technical_analysis
+[BATCH] 2025-12-23 14:43:56,425 - INFO - Processing technical_analysis for AAPL (GPU 0, backend: gpu_server)
+[BATCH] 2025-12-23 14:44:06,979 - WARNING - Alpha Vantage fetch failed for AAPL: API Info: Thank you for using Alpha Vantage! The outputsize=full parameter value is a premium feature for the TIME_SERIES_DAILY endpoint. You may subscribe to any of the premium plans at https://www.alphavantage.co/premium/ to instantly unlock all premium features
+[BATCH] 2025-12-23 14:44:06,986 - INFO - Normalized OHLCV data: 11349 rows, columns: ['date', 'open', 'high', 'low', 'close', 'volume']
+[BATCH] 2025-12-23 14:44:06,986 - INFO - Returning 11349 rows for AAPL from cache
+[BATCH] 2025-12-23 14:44:06,986 - INFO - Loaded 11349 rows from price_provider for AAPL
+[BATCH] 2025-12-23 14:44:06,986 - INFO - Fetched 11349 data points for AAPL
+[BATCH] 2025-12-23 14:44:07,018 - INFO - Completed job: 2a581769
+[BATCH] 2025-12-23 14:44:08,020 - INFO - Starting job: 8bff6450 (AAPL - agent_debate)
+[BATCH] 2025-12-23 14:44:08,040 - INFO - Using explicitly selected backend 'thor_jetson' for agent_debate
+[BATCH] 2025-12-23 14:44:08,040 - INFO - Processing agent_debate for AAPL (GPU 0, backend: thor_jetson)
+[BATCH] 2025-12-23 14:44:18,978 - WARNING - Alpha Vantage fetch failed for AAPL: API Info: Thank you for using Alpha Vantage! The outputsize=full parameter value is a premium feature for the TIME_SERIES_DAILY endpoint. You may subscribe to any of the premium plans at https://www.alphavantage.co/premium/ to instantly unlock all premium features
+[BATCH] 2025-12-23 14:44:18,984 - INFO - Normalized OHLCV data: 11349 rows, columns: ['date', 'open', 'high', 'low', 'close', 'volume']
+[BATCH] 2025-12-23 14:44:18,984 - INFO - Returning 11349 rows for AAPL from cache
+[BATCH] 2025-12-23 14:44:18,984 - INFO - Loaded 11349 rows from price_provider for AAPL
+[BATCH] 2025-12-23 14:44:18,984 - INFO - Fetched 11349 data points for AAPL
+[BATCH] 2025-12-23 14:44:18.984 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-23 14:44:18.985 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-23 14:44:18.985 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-23 14:44:18.985 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+^C[MAIN] Shutting down all services...
+[MAIN] Stopping streamlit...
+[STREAMLIT] Cannot initialize API tables: no database connection
+[STREAMLIT] Cannot initialize scheduler tables: no database connection
+[STREAMLIT] Stopping...
+[STREAMLIT] Stopping...
+[BATCH] 2025-12-23 14:46:37,697 - INFO - Shutdown signal received
+[BATCH] 2025-12-23 14:46:37,697 - INFO - Batch worker stopped
+[COMPUTE] INFO:     Shutting down
+[COMPUTE] INFO:     Waiting for application shutdown.
+[COMPUTE] INFO:     Application shutdown complete.
+[COMPUTE] INFO:     Finished server process [486002]
+[MAIN] All services stopped.

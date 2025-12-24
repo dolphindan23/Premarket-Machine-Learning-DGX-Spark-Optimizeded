@@ -127,6 +127,7 @@ class BatchWorker:
         self.trainer = None
         self.agents_orchestrator = None
         self._current_fallback_setting = None
+        self._current_ollama_url = None
         self.compute_orchestrator = None
         self.last_cache_cleanup = 0
         self._setup_compute_orchestrator()
@@ -157,27 +158,41 @@ class BatchWorker:
             except Exception as e:
                 logger.warning(f"Could not load StockPredictor: {e}")
     
-    def _lazy_load_agent_components(self, enable_fallback: bool = True):
+    def _lazy_load_agent_components(self, enable_fallback: bool = True, ollama_config: dict = None):
+        from tradingagents_integration.config import DEFAULT_CONFIG
+        
         needs_reload = self.agents_orchestrator is None
+        
+        ollama_url = ollama_config.get('base_url') if ollama_config else None
+        target_url = ollama_url or DEFAULT_CONFIG.ollama_base_url
         
         if self._current_fallback_setting is not None and self._current_fallback_setting != enable_fallback:
             logger.info(f"Fallback setting changed ({self._current_fallback_setting} -> {enable_fallback}), reloading orchestrator")
             needs_reload = True
         
+        if self._current_ollama_url != target_url:
+            logger.info(f"Ollama URL changed ({self._current_ollama_url} -> {target_url}), reloading orchestrator")
+            needs_reload = True
+        
         if needs_reload:
             try:
                 from tradingagents_integration.orchestrator import TradingAgentsOrchestrator
-                from tradingagents_integration.config import TradingAgentsConfig, DEFAULT_CONFIG
+                from tradingagents_integration.config import TradingAgentsConfig
+                
+                deep_model = ollama_config.get('deep_model', DEFAULT_CONFIG.deep_think_model) if ollama_config else DEFAULT_CONFIG.deep_think_model
+                quick_model = ollama_config.get('quick_model', DEFAULT_CONFIG.quick_think_model) if ollama_config else DEFAULT_CONFIG.quick_think_model
+                
                 config = TradingAgentsConfig(
-                    ollama_base_url=DEFAULT_CONFIG.ollama_base_url,
-                    deep_think_model=DEFAULT_CONFIG.deep_think_model,
-                    quick_think_model=DEFAULT_CONFIG.quick_think_model,
+                    ollama_base_url=target_url,
+                    deep_think_model=deep_model,
+                    quick_think_model=quick_model,
                     request_timeout=DEFAULT_CONFIG.request_timeout,
                     enable_fallback=enable_fallback
                 )
                 self.agents_orchestrator = TradingAgentsOrchestrator(config=config)
                 self._current_fallback_setting = enable_fallback
-                logger.info(f"Loaded TradingAgentsOrchestrator (enable_fallback={enable_fallback})")
+                self._current_ollama_url = target_url
+                logger.info(f"Loaded TradingAgentsOrchestrator (url={target_url}, enable_fallback={enable_fallback})")
             except Exception as e:
                 logger.warning(f"Could not load TradingAgentsOrchestrator: {e}")
     
@@ -987,7 +1002,8 @@ class BatchWorker:
     
     def _run_agent_analysis(self, symbol: str, df: 'pd.DataFrame', config: dict) -> dict:
         enable_fallback = config.get('allow_fallback', True)
-        self._lazy_load_agent_components(enable_fallback=enable_fallback)
+        ollama_config = config.get('_ollama_config')
+        self._lazy_load_agent_components(enable_fallback=enable_fallback, ollama_config=ollama_config)
         
         if self.agents_orchestrator is None:
             return {
