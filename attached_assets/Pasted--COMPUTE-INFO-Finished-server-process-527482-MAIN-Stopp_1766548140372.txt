@@ -1,0 +1,220 @@
+[COMPUTE] INFO:     Finished server process [527482]
+[MAIN] Stopping batch...
+[MAIN] All services stopped.
+(base) djeetx@djeetx:~/Downloads/PreMarketML-Batch-Lab-Pro-v420/PreMarketML-Batch-Lab-Pro-LOCAL$ python start_all.py
+
+    ╔════════════════════════════════════════════════════════════════╗
+    ║              PreMarketML - Unified Startup                     ║
+    ╠════════════════════════════════════════════════════════════════╣
+    ║  Starting services:                                            ║
+    ║    • Streamlit App         → http://localhost:5000             ║
+    ║    • Remote Compute Server → http://localhost:8001             ║
+    ║    • Batch Worker          → Background processor              ║
+    ╚════════════════════════════════════════════════════════════════╝
+    
+[STREAMLIT] Starting Streamlit app on port 5000...
+[COMPUTE] Starting Remote Compute Server on port 8001...
+[BATCH] Starting Batch Worker (poll interval: 30s)...
+[MAIN] All services started. Press Ctrl+C to stop.
+[MAIN] Open http://localhost:5000 in your browser
+
+[STREAMLIT] 
+[STREAMLIT] You can now view your Streamlit app in your browser.
+[STREAMLIT] 
+[STREAMLIT] URL: http://0.0.0.0:5000
+[STREAMLIT] 
+[COMPUTE] INFO:     Started server process [528465]
+[COMPUTE] INFO:     Waiting for application startup.
+[COMPUTE] INFO:     Application startup complete.
+[COMPUTE] INFO:     Uvicorn running on http://0.0.0.0:8001 (Press CTRL+C to quit)
+[BATCH] 2025-12-23 19:48:10,764 - INFO - ComputeOrchestrator initialized. Environment: unknown
+[BATCH] 2025-12-23 19:48:10,764 - INFO - Compute orchestrator initialized. Environment: unknown
+[BATCH] 2025-12-23 19:48:10,764 - INFO - Batch worker started. Poll interval: 30s
+[BATCH] Cannot initialize API tables: no database connection
+[BATCH] Cannot initialize scheduler tables: no database connection
+[BATCH] 2025-12-23 19:48:11,009 - INFO - HTTP Request: GET https://gpuserv-compute.croptech.ai/health "HTTP/1.1 502 Bad Gateway"
+[BATCH] 2025-12-23 19:48:11,116 - INFO - HTTP Request: GET https://gpuserv-compute.croptech.ai/health "HTTP/1.1 502 Bad Gateway"
+[BATCH] 2025-12-23 19:48:11,244 - INFO - HTTP Request: GET https://ollama.croptech.ai/api/tags "HTTP/1.1 200 OK"
+[BATCH] 2025-12-23 19:48:11,245 - WARNING - Intended backend gpu_server unavailable, falling back to thor_jetson
+[BATCH] 2025-12-23 19:48:11,245 - INFO - Processing 2 jobs in parallel across GPUs
+[BATCH] 2025-12-23 19:48:11,352 - INFO - HTTP Request: GET https://gpuserv-compute.croptech.ai/health "HTTP/1.1 502 Bad Gateway"
+[BATCH] 2025-12-23 19:48:11,352 - INFO - GPU assignments for 2 jobs: [0, 0]
+[BATCH] 2025-12-23 19:48:11,353 - INFO - [GPU 0] Starting job: b4e9fdee (META - lstm_prediction)
+[BATCH] 2025-12-23 19:48:11,353 - INFO - [GPU 0] Starting job: b4e9fdee (META - lstm_prediction)
+[BATCH] 2025-12-23 19:48:11,370 - INFO - Using explicitly selected backend: gpu_server
+[BATCH] 2025-12-23 19:48:11,381 - WARNING - Could not start job b4e9fdee - may have been claimed
+[BATCH] 2025-12-23 19:48:11,390 - INFO - Processing lstm_prediction for META (GPU 0, backend: gpu_server)
+[BATCH] 2025-12-23 19:48:11.391 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] 2025-12-23 19:48:11.391 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] 2025-12-23 19:48:11.391 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] 2025-12-23 19:48:11.391 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] 2025-12-23 19:48:11.392 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] 2025-12-23 19:48:12,497 - WARNING - Alpha Vantage fetch failed for META: API Info: Thank you for using Alpha Vantage! The outputsize=full parameter value is a premium feature for the TIME_SERIES_DAILY endpoint. You may subscribe to any of the premium plans at https://www.alphavantage.co/premium/ to instantly unlock all premium features
+[BATCH] 2025-12-23 19:48:12,520 - INFO - Normalized OHLCV data: 3419 rows, columns: ['date', 'open', 'high', 'low', 'close', 'volume']
+[BATCH] 2025-12-23 19:48:12,520 - INFO - Returning 3419 rows for META from cache
+[BATCH] 2025-12-23 19:48:12,520 - INFO - Loaded 3419 rows from price_provider for META
+[BATCH] 2025-12-23 19:48:12,520 - INFO - Fetched 3419 data points for META
+[BATCH] 2025-12-23 19:48:12,520 - INFO - Using remote GPU training for META (lstm, backend: gpu_server)
+[BATCH] 2025-12-23 19:48:12,526 - INFO - Sending training request to remote GPU server for META (GPU 0)
+[BATCH] 2025-12-23 19:48:12,724 - INFO - HTTP Request: POST https://gpuserv-compute.croptech.ai/train "HTTP/1.1 502 Bad Gateway"
+[BATCH] 2025-12-23 19:48:12,725 - ERROR - [GPU 0] Job b4e9fdee failed: RuntimeError: Remote training request failed: Remote training failed: 502 - <!DOCTYPE html>
+[BATCH] <!--[if lt IE 7]> <html class="no-js ie6 oldie" lang="en-US"> <![endif]-->
+[BATCH] <!--[if IE 7]>    <html class="no-js ie7 oldie" lang="en-US"> <![endif]-->
+[BATCH] <!--[if IE 8]>    <html class="no-js ie8 oldie" lang="en-US"> <![endif]-->
+[BATCH] <!--[if gt IE 8]><!--> <html class="no-js" lang="en-US"> <!--<![endif]-->
+[BATCH] <head>
+[BATCH] 
+[BATCH] <title>croptech.ai | 502: Bad gateway</title>
+[BATCH] <meta charset="UTF-8" />
+[BATCH] <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+[BATCH] <meta http-equiv="X-UA-Compatible" content="IE=Edge" />
+[BATCH] <meta name="robots" content="noindex, nofollow" />
+[BATCH] <meta name="viewport" content="width=device-width,initial-scale=1" />
+[BATCH] <link rel="stylesheet" id="cf_styles-css" href="/cdn-cgi/styles/main.css" />
+[BATCH] </head>
+[BATCH] <body>
+[BATCH] <div id="cf-wrapper">
+[BATCH] <div id="cf-error-details" class="p-0">
+[BATCH] <header class="mx-auto pt-10 lg:pt-6 lg:px-8 w-240 lg:w-full mb-8">
+[BATCH] <h1 class="inline-block sm:block sm:mb-2 font-light text-60 lg:text-4xl text-black-dark leading-tight mr-2">
+[BATCH] <span class="inline-block">Bad gateway</span>
+[BATCH] <span class="code-label">Error code 502</span>
+[BATCH] </h1>
+[BATCH] <div>
+[BATCH] Visit <a href="https://www.cloudflare.com/5xx-error-landing?utm_source=errorcode_502&utm_campaign=gpuserv-compute.croptech.ai" target="_blank" rel="noopener noreferrer">cloudflare.com</a> for more information.
+[BATCH] </div>
+[BATCH] <div class="mt-3">2025-12-24 03:48:12 UTC</div>
+[BATCH] </header>
+[BATCH] <div class="my-8 bg-gradient-gray">
+[BATCH] <div class="w-240 lg:w-full mx-auto">
+[BATCH] <div class="clearfix md:px-8">
+[BATCH] <div id="cf-browser-status" class=" relative w-1/3 md:w-full py-15 md:p-0 md:py-8 md:text-left md:border-solid md:border-0 md:border-b md:border-gray-400 overflow-hidden float-left md:float-none text-center">
+[BATCH] <div class="relative mb-10 md:m-0">
+[BATCH] 
+[BATCH] <span class="cf-icon-browser block md:hidden h-20 bg-center bg-no-repeat"></span>
+[BATCH] <span class="cf-icon-ok w-12 h-12 absolute left-1/2 md:left-auto md:right-0 md:top-0 -ml-6 -bottom-4"></span>
+[BATCH] 
+[BATCH] </div>
+[BATCH] <span class="md:block w-full truncate">You</span>
+[BATCH] <h3 class="md:inline-block mt-3 md:mt-0 text-2xl text-gray-600 font-light leading-1.3">
+[BATCH] 
+[BATCH] Browser
+[BATCH] 
+[BATCH] </h3>
+[BATCH] 
+[BATCH] <span class="leading-1.3 text-2xl text-green-success">Working</span>
+[BATCH] 
+[BATCH] </div>
+[BATCH] <div id="cf-cloudflare-status" class=" relative w-1/3 md:w-full py-15 md:p-0 md:py-8 md:text-left md:border-solid md:border-0 md:border-b md:border-gray-400 overflow-hidden float-left md:float-none text-center">
+[BATCH] <div class="relative mb-10 md:m-0">
+[BATCH] <a href="https://www.cloudflare.com/5xx-error-landing?utm_source=errorcode_502&#38;utm_campaign=gpuserv-compute.croptech.ai" target="_blank" rel="noopener noreferrer">
+[BATCH] <span class="cf-icon-cloud block md:hidden h-20 bg-center bg-no-repeat"></span>
+[BATCH] <span class="cf-icon-ok w-12 h-12 absolute left-1/2 md:left-auto md:right-0 md:top-0 -ml-6 -bottom-4"></span>
+[BATCH] </a>
+[BATCH] </div>
+[BATCH] <span class="md:block w-full truncate">San Jose</span>
+[BATCH] <h3 class="md:inline-block mt-3 md:mt-0 text-2xl text-gray-600 font-light leading-1.3">
+[BATCH] <a href="https://www.cloudflare.com/5xx-error-landing?utm_source=errorcode_502&utm_campaign=gpuserv-compute.croptech.ai" target="_blank" rel="noopener noreferrer">
+[BATCH] Cloudflare
+[BATCH] </a>
+[BATCH] </h3>
+[BATCH] 
+[BATCH] <span class="leading-1.3 text-2xl text-green-success">Working</span>
+[BATCH] 
+[BATCH] </div>
+[BATCH] <div id="cf-host-status" class="cf-error-source relative w-1/3 md:w-full py-15 md:p-0 md:py-8 md:text-left md:border-solid md:border-0 md:border-b md:border-gray-400 overflow-hidden float-left md:float-none text-center">
+[BATCH] <div class="relative mb-10 md:m-0">
+[BATCH] 
+[BATCH] <span class="cf-icon-server block md:hidden h-20 bg-center bg-no-repeat"></span>
+[BATCH] <span class="cf-icon-error w-12 h-12 absolute left-1/2 md:left-auto md:right-0 md:top-0 -ml-6 -bottom-4"></span>
+[BATCH] 
+[BATCH] </div>
+[BATCH] <span class="md:block w-full truncate">gpuserv-compute.croptech.ai</span>
+[BATCH] <h3 class="md:inline-block mt-3 md:mt-0 text-2xl text-gray-600 font-light leading-1.3">
+[BATCH] 
+[BATCH] Host
+[BATCH] 
+[BATCH] </h3>
+[BATCH] 
+[BATCH] <span class="leading-1.3 text-2xl text-red-error">Error</span>
+[BATCH] 
+[BATCH] </div>
+[BATCH] </div>
+[BATCH] </div>
+[BATCH] </div>
+[BATCH] 
+[BATCH] <div class="w-240 lg:w-full mx-auto mb-8 lg:px-8">
+[BATCH] <div class="clearfix">
+[BATCH] <div class="w-1/2 md:w-full float-left pr-6 md:pb-10 md:pr-0 leading-relaxed">
+[BATCH] <h2 class="text-3xl font-normal leading-1.3 mb-4">What happened?</h2>
+[BATCH] <p>The web server reported a bad gateway error.</p>
+[BATCH] </div>
+[BATCH] <div class="w-1/2 md:w-full float-left leading-relaxed">
+[BATCH] <h2 class="text-3xl font-normal leading-1.3 mb-4">What can I do?</h2>
+[BATCH] <p class="mb-6">Please try again in a few minutes.</p>
+[BATCH] </div>
+[BATCH] </div>
+[BATCH] </div>
+[BATCH] 
+[BATCH] <div class="cf-error-footer cf-wrapper w-240 lg:w-full py-10 sm:py-4 sm:px-8 mx-auto text-center sm:text-left border-solid border-0 border-t border-gray-300">
+[BATCH] <p class="text-13">
+[BATCH] <span class="cf-footer-item sm:block sm:mb-1">Cloudflare Ray ID: <strong class="font-semibold">9b2d1f2ad925fad6</strong></span>
+[BATCH] <span class="cf-footer-separator sm:hidden">&bull;</span>
+[BATCH] <span id="cf-footer-item-ip" class="cf-footer-item hidden sm:block sm:mb-1">
+[BATCH] Your IP:
+[BATCH] <button type="button" id="cf-footer-ip-reveal" class="cf-footer-ip-reveal-btn">Click to reveal</button>
+[BATCH] <span class="hidden" id="cf-footer-ip">98.37.41.71</span>
+[BATCH] <span class="cf-footer-separator sm:hidden">&bull;</span>
+[BATCH] </span>
+[BATCH] <span class="cf-footer-item sm:block sm:mb-1"><span>Performance &amp; security by</span> <a rel="noopener noreferrer" href="https://www.cloudflare.com/5xx-error-landing?utm_source=errorcode_502&#38;utm_campaign=gpuserv-compute.croptech.ai" id="brand_link" target="_blank">Cloudflare</a></span>
+[BATCH] 
+[BATCH] </p>
+[BATCH] <script>(function(){function d(){var b=a.getElementById("cf-footer-item-ip"),c=a.getElementById("cf-footer-ip-reveal");b&&"classList"in b&&(b.classList.remove("hidden"),c.addEventListener("click",function(){c.classList.add("hidden");a.getElementById("cf-footer-ip").classList.remove("hidden")}))}var a=document;document.addEventListener&&a.addEventListener("DOMContentLoaded",d)})();</script>
+[BATCH] </div><!-- /.error-footer -->
+[BATCH] 
+[BATCH] </div>
+[BATCH] </div>
+[BATCH] </body>
+[BATCH] </html>
+[BATCH] 2025-12-23 19:48:12,748 - INFO - Parallel batch completed: 0 succeeded, 2 failed
+[BATCH] 2025-12-23 19:48:13,876 - INFO - HTTP Request: GET https://gpuserv-compute.croptech.ai/health "HTTP/1.1 502 Bad Gateway"
+[BATCH] 2025-12-23 19:48:13,986 - INFO - HTTP Request: GET https://gpuserv-compute.croptech.ai/health "HTTP/1.1 502 Bad Gateway"
+[BATCH] 2025-12-23 19:48:13,987 - INFO - Processing 2 jobs in parallel across GPUs
+[BATCH] 2025-12-23 19:48:14,101 - INFO - HTTP Request: GET https://gpuserv-compute.croptech.ai/health "HTTP/1.1 502 Bad Gateway"
+[BATCH] 2025-12-23 19:48:14,102 - INFO - GPU assignments for 2 jobs: [0, 0]
+[BATCH] 2025-12-23 19:48:14,102 - INFO - [GPU 0] Starting job: 1d7aa27a (META - technical_analysis)
+[BATCH] 2025-12-23 19:48:14,103 - INFO - [GPU 0] Starting job: 1d7aa27a (META - technical_analysis)
+[BATCH] 2025-12-23 19:48:14,119 - INFO - Using explicitly selected backend: gpu_server
+[BATCH] 2025-12-23 19:48:14,119 - INFO - Processing technical_analysis for META (GPU 0, backend: gpu_server)
+[BATCH] 2025-12-23 19:48:14,191 - WARNING - Could not start job 1d7aa27a - may have been claimed
+[BATCH] 2025-12-23 19:48:24,421 - WARNING - Alpha Vantage fetch failed for META: API Info: Thank you for using Alpha Vantage! The outputsize=full parameter value is a premium feature for the TIME_SERIES_DAILY endpoint. You may subscribe to any of the premium plans at https://www.alphavantage.co/premium/ to instantly unlock all premium features
+[BATCH] 2025-12-23 19:48:24,427 - INFO - Normalized OHLCV data: 3419 rows, columns: ['date', 'open', 'high', 'low', 'close', 'volume']
+[BATCH] 2025-12-23 19:48:24,427 - INFO - Returning 3419 rows for META from cache
+[BATCH] 2025-12-23 19:48:24,428 - INFO - Loaded 3419 rows from price_provider for META
+[BATCH] 2025-12-23 19:48:24,428 - INFO - Fetched 3419 data points for META
+[BATCH] 2025-12-23 19:48:24,699 - INFO - [GPU 0] Completed job: 1d7aa27a
+[BATCH] 2025-12-23 19:48:24,800 - INFO - HTTP Request: GET https://gpuserv-compute.croptech.ai/health "HTTP/1.1 502 Bad Gateway"
+[BATCH] 2025-12-23 19:48:24,800 - INFO - Parallel batch completed: 1 succeeded, 1 failed
+[BATCH] 2025-12-23 19:48:25,917 - INFO - HTTP Request: GET https://gpuserv-compute.croptech.ai/health "HTTP/1.1 502 Bad Gateway"
+[BATCH] 2025-12-23 19:48:26,027 - INFO - HTTP Request: GET https://gpuserv-compute.croptech.ai/health "HTTP/1.1 502 Bad Gateway"
+[BATCH] 2025-12-23 19:48:26,028 - INFO - Processing 2 jobs in parallel across GPUs
+[BATCH] 2025-12-23 19:48:26,150 - INFO - HTTP Request: GET https://gpuserv-compute.croptech.ai/health "HTTP/1.1 502 Bad Gateway"
+[BATCH] 2025-12-23 19:48:26,151 - INFO - GPU assignments for 2 jobs: [0, 0]
+[BATCH] 2025-12-23 19:48:26,151 - INFO - [GPU 0] Starting job: 82e7949d (META - agent_debate)
+[BATCH] 2025-12-23 19:48:26,151 - INFO - [GPU 0] Starting job: 82e7949d (META - agent_debate)
+[BATCH] 2025-12-23 19:48:26,170 - INFO - Using explicitly selected backend: gpu_server
+[BATCH] 2025-12-23 19:48:26,170 - INFO - Processing agent_debate for META (GPU 0, backend: gpu_server)
+[BATCH] 2025-12-23 19:48:26,207 - WARNING - Could not start job 82e7949d - may have been claimed
+[BATCH] 2025-12-23 19:48:36,410 - WARNING - Alpha Vantage fetch failed for META: API Info: Thank you for using Alpha Vantage! The outputsize=full parameter value is a premium feature for the TIME_SERIES_DAILY endpoint. You may subscribe to any of the premium plans at https://www.alphavantage.co/premium/ to instantly unlock all premium features
+[BATCH] 2025-12-23 19:48:36,418 - INFO - Normalized OHLCV data: 3419 rows, columns: ['date', 'open', 'high', 'low', 'close', 'volume']
+[BATCH] 2025-12-23 19:48:36,418 - INFO - Returning 3419 rows for META from cache
+[BATCH] 2025-12-23 19:48:36,418 - INFO - Loaded 3419 rows from price_provider for META
+[BATCH] 2025-12-23 19:48:36,418 - INFO - Fetched 3419 data points for META
+[BATCH] 2025-12-23 19:48:36,418 - INFO - Loaded TradingAgentsOrchestrator (enable_fallback=True)
+[BATCH] 2025-12-23 19:48:36.418 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'ThreadPoolExecutor-3_1': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-23 19:48:36.418 WARNING streamlit.runtime.state.session_state_proxy: Session state does not function when running a script without `streamlit run`
+[BATCH] 2025-12-23 19:48:36.418 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'ThreadPoolExecutor-3_1': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-23 19:48:36.418 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'ThreadPoolExecutor-3_1': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-23 19:48:36.418 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'ThreadPoolExecutor-3_1': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-23 19:48:36.418 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'ThreadPoolExecutor-3_1': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-23 19:48:36.418 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'ThreadPoolExecutor-3_1': missing ScriptRunContext! This warning can be ignored when running in bare mode.

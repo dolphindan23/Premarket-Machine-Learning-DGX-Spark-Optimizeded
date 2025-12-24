@@ -702,6 +702,9 @@ if 'agents_subtab' not in st.session_state:
 if 'settings_subtab' not in st.session_state:
     st.session_state.settings_subtab = "🔑 API Keys"
 
+if 'backend_lock_enabled' not in st.session_state:
+    st.session_state.backend_lock_enabled = False
+
 def init_alpha_data():
     """Initialize unified Alpha Vantage data bundle for persistent cross-tab access"""
     if 'alpha_data' not in st.session_state:
@@ -2878,13 +2881,9 @@ elif st.session_state.active_tab == "🎯 Predictions":
                     help="Choose where to run model training"
                 )
                 
-                if selected_compute and backend_map.get(selected_compute):
-                    selected_backend = backend_map[selected_compute]
-                    orchestrator.set_task_override(TaskType.TRAINING, selected_backend)
-                    orchestrator.set_task_override(TaskType.PREDICTION, selected_backend)
+                selected_backend = backend_map.get(selected_compute, ComputeBackend.GPU_SERVER)
             
             with compute_col2:
-                selected_backend = orchestrator.get_backend_for_task(TaskType.TRAINING)
                 health = status.get(selected_backend, {})
                 if health.get("available"):
                     if health.get("gpu_available"):
@@ -2940,8 +2939,8 @@ elif st.session_state.active_tab == "🎯 Predictions":
             col1, col2 = st.columns(2)
             
             with col1:
-                if selected_model_type in ['lstm', 'gru', 'bidirectional_lstm']:
-                    layer_name = "LSTM" if selected_model_type == 'lstm' else "GRU" if selected_model_type == 'gru' else "Bi-LSTM"
+                if selected_model_type in ['lstm', 'gru', 'bidirectional_lstm', 'ensemble']:
+                    layer_name = "LSTM" if selected_model_type in ['lstm', 'ensemble'] else "GRU" if selected_model_type == 'gru' else "Bi-LSTM"
                     st.subheader(f"{layer_name} Architecture")
                     lstm_units_1 = st.slider(
                         f"{layer_name} Layer 1 Units", 32, 256, 128, 32, key='lstm_units_1',
@@ -2959,6 +2958,26 @@ elif st.session_state.active_tab == "🎯 Predictions":
                     lstm_units_1 = 128
                     lstm_units_2 = 64
                     dropout_rate = 0.2
+                
+                if selected_model_type == 'ensemble':
+                    st.markdown("---")
+                    st.subheader("🌲 XGBoost Hyperparameters")
+                    n_estimators = st.slider(
+                        "Number of Trees", 50, 500, 100, 50, key='xgb_n_estimators',
+                        help="Number of boosting trees to build. More trees = better accuracy but slower training."
+                    )
+                    max_depth = st.slider(
+                        "Max Depth", 3, 15, 6, 1, key='xgb_max_depth',
+                        help="Maximum depth of each tree. Deeper = more complex patterns but risk of overfitting."
+                    )
+                    learning_rate = st.slider(
+                        "Learning Rate", 0.01, 0.3, 0.1, 0.01, key='xgb_learning_rate',
+                        help="How much each tree contributes. Lower = slower learning but more robust."
+                    )
+                else:
+                    n_estimators = 100
+                    max_depth = 6
+                    learning_rate = 0.1
                 
             with col2:
                 st.subheader("Training Parameters")
@@ -3010,73 +3029,117 @@ elif st.session_state.active_tab == "🎯 Predictions":
                         'batch_size': batch_size,
                         'lookback': lookback
                     }
+                    if selected_model_type == 'ensemble':
+                        config['n_estimators'] = n_estimators
+                        config['max_depth'] = max_depth
+                        config['learning_rate'] = learning_rate
                     
                     progress_bar = st.progress(0)
                     status_text = st.empty()
                     nn_animation_placeholder = st.empty()
                     
-                    with st.spinner("Training model locally... This may take a few minutes."):
-                        status_text.text("🔧 Training model on local CPU/GPU...")
-                        trainer = get_cached_trainer()
-                        
-                        architecture = nn_viz.get_architecture_from_config(config)
-                        training_html = nn_viz.create_animated_training_html(architecture)
-                        
-                        import time as time_module
-                        training_start_time = time_module.time()
-                        
-                        try:
-                            with nn_animation_placeholder.container():
-                                components.html(training_html, height=600, scrolling=False)
+                    use_remote = selected_backend == ComputeBackend.GPU_SERVER
+                    
+                    import time as time_module
+                    training_start_time = time_module.time()
+                    
+                    if use_remote:
+                        with st.spinner("Training model on remote GPU server..."):
+                            status_text.text("🌐 Sending training job to remote GPU server...")
                             
-                            result = trainer.train_model(df, config, progress_bar, status_text)
-                        finally:
-                            nn_animation_placeholder.empty()
-                        
-                        training_end_time = time_module.time()
-                        training_elapsed = training_end_time - training_start_time
-                        
-                        if result.get('success', False):
-                            st.session_state.trained_model = result['model']
-                            st.session_state.training_history = result['history']
-                            st.session_state.model_config = config
-                            st.session_state.scaler = trainer.scaler
-                            st.session_state.training_backend = 'local'
+                            architecture = nn_viz.get_architecture_from_config(config)
+                            training_html = nn_viz.create_animated_training_html(architecture)
                             
-                            st.success("✓ Model trained successfully!")
-                            
-                            if training_elapsed < 60:
-                                training_time_str = f"{training_elapsed:.1f} seconds"
-                            elif training_elapsed < 3600:
-                                training_time_str = f"{training_elapsed/60:.1f} minutes"
-                            else:
-                                hours = int(training_elapsed // 3600)
-                                mins = int((training_elapsed % 3600) // 60)
-                                training_time_str = f"{hours}h {mins}m"
-                            
-                            st.info(f"⏱️ Training time: {training_time_str}")
-                            
-                            # Display ensemble-specific info if this was an ensemble model
-                            if result.get('model_type') == 'ensemble' and result.get('weights'):
-                                st.markdown("### 🎯 Ensemble Model Breakdown")
-                                weights = result.get('weights', {})
-                                maes = result.get('maes', {})
+                            try:
+                                with nn_animation_placeholder.container():
+                                    components.html(training_html, height=600, scrolling=False)
                                 
-                                # Display individual model performance
-                                ens_cols = st.columns(len(weights))
-                                for idx, (model_name, weight) in enumerate(weights.items()):
-                                    with ens_cols[idx]:
-                                        mae_val = maes.get(model_name, 0)
-                                        weight_pct = weight * 100
-                                        st.metric(
-                                            model_name.upper(),
-                                            f"{weight_pct:.1f}%",
-                                            f"MAE: {mae_val:.4f}",
-                                            help=f"Weight in ensemble: {weight_pct:.1f}% (based on inverse MAE)"
-                                        )
+                                from utils.remote_compute_client import RemoteComputeClient
+                                remote_client = RemoteComputeClient()
                                 
-                                st.info("💡 **Consensus Mode**: Models with lower error get higher voting weight. When all 4 models agree on direction, confidence is highest.")
+                                data_records = df.to_dict(orient='records')
+                                
+                                result = remote_client.train_model(
+                                    data=data_records,
+                                    target_column='Close',
+                                    sequence_length=config.get('lookback', 60),
+                                    epochs=config.get('epochs', 50),
+                                    batch_size=config.get('batch_size', 32),
+                                    model_type=config.get('model_type', 'lstm').upper(),
+                                    hidden_units=config.get('lstm_units_1', 128),
+                                    dropout=config.get('dropout_rate', 0.2)
+                                )
+                                
+                                if result.get('success'):
+                                    st.session_state.trained_model = result.get('model')
+                                    st.session_state.training_history = result.get('history', {'loss': [], 'val_loss': []})
+                                    st.session_state.model_config = config
+                                    st.session_state.training_backend = 'remote'
+                            finally:
+                                nn_animation_placeholder.empty()
+                    else:
+                        with st.spinner("Training model locally... This may take a few minutes."):
+                            backend_name = "DGX Spark" if selected_backend == ComputeBackend.DGX_LOCAL else "Thor Jetson" if selected_backend == ComputeBackend.THOR_JETSON else "Local"
+                            status_text.text(f"🔧 Training model on {backend_name}...")
+                            trainer = get_cached_trainer()
                             
+                            architecture = nn_viz.get_architecture_from_config(config)
+                            training_html = nn_viz.create_animated_training_html(architecture)
+                            
+                            try:
+                                with nn_animation_placeholder.container():
+                                    components.html(training_html, height=600, scrolling=False)
+                                
+                                result = trainer.train_model(df, config, progress_bar, status_text)
+                            finally:
+                                nn_animation_placeholder.empty()
+                            
+                            if result.get('success', False):
+                                st.session_state.trained_model = result['model']
+                                st.session_state.training_history = result['history']
+                                st.session_state.model_config = config
+                                st.session_state.scaler = trainer.scaler
+                                st.session_state.training_backend = 'local'
+                    
+                    training_end_time = time_module.time()
+                    training_elapsed = training_end_time - training_start_time
+                    
+                    if result.get('success', False):
+                        st.success("✓ Model trained successfully!")
+                        
+                        if training_elapsed < 60:
+                            training_time_str = f"{training_elapsed:.1f} seconds"
+                        elif training_elapsed < 3600:
+                            training_time_str = f"{training_elapsed/60:.1f} minutes"
+                        else:
+                            hours = int(training_elapsed // 3600)
+                            mins = int((training_elapsed % 3600) // 60)
+                            training_time_str = f"{hours}h {mins}m"
+                        
+                        backend_label = "Remote GPU" if use_remote else backend_name
+                        st.info(f"⏱️ Training time: {training_time_str} on {backend_label}")
+                        
+                        if result.get('model_type') == 'ensemble' and result.get('weights'):
+                            st.markdown("### 🎯 Ensemble Model Breakdown")
+                            weights = result.get('weights', {})
+                            maes = result.get('maes', {})
+                            
+                            ens_cols = st.columns(len(weights))
+                            for idx, (model_name, weight) in enumerate(weights.items()):
+                                with ens_cols[idx]:
+                                    mae_val = maes.get(model_name, 0)
+                                    weight_pct = weight * 100
+                                    st.metric(
+                                        model_name.upper(),
+                                        f"{weight_pct:.1f}%",
+                                        f"MAE: {mae_val:.4f}",
+                                        help=f"Weight in ensemble: {weight_pct:.1f}% (based on inverse MAE)"
+                                    )
+                            
+                            st.info("💡 **Consensus Mode**: Models with lower error get higher voting weight. When all 4 models agree on direction, confidence is highest.")
+                        
+                        if not use_remote and 'history' in result:
+                            trainer = get_cached_trainer()
                             col1, col2 = st.columns(2)
                             with col1:
                                 st.subheader("Training Loss")
@@ -3103,11 +3166,11 @@ elif st.session_state.active_tab == "🎯 Predictions":
                             
                             st.info(f"✅ Model saved to registry (ID: {model_id})")
                             
-                            model_name = f"lstm_model_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
-                            trainer.save_model(result['model'], model_name, config)
-                            st.caption(f"Legacy backup: {model_name}")
-                        else:
-                            st.error(f"Training failed: {result.get('error', 'Unknown error')}")
+                            model_file_name = f"lstm_model_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+                            trainer.save_model(result['model'], model_file_name, config)
+                            st.caption(f"Legacy backup: {model_file_name}")
+                    else:
+                        st.error(f"Training failed: {result.get('error', 'Unknown error')}")
             
             if 'training_history' in st.session_state:
                 st.markdown("---")
@@ -6364,7 +6427,7 @@ elif st.session_state.active_tab == "⚙️ Settings":
     st.markdown("Configure API keys and application settings for your local installation.")
     st.markdown("---")
     
-    settings_options = ["🔑 API Keys", "🖥️ Compute Backends", "🖥️ System Status"]
+    settings_options = ["🔑 API Keys", "🖥️ System Status"]
     settings_index = settings_options.index(st.session_state.settings_subtab) if st.session_state.settings_subtab in settings_options else 0
     selected_settings = st.radio(
         "Settings Options",
@@ -6381,129 +6444,6 @@ elif st.session_state.active_tab == "⚙️ Settings":
     if st.session_state.settings_subtab == "🔑 API Keys":
         from utils.settings_manager import render_settings_ui
         render_settings_ui()
-    
-    elif st.session_state.settings_subtab == "🖥️ Compute Backends":
-        st.subheader("🖥️ Compute Backend Configuration")
-        st.markdown("Configure where ML training, predictions, and AI agents run.")
-        st.markdown("---")
-        
-        from utils.compute_orchestrator import (
-            get_orchestrator, ComputeBackend, TaskType, BACKEND_REGISTRY
-        )
-        
-        orchestrator = get_orchestrator()
-        
-        env_col1, env_col2 = st.columns([2, 1])
-        with env_col1:
-            st.markdown(f"### Detected Environment: **{orchestrator.environment.replace('_', ' ').title()}**")
-        with env_col2:
-            if orchestrator.is_local_gpu_available:
-                st.success("🎮 Local GPU Available")
-            elif orchestrator.is_replit:
-                st.info("☁️ Running on Replit")
-            else:
-                st.warning("💻 CPU Mode")
-        
-        st.markdown("---")
-        st.markdown("### Backend Health Status")
-        
-        if st.button("🔄 Refresh Health Status", key="refresh_compute_health"):
-            orchestrator.reset_health_cache()
-            st.rerun()
-        
-        status = orchestrator.get_all_backend_status()
-        
-        cols = st.columns(4)
-        for i, (backend, health) in enumerate(status.items()):
-            with cols[i % 4]:
-                config = BACKEND_REGISTRY.get(backend)
-                name = config.name if config else backend.value
-                
-                if health.get("available"):
-                    st.success(f"✅ {name}")
-                    if health.get("gpu_available"):
-                        st.caption(f"GPU: {health.get('gpu_name', 'Yes')}")
-                    if health.get("cuda_version"):
-                        st.caption(f"CUDA {health.get('cuda_version')}")
-                else:
-                    status_msg = health.get("status", "unknown")
-                    if status_msg == "not_configured":
-                        st.warning(f"⚙️ {name}")
-                        st.caption("Not configured")
-                    elif status_msg == "no_gpu":
-                        st.info(f"💻 {name}")
-                        st.caption("No local GPU")
-                    else:
-                        st.error(f"❌ {name}")
-                        st.caption(health.get("detail", "Unreachable")[:50])
-        
-        st.markdown("---")
-        st.markdown("### Task Routing")
-        st.markdown("Choose which backend handles each type of task.")
-        
-        task_names = {
-            TaskType.TRAINING: ("🎯 ML Training", "LSTM, GRU, BiLSTM model training"),
-            TaskType.PREDICTION: ("📈 Predictions", "Stock price predictions"),
-            TaskType.LLM_AGENTS: ("🤖 AI Agents", "Multi-agent market analysis"),
-            TaskType.VISION_ANALYSIS: ("👁️ Vision Analysis", "Chart image analysis"),
-        }
-        
-        available_backends = [
-            (b, c) for b, c in BACKEND_REGISTRY.items()
-            if status.get(b, {}).get("available", False) or c.is_local
-        ]
-        
-        current_overrides = orchestrator.get_task_overrides()
-        
-        for task, (display_name, description) in task_names.items():
-            col1, col2 = st.columns([1, 2])
-            with col1:
-                st.markdown(f"**{display_name}**")
-                st.caption(description)
-            with col2:
-                capable_backends = [
-                    (b, c) for b, c in available_backends
-                    if task in c.capabilities
-                ]
-                
-                if capable_backends:
-                    options = [c.name for _, c in capable_backends]
-                    backend_map = {c.name: b for b, c in capable_backends}
-                    
-                    current = current_overrides.get(task)
-                    current_config = BACKEND_REGISTRY.get(current) if current else None
-                    current_name = current_config.name if current_config else options[0]
-                    
-                    default_idx = options.index(current_name) if current_name in options else 0
-                    
-                    selected = st.selectbox(
-                        f"Backend for {task.value}",
-                        options=options,
-                        index=default_idx,
-                        key=f"compute_backend_{task.value}",
-                        label_visibility="collapsed"
-                    )
-                    
-                    if selected and backend_map.get(selected):
-                        orchestrator.set_task_override(task, backend_map[selected])
-                else:
-                    st.warning("No backends available")
-        
-        st.markdown("---")
-        st.markdown("### Connection Status")
-        
-        import os
-        gpu_configured = bool(os.environ.get('REMOTE_COMPUTE_URL') and os.environ.get('REMOTE_COMPUTE_TOKEN'))
-        vision_configured = bool(os.environ.get('OLLAMA_THOR_URL'))
-        llm_configured = bool(os.environ.get('OLLAMA_GPU_SERV_URL'))
-        
-        col1, col2, col3 = st.columns(3)
-        with col1:
-            st.metric("GPU Server", "✅ Connected" if gpu_configured else "⚪ Not configured")
-        with col2:
-            st.metric("Vision Server", "✅ Connected" if vision_configured else "⚪ Not configured")
-        with col3:
-            st.metric("LLM Server", "✅ Connected" if llm_configured else "⚪ Not configured")
     
     elif st.session_state.settings_subtab == "🖥️ System Status":
         st.subheader("🖥️ DGX Spark System Status")
@@ -6956,28 +6896,50 @@ elif st.session_state.active_tab == "📦 Batch Lab":
             )
         
         with step4_row1_col2:
-            compute_backends = {
-                'auto': '🔄 Auto (Best Available)',
-                'gpu_server': '🖥️ Remote GPU Server',
-                'thor_jetson': '🤖 Thor Jetson'
+            ml_compute_backends = {
+                'dgx_spark': '🚀 DGX Spark (Local)',
+                'gpu_server': '🖥️ Remote GPU Server (Dual-GPU)',
+                'thor_jetson': '🤖 Thor Jetson',
+                'auto': '🔄 Auto (Best Available)'
             }
-            selected_compute = st.selectbox(
-                "Compute Backend",
-                options=list(compute_backends.keys()),
-                format_func=lambda x: compute_backends.get(x, x),
-                help="Where to run ML training and inference",
-                key="compute_backend_select"
+            selected_ml_compute = st.selectbox(
+                "ML Training Backend",
+                options=list(ml_compute_backends.keys()),
+                format_func=lambda x: ml_compute_backends.get(x, x),
+                help="Where to run ML training and predictions (LSTM, XGBoost, Ensemble)",
+                key="ml_compute_backend_select"
             )
         
         with step4_row1_col3:
-            if st.button("🔌 Test Backend Connection", key="batch_test_backend_btn"):
+            ai_compute_backends = {
+                'dgx_spark': '🚀 DGX Spark (Local)',
+                'gpu_server': '🖥️ Remote GPU Server (Dual-GPU)',
+                'thor_jetson': '🤖 Thor Jetson',
+                'auto': '🔄 Auto (Best Available)'
+            }
+            selected_ai_compute = st.selectbox(
+                "AI Agent Backend",
+                options=list(ai_compute_backends.keys()),
+                format_func=lambda x: ai_compute_backends.get(x, x),
+                help="Where to run AI agent analysis (Multi-Agent Debate, Quick AI)",
+                key="ai_compute_backend_select"
+            )
+        
+        st.markdown("---")
+        st.markdown("**Backend Connection Test**")
+        
+        test_col1, test_col2 = st.columns(2)
+        with test_col1:
+            if st.button("🔌 Test AI Backend", key="batch_test_ai_backend_btn"):
                 import httpx
                 test_url = None
-                if selected_compute == 'gpu_server':
+                if selected_ai_compute == 'gpu_server':
                     test_url = os.environ.get('OLLAMA_GPU_SERV_URL', 'http://localhost:11434')
-                elif selected_compute == 'thor_jetson':
+                elif selected_ai_compute == 'thor_jetson':
                     test_url = os.environ.get('OLLAMA_THOR_URL', 'http://localhost:11434')
-                elif selected_compute == 'auto':
+                elif selected_ai_compute == 'dgx_spark':
+                    test_url = 'http://127.0.0.1:11434'
+                elif selected_ai_compute == 'auto':
                     test_url = os.environ.get('OLLAMA_GPU_SERV_URL', 'http://127.0.0.1:11434')
                 
                 if test_url:
@@ -6988,23 +6950,54 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                 data = resp.json()
                                 models = data.get('models', [])
                                 model_names = [m.get('name', m.get('model', str(m))) for m in models]
-                                st.session_state.batch_available_models = model_names
-                                st.session_state.batch_backend_connected = True
-                                st.session_state.batch_last_backend = selected_compute
+                                st.session_state.batch_ai_available_models = model_names
+                                st.session_state.batch_ai_backend_connected = True
+                                st.session_state.batch_ai_last_backend = selected_ai_compute
                                 for key in ['deep_llm_model_select', 'quick_llm_model_select']:
                                     if key in st.session_state:
                                         del st.session_state[key]
                                 st.success(f"✅ Connected! {len(model_names)} model(s) loaded")
                             else:
-                                st.session_state.batch_backend_connected = False
+                                st.session_state.batch_ai_backend_connected = False
                                 st.error(f"❌ Connection failed: HTTP {resp.status_code}")
                         except Exception as e:
-                            st.session_state.batch_backend_connected = False
+                            st.session_state.batch_ai_backend_connected = False
                             st.error(f"❌ Connection failed: {e}")
         
-        if st.session_state.get('batch_last_backend') and st.session_state.get('batch_last_backend') != selected_compute:
-            st.session_state.batch_backend_connected = False
-            st.session_state.batch_available_models = []
+        with test_col2:
+            if st.button("🔌 Test ML Backend", key="batch_test_ml_backend_btn"):
+                import httpx
+                test_url = None
+                if selected_ml_compute == 'gpu_server':
+                    test_url = os.environ.get('REMOTE_COMPUTE_URL', 'http://localhost:8001')
+                elif selected_ml_compute == 'dgx_spark':
+                    st.session_state.batch_ml_backend_connected = True
+                    st.success("✅ DGX Spark uses local compute (no remote connection needed)")
+                    test_url = None
+                elif selected_ml_compute == 'thor_jetson':
+                    st.session_state.batch_ml_backend_connected = True
+                    st.success("✅ Thor Jetson uses local compute (no remote connection needed)")
+                    test_url = None
+                elif selected_ml_compute == 'auto':
+                    test_url = os.environ.get('REMOTE_COMPUTE_URL', None)
+                
+                if test_url:
+                    with st.spinner(f"Testing connection to {test_url}..."):
+                        try:
+                            resp = httpx.get(f"{test_url.rstrip('/')}/health", timeout=10.0)
+                            if resp.status_code == 200:
+                                st.session_state.batch_ml_backend_connected = True
+                                st.success("✅ Remote ML server connected!")
+                            else:
+                                st.session_state.batch_ml_backend_connected = False
+                                st.error(f"❌ Connection failed: HTTP {resp.status_code}")
+                        except Exception as e:
+                            st.session_state.batch_ml_backend_connected = False
+                            st.error(f"❌ Connection failed: {e}")
+        
+        if st.session_state.get('batch_ai_last_backend') and st.session_state.get('batch_ai_last_backend') != selected_ai_compute:
+            st.session_state.batch_ai_backend_connected = False
+            st.session_state.batch_ai_available_models = []
             for key in ['deep_llm_model_select', 'quick_llm_model_select']:
                 if key in st.session_state:
                     del st.session_state[key]
@@ -7017,15 +7010,15 @@ elif st.session_state.active_tab == "📦 Batch Lab":
         fallback_deep_models = ['qwen3:8b', 'deepseek-r1:32b', 'qwen2.5:14b', 'llama3.1:70b']
         fallback_quick_models = ['phi4-mini-reasoning:3.8b', 'qwen3:8b', 'llama3.2:latest', 'mistral:latest', 'qwen2.5:7b']
         
-        if st.session_state.get('batch_backend_connected') and st.session_state.get('batch_available_models'):
-            available_models = st.session_state.batch_available_models
+        if st.session_state.get('batch_ai_backend_connected') and st.session_state.get('batch_ai_available_models'):
+            available_models = st.session_state.batch_ai_available_models
             deep_thinking_models = available_models if available_models else fallback_deep_models
             quick_thinking_models = available_models if available_models else fallback_quick_models
-            st.caption(f"📡 {len(available_models)} models loaded from backend")
+            st.caption(f"📡 {len(available_models)} models loaded from AI backend")
         else:
             deep_thinking_models = fallback_deep_models
             quick_thinking_models = fallback_quick_models
-            st.caption("⚠️ Test connection to load models from backend")
+            st.caption("⚠️ Test AI Backend connection to load models")
         
         deep_index = 0
         if default_deep_model in deep_thinking_models:
@@ -7172,7 +7165,8 @@ elif st.session_state.active_tab == "📦 Batch Lab":
             st.markdown("**Settings**")
             st.markdown(f"- **Model:** {ml_model_type[1]}")
             st.markdown(f"- **Lookback:** {lookback_days}d | Forecast: {forecast_days}d")
-            st.markdown(f"- **Backend:** {compute_backends.get(selected_compute, selected_compute)}")
+            st.markdown(f"- **ML Backend:** {ml_compute_backends.get(selected_ml_compute, selected_ml_compute)}")
+            st.markdown(f"- **AI Backend:** {ai_compute_backends.get(selected_ai_compute, selected_ai_compute)}")
             if run_timing == "scheduled" and schedule_date and schedule_time:
                 st.markdown(f"- **Scheduled:** {schedule_date.strftime('%b %d, %Y')} at {schedule_time.strftime('%I:%M %p')}")
             else:
@@ -7265,7 +7259,8 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         'epochs': epochs,
                         'model_type': ml_model_type[0],
                         'n_estimators': n_estimators,
-                        'compute_backend': selected_compute,
+                        'ml_compute_backend': selected_ml_compute,
+                        'ai_compute_backend': selected_ai_compute,
                         'llm_model_deep': selected_deep_llm,
                         'llm_model_quick': selected_quick_llm,
                         'retention_days': retention_days,

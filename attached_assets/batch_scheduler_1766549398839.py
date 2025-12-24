@@ -1,0 +1,299 @@
+#!/usr/bin/env python3
+"""
+Batch Scheduler - Stateless scheduler for daily/hourly report generation.
+
+Triggered by cron/systemd timer. Enqueues batch jobs using BatchJobRepository
+and tracks runs in Postgres (report_runs table) for idempotency.
+
+Usage:
+    SCHEDULE_MODE=daily python batch_scheduler.py
+    SCHEDULE_MODE=hourly python batch_scheduler.py
+    SCHEDULE_MODE=debate python batch_scheduler.py
+
+Environment variables:
+    SCHEDULE_MODE: daily, hourly, or debate (default: daily)
+    SCHEDULER_TICKERS_CSV: comma-separated list of tickers (optional)
+    DATA_SOURCE: kaggle, csv, alphavantage (default: kaggle)
+    KAGGLE_DATASET: sp100, nasdaq, maang (default: sp100)
+    LOOKBACK_DAYS: number of days for training data (default: 365)
+    FORECAST_DAYS: number of days to predict (default: 5)
+    EPOCHS: training epochs for LSTM (default: 10)
+    MODEL_TYPE: lstm, gru, xgboost, etc (default: lstm)
+"""
+
+import os
+import sys
+import json
+import logging
+from datetime import datetime, timezone
+from typing import List, Dict, Any, Optional
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from utils.batch_jobs_db import BatchJobRepository, init_database
+
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(levelname)s - %(message)s',
+    handlers=[logging.StreamHandler(sys.stdout)]
+)
+logger = logging.getLogger(__name__)
+
+DEFAULT_DAILY_TICKERS = [
+    "AAPL", "MSFT", "NVDA", "GOOGL", "AMZN",
+    "META", "TSLA", "BRK-B", "UNH", "XOM",
+    "JNJ", "JPM", "V", "PG", "MA",
+    "HD", "CVX", "MRK", "ABBV", "LLY",
+    "PEP", "KO", "AVGO", "COST", "TMO"
+]
+
+DEFAULT_DEBATE_TICKERS = ["NVDA", "TSLA", "AAPL", "META", "AMZN"]
+
+DEFAULT_HOURLY_TICKERS = [
+    "AAPL", "MSFT", "NVDA", "GOOGL", "AMZN",
+    "META", "TSLA", "JPM", "V", "MA"
+]
+
+
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def run_key_daily(dt: datetime) -> str:
+    """Generate daily run key: YYYY-MM-DD"""
+    return dt.strftime("%Y-%m-%d")
+
+
+def run_key_hourly(dt: datetime) -> str:
+    """Generate hourly run key: YYYY-MM-DDTHH"""
+    return dt.strftime("%Y-%m-%dT%H")
+
+
+def get_tickers_from_env(limit: int = 25, default_list: List[str] = None) -> List[str]:
+    """Get tickers from SCHEDULER_TICKERS_CSV or use default list."""
+    csv = os.getenv("SCHEDULER_TICKERS_CSV", "")
+    if csv.strip():
+        tickers = [t.strip().upper() for t in csv.split(",") if t.strip()]
+        return tickers[:limit]
+    return (default_list or DEFAULT_DAILY_TICKERS)[:limit]
+
+
+def build_batch_config() -> Dict[str, Any]:
+    """Build batch configuration from environment variables."""
+    return {
+        "data_source": os.getenv("DATA_SOURCE", "kaggle"),
+        "kaggle_dataset": os.getenv("KAGGLE_DATASET", "sp100"),
+        "csv_file_path": os.getenv("CSV_FILE_PATH", ""),
+        "lookback_days": int(os.getenv("LOOKBACK_DAYS", "365")),
+        "forecast_days": int(os.getenv("FORECAST_DAYS", "5")),
+        "epochs": int(os.getenv("EPOCHS", "10")),
+        "model_type": os.getenv("MODEL_TYPE", "lstm"),
+        "n_estimators": int(os.getenv("N_ESTIMATORS", "100")),
+        "prompt_version": os.getenv("PROMPT_VERSION", "agents_v1"),
+        "engine": os.getenv("ENGINE", "multi_agent_orchestrator"),
+    }
+
+
+def create_report_run(
+    schedule_name: str,
+    run_key: str,
+    tickers: List[str],
+    task_types: List[str],
+    config: Dict[str, Any],
+    batch_id: str
+) -> Optional[Dict[str, Any]]:
+    """Create a report run in Postgres. Returns None if already exists (idempotency)."""
+    try:
+        from api.db import ReportRunRepository
+        
+        run = ReportRunRepository.create_run(
+            schedule_name=schedule_name,
+            run_key=run_key,
+            as_of=utc_now(),
+            tickers=tickers,
+            task_types=task_types,
+            config=config,
+            batch_id=batch_id
+        )
+        return run
+    except Exception as e:
+        logger.warning(f"Could not create report run in Postgres: {e}")
+        return None
+
+
+def enqueue_batch(
+    name: str,
+    tickers: List[str],
+    task_types: List[str],
+    config: Dict[str, Any],
+    priority: int = 50,
+    schedule_name: str = None,
+    run_key: str = None
+) -> Optional[str]:
+    """Create a batch with job items and queue it."""
+    
+    report_run_id = None
+    if schedule_name and run_key:
+        try:
+            from api.db import ReportRunRepository
+            run = ReportRunRepository.create_run(
+                schedule_name=schedule_name,
+                run_key=run_key,
+                as_of=utc_now(),
+                tickers=tickers,
+                task_types=task_types,
+                config=config,
+                batch_id=None
+            )
+            if run is None:
+                logger.info(f"Run already exists for {schedule_name}/{run_key} - skipping")
+                return None
+            report_run_id = str(run['id'])
+            logger.info(f"Created report_run {report_run_id} for {schedule_name}/{run_key}")
+        except Exception as e:
+            logger.warning(f"Could not check/create report run: {e}")
+    
+    batch_id = BatchJobRepository.create_batch(name=name, owner="scheduler", config=config)
+    
+    if report_run_id:
+        try:
+            from api.db import get_db_connection
+            conn = get_db_connection()
+            if conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "UPDATE report_runs SET batch_id = %s WHERE id = %s",
+                        (batch_id, report_run_id)
+                    )
+                    conn.commit()
+                conn.close()
+        except Exception as e:
+            logger.warning(f"Could not update report_run with batch_id: {e}")
+    
+    item_config = config.copy()
+    item_config['report_run_id'] = report_run_id
+    item_config['schedule_name'] = schedule_name
+    item_config['run_key'] = run_key
+    
+    for symbol in tickers:
+        for task_type in task_types:
+            BatchJobRepository.add_job_item(
+                batch_id=batch_id,
+                symbol=symbol,
+                task_type=task_type,
+                config=item_config,
+                priority=priority
+            )
+    
+    BatchJobRepository.queue_batch(batch_id)
+    
+    logger.info(f"Queued batch {batch_id}: {name} ({len(tickers)} tickers x {len(task_types)} tasks = {len(tickers) * len(task_types)} items)")
+    
+    return batch_id
+
+
+def run_daily():
+    """Run daily top 25 analysis batch."""
+    dt = utc_now()
+    run_key = run_key_daily(dt)
+    schedule_name = "daily_top25"
+    
+    tickers = get_tickers_from_env(limit=25, default_list=DEFAULT_DAILY_TICKERS)
+    task_types = ["technical_analysis", "lstm_prediction", "agent_quick"]
+    config = build_batch_config()
+    
+    batch_id = enqueue_batch(
+        name=f"Daily Top25 {run_key}",
+        tickers=tickers,
+        task_types=task_types,
+        config=config,
+        priority=40,
+        schedule_name=schedule_name,
+        run_key=run_key
+    )
+    
+    if batch_id:
+        logger.info(f"Daily run scheduled: {schedule_name}/{run_key} -> batch {batch_id}")
+    else:
+        logger.info(f"Daily run already exists or failed: {schedule_name}/{run_key}")
+
+
+def run_daily_debate():
+    """Run daily featured debate batch (premium content - top 5 tickers)."""
+    dt = utc_now()
+    run_key = run_key_daily(dt)
+    schedule_name = "daily_debate"
+    
+    tickers = get_tickers_from_env(limit=5, default_list=DEFAULT_DEBATE_TICKERS)
+    task_types = ["agent_debate"]
+    config = build_batch_config()
+    
+    batch_id = enqueue_batch(
+        name=f"Daily Debate {run_key}",
+        tickers=tickers,
+        task_types=task_types,
+        config=config,
+        priority=35,
+        schedule_name=schedule_name,
+        run_key=run_key
+    )
+    
+    if batch_id:
+        logger.info(f"Debate run scheduled: {schedule_name}/{run_key} -> batch {batch_id}")
+    else:
+        logger.info(f"Debate run already exists or failed: {schedule_name}/{run_key}")
+
+
+def run_hourly():
+    """Run hourly hotlist refresh (light analysis for top 10)."""
+    dt = utc_now()
+    run_key = run_key_hourly(dt)
+    schedule_name = "hourly_hotlist"
+    
+    tickers = get_tickers_from_env(limit=10, default_list=DEFAULT_HOURLY_TICKERS)
+    task_types = ["agent_quick"]
+    config = build_batch_config()
+    
+    batch_id = enqueue_batch(
+        name=f"Hourly Hotlist {run_key}",
+        tickers=tickers,
+        task_types=task_types,
+        config=config,
+        priority=60,
+        schedule_name=schedule_name,
+        run_key=run_key
+    )
+    
+    if batch_id:
+        logger.info(f"Hourly run scheduled: {schedule_name}/{run_key} -> batch {batch_id}")
+    else:
+        logger.info(f"Hourly run already exists or failed: {schedule_name}/{run_key}")
+
+
+def main():
+    """Main entry point for the scheduler."""
+    init_database()
+    
+    mode = os.getenv("SCHEDULE_MODE", "daily").lower()
+    
+    logger.info(f"Batch scheduler starting in {mode} mode")
+    
+    if mode == "daily":
+        run_daily()
+    elif mode == "debate":
+        run_daily_debate()
+    elif mode == "hourly":
+        run_hourly()
+    elif mode == "all_daily":
+        run_daily()
+        run_daily_debate()
+    else:
+        logger.error(f"Unknown SCHEDULE_MODE: {mode}")
+        logger.info("Valid modes: daily, debate, hourly, all_daily")
+        sys.exit(1)
+    
+    logger.info("Scheduler completed")
+
+
+if __name__ == "__main__":
+    main()
