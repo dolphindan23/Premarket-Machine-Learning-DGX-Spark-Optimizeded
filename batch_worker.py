@@ -21,6 +21,9 @@ import httpx
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from utils.dgx_config import is_dgx_only
+DGX_ONLY = is_dgx_only()
+
 from utils.batch_jobs_db import BatchJobRepository, init_database
 from utils.price_provider import get_price_provider
 from utils.ohlcv_validator import validate_ohlcv, MIN_ROWS_REQUIRED
@@ -1173,6 +1176,9 @@ class BatchWorker:
         - ML tasks (lstm_prediction, technical_analysis): use ml_compute_backend
         - AI tasks (agent_analysis, agent_quick, agent_debate): use ai_compute_backend
         """
+        if DGX_ONLY:
+            return "dgx_local"
+        
         is_ai_task = task_type in ['agent_analysis', 'agent_quick', 'agent_debate']
         
         if is_ai_task:

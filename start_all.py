@@ -24,6 +24,9 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+DGX_ONLY_VALUES = ("1", "true", "yes", "on")
+DGX_ONLY = os.environ.get("PREMARKETML_DGX_ONLY", "0").strip().lower() in DGX_ONLY_VALUES
+
 STREAMLIT_PORT = int(os.environ.get('STREAMLIT_PORT', 5000))
 COMPUTE_PORT = int(os.environ.get('COMPUTE_PORT', 8001))
 BATCH_POLL_INTERVAL = int(os.environ.get('BATCH_POLL_INTERVAL', 30))
@@ -159,7 +162,20 @@ def main():
     signal.signal(signal.SIGINT, signal_handler)
     signal.signal(signal.SIGTERM, signal_handler)
     
-    print("""
+    if DGX_ONLY:
+        print("""
+    ╔════════════════════════════════════════════════════════════════╗
+    ║        PreMarketML - DGX Spark Only Mode                       ║
+    ╠════════════════════════════════════════════════════════════════╣
+    ║  Starting services (local only):                               ║
+    ║    • Streamlit App         → http://localhost:5000             ║
+    ║    • Batch Worker          → Background processor              ║
+    ║                                                                 ║
+    ║  Remote compute server disabled in DGX-only mode               ║
+    ╚════════════════════════════════════════════════════════════════╝
+    """)
+    else:
+        print("""
     ╔════════════════════════════════════════════════════════════════╗
     ║              PreMarketML - Unified Startup                     ║
     ╠════════════════════════════════════════════════════════════════╣
@@ -177,12 +193,14 @@ def main():
     streamlit_proc = start_streamlit()
     time.sleep(2)
     
-    if not args.streamlit_only and not args.no_compute:
+    if not args.streamlit_only and not args.no_compute and not DGX_ONLY:
         if Path('remote_compute_server.py').exists():
             compute_proc = start_compute_server()
             time.sleep(1)
         else:
             log('main', 'remote_compute_server.py not found, skipping...')
+    elif DGX_ONLY:
+        log('main', 'DGX-only mode: skipping remote compute server')
     
     if not args.streamlit_only and not args.no_batch:
         if Path('batch_worker.py').exists():
