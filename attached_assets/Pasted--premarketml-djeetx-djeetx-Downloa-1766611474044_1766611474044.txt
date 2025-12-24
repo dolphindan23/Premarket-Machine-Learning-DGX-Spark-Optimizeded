@@ -1,0 +1,747 @@
+══════════════════════════════════════════════════════════════
+(premarketml) djeetx@djeetx:~/Downloads/PreMarketML-tired-of-this-shit/PreMarketML-Batch-Lab-Pro-LOCAL$ python start_all.py
+
+    ╔════════════════════════════════════════════════════════════════╗
+    ║              PreMarketML - Unified Startup                     ║
+    ╠════════════════════════════════════════════════════════════════╣
+    ║  Starting services:                                            ║
+    ║    • Streamlit App         → http://localhost:5000             ║
+    ║    • Remote Compute Server → http://localhost:8001             ║
+    ║    • Batch Worker          → Background processor              ║
+    ╚════════════════════════════════════════════════════════════════╝
+    
+[STREAMLIT] Starting Streamlit app on port 5000...
+[COMPUTE] Starting Remote Compute Server on port 8001...
+[BATCH] Starting Batch Worker (poll interval: 30s)...
+[MAIN] All services started. Press Ctrl+C to stop.
+[MAIN] Open http://localhost:5000 in your browser
+
+[STREAMLIT] 
+[STREAMLIT] You can now view your Streamlit app in your browser.
+[STREAMLIT] 
+[STREAMLIT] URL: http://0.0.0.0:5000
+[STREAMLIT] 
+[COMPUTE] INFO:     Started server process [24701]
+[COMPUTE] INFO:     Waiting for application startup.
+[COMPUTE] INFO:     Application startup complete.
+[COMPUTE] INFO:     Uvicorn running on http://0.0.0.0:8001 (Press CTRL+C to quit)
+[BATCH] /home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/torch/cuda/__init__.py:63: FutureWarning: The pynvml package is deprecated. Please install nvidia-ml-py instead. If you did not install pynvml directly, please report this to the maintainers of the package that installed pynvml for you.
+[BATCH] import pynvml  # type: ignore[import]
+[BATCH] /home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/torch/cuda/__init__.py:283: UserWarning:
+[BATCH] Found GPU0 NVIDIA GB10 which is of cuda capability 12.1.
+[BATCH] Minimum and Maximum cuda capability supported by this version of PyTorch is
+[BATCH] (8.0) - (12.0)
+[BATCH] 
+[BATCH] warnings.warn(
+[BATCH] 2025-12-24 12:34:46,636 - INFO - Detected DGX Spark environment: nvidia gb10
+[BATCH] 2025-12-24 12:34:46,636 - INFO - ComputeOrchestrator initialized. Environment: dgx_local
+[BATCH] 2025-12-24 12:34:46,636 - INFO - Compute orchestrator initialized. Environment: dgx_local
+[BATCH] 2025-12-24 12:34:46,636 - INFO - Batch worker started. Poll interval: 30s
+[STREAMLIT] /home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/torch/cuda/__init__.py:63: FutureWarning: The pynvml package is deprecated. Please install nvidia-ml-py instead. If you did not install pynvml directly, please report this to the maintainers of the package that installed pynvml for you.
+[STREAMLIT] import pynvml  # type: ignore[import]
+[STREAMLIT] /home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/torch/cuda/__init__.py:283: UserWarning:
+[STREAMLIT] Found GPU0 NVIDIA GB10 which is of cuda capability 12.1.
+[STREAMLIT] Minimum and Maximum cuda capability supported by this version of PyTorch is
+[STREAMLIT] (8.0) - (12.0)
+[STREAMLIT] 
+[STREAMLIT] warnings.warn(
+^C[STREAMLIT] Stopping...
+[MAIN] Shutting down all services...
+[MAIN] Stopping streamlit...
+[STREAMLIT] Stopping...
+[BATCH] Cannot initialize API tables: no database connection
+[BATCH] Cannot initialize scheduler tables: no database connection
+[BATCH] 2025-12-24 12:35:27,123 - INFO - Shutdown signal received
+[BATCH] 2025-12-24 12:35:27,123 - INFO - Batch worker stopped
+[COMPUTE] INFO:     Shutting down
+[COMPUTE] INFO:     Waiting for application shutdown.
+[COMPUTE] INFO:     Application shutdown complete.
+[COMPUTE] INFO:     Finished server process [24701]
+[MAIN] Stopping batch...
+[MAIN] All services stopped.
+(premarketml) djeetx@djeetx:~/Downloads/PreMarketML-tired-of-this-shit/PreMarketML-Batch-Lab-Pro-LOCAL$ nano .env
+(premarketml) djeetx@djeetx:~/Downloads/PreMarketML-tired-of-this-shit/PreMarketML-Batch-Lab-Pro-LOCAL$ python start_all.py
+
+    ╔════════════════════════════════════════════════════════════════╗
+    ║              PreMarketML - Unified Startup                     ║
+    ╠════════════════════════════════════════════════════════════════╣
+    ║  Starting services:                                            ║
+    ║    • Streamlit App         → http://localhost:5000             ║
+    ║    • Remote Compute Server → http://localhost:8001             ║
+    ║    • Batch Worker          → Background processor              ║
+    ╚════════════════════════════════════════════════════════════════╝
+    
+[STREAMLIT] Starting Streamlit app on port 5000...
+[COMPUTE] Starting Remote Compute Server on port 8001...
+[BATCH] Starting Batch Worker (poll interval: 30s)...
+[MAIN] All services started. Press Ctrl+C to stop.
+[MAIN] Open http://localhost:5000 in your browser
+
+[STREAMLIT] 
+[STREAMLIT] You can now view your Streamlit app in your browser.
+[COMPUTE] INFO:     Started server process [25375]
+[STREAMLIT] 
+[STREAMLIT] URL: http://0.0.0.0:5000
+[COMPUTE] INFO:     Waiting for application startup.
+[STREAMLIT] 
+[COMPUTE] INFO:     Application startup complete.
+[COMPUTE] INFO:     Uvicorn running on http://0.0.0.0:8001 (Press CTRL+C to quit)
+[BATCH] /home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/torch/cuda/__init__.py:63: FutureWarning: The pynvml package is deprecated. Please install nvidia-ml-py instead. If you did not install pynvml directly, please report this to the maintainers of the package that installed pynvml for you.
+[BATCH] import pynvml  # type: ignore[import]
+[BATCH] /home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/torch/cuda/__init__.py:283: UserWarning:
+[BATCH] Found GPU0 NVIDIA GB10 which is of cuda capability 12.1.
+[BATCH] Minimum and Maximum cuda capability supported by this version of PyTorch is
+[BATCH] (8.0) - (12.0)
+[BATCH] 
+[BATCH] warnings.warn(
+[BATCH] 2025-12-24 12:37:51,398 - INFO - Detected DGX Spark environment: nvidia gb10
+[BATCH] 2025-12-24 12:37:51,398 - INFO - ComputeOrchestrator initialized. Environment: dgx_local
+[BATCH] 2025-12-24 12:37:51,398 - INFO - Compute orchestrator initialized. Environment: dgx_local
+[BATCH] 2025-12-24 12:37:51,398 - INFO - Batch worker started. Poll interval: 30s
+[STREAMLIT] /home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/torch/cuda/__init__.py:63: FutureWarning: The pynvml package is deprecated. Please install nvidia-ml-py instead. If you did not install pynvml directly, please report this to the maintainers of the package that installed pynvml for you.
+[STREAMLIT] import pynvml  # type: ignore[import]
+[STREAMLIT] /home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/torch/cuda/__init__.py:283: UserWarning:
+[STREAMLIT] Found GPU0 NVIDIA GB10 which is of cuda capability 12.1.
+[STREAMLIT] Minimum and Maximum cuda capability supported by this version of PyTorch is
+[STREAMLIT] (8.0) - (12.0)
+[STREAMLIT] 
+[STREAMLIT] warnings.warn(
+[STREAMLIT] Downloading from https://www.kaggle.com/api/v1/datasets/download/nikhil1e9/netflix-stock-price?dataset_version_number=857...
+[STREAMLIT] 
+[STREAMLIT] 0%|          | 0.00/1.49M [00:00<?, ?B/s]
+[STREAMLIT] 67%|██████▋   | 1.00M/1.49M [00:00<00:00, 8.52MB/s]
+[STREAMLIT] 100%|██████████| 1.49M/1.49M [00:00<00:00, 11.4MB/s]
+[STREAMLIT] Extracting files...
+[STREAMLIT] 2025-12-24 12:39:01.208 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:39:08.754 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:39:16.708 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:39:18.970 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:39:25.300 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:39:27.311 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:39:29.342 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:39:30.453 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:39:32.034 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:39:36.101 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:39:40.389 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:39:42.962 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:39:45.047 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:39:46.272 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:40:15.827 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:40:18.716 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:40:23.084 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:40:24.894 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:40:27.417 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] /home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/keras/src/layers/convolutional/base_conv.py:113: UserWarning:
+[STREAMLIT] 
+[STREAMLIT] Do not pass an `input_shape`/`input_dim` argument to a layer. When using Sequential models, prefer using an `Input(shape)` object as the first layer in the model instead.
+[STREAMLIT] 
+[STREAMLIT] 2025-12-24 12:41:56.213 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:41:56.221 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] WARNING:absl:You are saving your model as an HDF5 file via `model.save()` or `keras.saving.save_model(model)`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')` or `keras.saving.save_model(model, 'my_model.keras')`.
+[STREAMLIT] 2025-12-24 12:41:56.307 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:42:15.892 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:42:15.901 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:42:20.191 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] /home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/keras/src/layers/convolutional/base_conv.py:113: UserWarning:
+[STREAMLIT] 
+[STREAMLIT] Do not pass an `input_shape`/`input_dim` argument to a layer. When using Sequential models, prefer using an `Input(shape)` object as the first layer in the model instead.
+[STREAMLIT] 
+[STREAMLIT] 2025-12-24 12:43:43.917 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:43:43.925 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] WARNING:absl:You are saving your model as an HDF5 file via `model.save()` or `keras.saving.save_model(model)`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')` or `keras.saving.save_model(model, 'my_model.keras')`.
+[STREAMLIT] 2025-12-24 12:43:44.006 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:45:22.705 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:45:22.707 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:45:22.717 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:45:22.718 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:48:22.501 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:48:22.511 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] 2025-12-24 12:48:31.220 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] ERROR:utils.remote_compute_client:Remote training error: Training failed: {"detail":"Invalid API token"}
+[STREAMLIT] ⚠ No GPU detected - training will use CPU with float32
+[STREAMLIT] ────────────────────────── Traceback (most recent call last) ───────────────────────────
+[STREAMLIT]   /home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/streamlit/runt  
+[STREAMLIT]   ime/scriptrunner/exec_code.py:129 in exec_func_with_error_handling                    
+[STREAMLIT]                                                                                         
+[STREAMLIT]   /home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/streamlit/runt  
+[STREAMLIT]   ime/scriptrunner/script_runner.py:671 in code_to_exec                                 
+[STREAMLIT]                                                                                         
+[STREAMLIT]   /home/djeetx/Downloads/PreMarketML-tired-of-this-shit/PreMarketML-Batch-Lab-Pro-LOCA  
+[STREAMLIT]   L/app.py:3015 in <module>                                                             
+[STREAMLIT]                                                                                         
+[STREAMLIT]     3012 │   │   │   │   │   │   │   │                                                  
+[STREAMLIT]     3013 │   │   │   │   │   │   │   │   data_records = df.to_dict(orient='records')    
+[STREAMLIT]     3014 │   │   │   │   │   │   │   │                                                  
+[STREAMLIT]   ❱ 3015 │   │   │   │   │   │   │   │   result = remote_client.train_model(            
+[STREAMLIT]     3016 │   │   │   │   │   │   │   │   │   data=data_records,                         
+[STREAMLIT]     3017 │   │   │   │   │   │   │   │   │   target_column='Close',                     
+[STREAMLIT]     3018 │   │   │   │   │   │   │   │   │   sequence_length=config.get('lookback', 60  
+[STREAMLIT]                                                                                         
+[STREAMLIT]   /home/djeetx/Downloads/PreMarketML-tired-of-this-shit/PreMarketML-Batch-Lab-Pro-LOCA  
+[STREAMLIT]   L/utils/remote_compute_client.py:172 in train_model                                   
+[STREAMLIT]                                                                                         
+[STREAMLIT]     169 │   │   │   │   )                                                               
+[STREAMLIT]     170 │   │   │   │                                                                   
+[STREAMLIT]     171 │   │   │   │   if response.status_code != 200:                                 
+[STREAMLIT]   ❱ 172 │   │   │   │   │   raise RuntimeError(f"Training failed: {response.text}")     
+[STREAMLIT]     173 │   │   │   │                                                                   
+[STREAMLIT]     174 │   │   │   │   return response.json()                                          
+[STREAMLIT]     175                                                                                 
+[STREAMLIT] ────────────────────────────────────────────────────────────────────────────────────────
+[STREAMLIT] RuntimeError: Training failed: {"detail":"Invalid API token"}
+[STREAMLIT] 2025-12-24 12:49:56.902 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] ERROR:utils.remote_compute_client:Remote training error: Training failed: {"detail":"Invalid API token"}
+[STREAMLIT] ────────────────────────── Traceback (most recent call last) ───────────────────────────
+[STREAMLIT]   /home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/streamlit/runt  
+[STREAMLIT]   ime/scriptrunner/exec_code.py:129 in exec_func_with_error_handling                    
+[STREAMLIT]                                                                                         
+[STREAMLIT]   /home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/streamlit/runt  
+[STREAMLIT]   ime/scriptrunner/script_runner.py:671 in code_to_exec                                 
+[STREAMLIT]                                                                                         
+[STREAMLIT]   /home/djeetx/Downloads/PreMarketML-tired-of-this-shit/PreMarketML-Batch-Lab-Pro-LOCA  
+[STREAMLIT]   L/app.py:3015 in <module>                                                             
+[STREAMLIT]                                                                                         
+[STREAMLIT]     3012 │   │   │   │   │   │   │   │                                                  
+[STREAMLIT]     3013 │   │   │   │   │   │   │   │   data_records = df.to_dict(orient='records')    
+[STREAMLIT]     3014 │   │   │   │   │   │   │   │                                                  
+[STREAMLIT]   ❱ 3015 │   │   │   │   │   │   │   │   result = remote_client.train_model(            
+[STREAMLIT]     3016 │   │   │   │   │   │   │   │   │   data=data_records,                         
+[STREAMLIT]     3017 │   │   │   │   │   │   │   │   │   target_column='Close',                     
+[STREAMLIT]     3018 │   │   │   │   │   │   │   │   │   sequence_length=config.get('lookback', 60  
+[STREAMLIT]                                                                                         
+[STREAMLIT]   /home/djeetx/Downloads/PreMarketML-tired-of-this-shit/PreMarketML-Batch-Lab-Pro-LOCA  
+[STREAMLIT]   L/utils/remote_compute_client.py:172 in train_model                                   
+[STREAMLIT]                                                                                         
+[STREAMLIT]     169 │   │   │   │   )                                                               
+[STREAMLIT]     170 │   │   │   │                                                                   
+[STREAMLIT]     171 │   │   │   │   if response.status_code != 200:                                 
+[STREAMLIT]   ❱ 172 │   │   │   │   │   raise RuntimeError(f"Training failed: {response.text}")     
+[STREAMLIT]     173 │   │   │   │                                                                   
+[STREAMLIT]     174 │   │   │   │   return response.json()                                          
+[STREAMLIT]     175                                                                                 
+[STREAMLIT] ────────────────────────────────────────────────────────────────────────────────────────
+[STREAMLIT] RuntimeError: Training failed: {"detail":"Invalid API token"}
+[STREAMLIT] 2025-12-24 12:50:32.089 Please replace `use_container_width` with `width`.
+[STREAMLIT] 
+[STREAMLIT] `use_container_width` will be removed after 2025-12-31.
+[STREAMLIT] 
+[STREAMLIT] For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[STREAMLIT] ERROR:utils.remote_compute_client:Remote training error: Training failed: {"detail":"Invalid API token"}
+[STREAMLIT] ────────────────────────── Traceback (most recent call last) ───────────────────────────
+[STREAMLIT]   /home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/streamlit/runt  
+[STREAMLIT]   ime/scriptrunner/exec_code.py:129 in exec_func_with_error_handling                    
+[STREAMLIT]                                                                                         
+[STREAMLIT]   /home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/streamlit/runt  
+[STREAMLIT]   ime/scriptrunner/script_runner.py:671 in code_to_exec                                 
+[STREAMLIT]                                                                                         
+[STREAMLIT]   /home/djeetx/Downloads/PreMarketML-tired-of-this-shit/PreMarketML-Batch-Lab-Pro-LOCA  
+[STREAMLIT]   L/app.py:3015 in <module>                                                             
+[STREAMLIT]                                                                                         
+[STREAMLIT]     3012 │   │   │   │   │   │   │   │                                                  
+[STREAMLIT]     3013 │   │   │   │   │   │   │   │   data_records = df.to_dict(orient='records')    
+[STREAMLIT]     3014 │   │   │   │   │   │   │   │                                                  
+[STREAMLIT]   ❱ 3015 │   │   │   │   │   │   │   │   result = remote_client.train_model(            
+[STREAMLIT]     3016 │   │   │   │   │   │   │   │   │   data=data_records,                         
+[STREAMLIT]     3017 │   │   │   │   │   │   │   │   │   target_column='Close',                     
+[STREAMLIT]     3018 │   │   │   │   │   │   │   │   │   sequence_length=config.get('lookback', 60  
+[STREAMLIT]                                                                                         
+[STREAMLIT]   /home/djeetx/Downloads/PreMarketML-tired-of-this-shit/PreMarketML-Batch-Lab-Pro-LOCA  
+[STREAMLIT]   L/utils/remote_compute_client.py:172 in train_model                                   
+[STREAMLIT]                                                                                         
+[STREAMLIT]     169 │   │   │   │   )                                                               
+[STREAMLIT]     170 │   │   │   │                                                                   
+[STREAMLIT]     171 │   │   │   │   if response.status_code != 200:                                 
+[STREAMLIT]   ❱ 172 │   │   │   │   │   raise RuntimeError(f"Training failed: {response.text}")     
+[STREAMLIT]     173 │   │   │   │                                                                   
+[STREAMLIT]     174 │   │   │   │   return response.json()                                          
+[STREAMLIT]     175                                                                                 
+[STREAMLIT] ────────────────────────────────────────────────────────────────────────────────────────
+[STREAMLIT] RuntimeError: Training failed: {"detail":"Invalid API token"}
+[BATCH] Cannot initialize API tables: no database connection
+[BATCH] Cannot initialize scheduler tables: no database connection
+[BATCH] 2025-12-24 12:55:21,490 - INFO - Starting job: af74ac23 (NVDA - lstm_prediction)
+[BATCH] 2025-12-24 12:55:21,510 - INFO - Using explicitly selected backend 'dgx_spark' for lstm_prediction
+[BATCH] 2025-12-24 12:55:21,557 - INFO - Processing lstm_prediction for NVDA (GPU 0, backend: dgx_spark)
+[BATCH] 2025-12-24 12:55:21.558 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] 2025-12-24 12:55:21.559 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] 2025-12-24 12:55:21.560 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] 2025-12-24 12:55:21.560 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] 2025-12-24 12:55:21.563 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] Downloading from https://www.kaggle.com/api/v1/datasets/download/joebeachcapital/s-and-p500-index-stocks-daily-updated?dataset_version_number=501...
+[BATCH] 
+[BATCH] 0%|          | 0.00/250M [00:00<?, ?B/s]
+[BATCH] 0%|          | 1.00M/250M [00:00<00:33, 7.82MB/s]
+[BATCH] 4%|▍         | 11.0M/250M [00:00<00:06, 36.5MB/s]
+[BATCH] 7%|▋         | 18.0M/250M [00:00<00:05, 47.0MB/s]
+[BATCH] 9%|▉         | 23.0M/250M [00:00<00:05, 42.2MB/s]
+[BATCH] 12%|█▏        | 29.0M/250M [00:00<00:05, 40.1MB/s]
+[BATCH] 16%|█▌        | 39.0M/250M [00:00<00:04, 53.2MB/s]
+[BATCH] 18%|█▊        | 45.0M/250M [00:01<00:04, 50.4MB/s]
+[BATCH] 20%|██        | 50.0M/250M [00:01<00:04, 42.0MB/s]
+[BATCH] 23%|██▎       | 57.0M/250M [00:01<00:04, 43.4MB/s]
+[BATCH] 27%|██▋       | 67.0M/250M [00:01<00:03, 56.9MB/s]
+[BATCH] 30%|██▉       | 74.0M/250M [00:01<00:03, 58.1MB/s]
+[BATCH] 32%|███▏      | 81.0M/250M [00:01<00:03, 56.4MB/s]
+[BATCH] 36%|███▋      | 91.0M/250M [00:01<00:02, 61.5MB/s]
+[BATCH] 41%|████      | 102M/250M [00:01<00:02, 74.2MB/s]
+[BATCH] 45%|████▍     | 112M/250M [00:02<00:01, 80.6MB/s]
+[BATCH] 48%|████▊     | 121M/250M [00:02<00:01, 78.3MB/s]
+[BATCH] 52%|█████▏    | 129M/250M [00:02<00:01, 75.5MB/s]
+[BATCH] 56%|█████▌    | 140M/250M [00:02<00:01, 85.8MB/s]
+[BATCH] 60%|█████▉    | 149M/250M [00:02<00:01, 83.3MB/s]
+[BATCH] 64%|██████▍   | 161M/250M [00:02<00:01, 89.5MB/s]
+[BATCH] 68%|██████▊   | 170M/250M [00:02<00:01, 77.5MB/s]
+[BATCH] 72%|███████▏  | 181M/250M [00:02<00:00, 86.6MB/s]
+[BATCH] 76%|███████▌  | 190M/250M [00:03<00:00, 74.7MB/s]
+[BATCH] 80%|████████  | 201M/250M [00:03<00:00, 83.3MB/s]
+[BATCH] 85%|████████▍ | 212M/250M [00:03<00:00, 91.3MB/s]
+[BATCH] 89%|████████▉ | 222M/250M [00:03<00:00, 75.1MB/s]
+[BATCH] 93%|█████████▎| 232M/250M [00:03<00:00, 80.5MB/s]
+[BATCH] 97%|█████████▋| 243M/250M [00:03<00:00, 88.6MB/s]
+[BATCH] 100%|██████████| 250M/250M [00:03<00:00, 68.9MB/s]
+[BATCH] Extracting files...
+[BATCH] 2025-12-24 12:55:29,287 - INFO - Fetched 6055 data points for NVDA
+[BATCH] 2025-12-24 12:55:30.642 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 12:55:30.730
+[BATCH] Warning: to view this Streamlit app on a browser, run it with the following
+[BATCH] command:
+[BATCH] 
+[BATCH] streamlit run batch_worker.py [ARGUMENTS]
+[BATCH] 2025-12-24 12:55:30.730 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 12:55:30.730 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 12:55:30.730 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 12:55:30.730 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 12:55:30.730 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 12:55:30.730 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] ⚠ No GPU detected - training will use CPU with float32
+[BATCH] 2025-12-24 12:55:30,731 - INFO - Using local training (environment: dgx_local)
+[BATCH] 2025-12-24 12:55:30,731 - INFO - Loaded ModelTrainer
+[BATCH] 2025-12-24 12:55:30,731 - INFO - Loaded StockPredictor
+[BATCH] 2025-12-24 12:55:30,735 - INFO - Using time-weighted training (decay=0.01)
+[BATCH] /home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/keras/src/layers/convolutional/base_conv.py:113: UserWarning: Do not pass an `input_shape`/`input_dim` argument to a layer. When using Sequential models, prefer using an `Input(shape)` object as the first layer in the model instead.
+[BATCH] super().__init__(activity_regularizer=activity_regularizer, **kwargs)
+[BATCH] 2025-12-24 12:57:44,952 - INFO - Ensemble: LSTM trained successfully
+[BATCH] 2025-12-24 12:57:44,956 - INFO - Using time-weighted training (decay=0.01)
+[BATCH] /home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/keras/src/layers/convolutional/base_conv.py:113: UserWarning: Do not pass an `input_shape`/`input_dim` argument to a layer. When using Sequential models, prefer using an `Input(shape)` object as the first layer in the model instead.
+[BATCH] super().__init__(activity_regularizer=activity_regularizer, **kwargs)
+[BATCH] 2025-12-24 12:59:18,900 - INFO - Ensemble: GRU trained successfully
+[BATCH] 2025-12-24 12:59:18,900 - INFO - Running on ARM64 architecture (DGX Spark compatible CPU)
+[BATCH] 2025-12-24 12:59:18,901 - INFO - Blackwell GPU detected: NVIDIA GB10 (CC 12.1)
+[BATCH] 2025-12-24 12:59:18,901 - INFO - GPU Memory: 119.7GB
+[BATCH] 2025-12-24 12:59:18,901 - INFO - CUDA Version: 13.0
+[BATCH] 2025-12-24 12:59:18,901 - INFO - DGX Spark configuration detected (ARM Grace + Blackwell GPU)
+[BATCH] 2025-12-24 12:59:18,901 - INFO - Unified Memory: 128GB available
+[BATCH] 2025-12-24 12:59:19,006 - INFO - CuPy GPU acceleration available
+[BATCH] /home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/xgboost/training.py:199: UserWarning: [12:59:19] WARNING: /workspace/src/context.cc:207: Device is changed from GPU to CPU as we couldn't find any available GPU on the system.
+[BATCH] bst.update(dtrain, iteration=i, fobj=obj)
+[BATCH] 2025-12-24 12:59:19,881 - INFO - Ensemble: XGBOOST trained successfully
+[BATCH] 2025-12-24 12:59:22,049 - INFO - Ensemble: RANDOM_FOREST trained successfully
+[BATCH] 2025-12-24 12:59:22,049 - INFO - Ensemble weights calculated: {'lstm': 0.536228114793974, 'gru': 0.45215745213669184, 'xgboost': 0.00575846188561387, 'random_forest': 0.005855971183720412}
+[BATCH] 2025-12-24 12:59:22,165 - INFO - Saved model to registry: 242e86dc
+[BATCH] 2025-12-24 12:59:23,236 - INFO - Completed job: af74ac23
+[BATCH] 2025-12-24 12:59:24,238 - INFO - Starting job: ad18849a (NVDA - technical_analysis)
+[BATCH] 2025-12-24 12:59:24,258 - INFO - Using explicitly selected backend 'dgx_spark' for technical_analysis
+[BATCH] 2025-12-24 12:59:24,258 - INFO - Processing technical_analysis for NVDA (GPU 0, backend: dgx_spark)
+[BATCH] 2025-12-24 12:59:24,323 - INFO - Fetched 6055 data points for NVDA
+[BATCH] 2025-12-24 12:59:24,348 - INFO - Completed job: ad18849a
+[BATCH] 2025-12-24 12:59:25,349 - INFO - Starting job: dfaec510 (NVDA - agent_debate)
+[BATCH] 2025-12-24 12:59:25,369 - INFO - Using explicitly selected backend 'dgx_spark' for agent_debate
+[BATCH] 2025-12-24 12:59:25,369 - INFO - Processing agent_debate for NVDA (GPU 0, backend: dgx_spark)
+[BATCH] 2025-12-24 12:59:25,436 - INFO - Fetched 6055 data points for NVDA
+[BATCH] 2025-12-24 12:59:25,437 - INFO - Ollama URL changed (None -> https://gpuserv.croptech.ai), reloading orchestrator
+[BATCH] 2025-12-24 12:59:25,437 - INFO - Loaded TradingAgentsOrchestrator (url=https://gpuserv.croptech.ai, enable_fallback=True)
+[BATCH] 2025-12-24 12:59:25.437 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 12:59:25.437 Session state does not function when running a script without `streamlit run`
+[BATCH] 2025-12-24 12:59:25.437 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 12:59:25.437 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 12:59:25.437 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 12:59:25.437 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 12:59:25.437 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 13:02:50,182 - INFO - Completed job: dfaec510
+[BATCH] 2025-12-24 13:02:51,185 - INFO - Starting job: ad69ac4a (META - lstm_prediction)
+[BATCH] 2025-12-24 13:02:51,205 - INFO - Using explicitly selected backend 'dgx_spark' for lstm_prediction
+[BATCH] 2025-12-24 13:02:51,205 - INFO - Processing lstm_prediction for META (GPU 0, backend: dgx_spark)
+[BATCH] 2025-12-24 13:02:51,532 - WARNING - Alpha Vantage fetch failed for META: API Info: Thank you for using Alpha Vantage! The outputsize=full parameter value is a premium feature for the TIME_SERIES_DAILY endpoint. You may subscribe to any of the premium plans at https://www.alphavantage.co/premium/ to instantly unlock all premium features
+[BATCH] 2025-12-24 13:02:51,752 - INFO - Fetched 3420 rows from Kaggle for META
+[BATCH] 2025-12-24 13:02:51,754 - INFO - Normalized OHLCV data: 3420 rows, columns: ['date', 'open', 'high', 'low', 'close', 'volume']
+[BATCH] 2025-12-24 13:02:51,778 - INFO - Returning 3420 rows for META from kaggle
+[BATCH] 2025-12-24 13:02:51,778 - INFO - Loaded 3420 rows from price_provider for META
+[BATCH] 2025-12-24 13:02:51,778 - INFO - Fetched 3420 data points for META
+[BATCH] 2025-12-24 13:02:51,780 - INFO - Using time-weighted training (decay=0.01)
+[BATCH] 2025-12-24 13:03:13,456 - INFO - Ensemble: LSTM trained successfully
+[BATCH] 2025-12-24 13:03:13,458 - INFO - Using time-weighted training (decay=0.01)
+[BATCH] 2025-12-24 13:03:39,207 - INFO - Ensemble: GRU trained successfully
+[BATCH] 2025-12-24 13:03:41,046 - INFO - Ensemble: XGBOOST trained successfully
+[BATCH] 2025-12-24 13:03:42,226 - INFO - Ensemble: RANDOM_FOREST trained successfully
+[BATCH] 2025-12-24 13:03:42,226 - INFO - Ensemble weights calculated: {'lstm': 0.4459373761822735, 'gru': 0.5531891133020697, 'xgboost': 0.0004233930771087935, 'random_forest': 0.00045011743854797727}
+[BATCH] 2025-12-24 13:03:42,347 - INFO - Saved model to registry: e16f3a23
+[BATCH] 2025-12-24 13:03:43,308 - INFO - Completed job: ad69ac4a
+[BATCH] 2025-12-24 13:03:44,310 - INFO - Starting job: 4a1faff2 (META - technical_analysis)
+[BATCH] 2025-12-24 13:03:44,330 - INFO - Using explicitly selected backend 'dgx_spark' for technical_analysis
+[BATCH] 2025-12-24 13:03:44,330 - INFO - Processing technical_analysis for META (GPU 0, backend: dgx_spark)
+[BATCH] 2025-12-24 13:03:44,552 - WARNING - Alpha Vantage fetch failed for META: API Info: Thank you for using Alpha Vantage! The outputsize=full parameter value is a premium feature for the TIME_SERIES_DAILY endpoint. You may subscribe to any of the premium plans at https://www.alphavantage.co/premium/ to instantly unlock all premium features
+[BATCH] 2025-12-24 13:03:44,589 - INFO - Normalized OHLCV data: 3420 rows, columns: ['date', 'open', 'high', 'low', 'close', 'volume']
+[BATCH] 2025-12-24 13:03:44,589 - INFO - Returning 3420 rows for META from cache
+[BATCH] 2025-12-24 13:03:44,589 - INFO - Loaded 3420 rows from price_provider for META
+[BATCH] 2025-12-24 13:03:44,589 - INFO - Fetched 3420 data points for META
+[BATCH] 2025-12-24 13:03:44,629 - INFO - Completed job: 4a1faff2
+[BATCH] 2025-12-24 13:03:45,632 - INFO - Starting job: 9ef5bb75 (META - agent_debate)
+[BATCH] 2025-12-24 13:03:45,658 - INFO - Using explicitly selected backend 'dgx_spark' for agent_debate
+[BATCH] 2025-12-24 13:03:45,658 - INFO - Processing agent_debate for META (GPU 0, backend: dgx_spark)
+[BATCH] 2025-12-24 13:03:56,587 - WARNING - Alpha Vantage fetch failed for META: API Info: Thank you for using Alpha Vantage! The outputsize=full parameter value is a premium feature for the TIME_SERIES_DAILY endpoint. You may subscribe to any of the premium plans at https://www.alphavantage.co/premium/ to instantly unlock all premium features
+[BATCH] 2025-12-24 13:03:56,592 - INFO - Normalized OHLCV data: 3420 rows, columns: ['date', 'open', 'high', 'low', 'close', 'volume']
+[BATCH] 2025-12-24 13:03:56,592 - INFO - Returning 3420 rows for META from cache
+[BATCH] 2025-12-24 13:03:56,593 - INFO - Loaded 3420 rows from price_provider for META
+[BATCH] 2025-12-24 13:03:56,593 - INFO - Fetched 3420 data points for META
+[BATCH] 2025-12-24 13:03:56.593 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 13:03:56.593 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 13:03:56.593 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 13:03:56.593 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 13:06:59,389 - INFO - Completed job: 9ef5bb75
+[BATCH] 2025-12-24 13:07:00,391 - INFO - Starting job: 89211f43 (GOOG - lstm_prediction)
+[BATCH] 2025-12-24 13:07:00,412 - INFO - Using explicitly selected backend 'dgx_spark' for lstm_prediction
+[BATCH] 2025-12-24 13:07:00,412 - INFO - Processing lstm_prediction for GOOG (GPU 0, backend: dgx_spark)
+[BATCH] 2025-12-24 13:07:00,479 - INFO - Fetched 2950 data points for GOOG
+[BATCH] 2025-12-24 13:07:00,481 - INFO - Using time-weighted training (decay=0.01)
+[BATCH] 2025-12-24 13:07:17,226 - INFO - Ensemble: LSTM trained successfully
+[BATCH] 2025-12-24 13:07:17,228 - INFO - Using time-weighted training (decay=0.01)
+[BATCH] 2025-12-24 13:07:37,581 - INFO - Ensemble: GRU trained successfully
+[BATCH] 2025-12-24 13:07:39,559 - INFO - Ensemble: XGBOOST trained successfully
+[BATCH] 2025-12-24 13:07:40,586 - INFO - Ensemble: RANDOM_FOREST trained successfully
+[BATCH] 2025-12-24 13:07:40,586 - INFO - Ensemble weights calculated: {'lstm': 0.35322435034563016, 'gru': 0.6416680515604143, 'xgboost': 0.00249351490171152, 'random_forest': 0.0026140831922441985}
+[BATCH] 2025-12-24 13:07:40,698 - INFO - Saved model to registry: 0ae9b9bf
+[BATCH] 2025-12-24 13:07:41,641 - INFO - Completed job: 89211f43
+[BATCH] 2025-12-24 13:07:42,643 - INFO - Starting job: b3f32382 (GOOG - technical_analysis)
+[BATCH] 2025-12-24 13:07:42,664 - INFO - Using explicitly selected backend 'dgx_spark' for technical_analysis
+[BATCH] 2025-12-24 13:07:42,664 - INFO - Processing technical_analysis for GOOG (GPU 0, backend: dgx_spark)
+[BATCH] 2025-12-24 13:07:42,743 - INFO - Fetched 2950 data points for GOOG
+[BATCH] 2025-12-24 13:07:42,764 - INFO - Completed job: b3f32382
+[BATCH] 2025-12-24 13:07:43,766 - INFO - Starting job: 6779d5a8 (GOOG - agent_debate)
+[BATCH] 2025-12-24 13:07:43,785 - INFO - Using explicitly selected backend 'dgx_spark' for agent_debate
+[BATCH] 2025-12-24 13:07:43,785 - INFO - Processing agent_debate for GOOG (GPU 0, backend: dgx_spark)
+[BATCH] 2025-12-24 13:07:43,849 - INFO - Fetched 2950 data points for GOOG
+[BATCH] 2025-12-24 13:07:43.849 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 13:07:43.849 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 13:07:43.849 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 13:07:43.849 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 13:10:54,265 - INFO - Completed job: 6779d5a8
+[BATCH] 2025-12-24 13:10:55,266 - INFO - Starting job: 4c857cf6 (NFLX - lstm_prediction)
+[BATCH] 2025-12-24 13:10:55,287 - INFO - Using explicitly selected backend 'dgx_spark' for lstm_prediction
+[BATCH] 2025-12-24 13:10:55,287 - INFO - Processing lstm_prediction for NFLX (GPU 0, backend: dgx_spark)
+[BATCH] 2025-12-24 13:10:55,354 - INFO - Fetched 3776 data points for NFLX
+[BATCH] 2025-12-24 13:10:55,356 - INFO - Using time-weighted training (decay=0.01)
+[BATCH] 2025-12-24 13:11:53,590 - INFO - Ensemble: LSTM trained successfully
+[BATCH] 2025-12-24 13:11:53,594 - INFO - Using time-weighted training (decay=0.01)
+[BATCH] 2025-12-24 13:12:29,659 - INFO - Ensemble: GRU trained successfully
+[BATCH] 2025-12-24 13:12:34,545 - INFO - Ensemble: XGBOOST trained successfully
+[BATCH] 2025-12-24 13:12:35,873 - INFO - Ensemble: RANDOM_FOREST trained successfully
+[BATCH] 2025-12-24 13:12:35,873 - INFO - Ensemble weights calculated: {'lstm': 0.23699578950084704, 'gru': 0.7583563054348248, 'xgboost': 0.002250716090744395, 'random_forest': 0.002397188973583867}
+[BATCH] 2025-12-24 13:12:35,997 - INFO - Saved model to registry: 3ef15d36
+[BATCH] 2025-12-24 13:12:37,012 - INFO - Completed job: 4c857cf6
+[BATCH] 2025-12-24 13:12:38,014 - INFO - Starting job: f04634e2 (NFLX - technical_analysis)
+[BATCH] 2025-12-24 13:12:38,034 - INFO - Using explicitly selected backend 'dgx_spark' for technical_analysis
+[BATCH] 2025-12-24 13:12:38,035 - INFO - Processing technical_analysis for NFLX (GPU 0, backend: dgx_spark)
+[BATCH] 2025-12-24 13:12:38,115 - INFO - Fetched 3776 data points for NFLX
+[BATCH] 2025-12-24 13:12:38,137 - INFO - Completed job: f04634e2
+[BATCH] 2025-12-24 13:12:39,138 - INFO - Starting job: 740c0f62 (NFLX - agent_debate)
+[BATCH] 2025-12-24 13:12:39,158 - INFO - Using explicitly selected backend 'dgx_spark' for agent_debate
+[BATCH] 2025-12-24 13:12:39,158 - INFO - Processing agent_debate for NFLX (GPU 0, backend: dgx_spark)
+[BATCH] 2025-12-24 13:12:39,232 - INFO - Fetched 3776 data points for NFLX
+[BATCH] 2025-12-24 13:12:39.232 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 13:12:39.233 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 13:12:39.233 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 13:12:39.233 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 13:16:07,410 - INFO - Completed job: 740c0f62
+[BATCH] 2025-12-24 13:21:08,424 - INFO - Processing 2 jobs in parallel across GPUs
+[BATCH] 2025-12-24 13:21:08,570 - INFO - HTTP Request: GET https://gpuserv-compute.croptech.ai/health "HTTP/1.1 200 OK"
+[BATCH] 2025-12-24 13:21:08,571 - INFO - GPU assignments: [0, 0] (gpu_count=1, gpu_indices=[0])
+[BATCH] 2025-12-24 13:21:08,571 - INFO - GPU assignments for 2 jobs: [0, 0]
+[BATCH] 2025-12-24 13:21:08,571 - INFO - [GPU 0] Starting job: ea5bf34c (NVDA - lstm_prediction)
+[BATCH] 2025-12-24 13:21:08,571 - INFO - [GPU 0] Starting job: ea5bf34c (NVDA - lstm_prediction)
+[BATCH] 2025-12-24 13:21:08,589 - INFO - Using explicitly selected backend 'gpu_server' for lstm_prediction
+[BATCH] 2025-12-24 13:21:08,589 - INFO - Processing lstm_prediction for NVDA (GPU 0, backend: gpu_server)
+[BATCH] 2025-12-24 13:21:08,655 - INFO - Fetched 6055 data points for NVDA
+[BATCH] 2025-12-24 13:21:08,655 - INFO - Using remote GPU training for NVDA (ensemble, backend: gpu_server)
+[BATCH] 2025-12-24 13:21:08,656 - WARNING - Could not start job ea5bf34c - may have been claimed
+[BATCH] 2025-12-24 13:21:08,662 - INFO - Sending training request to remote GPU server for NVDA (GPU 0)
+[BATCH] 2025-12-24 13:21:08,922 - INFO - HTTP Request: POST https://gpuserv-compute.croptech.ai/train "HTTP/1.1 403 Forbidden"
+[BATCH] 2025-12-24 13:21:08,922 - ERROR - [GPU 0] Job ea5bf34c failed: RuntimeError: Remote training request failed: Remote training failed: 403 - {"detail":"Invalid API token"}
+[BATCH] 2025-12-24 13:21:08,947 - INFO - Parallel batch completed: 0 succeeded, 2 failed
+[BATCH] 2025-12-24 13:21:09,949 - INFO - Processing 2 jobs in parallel across GPUs
+[BATCH] 2025-12-24 13:21:09,949 - INFO - GPU assignments: [0, 0] (gpu_count=1, gpu_indices=[0])
+[BATCH] 2025-12-24 13:21:09,949 - INFO - GPU assignments for 2 jobs: [0, 0]
+[BATCH] 2025-12-24 13:21:09,949 - INFO - [GPU 0] Starting job: 6609407a (NVDA - technical_analysis)
+[BATCH] 2025-12-24 13:21:09,950 - INFO - [GPU 0] Starting job: 6609407a (NVDA - technical_analysis)
+[BATCH] 2025-12-24 13:21:09,966 - INFO - Using explicitly selected backend 'gpu_server' for technical_analysis
+[BATCH] 2025-12-24 13:21:09,966 - INFO - Processing technical_analysis for NVDA (GPU 0, backend: gpu_server)
+[BATCH] 2025-12-24 13:21:10,035 - INFO - Fetched 6055 data points for NVDA
+[BATCH] 2025-12-24 13:21:10,038 - WARNING - Could not start job 6609407a - may have been claimed
+[BATCH] 2025-12-24 13:21:10,060 - INFO - [GPU 0] Completed job: 6609407a
+[BATCH] 2025-12-24 13:21:10,061 - INFO - Parallel batch completed: 1 succeeded, 1 failed
+[BATCH] 2025-12-24 13:21:11,062 - INFO - Processing 2 jobs in parallel across GPUs
+[BATCH] 2025-12-24 13:21:11,062 - INFO - GPU assignments: [0, 0] (gpu_count=1, gpu_indices=[0])
+[BATCH] 2025-12-24 13:21:11,062 - INFO - GPU assignments for 2 jobs: [0, 0]
+[BATCH] 2025-12-24 13:21:11,062 - INFO - [GPU 0] Starting job: ff6df381 (NVDA - agent_debate)
+[BATCH] 2025-12-24 13:21:11,063 - INFO - [GPU 0] Starting job: ff6df381 (NVDA - agent_debate)
+[BATCH] 2025-12-24 13:21:11,080 - INFO - Using explicitly selected backend 'gpu_server' for agent_debate
+[BATCH] 2025-12-24 13:21:11,080 - INFO - Processing agent_debate for NVDA (GPU 0, backend: gpu_server)
+[BATCH] 2025-12-24 13:21:11,148 - WARNING - Could not start job ff6df381 - may have been claimed
+[BATCH] 2025-12-24 13:21:11,159 - INFO - Fetched 6055 data points for NVDA
+[BATCH] 2025-12-24 13:21:11.159 Thread 'ThreadPoolExecutor-8_0': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 13:21:11.159 Thread 'ThreadPoolExecutor-8_0': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 13:21:11.159 Thread 'ThreadPoolExecutor-8_0': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 13:21:11.159 Thread 'ThreadPoolExecutor-8_0': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+^C[MAIN] Shutting down all services...
+[MAIN] Stopping streamlit...
+[STREAMLIT] Cannot initialize API tables: no database connection
+[STREAMLIT] Cannot initialize scheduler tables: no database connection
+[STREAMLIT] Stopping...
+[STREAMLIT] Stopping...
+[COMPUTE] INFO:     Shutting down
+[COMPUTE] INFO:     Waiting for application shutdown.
+[COMPUTE] INFO:     Application shutdown complete.
+[COMPUTE] INFO:     Finished server process [25375]
+[MAIN] Stopping batch...
+[MAIN] All services stopped.
+(premarketml) djeetx@djeetx:~/Downloads/PreMarketML-tired-of-this-shit/PreMarketML-Batch-Lab-Pro-LOCAL$ python start_all.py
+
+    ╔════════════════════════════════════════════════════════════════╗
+    ║              PreMarketML - Unified Startup                     ║
+    ╠════════════════════════════════════════════════════════════════╣
+    ║  Starting services:                                            ║
+    ║    • Streamlit App         → http://localhost:5000             ║
+    ║    • Remote Compute Server → http://localhost:8001             ║
+    ║    • Batch Worker          → Background processor              ║
+    ╚════════════════════════════════════════════════════════════════╝
+    
+[STREAMLIT] Starting Streamlit app on port 5000...
+[COMPUTE] Starting Remote Compute Server on port 8001...
+[BATCH] Starting Batch Worker (poll interval: 30s)...
+[MAIN] All services started. Press Ctrl+C to stop.
+[MAIN] Open http://localhost:5000 in your browser
+
+[STREAMLIT] 
+[STREAMLIT] You can now view your Streamlit app in your browser.
+[STREAMLIT] 
+[STREAMLIT] URL: http://0.0.0.0:5000
+[STREAMLIT] 
+[STREAMLIT] /home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/torch/cuda/__init__.py:63: FutureWarning: The pynvml package is deprecated. Please install nvidia-ml-py instead. If you did not install pynvml directly, please report this to the maintainers of the package that installed pynvml for you.
+[STREAMLIT] import pynvml  # type: ignore[import]
+[COMPUTE] INFO:     Started server process [55414]
+[COMPUTE] INFO:     Waiting for application startup.
+[COMPUTE] INFO:     Application startup complete.
+[COMPUTE] INFO:     Uvicorn running on http://0.0.0.0:8001 (Press CTRL+C to quit)
+[STREAMLIT] /home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/torch/cuda/__init__.py:283: UserWarning:
+[STREAMLIT] Found GPU0 NVIDIA GB10 which is of cuda capability 12.1.
+[STREAMLIT] Minimum and Maximum cuda capability supported by this version of PyTorch is
+[STREAMLIT] (8.0) - (12.0)
+[STREAMLIT] 
+[STREAMLIT] warnings.warn(
+[BATCH] /home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/torch/cuda/__init__.py:63: FutureWarning: The pynvml package is deprecated. Please install nvidia-ml-py instead. If you did not install pynvml directly, please report this to the maintainers of the package that installed pynvml for you.
+[BATCH] import pynvml  # type: ignore[import]
+[BATCH] /home/djeetx/miniconda3/envs/premarketml/lib/python3.11/site-packages/torch/cuda/__init__.py:283: UserWarning:
+[BATCH] Found GPU0 NVIDIA GB10 which is of cuda capability 12.1.
+[BATCH] Minimum and Maximum cuda capability supported by this version of PyTorch is
+[BATCH] (8.0) - (12.0)
+[BATCH] 
+[BATCH] warnings.warn(
+[BATCH] 2025-12-24 13:23:34,354 - INFO - Detected DGX Spark environment: nvidia gb10
+[BATCH] 2025-12-24 13:23:34,354 - INFO - ComputeOrchestrator initialized. Environment: dgx_local
+[BATCH] 2025-12-24 13:23:34,354 - INFO - Compute orchestrator initialized. Environment: dgx_local
+[BATCH] 2025-12-24 13:23:34,354 - INFO - Batch worker started. Poll interval: 30s
+[BATCH] Cannot initialize API tables: no database connection
+[BATCH] Cannot initialize scheduler tables: no database connection
+[BATCH] 2025-12-24 13:23:34,362 - INFO - Processing 2 jobs in parallel across GPUs
+[BATCH] 2025-12-24 13:23:34,513 - INFO - HTTP Request: GET https://gpuserv-compute.croptech.ai/health "HTTP/1.1 200 OK"
+[BATCH] 2025-12-24 13:23:34,514 - INFO - GPU assignments: [0, 0] (gpu_count=1, gpu_indices=[0])
+[BATCH] 2025-12-24 13:23:34,514 - INFO - GPU assignments for 2 jobs: [0, 0]
+[BATCH] 2025-12-24 13:23:34,514 - INFO - [GPU 0] Starting job: fca71af7 (GOOG - lstm_prediction)
+[BATCH] 2025-12-24 13:23:34,514 - INFO - [GPU 0] Starting job: fca71af7 (GOOG - lstm_prediction)
+[BATCH] 2025-12-24 13:23:34,531 - INFO - Using explicitly selected backend 'gpu_server' for lstm_prediction
+[BATCH] 2025-12-24 13:23:34,548 - WARNING - Could not start job fca71af7 - may have been claimed
+[BATCH] 2025-12-24 13:23:34,579 - INFO - Processing lstm_prediction for GOOG (GPU 0, backend: gpu_server)
+[BATCH] 2025-12-24 13:23:34.580 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] 2025-12-24 13:23:34.581 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] 2025-12-24 13:23:34.581 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] 2025-12-24 13:23:34.581 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] 2025-12-24 13:23:34.582 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+[BATCH] 2025-12-24 13:23:35,402 - INFO - Fetched 2950 data points for GOOG
+[BATCH] 2025-12-24 13:23:35,403 - INFO - Using remote GPU training for GOOG (ensemble, backend: gpu_server)
+[BATCH] 2025-12-24 13:23:35,406 - INFO - Sending training request to remote GPU server for GOOG (GPU 0)
+[BATCH] 2025-12-24 13:23:35,600 - INFO - HTTP Request: POST https://gpuserv-compute.croptech.ai/train "HTTP/1.1 403 Forbidden"
+[BATCH] 2025-12-24 13:23:35,601 - ERROR - [GPU 0] Job fca71af7 failed: RuntimeError: Remote training request failed: Remote training failed: 403 - {"detail":"Invalid API token"}
+[BATCH] 2025-12-24 13:23:35,625 - INFO - Parallel batch completed: 0 succeeded, 2 failed
+[BATCH] 2025-12-24 13:23:36,626 - INFO - Processing 2 jobs in parallel across GPUs
+[BATCH] 2025-12-24 13:23:36,626 - INFO - GPU assignments: [0, 0] (gpu_count=1, gpu_indices=[0])
+[BATCH] 2025-12-24 13:23:36,626 - INFO - GPU assignments for 2 jobs: [0, 0]
+[BATCH] 2025-12-24 13:23:36,626 - INFO - [GPU 0] Starting job: fe3961d1 (GOOG - technical_analysis)
+[BATCH] 2025-12-24 13:23:36,627 - INFO - [GPU 0] Starting job: fe3961d1 (GOOG - technical_analysis)
+[BATCH] 2025-12-24 13:23:36,643 - INFO - Using explicitly selected backend 'gpu_server' for technical_analysis
+[BATCH] 2025-12-24 13:23:36,643 - INFO - Processing technical_analysis for GOOG (GPU 0, backend: gpu_server)
+[BATCH] 2025-12-24 13:23:36,690 - WARNING - Could not start job fe3961d1 - may have been claimed
+[BATCH] 2025-12-24 13:23:36,720 - INFO - Fetched 2950 data points for GOOG
+[BATCH] 2025-12-24 13:23:37,046 - INFO - [GPU 0] Completed job: fe3961d1
+[BATCH] 2025-12-24 13:23:37,046 - INFO - Parallel batch completed: 1 succeeded, 1 failed
+[BATCH] 2025-12-24 13:23:38,048 - INFO - Processing 2 jobs in parallel across GPUs
+[BATCH] 2025-12-24 13:23:38,048 - INFO - GPU assignments: [0, 0] (gpu_count=1, gpu_indices=[0])
+[BATCH] 2025-12-24 13:23:38,048 - INFO - GPU assignments for 2 jobs: [0, 0]
+[BATCH] 2025-12-24 13:23:38,049 - INFO - [GPU 0] Starting job: 9942ee62 (GOOG - agent_debate)
+[BATCH] 2025-12-24 13:23:38,049 - INFO - [GPU 0] Starting job: 9942ee62 (GOOG - agent_debate)
+[BATCH] 2025-12-24 13:23:38,066 - INFO - Using explicitly selected backend 'gpu_server' for agent_debate
+[BATCH] 2025-12-24 13:23:38,066 - INFO - Processing agent_debate for GOOG (GPU 0, backend: gpu_server)
+[BATCH] 2025-12-24 13:23:38,144 - INFO - Fetched 2950 data points for GOOG
+[BATCH] 2025-12-24 13:23:38,145 - INFO - Ollama URL changed (None -> https://gpuserv.croptech.ai), reloading orchestrator
+[BATCH] 2025-12-24 13:23:38,145 - INFO - Loaded TradingAgentsOrchestrator (url=https://gpuserv.croptech.ai, enable_fallback=True)
+[BATCH] 2025-12-24 13:23:38.145 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'ThreadPoolExecutor-3_0': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 13:23:38.145 WARNING streamlit.runtime.state.session_state_proxy: Session state does not function when running a script without `streamlit run`
+[BATCH] 2025-12-24 13:23:38.145 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'ThreadPoolExecutor-3_0': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 13:23:38.145 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'ThreadPoolExecutor-3_0': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 13:23:38.145 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'ThreadPoolExecutor-3_0': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 13:23:38.145 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'ThreadPoolExecutor-3_0': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 13:23:38.145 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'ThreadPoolExecutor-3_0': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+[BATCH] 2025-12-24 13:23:38,146 - WARNING - Could not start job 9942ee62 - may have been claimed
+

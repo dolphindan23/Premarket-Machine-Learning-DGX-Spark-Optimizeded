@@ -84,3 +84,8 @@ The application is 100% local-only, prioritizing data privacy and performance. N
 - Implemented per-GPU async locks in remote server for true parallel training
 - Fixed GPU lock to use effective (clamped) index preventing concurrent job collisions
 - Token verification now uses timing-safe comparison (secrets.compare_digest)
+- **NEW: DGX-Only Mode** - Set `PREMARKETML_DGX_ONLY=1` in .env to:
+  - Force all compute to run locally on DGX Spark
+  - Disable remote compute server in startup script
+  - Hide remote backend options in UI
+  - Skip remote health checks

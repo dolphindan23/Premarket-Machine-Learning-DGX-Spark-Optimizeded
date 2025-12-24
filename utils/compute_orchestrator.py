@@ -17,7 +17,11 @@ from typing import Dict, Any, Optional, List
 from dataclasses import dataclass, field
 import httpx
 
+from utils.dgx_config import is_dgx_only
+
 logger = logging.getLogger(__name__)
+
+DGX_ONLY = is_dgx_only()
 
 
 class ComputeBackend(Enum):
@@ -182,6 +186,10 @@ class ComputeOrchestrator:
     
     def _detect_environment(self) -> str:
         """Detect if running on DGX Spark (local GPU) or Replit (cloud)."""
+        if DGX_ONLY:
+            logger.info("DGX-only mode enabled: forcing dgx_local environment")
+            return "dgx_local"
+        
         gpu_name = None
         
         try:

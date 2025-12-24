@@ -1,0 +1,205 @@
+Yep — if you want a **DGX Spark–only build**, you can simplify *a lot*:
+
+* **No Cloudflare**
+* **No remote compute offload**
+* **Only local Ollama**
+* **SQLite instead of Postgres**
+* **One backend path (“dgx_spark” / local)**
+
+And yes: if those other boxes (gpu-serv / Thor) are **not exposed to the public web**, it’s usually **simpler + faster + fewer moving parts** to talk to them via **LAN IP / mDNS hostname** instead of Cloudflare tunnels.
+
+---
+
+## DGX-only local setup (fast + stable)
+
+### 1) Use SQLite (kills the “no database connection” noise)
+
+Your logs show:
+
+* `Cannot initialize API tables: no database connection`
+* `Cannot initialize scheduler tables: no database connection`
+
+That’s because your `.env` points at Postgres, but Postgres isn’t actually running locally.
+
+Set:
+
+```env
+DATABASE_URL=sqlite:///./premarketml.db
+```
+
+### 2) Make all services local URLs
+
+For DGX-only, your `.env` can be reduced to:
+
+```env
+PREMARKETML_DGX_ONLY=1
+
+# local-only
+OLLAMA_BASE_URL=http://127.0.0.1:11434
+OLLAMA_MODEL=qwen3:8b
+
+# optional: keep but unused in DGX-only
+REMOTE_COMPUTE_URL=http://127.0.0.1:8001
+REMOTE_COMPUTE_TOKEN=local-dev-token
+```
+
+### 3) Fix / avoid the PyTorch “CUDA capability 12.1 not supported” warning
+
+You’re seeing:
+
+> GPU0 … cuda capability 12.1 … supported by this version of PyTorch (8.0) – (12.0)
+
+That means your installed PyTorch binary wasn’t compiled with **sm_121** support, so it will fall back / warn (and some ops may not work). You can confirm what your torch build supports with `torch.cuda.get_arch_list()` (PyTorch docs). ([PyTorch Documentation][1])
+
+**If you aren’t using torch for training** (you’re using TF/Keras + XGBoost/RF), simplest is:
+
+* install CPU-only torch **or**
+* ignore it for now and keep moving
+
+If you *do* want torch GPU on GB10, you’ll typically need a **newer wheel (nightly) or source build compiled for sm_121**.
+
+---
+
+# Patch: DGX-only mode (forces local backend + hides remote backends)
+
+Below are **drop-in diffs** against your uploaded files.
+
+### 1) `config.py` — add DGX-only flag + default Ollama to local
+
+```diff
+--- config.py
++++ config.py
+@@
+ load_dotenv()
+ 
++# -----------------------------------------------------------------------------
++# DGX-only Mode
++# -----------------------------------------------------------------------------
++# If enabled, PreMarketML will run fully local on a single DGX Spark box:
++#   - forces compute backend to DGX local
++#   - disables remote compute health checks/offload
++#   - defaults Ollama to local URL
++PREMARKETML_DGX_ONLY = os.getenv("PREMARKETML_DGX_ONLY", "0").strip().lower() in ("1","true","yes","on")
++
++def is_dgx_only() -> bool:
++    return PREMARKETML_DGX_ONLY
++
+@@
+-OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").strip()
++OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", OLLAMA_LOCAL_URL if is_dgx_only() else "http://localhost:11434").strip()
+```
+
+---
+
+### 2) `batch_worker.py` — force backend to `dgx_spark` when DGX-only
+
+This stops jobs from trying to route elsewhere.
+
+```diff
+--- batch_worker.py
++++ batch_worker.py
+@@
+ import os
++DGX_ONLY = os.getenv("PREMARKETML_DGX_ONLY", "0").strip().lower() in ("1","true","yes","on")
+@@
+     def _resolve_compute_backend(self, config: dict, task_type: str = None) -> str:
+         """Resolve compute backend, supporting batch scheduler and UI overrides."""
++        if DGX_ONLY:
++            # DGX-only mode: force everything to run locally on the DGX Spark
++            return "dgx_spark"
+ 
+         # 1) UI override from config
+         backend = config.get("compute_backend") if config else None
+```
+
+---
+
+### 3) `compute_orchestrator.py` — force environment to dgx_local in DGX-only
+
+```diff
+--- compute_orchestrator.py
++++ compute_orchestrator.py
+@@
+ import os
++DGX_ONLY = os.getenv("PREMARKETML_DGX_ONLY", "0").strip().lower() in ("1","true","yes","on")
+@@
+         self.env_config = get_env_config()
+-        self._environment = detect_environment()
++        self._environment = detect_environment()
++        if DGX_ONLY:
++            # DGX-only mode: force all compute to run locally on DGX Spark
++            self._environment = "dgx_local"
+```
+
+---
+
+### 4) `app.py` — hide remote backend options in the UI when DGX-only
+
+```diff
+--- app.py
++++ app.py
+@@
+ import os
++DGX_ONLY = os.getenv("PREMARKETML_DGX_ONLY", "0").strip().lower() in ("1","true","yes","on")
+@@
+-pred_backend_options = {
+-    "auto": "Auto (Best Available)",
+-    "local": "Local CPU (No GPU)",
+-    "gpu_server": "Remote GPU Server (RTX A4500)",
+-    "dgx_spark": "DGX Spark (Blackwell GB10)",
+-    "jetson_thor": "Jetson Thor (Orin)"
+-}
++pred_backend_options = {
++    "auto": "Auto (Best Available)",
++    "local": "Local CPU (No GPU)"
++}
++# DGX-only mode hides remote backends completely
++if not DGX_ONLY:
++    pred_backend_options.update({
++        "gpu_server": "Remote GPU Server (RTX A4500)",
++        "dgx_spark": "DGX Spark (Blackwell GB10)",
++        "jetson_thor": "Jetson Thor (Orin)"
++    })
+```
+
+---
+
+## LAN IP vs Cloudflare (if nothing is public)
+
+If neither box is exposed on the web anymore, then yes — switching to **LAN** is usually simpler:
+
+**Pros**
+
+* no tunnels, no DNS “No address associated with hostname”
+* lower latency
+* fewer auth/token edge cases
+* easier debugging (curl / ping / traceroute)
+
+**Cons**
+
+* only works on your LAN/VPN
+* if you move networks, you’ll re-point IPs (easy if you use hostnames like `gpu-serv.local`)
+
+A good compromise:
+
+* **LAN IP for day-to-day**
+* keep Cloudflare config around but off, for later
+
+---
+
+## One important note (security)
+
+You pasted your **Kaggle key** and a long **compute token** in plaintext. Rotate them when you get a second:
+
+* regenerate Kaggle API token
+* regenerate remote compute token (even if you’re not using it right now)
+
+---
+
+If you want, paste your current `start_all.py` (or upload it) and I’ll tweak it so in DGX-only mode it:
+
+* does **not** start remote compute at all
+* prints a “DGX-only mode enabled” banner
+* forces SQLite automatically if Postgres isn’t reachable
+
+[1]: https://docs.pytorch.org/docs/stable/generated/torch.cuda.get_arch_list.html?utm_source=chatgpt.com "torch.cuda.get_arch_list"

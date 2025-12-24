@@ -4,6 +4,9 @@ import json
 from dotenv import load_dotenv
 load_dotenv()
 
+from utils.dgx_config import is_dgx_only
+DGX_ONLY = is_dgx_only()
+
 import streamlit as st
 import streamlit.components.v1 as components
 import pandas as pd
@@ -3261,12 +3264,18 @@ elif st.session_state.active_tab == "🎯 Predictions":
             
             st.markdown("### ⚙️ Prediction Settings")
             
-            pred_backend_options = {
-                'auto': '🔄 Auto (Best Available)',
-                'dgx_local': '⚡ DGX Spark (Local)',
-                'thor_jetson': '🤖 Thor Jetson',
-                'gpu_server': '🖥️ Remote GPU Server'
-            }
+            if DGX_ONLY:
+                pred_backend_options = {
+                    'auto': '🔄 Auto (Local DGX)',
+                    'dgx_local': '⚡ DGX Spark (Local)'
+                }
+            else:
+                pred_backend_options = {
+                    'auto': '🔄 Auto (Best Available)',
+                    'dgx_local': '⚡ DGX Spark (Local)',
+                    'thor_jetson': '🤖 Thor Jetson',
+                    'gpu_server': '🖥️ Remote GPU Server'
+                }
             
             backend_col1, backend_col2 = st.columns([1, 2])
             with backend_col1:
