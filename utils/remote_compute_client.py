@@ -54,6 +54,8 @@ class RemoteComputeClient:
         self.api_token = os.environ.get("REMOTE_COMPUTE_TOKEN", "")
         self.timeout = 300.0
         self._available = None
+        self._last_health_check: float = 0.0
+        self._health_ttl_seconds: float = 10.0
     
     @property
     def is_configured(self) -> bool:
@@ -78,25 +80,50 @@ class RemoteComputeClient:
                     f"{self.base_url}/health",
                     headers=self._get_headers()
                 )
+                if response.status_code == 401:
+                    return {"status": "unauthorized", "gpu_available": False, "error": "Missing API token"}
+                if response.status_code == 403:
+                    return {"status": "forbidden", "gpu_available": False, "error": "Invalid API token"}
                 if response.status_code == 200:
                     return response.json()
-                return {"status": "error", "detail": response.text}
+                return {"status": "error", "detail": response.text, "status_code": response.status_code}
         except Exception as e:
             logger.warning(f"Remote compute health check failed: {e}")
             return {"status": "unreachable", "detail": str(e)}
     
     def is_available(self) -> bool:
-        """Check if remote compute is available."""
-        if self._available is not None:
-            return self._available
-        
+        """Availability check with a small TTL so secrets/env fixes take effect."""
         if not self.is_configured:
-            self._available = False
             return False
         
+        import time
+        now = time.time()
+        
+        if self._available is not None and (now - self._last_health_check) < self._health_ttl_seconds:
+            return bool(self._available)
+        
         health = self.check_health()
-        self._available = health.get("status") == "healthy"
-        return self._available
+        self._available = bool(health.get("gpu_available")) and health.get("status") in ("ok", "healthy")
+        self._last_health_check = now
+        return bool(self._available)
+    
+    def get_gpus(self) -> List[int]:
+        """Query remote server for available GPU indices."""
+        if not self.is_configured:
+            return []
+        try:
+            with httpx.Client(timeout=10.0) as client:
+                response = client.get(
+                    f"{self.base_url}/gpus",
+                    headers=self._get_headers()
+                )
+                if response.status_code != 200:
+                    return []
+                data = response.json()
+                return list(data.get("gpus", []))
+        except Exception:
+            logger.debug("Remote compute get_gpus failed", exc_info=True)
+            return []
     
     
     def train_model(
@@ -109,6 +136,7 @@ class RemoteComputeClient:
         model_type: str = "LSTM",
         hidden_units: int = 50,
         dropout: float = 0.2,
+        gpu_index: int = 0,
         progress_callback=None
     ) -> Dict[str, Any]:
         """
@@ -128,7 +156,8 @@ class RemoteComputeClient:
             "batch_size": batch_size,
             "model_type": model_type,
             "hidden_units": hidden_units,
-            "dropout": dropout
+            "dropout": dropout,
+            "gpu_index": gpu_index
         }
         
         try:

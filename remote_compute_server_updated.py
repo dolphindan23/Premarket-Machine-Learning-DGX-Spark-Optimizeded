@@ -14,6 +14,7 @@ Expose via Cloudflare Tunnel:
 import os
 import base64
 import logging
+import asyncio
 from io import BytesIO
 from typing import Dict, List, Any, Optional
 from datetime import datetime
@@ -25,6 +26,15 @@ from pydantic import BaseModel
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+MAX_GPUS = 8
+_gpu_locks: Dict[int, asyncio.Lock] = {}
+
+def get_gpu_lock(gpu_index: int) -> asyncio.Lock:
+    """Get or create an async lock for a specific GPU index."""
+    if gpu_index not in _gpu_locks:
+        _gpu_locks[gpu_index] = asyncio.Lock()
+    return _gpu_locks[gpu_index]
 
 app = FastAPI(
     title="PreMarketML Remote Compute Server",
@@ -48,9 +58,12 @@ if not API_TOKEN:
 logger.info(f"REMOTE_COMPUTE_TOKEN set: True (len={len(API_TOKEN)})")
 
 
-def verify_token(x_api_token: str = Header(...)):
+def verify_token(x_api_token: str = Header(None)):
     """Verify API token from request header."""
-    if x_api_token != API_TOKEN:
+    import secrets
+    if not x_api_token:
+        raise HTTPException(status_code=401, detail="Missing API token")
+    if not secrets.compare_digest(x_api_token, API_TOKEN):
         raise HTTPException(status_code=403, detail="Invalid API token")
     return True
 
@@ -123,6 +136,18 @@ class HealthResponse(BaseModel):
     gpu_count: int = 0
     cuda_version: Optional[str] = None
     timestamp: str
+
+
+@app.get("/gpus", dependencies=[Depends(verify_token)])
+async def list_gpus():
+    """List available GPUs with their indices."""
+    info = get_gpu_info()
+    gpu_indices = [g["index"] for g in info.get("gpus", [])]
+    return {
+        "gpu_count": info.get("gpu_count", 0),
+        "gpus": gpu_indices,
+        "gpu_details": info.get("gpus", [])
+    }
 
 
 @app.get("/health", response_model=HealthResponse)
@@ -236,209 +261,217 @@ def _build_keras_model(model_type: str, sequence_length: int, hidden_units: int,
 async def train_model(request: TrainRequest):
     """Train LSTM/GRU/XGBoost/RandomForest/Ensemble model on GPU."""
     import time
-    start_time = time.time()
     
-    try:
-        import pandas as pd
-        from sklearn.preprocessing import MinMaxScaler
+    os.environ['TF_CPP_MIN_LOG_LEVEL'] = '2'
+    import tensorflow as tf
+    
+    gpus = tf.config.list_physical_devices('GPU')
+    gpu_count = len(gpus) if gpus else 1
+    
+    effective_gpu_idx = max(0, min(request.gpu_index, gpu_count - 1))
+    lock = get_gpu_lock(effective_gpu_idx)
+    
+    logger.info(f"Training request for GPU {effective_gpu_idx} (requested: {request.gpu_index}), acquiring lock...")
+    async with lock:
+        logger.info(f"GPU {effective_gpu_idx} lock acquired, starting training")
+        start_time = time.time()
         
-        os.environ['TF_CPP_MIN_LOG_LEVEL'] = '2'
-        import tensorflow as tf
-        from tensorflow.keras.callbacks import EarlyStopping
-        
-        gpus = tf.config.list_physical_devices('GPU')
-        if gpus:
-            for gpu in gpus:
-                tf.config.experimental.set_memory_growth(gpu, True)
+        try:
+            import pandas as pd
+            from sklearn.preprocessing import MinMaxScaler
+            from tensorflow.keras.callbacks import EarlyStopping
             
-            gpu_index = min(request.gpu_index, len(gpus) - 1)
-            if gpu_index >= 0 and gpu_index < len(gpus):
-                tf.config.set_visible_devices(gpus[gpu_index], 'GPU')
-                logger.info(f"Training on GPU {gpu_index}: {gpus[gpu_index].name}")
+            if gpus:
+                for gpu in gpus:
+                    tf.config.experimental.set_memory_growth(gpu, True)
+                
+                if effective_gpu_idx >= 0 and effective_gpu_idx < len(gpus):
+                    tf.config.set_visible_devices(gpus[effective_gpu_idx], 'GPU')
+                    logger.info(f"Training on GPU {effective_gpu_idx}: {gpus[effective_gpu_idx].name}")
+                else:
+                    logger.info(f"Training on {len(gpus)} GPU(s)")
+            
+            df = pd.DataFrame(request.data)
+            
+            if request.target_column not in df.columns:
+                raise HTTPException(status_code=400, detail=f"Target column '{request.target_column}' not found")
+            
+            target_data = df[request.target_column].values.reshape(-1, 1)
+            
+            scaler = MinMaxScaler(feature_range=(0, 1))
+            scaled_data = scaler.fit_transform(target_data)
+            
+            X, y = [], []
+            for i in range(request.sequence_length, len(scaled_data)):
+                X.append(scaled_data[i - request.sequence_length:i, 0])
+                y.append(scaled_data[i, 0])
+            
+            X, y = np.array(X), np.array(y)
+            
+            split_idx = int(len(X) * 0.8)
+            X_train_2d, X_val_2d = X[:split_idx], X[split_idx:]
+            y_train, y_val = y[:split_idx], y[split_idx:]
+            
+            X_train_3d = X_train_2d.reshape((X_train_2d.shape[0], X_train_2d.shape[1], 1))
+            X_val_3d = X_val_2d.reshape((X_val_2d.shape[0], X_val_2d.shape[1], 1))
+            
+            scaler_params = {
+                "data_min": scaler.data_min_.tolist(),
+                "data_max": scaler.data_max_.tolist(),
+                "scale": scaler.scale_.tolist(),
+                "min": scaler.min_.tolist(),
+                "sequence_length": request.sequence_length
+            }
+            
+            if request.model_type == "xgboost":
+                logger.info(f"Training XGBoost model with {request.n_estimators} estimators")
+                model, metrics = _train_xgboost(X_train_2d, y_train, X_val_2d, y_val, request.n_estimators)
+                model_bytes = _serialize_model(model)
+                training_time = time.time() - start_time
+                
+                return TrainResponse(
+                    success=True,
+                    model_config_json="xgboost",
+                    scaler_params=scaler_params,
+                    model_weights=[],
+                    training_history={"loss": [], "val_loss": []},
+                    metrics={"mse": metrics['mse'], "mae": metrics['mae'], "n_estimators": request.n_estimators},
+                    training_time_seconds=round(training_time, 2),
+                    model_bytes=model_bytes
+                )
+            
+            elif request.model_type == "random_forest":
+                logger.info(f"Training Random Forest model with {request.n_estimators} estimators")
+                model, metrics = _train_random_forest(X_train_2d, y_train, X_val_2d, y_val, request.n_estimators)
+                model_bytes = _serialize_model(model)
+                training_time = time.time() - start_time
+                
+                return TrainResponse(
+                    success=True,
+                    model_config_json="random_forest",
+                    scaler_params=scaler_params,
+                    model_weights=[],
+                    training_history={"loss": [], "val_loss": []},
+                    metrics={"mse": metrics['mse'], "mae": metrics['mae'], "n_estimators": request.n_estimators},
+                    training_time_seconds=round(training_time, 2),
+                    model_bytes=model_bytes
+                )
+            
+            elif request.model_type == "ensemble":
+                logger.info("Training ensemble model (LSTM + GRU + XGBoost + Random Forest)")
+                early_stop = EarlyStopping(monitor='val_loss', patience=10, restore_best_weights=True)
+                
+                sub_models = {}
+                sub_model_bytes = {}
+                sub_metrics = {}
+                
+                lstm_model = _build_keras_model("LSTM", request.sequence_length, request.hidden_units, request.dropout)
+                lstm_model.fit(X_train_3d, y_train, epochs=request.epochs, batch_size=request.batch_size,
+                              validation_data=(X_val_3d, y_val), callbacks=[early_stop], verbose=1)
+                lstm_preds = lstm_model.predict(X_val_3d, verbose=0).flatten()
+                sub_metrics['lstm'] = {'mse': float(np.mean((lstm_preds - y_val) ** 2))}
+                sub_models['lstm'] = {'config': lstm_model.to_json(), 'weights': [w.tolist() for w in lstm_model.get_weights()]}
+                logger.info("Ensemble: LSTM trained")
+                
+                gru_model = _build_keras_model("GRU", request.sequence_length, request.hidden_units, request.dropout)
+                gru_model.fit(X_train_3d, y_train, epochs=request.epochs, batch_size=request.batch_size,
+                             validation_data=(X_val_3d, y_val), callbacks=[early_stop], verbose=1)
+                gru_preds = gru_model.predict(X_val_3d, verbose=0).flatten()
+                sub_metrics['gru'] = {'mse': float(np.mean((gru_preds - y_val) ** 2))}
+                sub_models['gru'] = {'config': gru_model.to_json(), 'weights': [w.tolist() for w in gru_model.get_weights()]}
+                logger.info("Ensemble: GRU trained")
+                
+                xgb_model, xgb_metrics = _train_xgboost(X_train_2d, y_train, X_val_2d, y_val, request.n_estimators)
+                xgb_preds = xgb_model.predict(X_val_2d)
+                sub_metrics['xgboost'] = xgb_metrics
+                sub_model_bytes['xgboost'] = _serialize_model(xgb_model)
+                logger.info("Ensemble: XGBoost trained")
+                
+                rf_model, rf_metrics = _train_random_forest(X_train_2d, y_train, X_val_2d, y_val, request.n_estimators)
+                rf_preds = rf_model.predict(X_val_2d)
+                sub_metrics['random_forest'] = rf_metrics
+                sub_model_bytes['random_forest'] = _serialize_model(rf_model)
+                logger.info("Ensemble: Random Forest trained")
+                
+                all_mse = [sub_metrics[k]['mse'] for k in ['lstm', 'gru', 'xgboost', 'random_forest']]
+                inv_mse = [1.0 / (m + 1e-10) for m in all_mse]
+                total_inv = sum(inv_mse)
+                weights = {k: inv_mse[i] / total_inv for i, k in enumerate(['lstm', 'gru', 'xgboost', 'random_forest'])}
+                logger.info(f"Ensemble weights: {weights}")
+                
+                ensemble_preds = (
+                    weights['lstm'] * lstm_preds +
+                    weights['gru'] * gru_preds +
+                    weights['xgboost'] * xgb_preds +
+                    weights['random_forest'] * rf_preds
+                )
+                mse = float(np.mean((ensemble_preds - y_val) ** 2))
+                mae = float(np.mean(np.abs(ensemble_preds - y_val)))
+                
+                training_time = time.time() - start_time
+                
+                import json
+                sub_models_json = json.dumps(sub_models)
+                
+                return TrainResponse(
+                    success=True,
+                    model_config_json="ensemble",
+                    scaler_params=scaler_params,
+                    model_weights=[],
+                    training_history={"loss": [], "val_loss": []},
+                    metrics={"mse": mse, "mae": mae, "epochs_trained": request.epochs},
+                    training_time_seconds=round(training_time, 2),
+                    ensemble_weights=weights,
+                    sub_model_bytes=sub_model_bytes,
+                    model_bytes=base64.b64encode(sub_models_json.encode()).decode('utf-8')
+                )
+            
             else:
-                logger.info(f"Training on {len(gpus)} GPU(s)")
+                model = _build_keras_model(request.model_type, request.sequence_length, request.hidden_units, request.dropout)
+                early_stop = EarlyStopping(monitor='val_loss', patience=10, restore_best_weights=True)
+                
+                history = model.fit(
+                    X_train_3d, y_train,
+                    epochs=request.epochs,
+                    batch_size=request.batch_size,
+                    validation_data=(X_val_3d, y_val),
+                    callbacks=[early_stop],
+                    verbose=1
+                )
+                
+                model_config_json = model.to_json()
+                weights_list = [w.tolist() for w in model.get_weights()]
+                
+                val_predictions = model.predict(X_val_3d)
+                mse = float(np.mean((val_predictions.flatten() - y_val) ** 2))
+                mae = float(np.mean(np.abs(val_predictions.flatten() - y_val)))
+                
+                training_time = time.time() - start_time
+                
+                return TrainResponse(
+                    success=True,
+                    model_config_json=model_config_json,
+                    scaler_params=scaler_params,
+                    model_weights=weights_list,
+                    training_history={
+                        "loss": [float(x) for x in history.history['loss']],
+                        "val_loss": [float(x) for x in history.history['val_loss']],
+                        "mae": [float(x) for x in history.history.get('mae', [])],
+                        "val_mae": [float(x) for x in history.history.get('val_mae', [])]
+                    },
+                    metrics={
+                        "mse": mse,
+                        "mae": mae,
+                        "epochs_trained": len(history.history['loss'])
+                    },
+                    training_time_seconds=round(training_time, 2)
+                )
         
-        df = pd.DataFrame(request.data)
-        
-        if request.target_column not in df.columns:
-            raise HTTPException(status_code=400, detail=f"Target column '{request.target_column}' not found")
-        
-        target_data = df[request.target_column].values.reshape(-1, 1)
-        
-        scaler = MinMaxScaler(feature_range=(0, 1))
-        scaled_data = scaler.fit_transform(target_data)
-        
-        X, y = [], []
-        for i in range(request.sequence_length, len(scaled_data)):
-            X.append(scaled_data[i - request.sequence_length:i, 0])
-            y.append(scaled_data[i, 0])
-        
-        X, y = np.array(X), np.array(y)
-        
-        split_idx = int(len(X) * 0.8)
-        X_train_2d, X_val_2d = X[:split_idx], X[split_idx:]
-        y_train, y_val = y[:split_idx], y[split_idx:]
-        
-        X_train_3d = X_train_2d.reshape((X_train_2d.shape[0], X_train_2d.shape[1], 1))
-        X_val_3d = X_val_2d.reshape((X_val_2d.shape[0], X_val_2d.shape[1], 1))
-        
-        scaler_params = {
-            "data_min": scaler.data_min_.tolist(),
-            "data_max": scaler.data_max_.tolist(),
-            "scale": scaler.scale_.tolist(),
-            "min": scaler.min_.tolist(),
-            "sequence_length": request.sequence_length
-        }
-        
-        if request.model_type == "xgboost":
-            logger.info(f"Training XGBoost model with {request.n_estimators} estimators")
-            model, metrics = _train_xgboost(X_train_2d, y_train, X_val_2d, y_val, request.n_estimators)
-            model_bytes = _serialize_model(model)
-            training_time = time.time() - start_time
-            
-            return TrainResponse(
-                success=True,
-                model_config_json="xgboost",
-                scaler_params=scaler_params,
-                model_weights=[],
-                training_history={"loss": [], "val_loss": []},
-                metrics={"mse": metrics['mse'], "mae": metrics['mae'], "n_estimators": request.n_estimators},
-                training_time_seconds=round(training_time, 2),
-                model_bytes=model_bytes
-            )
-        
-        elif request.model_type == "random_forest":
-            logger.info(f"Training Random Forest model with {request.n_estimators} estimators")
-            model, metrics = _train_random_forest(X_train_2d, y_train, X_val_2d, y_val, request.n_estimators)
-            model_bytes = _serialize_model(model)
-            training_time = time.time() - start_time
-            
-            return TrainResponse(
-                success=True,
-                model_config_json="random_forest",
-                scaler_params=scaler_params,
-                model_weights=[],
-                training_history={"loss": [], "val_loss": []},
-                metrics={"mse": metrics['mse'], "mae": metrics['mae'], "n_estimators": request.n_estimators},
-                training_time_seconds=round(training_time, 2),
-                model_bytes=model_bytes
-            )
-        
-        elif request.model_type == "ensemble":
-            logger.info("Training ensemble model (LSTM + GRU + XGBoost + Random Forest)")
-            early_stop = EarlyStopping(monitor='val_loss', patience=10, restore_best_weights=True)
-            
-            sub_models = {}
-            sub_model_bytes = {}
-            sub_metrics = {}
-            
-            lstm_model = _build_keras_model("LSTM", request.sequence_length, request.hidden_units, request.dropout)
-            lstm_model.fit(X_train_3d, y_train, epochs=request.epochs, batch_size=request.batch_size,
-                          validation_data=(X_val_3d, y_val), callbacks=[early_stop], verbose=1)
-            lstm_preds = lstm_model.predict(X_val_3d, verbose=0).flatten()
-            sub_metrics['lstm'] = {'mse': float(np.mean((lstm_preds - y_val) ** 2))}
-            sub_models['lstm'] = {'config': lstm_model.to_json(), 'weights': [w.tolist() for w in lstm_model.get_weights()]}
-            logger.info("Ensemble: LSTM trained")
-            
-            gru_model = _build_keras_model("GRU", request.sequence_length, request.hidden_units, request.dropout)
-            gru_model.fit(X_train_3d, y_train, epochs=request.epochs, batch_size=request.batch_size,
-                         validation_data=(X_val_3d, y_val), callbacks=[early_stop], verbose=1)
-            gru_preds = gru_model.predict(X_val_3d, verbose=0).flatten()
-            sub_metrics['gru'] = {'mse': float(np.mean((gru_preds - y_val) ** 2))}
-            sub_models['gru'] = {'config': gru_model.to_json(), 'weights': [w.tolist() for w in gru_model.get_weights()]}
-            logger.info("Ensemble: GRU trained")
-            
-            xgb_model, xgb_metrics = _train_xgboost(X_train_2d, y_train, X_val_2d, y_val, request.n_estimators)
-            xgb_preds = xgb_model.predict(X_val_2d)
-            sub_metrics['xgboost'] = xgb_metrics
-            sub_model_bytes['xgboost'] = _serialize_model(xgb_model)
-            logger.info("Ensemble: XGBoost trained")
-            
-            rf_model, rf_metrics = _train_random_forest(X_train_2d, y_train, X_val_2d, y_val, request.n_estimators)
-            rf_preds = rf_model.predict(X_val_2d)
-            sub_metrics['random_forest'] = rf_metrics
-            sub_model_bytes['random_forest'] = _serialize_model(rf_model)
-            logger.info("Ensemble: Random Forest trained")
-            
-            all_mse = [sub_metrics[k]['mse'] for k in ['lstm', 'gru', 'xgboost', 'random_forest']]
-            inv_mse = [1.0 / (m + 1e-10) for m in all_mse]
-            total_inv = sum(inv_mse)
-            weights = {k: inv_mse[i] / total_inv for i, k in enumerate(['lstm', 'gru', 'xgboost', 'random_forest'])}
-            logger.info(f"Ensemble weights: {weights}")
-            
-            ensemble_preds = (
-                weights['lstm'] * lstm_preds +
-                weights['gru'] * gru_preds +
-                weights['xgboost'] * xgb_preds +
-                weights['random_forest'] * rf_preds
-            )
-            mse = float(np.mean((ensemble_preds - y_val) ** 2))
-            mae = float(np.mean(np.abs(ensemble_preds - y_val)))
-            
-            training_time = time.time() - start_time
-            
-            import json
-            sub_models_json = json.dumps(sub_models)
-            
-            return TrainResponse(
-                success=True,
-                model_config_json="ensemble",
-                scaler_params=scaler_params,
-                model_weights=[],
-                training_history={"loss": [], "val_loss": []},
-                metrics={"mse": mse, "mae": mae, "epochs_trained": request.epochs},
-                training_time_seconds=round(training_time, 2),
-                ensemble_weights=weights,
-                sub_model_bytes=sub_model_bytes,
-                model_bytes=base64.b64encode(sub_models_json.encode()).decode('utf-8')
-            )
-        
-        else:
-            model = _build_keras_model(request.model_type, request.sequence_length, request.hidden_units, request.dropout)
-            early_stop = EarlyStopping(monitor='val_loss', patience=10, restore_best_weights=True)
-            
-            history = model.fit(
-                X_train_3d, y_train,
-                epochs=request.epochs,
-                batch_size=request.batch_size,
-                validation_data=(X_val_3d, y_val),
-                callbacks=[early_stop],
-                verbose=1
-            )
-            
-            model_config_json = model.to_json()
-            weights_list = [w.tolist() for w in model.get_weights()]
-            
-            val_predictions = model.predict(X_val_3d)
-            mse = float(np.mean((val_predictions.flatten() - y_val) ** 2))
-            mae = float(np.mean(np.abs(val_predictions.flatten() - y_val)))
-            
-            training_time = time.time() - start_time
-            
-            return TrainResponse(
-                success=True,
-                model_config_json=model_config_json,
-                scaler_params=scaler_params,
-                model_weights=weights_list,
-                training_history={
-                    "loss": [float(x) for x in history.history['loss']],
-                    "val_loss": [float(x) for x in history.history['val_loss']],
-                    "mae": [float(x) for x in history.history.get('mae', [])],
-                    "val_mae": [float(x) for x in history.history.get('val_mae', [])]
-                },
-                metrics={
-                    "mse": mse,
-                    "mae": mae,
-                    "epochs_trained": len(history.history['loss'])
-                },
-                training_time_seconds=round(training_time, 2)
-            )
-        
-    except Exception as e:
-        logger.error(f"Training error: {e}")
-        import traceback
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=str(e))
+        except Exception as e:
+            logger.error(f"Training error: {e}")
+            import traceback
+            traceback.print_exc()
+            raise HTTPException(status_code=500, detail=str(e))
 
 
 class PredictRequest(BaseModel):

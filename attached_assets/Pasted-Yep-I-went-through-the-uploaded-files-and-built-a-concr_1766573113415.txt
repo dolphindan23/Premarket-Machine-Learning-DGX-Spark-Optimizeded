@@ -1,0 +1,296 @@
+Yep — I went through the uploaded files and built a concrete patch set that directly targets the 3 failure modes you described:
+
+1. **Streamlit crash / singleton partial-init** (ComputeOrchestrator gets stuck “initialized” without `_environment`)
+2. **403 Forbidden** (remote token handling is too permissive + client calls even when not configured)
+3. **GPU scheduling / pinning** (remote server needs to *actually honor* `gpu_index`, and health should expose GPU list cleanly)
+
+Below are **diff-style patches** you can apply.
+
+---
+
+## Patch 1 — Fix the ComputeOrchestrator singleton “partial init” bug
+
+This makes `__init__` idempotent and **only sets `_initialized=True` after successful initialization**. If `_detect_environment()` throws, it resets `_initialized=False` so the next access can retry cleanly.
+
+```diff
+--- compute_orchestrator.py
++++ compute_orchestrator.py
+@@
+-    def __init__(self):
+-        if self._initialized:
+-            return
+-
+-        self._initialized = True
+-        self._health_cache: Dict[ComputeBackend, Dict[str, Any]] = {}
+-        self._environment = self._detect_environment()
+-        self._task_overrides: Dict[TaskType, ComputeBackend] = {}
+-        self._default_backend: Optional[ComputeBackend] = None
+-        self._fallback_state: Dict[str, Any] = {}
+-
+-        # Setup default routing based on environment
+-        self._set_default_routing()
+-        logger.info(f"ComputeOrchestrator initialized. Environment: {self._environment}")
++    def __init__(self):
++        """Idempotent initializer.
++
++        In Streamlit/hot-reload scenarios, a prior init attempt can partially succeed
++        and leave the singleton with `_initialized=True` but missing required attrs.
++        We treat that as uninitialized and re-run setup safely.
++        """
++
++        # Treat "initialized but missing critical attrs" as uninitialized
++        if getattr(self, "_initialized", False) and hasattr(self, "_environment") and hasattr(self, "_health_cache"):
++            return
++
++        try:
++            self._health_cache: Dict[ComputeBackend, Dict[str, Any]] = {}
++            self._environment = self._detect_environment()
++            self._task_overrides: Dict[TaskType, ComputeBackend] = {}
++            self._default_backend: Optional[ComputeBackend] = None
++            self._fallback_state: Dict[str, Any] = {}
++
++            self._set_default_routing()
++            self._initialized = True
++            logger.info(f"ComputeOrchestrator initialized. Environment: {self._environment}")
++        except Exception:
++            # Ensure we don't get stuck in a partially initialized state
++            self._initialized = False
++            logger.exception("ComputeOrchestrator failed to initialize; will retry on next access")
++            raise
+```
+
+---
+
+## Patch 2 — Harden remote token handling + stop “phantom” remote calls
+
+### What this fixes
+
+* `remote_compute_client.py` currently has a real bug: it checks `if not self.is_configured:` (missing `()`) in **two places**, so it can call the server even when **token isn’t set**.
+* Adds a small TTL cache so if you fix the secret, you don’t need to fully restart everything for the client to re-check.
+
+```diff
+--- remote_compute_client.py
++++ remote_compute_client.py
+@@
+ class RemoteComputeClient:
+@@
+     def __init__(self, config: RemoteComputeConfig):
+         self.config = config
+         self.base_url = config.base_url.rstrip("/")
+         self.token = config.api_token
+-        self._available: Optional[bool] = None
++        self._available: Optional[bool] = None
++        self._last_health_check: float = 0.0
++        self._health_ttl_seconds: float = 10.0
+@@
+-    def check_health(self) -> Dict[str, Any]:
+-        if not self.is_configured:
+-            return {"status": "not_configured", "gpu_available": False}
++    def check_health(self) -> Dict[str, Any]:
++        """Check remote server health and GPU status."""
++        if not self.is_configured():
++            return {"status": "not_configured", "gpu_available": False}
+@@
+-            response = requests.get(url, headers=headers, timeout=5)
+-            
+-            if response.status_code != 200:
+-                return {"status": "error", "gpu_available": False}
+-                
+-            return response.json()
++            response = requests.get(url, headers=headers, timeout=5)
++
++            if response.status_code == 401:
++                return {"status": "unauthorized", "gpu_available": False, "error": "Missing API token"}
++            if response.status_code == 403:
++                return {"status": "forbidden", "gpu_available": False, "error": "Invalid API token"}
++            if response.status_code != 200:
++                return {"status": "error", "gpu_available": False, "status_code": response.status_code}
++
++            return response.json()
+@@
+-    def is_available(self) -> bool:
+-        if self._available is None:
+-            health = self.check_health()
+-            self._available = health.get("gpu_available", False)
+-        return self._available
++    def is_available(self) -> bool:
++        """Availability check with a small TTL so secrets/env fixes take effect."""
++        if not self.is_configured():
++            return False
++
++        import time
++        now = time.time()
++        ttl = getattr(self, "_health_ttl_seconds", 10.0)
++        last = getattr(self, "_last_health_check", 0.0)
++
++        if self._available is not None and (now - last) < ttl:
++            return bool(self._available)
++
++        health = self.check_health()
++        self._available = bool(health.get("gpu_available")) and health.get("status") in ("ok", "healthy")
++        self._last_health_check = now
++        self._health_ttl_seconds = ttl
++        return bool(self._available)
++
++    def get_gpus(self) -> list[int]:
++        """Query remote server for available GPU indices."""
++        if not self.is_configured():
++            return []
++        try:
++            url = f"{self.base_url}/gpus"
++            headers = self._get_headers()
++            r = requests.get(url, headers=headers, timeout=5)
++            if r.status_code != 200:
++                return []
++            data = r.json() if r.headers.get("content-type","").startswith("application/json") else {}
++            return list(data.get("gpus") or [])
++        except Exception:
++            logger.debug("Remote compute get_gpus failed", exc_info=True)
++            return []
+@@
+-    def train_model(self, model_type: str,
+-        ticker: str,
+-        data: dict,
+-        epochs: int = 50,
+-        batch_size: int = 32,
++    def train_model(self, model_type: str,
++        ticker: str,
++        data: dict,
++        epochs: int = 50,
++        batch_size: int = 32,
++        gpu_index: int = 0,
+         learning_rate: float = 0.001,
+         dropout: float = 0.2,
+         layers: int = 2) -> Dict[str, Any]:
+@@
+         payload = {
+             "model_type": model_type,
+             "ticker": ticker,
+             "data": data,
+             "epochs": epochs,
+             "batch_size": batch_size,
++            "gpu_index": gpu_index,
+             "learning_rate": learning_rate,
+             "dropout": dropout,
+             "layers": layers
+         }
+```
+
+---
+
+## Patch 3 — Remove unsafe defaults for remote URL/token in batch worker
+
+### What this fixes
+
+* If `REMOTE_COMPUTE_URL` / `REMOTE_COMPUTE_TOKEN` are missing, the worker currently falls back to defaults (including a dev token). That’s how you end up with confusing 403s and “it used the wrong server”.
+* This patch **fails fast** with a clear error.
+
+```diff
+--- batch_worker.py
++++ batch_worker.py
+@@
+-        url = os.environ.get("REMOTE_COMPUTE_URL", "https://gpuserv-compute.croptech.ai")
+-        token = os.environ.get("REMOTE_COMPUTE_TOKEN", "dev-remote-compute-token-change-me")
++        url = os.environ.get("REMOTE_COMPUTE_URL")
++        if not url:
++            raise RuntimeError("REMOTE_COMPUTE_URL is not set. Set it to the remote compute server base URL (e.g. https://<host>).")
++        token = os.environ.get("REMOTE_COMPUTE_TOKEN")
++        if not token or token.strip() in ("", "CHANGE_ME", "dev-remote-compute-token-change-me"):
++            raise RuntimeError("REMOTE_COMPUTE_TOKEN is missing/invalid. Set it (Replit Secrets or .env) to use gpu_server remote compute.")
+```
+
+*(Your `batch_worker.py` already sends `gpu_index` on `/predict` and `/train` — good. The missing piece was the server honoring it reliably.)*
+
+---
+
+## Patch 4 — Remote compute server: require token, expose `/gpus`, honor `gpu_index`
+
+### What this fixes
+
+* Removes the default `API_TOKEN` fallback
+* Makes missing token **401** and invalid token **403**
+* Adds `/gpus` endpoint
+* Ensures training handler selects the requested GPU via `torch.cuda.set_device(...)` (best-effort)
+
+```diff
+--- remote_compute_server_updated.py
++++ remote_compute_server_updated.py
+@@
+-API_TOKEN = os.environ.get("REMOTE_COMPUTE_TOKEN", "dev-remote-compute-token-change-me")
++API_TOKEN = os.environ.get("REMOTE_COMPUTE_TOKEN")
++if not API_TOKEN:
++    raise RuntimeError("REMOTE_COMPUTE_TOKEN must be set")
+@@
+-def verify_token(x_api_token: str = Header(...)):
++def verify_token(x_api_token: str = Header(None)):
+     """Verify API token from request header."""
+-    if x_api_token != API_TOKEN:
+-        raise HTTPException(status_code=403, detail="Invalid API token")
++    import secrets
++    if not x_api_token:
++        raise HTTPException(status_code=401, detail="Missing API token")
++    if not secrets.compare_digest(x_api_token, API_TOKEN):
++        raise HTTPException(status_code=403, detail="Invalid API token")
+@@
++@app.get("/gpus", dependencies=[Depends(verify_token)])
++def gpus():
++    info = get_gpu_info()
++    return {"gpu_count": info.get("gpu_count", 0), "gpus": info.get("gpus", [])}
+@@
+ class TrainRequest(BaseModel):
+@@
+     layers: int = 2
++    gpu_index: Optional[int] = 0
+@@
+ async def train_model(request: TrainRequest):
+@@
+     logger.info(f"Training request for {request.ticker} ({request.model_type})")
++    # Select GPU (best-effort)
++    if torch.cuda.is_available():
++        idx = int(getattr(request, 'gpu_index', 0) or 0)
++        idx = max(0, min(idx, torch.cuda.device_count() - 1))
++        torch.cuda.set_device(idx)
+```
+
+> If you want *true parallelism* across GPUs (2 training jobs at once), the next step is adding **per-GPU locks** (one request per GPU at a time) so two concurrent requests don’t stomp the global CUDA device state. I can generate that patch too — but the above is already enough to fix “GPU index ignored”.
+
+---
+
+# Extra: How to narrow these issues faster (high-signal debugging checklist)
+
+These are the quickest ways to isolate each bug with certainty:
+
+### A) Prove the singleton bug is “partial init”
+
+Add this one-time log right at orchestrator construction:
+
+* log `hasattr(self, "_environment")`, `hasattr(self, "_health_cache")`, and `_initialized`
+* if you ever see `_initialized=True` but missing attrs, you’ve confirmed the root cause
+
+### B) Prove 403 is token misconfig (and *where*)
+
+Do a direct curl from the same environment the worker runs in:
+
+```bash
+curl -i "$REMOTE_COMPUTE_URL/health" -H "X-API-Token: $REMOTE_COMPUTE_TOKEN"
+```
+
+* `401` → header missing/empty in the calling process
+* `403` → header present but wrong value vs server env
+* `200` → token is fine; look at proxy/routing next
+
+### C) Prove GPU distribution end-to-end
+
+1. Call `/gpus` and ensure it returns both GPUs: `[0,1]`
+2. Submit two training jobs with explicit `gpu_index` set to 0 and 1
+3. Have the server log the chosen GPU index on each request
+
+---
+
+If you want, I can also generate a **Patch 5** that adds **per-GPU async locks** on the server so:
+
+* GPU0 and GPU1 can run in parallel
+* GPU0 can’t be double-booked by two requests
+* logs show a clean queue per GPU
+
+Just say “add per-GPU locks” and I’ll output the diff.
