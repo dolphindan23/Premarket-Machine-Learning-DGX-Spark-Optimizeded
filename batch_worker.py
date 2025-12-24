@@ -480,9 +480,12 @@ class BatchWorker:
             return False
     
     def _get_remote_compute_config(self) -> Dict[str, Any]:
-        """Get remote compute URL and token."""
-        url = os.environ.get("REMOTE_COMPUTE_URL", "https://gpuserv-compute.croptech.ai")
-        token = os.environ.get("REMOTE_COMPUTE_TOKEN", "01d2f3bd9aa0a7a41abefb4df1f4d0c743ec6637145992ceb67f65d12789e71d")
+        """Get remote compute URL and token. Fails fast if not configured."""
+        url = os.environ.get("REMOTE_COMPUTE_URL", "").strip()
+        token = os.environ.get("REMOTE_COMPUTE_TOKEN", "").strip()
+        if not url or not token:
+            raise RuntimeError("REMOTE_COMPUTE_URL and REMOTE_COMPUTE_TOKEN must be set (no defaults).")
+        logger.debug(f"[REMOTE] url={url[:30]}... token_len={len(token)}")
         return {"url": url, "token": token}
     
     def _run_remote_training(self, symbol: str, df: 'pd.DataFrame', config: dict, 

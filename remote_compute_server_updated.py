@@ -40,7 +40,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-API_TOKEN = os.environ.get("REMOTE_COMPUTE_TOKEN", "your-secret-token-here")
+API_TOKEN = os.environ.get("REMOTE_COMPUTE_TOKEN", "").strip()
+
+if not API_TOKEN:
+    raise RuntimeError("REMOTE_COMPUTE_TOKEN is missing/empty. Refusing to start remote compute server without auth token.")
+
+logger.info(f"REMOTE_COMPUTE_TOKEN set: True (len={len(API_TOKEN)})")
 
 
 def verify_token(x_api_token: str = Header(...)):
