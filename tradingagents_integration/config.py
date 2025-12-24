@@ -9,8 +9,21 @@ import os
 from dataclasses import dataclass, field
 from typing import Dict, List
 
-OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "https://gpuserv.croptech.ai")
-OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3:8b")
+def get_ollama_base_url() -> str:
+    """Get Ollama base URL from environment (supports runtime changes)"""
+    return os.getenv("OLLAMA_BASE_URL", "https://gpuserv.croptech.ai")
+
+def get_ollama_gpu1_url() -> str:
+    """Get Ollama GPU1 URL from environment for dual-GPU mode"""
+    return os.getenv("OLLAMA_GPU1_URL", "")
+
+def get_ollama_model() -> str:
+    """Get default Ollama model from environment"""
+    return os.getenv("OLLAMA_MODEL", "qwen3:8b")
+
+OLLAMA_BASE_URL = get_ollama_base_url()
+OLLAMA_GPU1_URL = get_ollama_gpu1_url()
+OLLAMA_MODEL = get_ollama_model()
 
 RECOMMENDED_DEEP_MODEL = OLLAMA_MODEL
 RECOMMENDED_QUICK_MODEL = "phi4-mini-reasoning:3.8b"
@@ -35,6 +48,7 @@ class TradingAgentsConfig:
     
     Attributes:
         ollama_base_url: URL to your Ollama server (e.g., http://192.168.1.100:11434)
+        ollama_gpu1_url: Optional second Ollama URL for dual-GPU parallel debates (e.g., http://192.168.1.100:11435)
         deep_think_model: Model for complex analysis (default: qwen3:8b - reliable, high quality)
         quick_think_model: Model for quick responses (default: phi4-mini-reasoning:3.8b - thinking LLM)
         max_debate_rounds: Number of bull/bear debate rounds
@@ -43,6 +57,7 @@ class TradingAgentsConfig:
         request_timeout: Timeout for LLM requests in seconds
     """
     ollama_base_url: str = OLLAMA_BASE_URL
+    ollama_gpu1_url: str = OLLAMA_GPU1_URL
     deep_think_model: str = RECOMMENDED_DEEP_MODEL
     quick_think_model: str = RECOMMENDED_QUICK_MODEL
     fallback_chain: List[str] = field(default_factory=lambda: FALLBACK_MODEL_CHAIN.copy())
@@ -92,10 +107,36 @@ class TradingAgentsConfig:
             return False
         return True
     
+    @property
+    def has_dual_gpu(self) -> bool:
+        """Check if dual-GPU mode is available (second Ollama URL configured and different from primary)"""
+        gpu1 = self.ollama_gpu1_url.strip() if self.ollama_gpu1_url else ""
+        if not gpu1:
+            gpu1 = get_ollama_gpu1_url().strip()
+        if not gpu1:
+            return False
+        return gpu1 != self.ollama_base_url.strip()
+    
+    @property
+    def gpu1_api_endpoint(self) -> str:
+        """Returns the OpenAI-compatible API endpoint for GPU 1"""
+        if self.has_dual_gpu:
+            gpu1_url = self.ollama_gpu1_url.strip() if self.ollama_gpu1_url else get_ollama_gpu1_url()
+            return f"{gpu1_url}/v1"
+        return self.api_endpoint
+    
+    def get_gpu1_base_url(self) -> str:
+        """Get the GPU1 base URL, checking env at runtime"""
+        gpu1 = self.ollama_gpu1_url.strip() if self.ollama_gpu1_url else ""
+        if not gpu1:
+            gpu1 = get_ollama_gpu1_url().strip()
+        return gpu1 if gpu1 else self.ollama_base_url
+    
     def to_dict(self) -> Dict:
         """Convert config to dictionary"""
         return {
             "ollama_base_url": self.ollama_base_url,
+            "ollama_gpu1_url": self.ollama_gpu1_url,
             "deep_think_model": self.deep_think_model,
             "quick_think_model": self.quick_think_model,
             "fallback_chain": self.fallback_chain,
@@ -115,6 +156,7 @@ class TradingAgentsConfig:
         """Create config from dictionary"""
         return cls(
             ollama_base_url=data.get("ollama_base_url", OLLAMA_BASE_URL),
+            ollama_gpu1_url=data.get("ollama_gpu1_url", OLLAMA_GPU1_URL),
             deep_think_model=data.get("deep_think_model", RECOMMENDED_DEEP_MODEL),
             quick_think_model=data.get("quick_think_model", RECOMMENDED_QUICK_MODEL),
             fallback_chain=data.get("fallback_chain", FALLBACK_MODEL_CHAIN.copy()),
