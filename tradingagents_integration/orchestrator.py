@@ -135,6 +135,14 @@ class TradingAgentsOrchestrator:
             timeout=self.config.request_timeout
         )
         
+        self.client_gpu1 = None
+        if self.config.has_dual_gpu:
+            gpu1_url = self.config.get_gpu1_base_url()
+            self.client_gpu1 = OllamaClient(
+                base_url=gpu1_url,
+                timeout=self.config.request_timeout
+            )
+        
         self._init_agents()
         self.history: List[AnalysisResult] = []
     
@@ -144,7 +152,7 @@ class TradingAgentsOrchestrator:
             raise AnalysisCancelled("Analysis cancelled by user")
     
     def _init_agents(self):
-        """Initialize all agents"""
+        """Initialize all agents. Uses dual-GPU for debates if OLLAMA_GPU1_URL is configured."""
         deep_model = self.config.deep_think_model
         quick_model = self.config.quick_think_model
         enable_fallback = self.config.enable_fallback
@@ -155,7 +163,8 @@ class TradingAgentsOrchestrator:
         self.technical = TechnicalAnalyst(self.client, quick_model, enable_fallback=enable_fallback)
         
         self.bull = BullResearcher(self.client, deep_model, enable_fallback=enable_fallback)
-        self.bear = BearResearcher(self.client, deep_model, enable_fallback=enable_fallback)
+        bear_client = self.client_gpu1 if self.client_gpu1 else self.client
+        self.bear = BearResearcher(bear_client, deep_model, enable_fallback=enable_fallback)
         
         self.trader = Trader(self.client, deep_model, enable_fallback=enable_fallback)
         self.risk_manager = RiskManager(self.client, deep_model, enable_fallback=enable_fallback)

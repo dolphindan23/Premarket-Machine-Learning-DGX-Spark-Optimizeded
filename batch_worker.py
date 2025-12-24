@@ -127,6 +127,7 @@ class BatchWorker:
         self.trainer = None
         self.agents_orchestrator = None
         self._current_fallback_setting = None
+        self._current_ollama_url = None
         self.compute_orchestrator = None
         self.last_cache_cleanup = 0
         self._setup_compute_orchestrator()
@@ -157,27 +158,41 @@ class BatchWorker:
             except Exception as e:
                 logger.warning(f"Could not load StockPredictor: {e}")
     
-    def _lazy_load_agent_components(self, enable_fallback: bool = True):
+    def _lazy_load_agent_components(self, enable_fallback: bool = True, ollama_config: dict = None):
+        from tradingagents_integration.config import DEFAULT_CONFIG
+        
         needs_reload = self.agents_orchestrator is None
+        
+        ollama_url = ollama_config.get('base_url') if ollama_config else None
+        target_url = ollama_url or DEFAULT_CONFIG.ollama_base_url
         
         if self._current_fallback_setting is not None and self._current_fallback_setting != enable_fallback:
             logger.info(f"Fallback setting changed ({self._current_fallback_setting} -> {enable_fallback}), reloading orchestrator")
             needs_reload = True
         
+        if self._current_ollama_url != target_url:
+            logger.info(f"Ollama URL changed ({self._current_ollama_url} -> {target_url}), reloading orchestrator")
+            needs_reload = True
+        
         if needs_reload:
             try:
                 from tradingagents_integration.orchestrator import TradingAgentsOrchestrator
-                from tradingagents_integration.config import TradingAgentsConfig, DEFAULT_CONFIG
+                from tradingagents_integration.config import TradingAgentsConfig
+                
+                deep_model = ollama_config.get('deep_model', DEFAULT_CONFIG.deep_think_model) if ollama_config else DEFAULT_CONFIG.deep_think_model
+                quick_model = ollama_config.get('quick_model', DEFAULT_CONFIG.quick_think_model) if ollama_config else DEFAULT_CONFIG.quick_think_model
+                
                 config = TradingAgentsConfig(
-                    ollama_base_url=DEFAULT_CONFIG.ollama_base_url,
-                    deep_think_model=DEFAULT_CONFIG.deep_think_model,
-                    quick_think_model=DEFAULT_CONFIG.quick_think_model,
+                    ollama_base_url=target_url,
+                    deep_think_model=deep_model,
+                    quick_think_model=quick_model,
                     request_timeout=DEFAULT_CONFIG.request_timeout,
                     enable_fallback=enable_fallback
                 )
                 self.agents_orchestrator = TradingAgentsOrchestrator(config=config)
                 self._current_fallback_setting = enable_fallback
-                logger.info(f"Loaded TradingAgentsOrchestrator (enable_fallback={enable_fallback})")
+                self._current_ollama_url = target_url
+                logger.info(f"Loaded TradingAgentsOrchestrator (url={target_url}, enable_fallback={enable_fallback})")
             except Exception as e:
                 logger.warning(f"Could not load TradingAgentsOrchestrator: {e}")
     
@@ -507,8 +522,11 @@ class BatchWorker:
             'lstm': 'LSTM',
             'gru': 'GRU',
             'bidirectional_lstm': 'BiLSTM',
+            'ensemble': 'ensemble',
+            'xgboost': 'xgboost',
+            'random_forest': 'random_forest',
         }
-        remote_model_type = model_type_map.get(model_type, 'LSTM')
+        remote_model_type = model_type_map.get(model_type, model_type)
         
         df_copy = df.copy()
         if close_col != 'Close':
@@ -530,7 +548,9 @@ class BatchWorker:
             "model_type": remote_model_type,
             "hidden_units": config.get('lstm_units_1', 128),
             "dropout": config.get('dropout_rate', 0.2),
-            "gpu_index": gpu_index
+            "gpu_index": gpu_index,
+            "n_estimators": config.get('n_estimators', 100),
+            "forecast_days": forecast_days
         }
         
         start_time = time.time()
@@ -568,12 +588,15 @@ class BatchWorker:
                 "model_config_json": result.get('model_config_json', ''),
                 "scaler_params": result.get('scaler_params', {}),
                 "model_weights": result.get('model_weights', []),
+                "model_bytes": result.get('model_bytes'),
+                "ensemble_weights": result.get('ensemble_weights'),
+                "sub_model_bytes": result.get('sub_model_bytes'),
                 "days_ahead": forecast_days,
                 "monte_carlo_runs": 50,
                 "gpu_index": gpu_index
             }
             
-            with httpx.Client(timeout=120.0) as client:
+            with httpx.Client(timeout=300.0) as client:
                 pred_response = client.post(
                     f"{url.rstrip('/')}/predict",
                     json=predict_request,
@@ -605,8 +628,8 @@ class BatchWorker:
             'predictions': pred_prices,
             'forecast_days': forecast_days,
             'lookback_days': lookback,
-            'training_epochs': result.get('metrics', {}).get('epochs_trained', epochs),
-            'n_estimators': None,
+            'training_epochs': result.get('metrics', {}).get('epochs_trained', epochs) if model_type in ['lstm', 'gru', 'bidirectional_lstm', 'ensemble'] else None,
+            'n_estimators': config.get('n_estimators', 100) if model_type in ['xgboost', 'random_forest', 'ensemble'] else None,
             'training_loss': training_loss,
             'price_change_pct': ((pred_prices[-1] - last_price) / last_price * 100) if pred_prices else None,
             'direction': 'bullish' if pred_prices and pred_prices[-1] > last_price else 'bearish',
@@ -728,12 +751,11 @@ class BatchWorker:
             logger.error(error_msg)
             raise ValueError(error_msg)
         
-        neural_network_models = ['lstm', 'gru', 'bidirectional_lstm']
+        use_remote = (resolved_backend == 'gpu_server')
+        logger.debug(f"Backend decision: resolved_backend={resolved_backend}, model_type={model_type}, use_remote={use_remote}")
         
-        use_remote = (resolved_backend == 'gpu_server') or (model_type in neural_network_models and self._should_use_remote_training())
-        
-        if use_remote and model_type in neural_network_models:
-            logger.info(f"Using remote GPU training for {symbol} ({model_type}, backend: gpu_server)")
+        if use_remote:
+            logger.info(f"Using remote GPU training for {symbol} ({model_type}, backend: {resolved_backend})")
             return self._run_remote_training(symbol, df, config, batch_id=batch_id, gpu_index=gpu_index)
         
         self._lazy_load_ml_components()
@@ -980,7 +1002,8 @@ class BatchWorker:
     
     def _run_agent_analysis(self, symbol: str, df: 'pd.DataFrame', config: dict) -> dict:
         enable_fallback = config.get('allow_fallback', True)
-        self._lazy_load_agent_components(enable_fallback=enable_fallback)
+        ollama_config = config.get('_ollama_config')
+        self._lazy_load_agent_components(enable_fallback=enable_fallback, ollama_config=ollama_config)
         
         if self.agents_orchestrator is None:
             return {
@@ -1139,47 +1162,42 @@ class BatchWorker:
         """
         return ['gpu_server']
     
-    def _resolve_compute_backend(self, config: dict) -> str:
+    def _resolve_compute_backend(self, config: dict, task_type: str = None) -> str:
         """
-        Resolve which compute backend to use based on config and fallback chain.
+        Resolve which compute backend to use based on config and task type.
         
-        If backend_locked=True, only allowed_backends are considered (no local fallback).
-        For batch processing, always use gpu_server (no fallback to Thor/DGX).
-        User's explicit selection is always honored (no fallback).
+        Uses separate backend settings for ML tasks vs AI agent tasks:
+        - ML tasks (lstm_prediction, technical_analysis): use ml_compute_backend
+        - AI tasks (agent_analysis, agent_quick, agent_debate): use ai_compute_backend
         """
-        backend = config.get('compute_backend', 'auto')
-        backend_locked = config.get('backend_locked', False)
-        allowed_backends = config.get('allowed_backends', None)
+        is_ai_task = task_type in ['agent_analysis', 'agent_quick', 'agent_debate']
         
-        logger.debug(f"Config compute_backend='{backend}', locked={backend_locked}, allowed={allowed_backends}")
-        
-        if backend_locked and allowed_backends:
-            from utils.compute_orchestrator import ComputeBackend
-            
-            backend_map = {
-                'gpu_server': ComputeBackend.GPU_SERVER,
-                'thor_jetson': ComputeBackend.THOR_JETSON,
-                'dgx_local': ComputeBackend.DGX_LOCAL,
-                'replit_cpu': ComputeBackend.REPLIT_CPU,
-            }
-            
-            if self.compute_orchestrator:
-                self.compute_orchestrator.reset_health_cache()
-                
-                for backend_name in allowed_backends:
-                    try_backend = backend_map.get(backend_name)
-                    if try_backend and self.compute_orchestrator.is_backend_available(try_backend, force_refresh=True):
-                        logger.info(f"Locked backend selected: {try_backend.value} (from allowed: {allowed_backends})")
-                        return try_backend.value
-            
-            logger.warning(f"No allowed backends available ({allowed_backends}), using first allowed: {allowed_backends[0]}")
-            return allowed_backends[0]
+        if is_ai_task:
+            backend = config.get('ai_compute_backend', config.get('compute_backend', 'auto'))
+            logger.debug(f"AI task '{task_type}': using ai_compute_backend='{backend}'")
+        else:
+            backend = config.get('ml_compute_backend', config.get('compute_backend', 'auto'))
+            logger.debug(f"ML task '{task_type}': using ml_compute_backend='{backend}'")
         
         if backend == 'auto':
-            logger.info("Batch processing: using gpu_server (no Thor/DGX fallback)")
-            return 'gpu_server'
+            if is_ai_task:
+                import os
+                thor_url = os.environ.get('OLLAMA_THOR_URL', '')
+                gpu_serv_url = os.environ.get('OLLAMA_GPU_SERV_URL', '')
+                if gpu_serv_url:
+                    logger.info(f"Auto-selecting gpu_server for AI task '{task_type}'")
+                    return 'gpu_server'
+                elif thor_url:
+                    logger.info(f"Auto-selecting thor_jetson for AI task '{task_type}'")
+                    return 'thor_jetson'
+                else:
+                    logger.info(f"No AI backend configured, defaulting to gpu_server for '{task_type}'")
+                    return 'gpu_server'
+            else:
+                logger.info(f"Auto-selecting dgx_spark (local) for ML task '{task_type}'")
+                return 'dgx_spark'
         
-        logger.info(f"Using explicitly selected backend: {backend}")
+        logger.info(f"Using explicitly selected backend '{backend}' for {task_type}")
         return backend
     
     def _get_ollama_config_for_backend(self, config: dict) -> dict:
@@ -1203,13 +1221,13 @@ class BatchWorker:
         config = json.loads(item.get('config_json', '{}') or '{}')
         batch_config = json.loads(item.get('batch_config', '{}') or '{}')
         
-        batch_backend = batch_config.get('compute_backend', 'NOT_SET')
-        item_backend = config.get('compute_backend', 'NOT_SET')
-        logger.debug(f"Backend from batch_config: {batch_backend}, from item config: {item_backend}")
+        ml_backend = batch_config.get('ml_compute_backend', config.get('ml_compute_backend', 'NOT_SET'))
+        ai_backend = batch_config.get('ai_compute_backend', config.get('ai_compute_backend', 'NOT_SET'))
+        logger.debug(f"Backend config - ML: {ml_backend}, AI: {ai_backend}")
         
         merged_config = {**batch_config, **config}
         
-        resolved_backend = self._resolve_compute_backend(merged_config)
+        resolved_backend = self._resolve_compute_backend(merged_config, task_type)
         ollama_config = self._get_ollama_config_for_backend(merged_config)
         merged_config['_resolved_backend'] = resolved_backend
         merged_config['_ollama_config'] = ollama_config
@@ -1349,12 +1367,22 @@ class BatchWorker:
                 
                 items = self._get_queued_batch_items(max_items=2)
                 
-                if len(items) >= 2 and self._should_use_remote_training():
-                    logger.info(f"Processing {len(items)} jobs in parallel across GPUs")
-                    results = self._process_jobs_parallel(items)
-                    logger.info(f"Parallel batch completed: {len([r for r in results if r[2]])} succeeded, {len([r for r in results if not r[2]])} failed")
-                    time.sleep(1)
-                    continue
+                if len(items) >= 2:
+                    any_uses_remote = False
+                    for check_item in items:
+                        check_config = json.loads(check_item.get('config_json', '{}') or '{}')
+                        check_batch_config = json.loads(check_item.get('batch_config', '{}') or '{}')
+                        check_ml_backend = check_batch_config.get('ml_compute_backend', check_config.get('ml_compute_backend', 'auto'))
+                        if check_ml_backend == 'gpu_server' or (check_ml_backend == 'auto' and self._should_use_remote_training()):
+                            any_uses_remote = True
+                            break
+                    
+                    if any_uses_remote:
+                        logger.info(f"Processing {len(items)} jobs in parallel across GPUs")
+                        results = self._process_jobs_parallel(items)
+                        logger.info(f"Parallel batch completed: {len([r for r in results if r[2]])} succeeded, {len([r for r in results if not r[2]])} failed")
+                        time.sleep(1)
+                        continue
                 
                 item = items[0] if items else None
                 
@@ -1370,11 +1398,20 @@ class BatchWorker:
                         continue
                     
                     gpu_index = 0
-                    if self.compute_orchestrator and self._should_use_remote_training():
+                    job_config = json.loads(item.get('config_json', '{}') or '{}')
+                    job_batch_config = json.loads(item.get('batch_config', '{}') or '{}')
+                    job_ml_backend = job_batch_config.get('ml_compute_backend', job_config.get('ml_compute_backend', 'auto'))
+                    
+                    job_uses_remote = (job_ml_backend == 'gpu_server') or (
+                        job_ml_backend == 'auto' and self.compute_orchestrator and self._should_use_remote_training()
+                    )
+                    
+                    if self.compute_orchestrator and job_uses_remote:
                         try:
                             gpu_index = self.compute_orchestrator.select_gpu_for_training()
-                        except Exception:
-                            pass
+                            logger.info(f"Selected GPU {gpu_index} for job {item_id} (ml_backend={job_ml_backend})")
+                        except Exception as e:
+                            logger.warning(f"GPU selection failed, using GPU 0: {e}")
                     
                     start_time = time.time()
                     
@@ -1520,3 +1557,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+ 
