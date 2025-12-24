@@ -1367,12 +1367,22 @@ class BatchWorker:
                 
                 items = self._get_queued_batch_items(max_items=2)
                 
-                if len(items) >= 2 and self._should_use_remote_training():
-                    logger.info(f"Processing {len(items)} jobs in parallel across GPUs")
-                    results = self._process_jobs_parallel(items)
-                    logger.info(f"Parallel batch completed: {len([r for r in results if r[2]])} succeeded, {len([r for r in results if not r[2]])} failed")
-                    time.sleep(1)
-                    continue
+                if len(items) >= 2:
+                    any_uses_remote = False
+                    for check_item in items:
+                        check_config = json.loads(check_item.get('config_json', '{}') or '{}')
+                        check_batch_config = json.loads(check_item.get('batch_config', '{}') or '{}')
+                        check_ml_backend = check_batch_config.get('ml_compute_backend', check_config.get('ml_compute_backend', 'auto'))
+                        if check_ml_backend == 'gpu_server' or (check_ml_backend == 'auto' and self._should_use_remote_training()):
+                            any_uses_remote = True
+                            break
+                    
+                    if any_uses_remote:
+                        logger.info(f"Processing {len(items)} jobs in parallel across GPUs")
+                        results = self._process_jobs_parallel(items)
+                        logger.info(f"Parallel batch completed: {len([r for r in results if r[2]])} succeeded, {len([r for r in results if not r[2]])} failed")
+                        time.sleep(1)
+                        continue
                 
                 item = items[0] if items else None
                 
@@ -1388,11 +1398,20 @@ class BatchWorker:
                         continue
                     
                     gpu_index = 0
-                    if self.compute_orchestrator and self._should_use_remote_training():
+                    job_config = json.loads(item.get('config_json', '{}') or '{}')
+                    job_batch_config = json.loads(item.get('batch_config', '{}') or '{}')
+                    job_ml_backend = job_batch_config.get('ml_compute_backend', job_config.get('ml_compute_backend', 'auto'))
+                    
+                    job_uses_remote = (job_ml_backend == 'gpu_server') or (
+                        job_ml_backend == 'auto' and self.compute_orchestrator and self._should_use_remote_training()
+                    )
+                    
+                    if self.compute_orchestrator and job_uses_remote:
                         try:
                             gpu_index = self.compute_orchestrator.select_gpu_for_training()
-                        except Exception:
-                            pass
+                            logger.info(f"Selected GPU {gpu_index} for job {item_id} (ml_backend={job_ml_backend})")
+                        except Exception as e:
+                            logger.warning(f"GPU selection failed, using GPU 0: {e}")
                     
                     start_time = time.time()
                     
@@ -1538,3 +1557,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+ 
