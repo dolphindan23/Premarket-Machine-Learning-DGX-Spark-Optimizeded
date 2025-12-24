@@ -156,18 +156,29 @@ class ComputeOrchestrator:
         return cls._instance
     
     def __init__(self):
-        if self._initialized:
+        # Defensive singleton init: avoid returning early if previous import left the singleton
+        # half-initialized (e.g., _initialized=True but required attrs missing).
+        if getattr(self, '_initialized', False) and hasattr(self, '_environment') and hasattr(self, '_health_cache'):
             return
         
-        self._initialized = True
+        # Set safe defaults first (so object is never half-valid)
         self._health_cache: Dict[ComputeBackend, Dict[str, Any]] = {}
-        self._environment = self._detect_environment()
         self._task_overrides: Dict[TaskType, ComputeBackend] = {}
         self._default_backend: Optional[ComputeBackend] = None
         self._fallback_state: Dict[str, Any] = {}
         
-        self._set_default_routing()
-        logger.info(f"ComputeOrchestrator initialized. Environment: {self._environment}")
+        # Round-robin pointer for deterministic GPU assignment across jobs
+        if not hasattr(self, '_rr_counter'):
+            self._rr_counter = 0
+        
+        try:
+            self._environment = self._detect_environment()
+            self._set_default_routing()
+            self._initialized = True  # Only set after successful setup
+            logger.info(f"ComputeOrchestrator initialized. Environment: {self._environment}")
+        except Exception:
+            self._initialized = False  # Allow future init
+            raise
     
     def _detect_environment(self) -> str:
         """Detect if running on DGX Spark (local GPU) or Replit (cloud)."""
@@ -646,28 +657,35 @@ class ComputeOrchestrator:
     
     def get_gpus_for_parallel_batch(self, job_count: int, force_refresh: bool = False) -> List[int]:
         """
-        Get GPU indices for parallel batch processing.
-        For 3+ jobs, distribute across both GPUs.
+        Deterministically assign jobs to GPUs for a parallel batch.
         
-        Returns list of GPU indices to use for each job.
+        - Spreads jobs across GPUs when possible (2 jobs on 2 GPUs -> [0, 1])
+        - Always starts at GPU 0 for predictable batch ordering
+        - Jobs within a batch are distributed round-robin across available GPUs
         """
+        if job_count <= 0:
+            return []
+        
         gpus = self.get_available_gpus(force_refresh)
         available_gpus = [g for g in gpus if g.get("available", False)]
+        gpu_count = len(available_gpus)
         
-        if not available_gpus:
+        if gpu_count <= 0:
+            logger.warning("No GPUs available, defaulting all jobs to GPU 0")
             return [0] * job_count
         
-        if job_count < 2 or len(available_gpus) < 2:
-            primary_gpu = available_gpus[0]["index"] if available_gpus else 0
-            return [primary_gpu] * job_count
+        gpu_indices = [g["index"] for g in available_gpus]
         
-        gpu_indices = [g["index"] for g in available_gpus[:2]]
+        # Always start at GPU 0 for deterministic per-batch ordering
+        # 2 jobs on 2 GPUs -> [0, 1], 3 jobs on 2 GPUs -> [0, 1, 0]
+        assignments = [gpu_indices[i % gpu_count] for i in range(job_count)]
         
-        assignments = []
-        for i in range(job_count):
-            assignments.append(gpu_indices[i % len(gpu_indices)])
-        
+        logger.info(f"GPU assignments: {assignments} (gpu_count={gpu_count}, gpu_indices={gpu_indices})")
         return assignments
+    
+    def get_gpu_assignments_for_parallel_batch(self, num_jobs: int, force_refresh: bool = False) -> List[int]:
+        """Backwards-compatible alias used by batch_worker.py."""
+        return self.get_gpus_for_parallel_batch(job_count=num_jobs, force_refresh=force_refresh)
 
 
 _orchestrator: Optional[ComputeOrchestrator] = None
