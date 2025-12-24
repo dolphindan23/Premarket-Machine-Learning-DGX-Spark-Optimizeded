@@ -1,6 +1,6 @@
 """
 PreMarketML API Service
-FastAPI-based credit API for stock predictions and AI analysis.
+FastAPI-based local API for stock predictions and AI analysis.
 """
 
 import os
@@ -18,9 +18,8 @@ from pydantic import BaseModel, Field
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from api.db import (
-    APITokenRepository, CreditLedger, APIJobRepository, AnalysisCache,
-    JobType, LedgerEntryType, CREDIT_COSTS,
-    init_api_tables, init_scheduler_tables,
+    APITokenRepository, APIJobRepository, AnalysisCache,
+    JobType, init_api_tables, init_scheduler_tables,
     ReportRunRepository, ReportArtifactRepository, normalize_direction,
     ScheduleTemplateRepository
 )
@@ -74,32 +73,6 @@ class APIKeyResponse(BaseModel):
     created_at: datetime
     expires_at: datetime
     message: str = "Save this token - it won't be shown again"
-
-
-class CreditBalanceResponse(BaseModel):
-    balance: int
-    user_id: int
-
-
-class CreditHistoryResponse(BaseModel):
-    transactions: List[Dict[str, Any]]
-
-
-class CreditPackage(BaseModel):
-    id: str
-    name: str
-    credits: int
-    price_cents: int
-    popular: bool = False
-
-
-class PurchaseRequest(BaseModel):
-    package_id: str
-
-
-class PurchaseResponse(BaseModel):
-    checkout_url: str
-    session_id: str
 
 
 class PredictRequest(BaseModel):
@@ -204,14 +177,6 @@ class TickerArtifactsResponse(BaseModel):
     ticker: str
     total: int
     artifacts: List[ReportArtifactResponse]
-
-
-CREDIT_PACKAGES = [
-    CreditPackage(id="starter", name="Starter Pack", credits=50, price_cents=499),
-    CreditPackage(id="pro", name="Pro Pack", credits=200, price_cents=1499, popular=True),
-    CreditPackage(id="power", name="Power Pack", credits=500, price_cents=2999),
-    CreditPackage(id="enterprise", name="Enterprise Pack", credits=2000, price_cents=9999),
-]
 
 
 async def get_current_user(
@@ -362,203 +327,18 @@ async def revoke_api_key(key_id: int, user: Dict = Depends(get_current_user)):
     return {"message": "API key revoked"}
 
 
-@app.get("/credits/balance", response_model=CreditBalanceResponse)
-async def get_credit_balance(user: Dict = Depends(get_current_user)):
-    """Get current credit balance."""
-    balance = CreditLedger.get_balance(user['user_id'])
-    return CreditBalanceResponse(balance=balance, user_id=user['user_id'])
-
-
-@app.get("/credits/history", response_model=CreditHistoryResponse)
-async def get_credit_history(
-    limit: int = 50,
-    user: Dict = Depends(get_current_user)
-):
-    """Get credit transaction history."""
-    transactions = CreditLedger.get_history(user['user_id'], limit)
-    return CreditHistoryResponse(transactions=transactions)
-
-
-@app.get("/credits/packages")
-async def get_credit_packages():
-    """Get available credit packages."""
-    return {"packages": [p.model_dump() for p in CREDIT_PACKAGES]}
-
-
-@app.get("/credits/pricing")
-async def get_pricing():
-    """Get credit costs for different operations."""
-    return {
-        "operations": {
-            "predict_quick": {"credits": CREDIT_COSTS['predict_quick'], "description": "Quick LSTM prediction (5-day forecast)"},
-            "predict_full": {"credits": CREDIT_COSTS['predict_full'], "description": "Full prediction with multiple models"},
-            "agent_quick": {"credits": CREDIT_COSTS['agent_quick'], "description": "Quick AI market analysis"},
-            "agent_debate": {"credits": CREDIT_COSTS['agent_debate'], "description": "Full bull vs bear debate with transcript"}
-        },
-        "packages": [p.model_dump() for p in CREDIT_PACKAGES]
-    }
-
-
-@app.post("/credits/purchase", response_model=PurchaseResponse)
-async def purchase_credits(
-    request: PurchaseRequest,
-    user: Dict = Depends(get_current_user)
-):
-    """Start a Stripe checkout session to purchase credits."""
-    package = next((p for p in CREDIT_PACKAGES if p.id == request.package_id), None)
-    if not package:
-        raise HTTPException(status_code=400, detail="Invalid package ID")
-    
-    try:
-        import stripe
-        from utils.stripe_client import init_stripe
-        
-        if not init_stripe():
-            raise HTTPException(status_code=503, detail="Payment service unavailable")
-        
-        base_url = os.environ.get('REPLIT_DEV_DOMAIN', 'localhost:5000')
-        if not base_url.startswith('http'):
-            base_url = f"https://{base_url}"
-        
-        session = stripe.checkout.Session.create(
-            payment_method_types=['card'],
-            line_items=[{
-                'price_data': {
-                    'currency': 'usd',
-                    'unit_amount': package.price_cents,
-                    'product_data': {
-                        'name': f"PreMarketML {package.name}",
-                        'description': f"{package.credits} API credits"
-                    }
-                },
-                'quantity': 1
-            }],
-            mode='payment',
-            success_url=f"{base_url}/api/credits/success?session_id={{CHECKOUT_SESSION_ID}}",
-            cancel_url=f"{base_url}/api/credits/cancel",
-            metadata={
-                'user_id': str(user['user_id']),
-                'package_id': package.id,
-                'credits': str(package.credits),
-                'type': 'credit_purchase'
-            }
-        )
-        
-        return PurchaseResponse(checkout_url=session.url, session_id=session.id)
-    except Exception as e:
-        logger.error(f"Stripe checkout error: {e}")
-        raise HTTPException(status_code=500, detail="Failed to create checkout session")
-
-
-@app.get("/credits/success")
-async def credits_success(session_id: str):
-    """Handle successful credit purchase callback."""
-    try:
-        import stripe
-        from utils.stripe_client import init_stripe
-        
-        init_stripe()
-        session = stripe.checkout.Session.retrieve(session_id)
-        
-        if session.payment_status != 'paid':
-            return JSONResponse({"status": "pending", "message": "Payment not yet confirmed"})
-        
-        user_id = int(session.metadata.get('user_id'))
-        credits = int(session.metadata.get('credits'))
-        package_id = session.metadata.get('package_id')
-        
-        result = CreditLedger.add_credits(
-            user_id=user_id,
-            amount=credits,
-            entry_type=LedgerEntryType.PURCHASE.value,
-            description=f"Purchased {package_id} pack",
-            stripe_session_id=session_id,
-            idempotency_key=f"purchase_{session_id}"
-        )
-        
-        if result:
-            new_balance = CreditLedger.get_balance(user_id)
-            return JSONResponse({
-                "status": "success",
-                "message": f"Added {credits} credits to your account",
-                "credits_added": credits,
-                "new_balance": new_balance
-            })
-        else:
-            return JSONResponse({"status": "already_processed", "message": "Credits already added"})
-    except Exception as e:
-        logger.error(f"Credits success error: {e}")
-        return JSONResponse({"status": "error", "message": "Failed to process payment"}, status_code=500)
-
-
-@app.post("/stripe/webhook")
-async def stripe_webhook(request: Request):
-    """Handle Stripe webhook events for credit purchases."""
-    try:
-        import stripe
-        from utils.stripe_client import init_stripe
-        
-        init_stripe()
-        payload = await request.body()
-        sig_header = request.headers.get('stripe-signature')
-        webhook_secret = os.environ.get('STRIPE_WEBHOOK_SECRET')
-        
-        if webhook_secret and sig_header:
-            try:
-                event = stripe.Webhook.construct_event(payload, sig_header, webhook_secret)
-            except stripe.error.SignatureVerificationError:
-                raise HTTPException(status_code=400, detail="Invalid signature")
-        else:
-            event = json.loads(payload)
-        
-        if event['type'] == 'checkout.session.completed':
-            session = event['data']['object']
-            
-            if session.get('metadata', {}).get('type') == 'credit_purchase':
-                if session['payment_status'] == 'paid':
-                    user_id = int(session['metadata']['user_id'])
-                    credits = int(session['metadata']['credits'])
-                    
-                    CreditLedger.add_credits(
-                        user_id=user_id,
-                        amount=credits,
-                        entry_type=LedgerEntryType.PURCHASE.value,
-                        description=f"Webhook: purchased {session['metadata']['package_id']} pack",
-                        stripe_session_id=session['id'],
-                        idempotency_key=f"webhook_{session['id']}"
-                    )
-                    logger.info(f"Added {credits} credits to user {user_id} via webhook")
-        
-        return {"received": True}
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Webhook error: {e}")
-        return {"received": True, "error": str(e)}
-
-
 @app.post("/predict", response_model=JobSubmitResponse)
 async def submit_prediction(
     request: PredictRequest,
     user: Dict = Depends(get_current_user)
 ):
-    """Submit a stock prediction job. Deducts credits immediately."""
-    cost_key = 'predict_full' if request.mode == 'full' else 'predict_quick'
-    cost = CREDIT_COSTS.get(cost_key, 2)
-    
-    balance = CreditLedger.get_balance(user['user_id'])
-    if balance < cost:
-        raise HTTPException(
-            status_code=402, 
-            detail=f"Insufficient credits. Required: {cost}, Available: {balance}"
-        )
-    
+    """Submit a stock prediction job (local mode - no credit check)."""
     job = APIJobRepository.create_job(
         user_id=user['user_id'],
         job_type=JobType.PREDICT.value,
         symbol=request.symbol.upper(),
         mode=request.mode,
-        cost_credits=cost,
+        cost_credits=0,
         config={
             'forecast_days': request.forecast_days,
             'model_type': request.model_type
@@ -568,16 +348,6 @@ async def submit_prediction(
     if not job:
         raise HTTPException(status_code=500, detail="Failed to create job")
     
-    debit = CreditLedger.debit_credits(
-        user_id=user['user_id'],
-        amount=cost,
-        job_id=job['id'],
-        description=f"Prediction: {request.symbol} ({request.mode})"
-    )
-    
-    if not debit:
-        raise HTTPException(status_code=402, detail="Failed to debit credits")
-    
     estimated_time = 60 if request.mode == 'quick' else 180
     
     return JobSubmitResponse(
@@ -585,7 +355,7 @@ async def submit_prediction(
         status=job['status'],
         symbol=job['symbol'],
         mode=job['mode'],
-        cost_credits=cost,
+        cost_credits=0,
         poll_url=f"/job/{job['id']}",
         estimated_seconds=estimated_time
     )
@@ -641,22 +411,12 @@ async def submit_analysis(
                 estimated_seconds=estimated_time
             )
     
-    cost_key = 'agent_debate' if mode == 'debate' else 'agent_quick'
-    cost = CREDIT_COSTS.get(cost_key, 3)
-    
-    balance = CreditLedger.get_balance(user['user_id'])
-    if balance < cost:
-        raise HTTPException(
-            status_code=402,
-            detail=f"Insufficient credits. Required: {cost}, Available: {balance}"
-        )
-    
     job = APIJobRepository.create_job(
         user_id=user['user_id'],
         job_type=JobType.AGENT_ANALYZE.value,
         symbol=symbol,
         mode=mode,
-        cost_credits=cost,
+        cost_credits=0,
         config={
             'analysis_type': mode,
             'skip_cache': request.skip_cache
@@ -666,16 +426,6 @@ async def submit_analysis(
     if not job:
         raise HTTPException(status_code=500, detail="Failed to create job")
     
-    debit = CreditLedger.debit_credits(
-        user_id=user['user_id'],
-        amount=cost,
-        job_id=job['id'],
-        description=f"AI Analysis: {symbol} ({mode})"
-    )
-    
-    if not debit:
-        raise HTTPException(status_code=402, detail="Failed to debit credits")
-    
     estimated_time = 120 if mode == 'quick' else 300
     
     return JobSubmitResponse(
@@ -683,7 +433,7 @@ async def submit_analysis(
         status=job['status'],
         symbol=job['symbol'],
         mode=job['mode'],
-        cost_credits=cost,
+        cost_credits=0,
         poll_url=f"/job/{job['id']}",
         estimated_seconds=estimated_time
     )

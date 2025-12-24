@@ -657,7 +657,7 @@ class ComputeOrchestrator:
         if not available_gpus:
             return [0] * job_count
         
-        if job_count < 3 or len(available_gpus) < 2:
+        if job_count < 2 or len(available_gpus) < 2:
             primary_gpu = available_gpus[0]["index"] if available_gpus else 0
             return [primary_gpu] * job_count
         

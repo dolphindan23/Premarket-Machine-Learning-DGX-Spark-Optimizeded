@@ -533,16 +533,6 @@ class BatchJobRepository:
         return None
     
     @staticmethod
-    def delete_batch(batch_id: str) -> bool:
-        with get_connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute("DELETE FROM batch_results WHERE batch_id = ?", (batch_id,))
-            cursor.execute("DELETE FROM batch_job_items WHERE batch_id = ?", (batch_id,))
-            cursor.execute("DELETE FROM batch_jobs WHERE id = ?", (batch_id,))
-            conn.commit()
-            return cursor.rowcount > 0
-    
-    @staticmethod
     def update_scheduled_time(batch_id: str, new_scheduled_at: datetime) -> bool:
         """Update the scheduled time for a batch job."""
         with get_connection() as conn:
