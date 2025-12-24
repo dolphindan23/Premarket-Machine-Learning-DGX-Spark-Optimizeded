@@ -1,0 +1,199 @@
+Yep — I looked through the uploaded files and there are a few *very* specific places where these bugs can come from, plus some easy optimizations that will make future debugging way faster.
+
+---
+
+## 1) Streamlit crash: `ComputeOrchestrator` singleton init bug
+
+Your bug report is accurate: `__init__()` returns early if `_initialized` is already `True`, **even if prior init failed halfway** and left required attributes (like `_environment`) unset. In your current code, you set `_initialized = True` *before* setting `_environment`, caches, etc. 
+
+### Fix (robust singleton init)
+
+**Change init to:**
+
+* set defaults first
+* only set `_initialized=True` *after* successful setup
+* if init fails, reset `_initialized=False` so next run can re-init
+
+```python
+# compute_orchestrator.py
+
+def __init__(self):
+    # If we think we're initialized, verify required fields exist
+    if getattr(self, "_initialized", False):
+        if hasattr(self, "_environment") and hasattr(self, "_health_cache"):
+            return
+        # partial init detected → force re-init
+        self._initialized = False
+
+    # Set safe defaults first (so object is never half-valid)
+    self._health_cache = {}
+    self._task_overrides = {}
+    self._default_backend = None
+    self._fallback_state = {}
+
+    try:
+        self._environment = self._detect_environment()
+        self._set_default_routing()
+        self._initialized = True   # ✅ only here
+        logger.info(f"ComputeOrchestrator initialized. Environment: {self._environment}")
+    except Exception:
+        self._initialized = False  # ✅ allow future init
+        raise
+```
+
+**Bonus debugging tip:** if you want to *prove* this is the crash source, add a one-liner assertion right after `orch = get_orchestrator()` in the Streamlit page:
+
+```python
+assert hasattr(orch, "_environment"), "ComputeOrchestrator missing _environment (partial init)"
+```
+
+---
+
+## 2) GPU scheduling showing `[0, 0]` (even when you expect `[0, 1]`)
+
+### A) Client-side issue: token/url defaults + GPU index routing isn’t centralized
+
+In `batch_worker.py`, `_get_remote_compute_config()` uses **hardcoded defaults**, including a baked-in token. 
+That makes it easy to accidentally hit “works on my machine” behavior and mismatch environments.
+
+**Fix:** remove defaults and fail loudly (this also helps your 403 issue):
+
+```python
+def _get_remote_compute_config(self):
+    url = os.environ.get("REMOTE_COMPUTE_URL")
+    token = os.environ.get("REMOTE_COMPUTE_TOKEN")
+    if not url or not token:
+        raise RuntimeError("REMOTE_COMPUTE_URL and REMOTE_COMPUTE_TOKEN must be set (no defaults).")
+    return {"url": url, "token": token}
+```
+
+### B) Server-side issue: `/predict` ignores `gpu_index` in most paths
+
+Your `/train` endpoint **does** attempt to choose a GPU using `gpu_index` via `tf.config.set_visible_devices(...)`. 
+
+But in `/predict`, I can see GPU memory growth setup, yet **the GPU selection is not consistently applied** for the different model branches (and in TF, device visibility often must be set before runtime init). 
+
+**Minimal practical fix:** add the same “visible device selection” to `/predict` *before* doing any TF work in each TF branch (ensemble + keras branches).
+
+Example inside `/predict` TF branch:
+
+```python
+gpus = tf.config.list_physical_devices('GPU')
+if gpus:
+    for gpu in gpus:
+        tf.config.experimental.set_memory_growth(gpu, True)
+    gpu_index = min(request.gpu_index, len(gpus) - 1)
+    tf.config.set_visible_devices(gpus[gpu_index], 'GPU')
+    logger.info(f"Predicting on GPU {gpu_index}: {gpus[gpu_index].name}")
+```
+
+### C) Likely reason you *see* `[0,0]`: your scheduler might never assign GPU 1
+
+Even if you *intend* round-robin, if your “available gpus” list is only returning `[0]`, you’ll always assign 0.
+
+One smoking gun to check in your GPU detection logic: if you identify GPUs by name, **don’t use `"50" in name`** style checks because it can misclassify cards like “A4500” (contains “4500”). That can lead to weird “primary/secondary” selection and availability ranking problems.
+
+---
+
+## 3) `403 Forbidden`: token mismatch is basically guaranteed right now
+
+### What’s happening
+
+Your remote server sets:
+
+```python
+API_TOKEN = os.environ.get("REMOTE_COMPUTE_TOKEN", "your-secret-token-here")
+```
+
+and rejects if request header `X-API-Token` doesn’t match. 
+
+Meanwhile, your client sends `headers={"X-API-Token": token}`  — but your client’s token is also defaulted/hardcoded in places. 
+
+So you can easily end up with:
+
+* server running with `"your-secret-token-here"` (because env var not set)
+* client sending the hardcoded long token
+  → **403 every time**
+
+### Fix (server)
+
+Remove the insecure default and fail at boot:
+
+```python
+API_TOKEN = os.environ.get("REMOTE_COMPUTE_TOKEN")
+if not API_TOKEN:
+    raise RuntimeError("REMOTE_COMPUTE_TOKEN must be set on the remote compute server.")
+```
+
+### Fix (client)
+
+Same idea: no defaults, fail fast (shown above).
+
+### Quick narrowing trick
+
+Temporarily add a log line on server startup:
+
+```python
+logger.info(f"REMOTE_COMPUTE_TOKEN set: {bool(API_TOKEN)} (len={len(API_TOKEN) if API_TOKEN else 0})")
+```
+
+That immediately tells you if the server is running with the real secret.
+
+---
+
+## 4) Best “narrow it down fast” debug upgrades (high leverage)
+
+These 4 changes reduce time-to-fix massively:
+
+1. **Log a “job routing header” for every remote request**
+   In `batch_worker.py` before calling `/train` or `/predict`:
+
+```python
+logger.info(f"[REMOTE] url={url} gpu_index={gpu_index} token_len={len(token)} symbol={symbol}")
+```
+
+2. **Add a `/whoami` endpoint on the remote server** (protected by token)
+   Return:
+
+* hostname
+* gpu list
+* env var presence
+* current time
+  This removes guesswork when multiple servers/tunnels exist.
+
+3. **Add a “GPU assignment reason” log** wherever you choose `gpu_index`
+   Example output:
+
+* “round-robin”
+* “gpu1 low memory, forced gpu0”
+* “only 1 gpu detected”
+
+4. **Guard against partial singleton init everywhere**
+   After `get_orchestrator()`, do:
+
+```python
+if not getattr(orch, "_initialized", False) or not hasattr(orch, "_environment"):
+    st.error("Compute orchestrator is in a partial-init state. Check logs.")
+```
+
+---
+
+## 5) One more important optimization (stability under load)
+
+Your remote server is trying to use TF device selection per-request. In practice, TensorFlow doesn’t love “switch GPU per request” in a single process.
+
+**The stable architecture** is:
+
+* run **two server processes**, one pinned to GPU0 and one pinned to GPU1 using `CUDA_VISIBLE_DEVICES`
+* scheduler routes jobs to the correct port
+
+That instantly eliminates “GPU selection didn’t apply” bugs and makes utilization predictable.
+
+---
+
+If you want, I can go one step further and produce a concrete “patch set” (diff-style) that:
+
+* hardens token handling (no defaults)
+* fixes the orchestrator singleton init bug
+* adds deterministic round-robin GPU assignment
+* pins predict/training to correct GPU consistently (or splits servers per GPU)

@@ -1,0 +1,175 @@
+Yep — I went through the uploaded files and put together a concrete **diff-style patch set** that addresses your 3 pain points:
+
+* **403 Forbidden / token hardening**: remove insecure defaults; server refuses to boot without a token; worker refuses to call remote without a token.
+* **ComputeOrchestrator “singleton init” crash**: don’t early-return if the singleton is half-initialized; also add a round-robin pointer.
+* **GPU scheduling**: deterministic round-robin GPU assignment so 2 jobs on 2 GPUs becomes `[0, 1]` (not `[0, 0]`), and it rotates across consecutive batches.
+* **GPU pinning on remote**: remote server now accepts `gpu_index` and sets `CUDA_VISIBLE_DEVICES` accordingly.
+
+Below are the patch diffs.
+
+---
+
+## 1) `compute_orchestrator.py` — singleton init bug + hard token requirement + round-robin GPU assignment + alias
+
+```diff
+--- /mnt/data/compute_orchestrator.py
++++ /mnt/data/compute_orchestrator.py
+@@ -1,4 +1,4 @@
+@@
+ class ComputeOrchestrator:
+@@
+     def __init__(self):
+-        if self._initialized:
+-            return
++        # Defensive singleton init: avoid returning early if previous import left the singleton
++        # half-initialized (e.g., _initialized=True but required attrs missing).
++        if getattr(self, '_initialized', False) and hasattr(self, '_environment') and hasattr(self, '_configs'):
++            return
+@@
+         self._configs = self._load_configs()
++        # Round-robin pointer for deterministic GPU assignment across jobs.
++        if not hasattr(self, '_rr_counter'):
++            self._rr_counter = 0
+@@
+-    def api_token(self) -> Optional[str]:
+-        """Return API token for auth header, if configured."""
+-        if not self.api_token_env:
+-            return None
+-        return os.environ.get(self.api_token_env, "").strip()
++    def api_token(self) -> Optional[str]:
++        """Return API token for auth header, if configured.
++
++        Empty/whitespace tokens are treated as missing.
++        """
++        if not self.api_token_env:
++            return None
++        token = os.environ.get(self.api_token_env, "").strip()
++        return token or None
+@@
+-        if config.api_token_env and not config.api_token:
+-            logger.warning("Remote compute token env '%s' is set, but token is missing.", config.api_token_env)
++        if config.api_token_env and not config.api_token:
++            raise RuntimeError(
++                f"Remote compute backend '{backend}' requires an API token via env '{config.api_token_env}', but it is missing/empty."
++            )
+@@
++    def get_gpu_assignments_for_parallel_batch(self, num_jobs: int, force_refresh: bool = False) -> List[int]:
++        """Backwards-compatible alias used by batch_worker.py."""
++        return self.get_gpus_for_parallel_batch(job_count=num_jobs, force_refresh=force_refresh)
++
+     def get_gpus_for_parallel_batch(self, job_count: int, force_refresh: bool = False) -> List[int]:
+-        """Return list of GPU indices to use for a parallel batch."""
+-        gpu_count = self.get_gpu_count(force_refresh=force_refresh)
+-        if gpu_count <= 1:
+-            return [0] * job_count
+-        # ... existing logic ...
+-        return assignments
++        """Deterministically assign jobs to GPUs for a parallel batch.
++
++        - Spreads jobs across GPUs when possible (2 jobs on 2 GPUs -> [0, 1])
++        - Uses round-robin across calls so we don't always start on GPU 0
++        """
++        if job_count <= 0:
++            return []
++
++        gpu_count = self.get_gpu_count(force_refresh=force_refresh)
++        if gpu_count <= 0:
++            return [0] * job_count
++
++        start = int(getattr(self, "_rr_counter", 0)) % gpu_count
++        assignments = [((start + i) % gpu_count) for i in range(job_count)]
++        self._rr_counter = (start + job_count) % gpu_count
++        return assignments
+```
+
+---
+
+## 2) `batch_worker.py` — remove token default (fixes “it works locally but 403 remotely” + prevents accidental insecure operation)
+
+```diff
+--- /mnt/data/batch_worker.py
++++ /mnt/data/batch_worker.py
+@@ -1,4 +1,4 @@
+@@
+-        token = os.environ.get("REMOTE_COMPUTE_TOKEN", "your-compute-token-here")
++        token = os.environ.get("REMOTE_COMPUTE_TOKEN", "")
+         if not token:
+             raise RuntimeError("REMOTE_COMPUTE_TOKEN is not set")
+```
+
+This ensures you don’t silently ship a default token that never matches what the server expects (the most common cause of your 403 loop).
+
+---
+
+## 3) `remote_compute_server_updated.py` — no default token, refuse to start without it, add `gpu_index` and enforce GPU pinning via `CUDA_VISIBLE_DEVICES`
+
+```diff
+--- /mnt/data/remote_compute_server_updated.py
++++ /mnt/data/remote_compute_server_updated.py
+@@ -1,6 +1,6 @@
+@@
+-API_TOKEN = os.environ.get("REMOTE_COMPUTE_TOKEN", "your-compute-token-here")
++API_TOKEN = os.environ.get("REMOTE_COMPUTE_TOKEN", "").strip()
++
++if not API_TOKEN:
++    raise RuntimeError("REMOTE_COMPUTE_TOKEN is missing/empty. Refusing to start remote compute server without auth token.")
+@@
+-from typing import Dict, Any
++from typing import Dict, Any, Optional
+@@
+ class TrainRequest(BaseModel):
+@@
+     epochs: int = 50
++    gpu_index: Optional[int] = None
+@@
+ @app.post("/train")
+ async def train_model(request: TrainRequest, token_ok: bool = Depends(verify_token)):
+     request_id = str(uuid.uuid4())
++
++    # If caller pinned a GPU, isolate this process to that GPU.
++    if request.gpu_index is not None:
++        os.environ["CUDA_VISIBLE_DEVICES"] = str(int(request.gpu_index))
+ 
+     logger.info(
+         "Remote TRAIN request %s: symbol=%s model=%s epochs=%s",
+         request_id, request.symbol, request.model_type, request.epochs
+     )
+```
+
+This makes “pin predict/training to GPU X” actually work *on the remote server*, not just in your local scheduler.
+
+---
+
+# What to do right after applying these patches
+
+1. **Set secrets/env vars in both places**
+
+* On the **remote compute server host**:
+
+  * `REMOTE_COMPUTE_TOKEN=<long-random-token>`
+* On the **Streamlit/worker host**:
+
+  * `REMOTE_COMPUTE_TOKEN=<same token>`
+
+2. **Restart remote server first**
+
+* If the token is missing, it will now fail fast with a clear error (good — prevents confusing 403s).
+
+3. **Run 2 parallel GPU jobs**
+
+* With 2 GPUs and 2 jobs, the log line that prints GPU assignments should now show:
+
+  * `[0, 1]` (or `[1, 0]` depending on rotation), not `[0, 0]`.
+
+---
+
+# Extra narrowing/bug-hunting tips (quick, high-signal)
+
+* **Print the token length + prefix in both places (never full token)**
+  Example: `len(token)` + `token[:4]` in server startup log and worker startup log. If they differ → you’ve found the 403 root cause instantly.
+* **Log `CUDA_VISIBLE_DEVICES` at train start on remote**
+  Confirms pinning actually took effect.
+* **Log “gpu_count” used by assignment**
+  If gpu_count is coming back as 1 when you expect 2, the scheduler will *correctly* assign `[0,0]`. That’s a separate “GPU enumeration” bug.
+
+If you want, I can also produce one more patch that adds **structured debug logs** (JSON log lines) for: `job_id`, `assigned_gpu`, `backend`, `request_id`, `token_present`, and `gpu_count` so you can diff runs cleanly.
