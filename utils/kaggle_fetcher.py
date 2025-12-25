@@ -20,6 +20,45 @@ class KaggleDataError(Exception):
     pass
 
 
+import re
+
+def normalize_ticker(symbol: str) -> str:
+    """
+    Normalize a ticker symbol by stripping exchange prefixes/suffixes.
+    
+    Handles formats like:
+    - NYSE:IBM, NASDAQ:ORCL, AMEX:SPY -> IBM, ORCL, SPY
+    - ORCL.US, IBM.N, NOW.O -> ORCL, IBM, NOW
+    - Regular symbols like AAPL -> AAPL
+    
+    Args:
+        symbol: Raw ticker symbol
+        
+    Returns:
+        Normalized uppercase ticker
+    """
+    s = symbol.upper().strip()
+    s = re.sub(r"^(NASDAQ:|NYSE:|AMEX:|BATS:|ARCA:)", "", s)
+    s = re.sub(r"(\.US|\.O|\.N|\.K|\.A|\.B)$", "", s)
+    return s
+
+
+def ticker_matches(symbol_in_data: str, target_ticker: str) -> bool:
+    """
+    Check if a symbol in the data matches the target ticker.
+    
+    Uses normalization to handle exchange prefixes/suffixes.
+    
+    Args:
+        symbol_in_data: Symbol found in data (e.g., 'NYSE:IBM')
+        target_ticker: Ticker we're looking for (e.g., 'IBM')
+        
+    Returns:
+        True if normalized symbols match
+    """
+    return normalize_ticker(symbol_in_data) == normalize_ticker(target_ticker)
+
+
 def ensure_kaggle_credentials():
     """
     Ensure Kaggle credentials are available.
@@ -337,7 +376,11 @@ class KaggleFetcher:
         if stocks_df is None:
             return None
         
-        stock_data = stocks_df[stocks_df['ticker'] == symbol.upper()].copy()
+        normalized_target = normalize_ticker(symbol)
+        stock_data = stocks_df[stocks_df['ticker'].apply(lambda x: normalize_ticker(str(x)) == normalized_target)].copy()
+        
+        if stock_data.empty:
+            stock_data = stocks_df[stocks_df['ticker'] == symbol.upper()].copy()
         
         if stock_data.empty:
             return None

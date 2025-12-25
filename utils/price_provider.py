@@ -6,14 +6,21 @@ Centralizes stock price data fetching from multiple sources:
 - Yahoo Finance (fallback for any ticker)
 
 Returns validated, normalized OHLCV data with per-ticker caching.
+
+Environment variables:
+- PRICE_OFFLINE=1: Only use cache and Kaggle (no network fetches)
 """
 
+import os
 import json
 import logging
 import pandas as pd
 from pathlib import Path
 from datetime import datetime
 from typing import Optional, Dict, Any, Tuple
+
+PRICE_OFFLINE_VALUES = ("1", "true", "yes", "on")
+PRICE_OFFLINE = os.environ.get("PRICE_OFFLINE", "0").strip().lower() in PRICE_OFFLINE_VALUES
 
 from utils.ohlcv_validator import (
     normalize_ohlcv_dataframe,
@@ -273,14 +280,14 @@ class PriceProvider:
             if df is not None:
                 source_used = 'kaggle'
         
-        # Try Yahoo Finance fetcher
-        if df is None:
+        # Try Yahoo Finance fetcher (skip if PRICE_OFFLINE)
+        if df is None and not PRICE_OFFLINE:
             df = self._fetch_from_yahoo(ticker)
             if df is not None:
                 source_used = 'yahoo'
         
-        # Try yfinance direct
-        if df is None:
+        # Try yfinance direct (skip if PRICE_OFFLINE)
+        if df is None and not PRICE_OFFLINE:
             df = self._fetch_from_yfinance_direct(ticker)
             if df is not None:
                 source_used = 'yfinance_direct'

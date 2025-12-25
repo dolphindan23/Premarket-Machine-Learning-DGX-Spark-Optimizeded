@@ -284,6 +284,15 @@ class ComputeOrchestrator:
     
     def check_backend_health(self, backend: ComputeBackend, force_refresh: bool = False) -> Dict[str, Any]:
         """Check health status of a backend."""
+        if DGX_ONLY and backend not in (ComputeBackend.DGX_LOCAL,):
+            return {
+                "status": "disabled",
+                "available": False,
+                "backend": backend.value,
+                "name": "Disabled (DGX-only mode)",
+                "detail": "Remote backends are disabled in DGX-only mode"
+            }
+        
         if not force_refresh and backend in self._health_cache:
             return self._health_cache[backend]
         
