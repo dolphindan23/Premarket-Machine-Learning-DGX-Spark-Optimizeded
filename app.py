@@ -3074,6 +3074,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                         nn_animation_placeholder = st.empty()
                         
                         use_remote = selected_backend == ComputeBackend.GPU_SERVER
+                        backend_name = "DGX Spark" if selected_backend == ComputeBackend.DGX_LOCAL else "Thor Jetson" if selected_backend == ComputeBackend.THOR_JETSON else "Remote GPU" if use_remote else "Local"
                         
                         import time as time_module
                         training_start_time = time_module.time()
@@ -3114,7 +3115,6 @@ elif st.session_state.active_tab == "🎯 Predictions":
                                     nn_animation_placeholder.empty()
                         else:
                             with st.spinner("Training model locally... This may take a few minutes."):
-                                backend_name = "DGX Spark" if selected_backend == ComputeBackend.DGX_LOCAL else "Thor Jetson" if selected_backend == ComputeBackend.THOR_JETSON else "Local"
                                 status_text.text(f"🔧 Training model on {backend_name}...")
                                 trainer = get_cached_trainer()
                                 
