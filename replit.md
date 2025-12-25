@@ -94,3 +94,18 @@ The application is 100% local-only, prioritizing data privacy and performance. N
   - Eliminates Alpha Vantage and yfinance network flakiness
 - **Kaggle Ticker Normalization** - Handles exchange prefixes/suffixes (NYSE:IBM → IBM)
 - **yfinance Retry Logic** - Added retry with alternate path fallback for empty history
+
+## Recent Changes (December 2025)
+- **Background Job System** - Implemented "Run in background" toggle in Predictions tab
+  - Jobs are queued to SQLite (`prediction_jobs.db`) and processed by `batch_worker.py`
+  - Real-time progress tracking at epoch-level with cancel support
+  - Jobs sidebar panel shows running/queued jobs with progress bars
+  - Uses existing `JobControlKerasCallback` for training loop control
+- **Backend Policy Enforcement** - Centralized DGX-only mode logic in `dgx_config.py`
+  - `get_allowed_backends()`: Returns list of backends based on DGX_ONLY mode
+  - `enforce_backend_policy()`: Validates and normalizes backend selection
+  - `normalize_backend_name()`: Maps aliases (dgx_spark → dgx_local, thor → jetson_thor)
+- **Extended Batch Worker** - Now processes both batch analysis and prediction training jobs
+  - Polls `prediction_jobs.db` every 30 seconds for queued jobs
+  - Updates progress via `PredictionJobRepository.update_progress()`
+  - Respects cancel flags checked at epoch boundaries
