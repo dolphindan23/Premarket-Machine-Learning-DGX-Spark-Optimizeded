@@ -1117,6 +1117,9 @@ with st.sidebar:
 st.title("🤖 AI Stock Market Prediction Dashboard")
 st.markdown("*Powered by LSTM Neural Networks with Monte Carlo Dropout*")
 
+if DGX_ONLY:
+    st.info("⚡ **DGX-Only Mode** — All compute runs locally on DGX Spark. Remote backends are disabled.")
+
 if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
     ticker = st.session_state.get('ticker', 'Unknown')
     company_name = st.session_state.get('company_name', 'Unknown Company')

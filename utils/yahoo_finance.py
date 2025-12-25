@@ -291,6 +291,50 @@ class YahooFinanceFetcher:
             
             return None, error_msg
     
+    def get_stock_history(self, symbol: str, period: str = "2y", retries: int = 3) -> Optional[pd.DataFrame]:
+        """
+        Get stock history with retry logic and alternate path fallback.
+        
+        Args:
+            symbol: Stock ticker symbol
+            period: Time period (default: '2y')
+            retries: Number of retry attempts (default: 3)
+            
+        Returns:
+            DataFrame with OHLCV data or None
+        """
+        import time
+        last_err = None
+        
+        for attempt in range(retries):
+            try:
+                df, error = self.get_historical_data(symbol, period=period)
+                if df is not None and len(df) > 10:
+                    return df
+                
+                if df is None or len(df) <= 10:
+                    ticker = self._get_ticker(symbol)
+                    alt_df = ticker.history(period="max")
+                    if alt_df is not None and len(alt_df) > 10:
+                        alt_df = alt_df.reset_index()
+                        if 'Date' in alt_df.columns:
+                            alt_df = alt_df.rename(columns={'Date': 'date'})
+                        alt_df = alt_df.rename(columns={
+                            'Open': 'open', 'High': 'high', 'Low': 'low',
+                            'Close': 'close', 'Volume': 'volume'
+                        })
+                        keep_cols = ['date', 'open', 'high', 'low', 'close', 'volume']
+                        alt_df = alt_df[[c for c in keep_cols if c in alt_df.columns]]
+                        return alt_df.tail(500)
+                        
+            except Exception as e:
+                last_err = e
+                self.last_error = str(e)
+            
+            time.sleep(1.5 * (attempt + 1))
+        
+        return None
+    
     def get_intraday_data(
         self, 
         symbol: str, 
