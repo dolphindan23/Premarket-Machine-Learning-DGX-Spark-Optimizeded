@@ -1,0 +1,81 @@
+Yep — a few high-impact things are worth doing next (especially now that “DGX-Only” is a first-class mode). Here’s what I’d prioritize, in the order that tends to pay off fastest:
+
+## 1) Make DGX-Only mode *hard-enforced* everywhere
+
+Right now you’ve enforced routing + UI + startup. To make it “bulletproof”:
+
+* **Centralize backend filtering**: any place that enumerates backends (dropdowns, config pages, admin tools, batch configs) should call one helper like `get_available_backends()` that respects `is_dgx_only()`.
+* **Guard remote actions**: if someone loads an old saved config that says `gpu_server`, force-rewrite to `dgx_local` and show a small warning (“DGX-only: backend overridden”).
+
+## 2) Add a “why am I in DGX-Only?” diagnostics panel
+
+This saves you hours later.
+
+* Show resolved values:
+
+  * `PREMARKETML_DGX_ONLY` raw + parsed
+  * detected backend (`dgx_local`)
+  * whether remote services were intentionally skipped
+* Add a “Copy diagnostics” button (single string) for quick log posting.
+
+## 3) Add small, surgical test coverage (so this doesn’t regress)
+
+Minimal tests that lock in the behavior:
+
+* `test_is_dgx_only_truthy_values()`
+* `test_orchestrator_detect_environment_forces_dgx_local()`
+* `test_batch_worker_resolve_backend_forces_dgx_local()`
+* `test_ui_backend_options_filtered_in_dgx_only()`
+
+Even 4–6 tests will catch 90% of accidental breakage.
+
+## 4) Make the price provider mismatch fix “future-proof”
+
+You mentioned the `get_stock_history` vs `get_historical_data` mismatch — to prevent this class of bug again:
+
+* Add a **compat wrapper** method in `yahoo_finance.py` (`get_stock_history` → calls `get_historical_data`)
+* Or (better) define a **PriceSource interface** and enforce it (so any provider must implement the same method names).
+
+## 5) Implement cancel/pause + true background runs (the Streamlit pain point)
+
+Since you already have a batch worker system, the next big UX win is:
+
+* Predictions tab:
+
+  * “Run in background” always queues a job
+  * “Cancel” sets a cancellation flag the worker respects
+  * progress updates via job status file / db row
+* AI Agents tab:
+
+  * same queue/cancel flow
+* Everywhere:
+
+  * a “Jobs” drawer/badge visible across tabs
+
+This directly fixes the “tab switching kills my run” issue.
+
+## 6) Add structured logging + run provenance (debugging becomes trivial)
+
+For each run/job:
+
+* `run_id`, `schedule_name`, `backend`, `dgx_only=true/false`
+* `price_source` used (cache/kaggle/yahoo)
+* timing breakdowns (fetch → feature build → train → predict → render)
+
+Write as JSON lines so you can grep + chart later.
+
+## 7) Clean up health checks under DGX-Only (and “offline” modes)
+
+You already planned skipping remote checks — extend it into a consistent policy:
+
+* `DGX_ONLY` → skip all remote checks
+* `PRICE_OFFLINE` → skip network price sources entirely and show what will still work
+* surface these as a single “Mode” line in the UI banner (e.g., `DGX_ONLY + PRICE_OFFLINE`)
+
+---
+
+### If you want one “next task” that’s the biggest immediate win:
+
+**Background jobs + cancel button for Predictions + AI Agents**, backed by the batch worker.
+
+If you tell me which tab hurts you most right now (Predictions vs AI Agents), I’ll give you a clean implementation plan + the exact code points to touch (and a safe migration path so you don’t break existing runs).
