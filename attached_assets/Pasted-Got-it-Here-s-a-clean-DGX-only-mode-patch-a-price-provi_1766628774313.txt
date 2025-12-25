@@ -1,0 +1,202 @@
+Got it. Here’s a clean **“DGX-only mode” patch** + a **price_provider hardening patch** (because your logs show ORCL/NOW/IBM/UBER failing due to the provider path, not DGX).
+
+---
+
+## 1) Patch: DGX-only mode (force dgx_spark everywhere)
+
+### Goal
+
+* If `DGX_ONLY=1`, then:
+
+  * **All jobs run on `dgx_spark`**
+  * UI dropdowns can still exist, but **resolver overrides them**
+  * **Health checks for other backends are skipped**
+  * Worker **never attempts** `jetson`, `gpu_server`, etc.
+
+### Patch (backend resolver)
+
+```python
+# server/compute/backends.py (or wherever resolve_backend lives)
+import os
+
+DGX_ONLY = os.getenv("DGX_ONLY", "0") == "1"
+DGX_BACKEND = os.getenv("DGX_BACKEND", "dgx_spark")  # allows future rename
+
+def resolve_backend(requested_backend: str | None, task_name: str) -> str:
+    if DGX_ONLY:
+        # hard force
+        return DGX_BACKEND
+
+    # normal behavior
+    if requested_backend:
+        return requested_backend
+    return default_backend_for_task(task_name)
+```
+
+### Patch (skip health checks)
+
+```python
+# server/compute/health.py (or wherever you ping backends)
+import os
+DGX_ONLY = os.getenv("DGX_ONLY", "0") == "1"
+
+def run_health_checks(backends: dict):
+    if DGX_ONLY:
+        # only check dgx backend (or skip entirely)
+        dgx = backends.get("dgx_spark")
+        return {"dgx_spark": dgx.healthcheck()} if dgx else {}
+    ...
+```
+
+### Patch (UI: lock dropdown if you want)
+
+Optional but nice:
+
+```python
+# streamlit UI
+dgx_only = os.getenv("DGX_ONLY","0") == "1"
+if dgx_only:
+    st.info("DGX-only mode enabled. All jobs will run on DGX.")
+    compute_backend = "dgx_spark"
+else:
+    compute_backend = st.selectbox(...)
+```
+
+---
+
+## 2) Your real problem in the logs: price_provider is falsely “delisted” for valid tickers
+
+You’ve got this pattern:
+
+* Alpha Vantage fails because `outputsize=full` is premium (expected)
+* Then: `"$ORCL: possibly delisted; no price data found (period=2y)"` (classic yfinance empty-history behavior)
+* Then provider says **no data from any source**, meaning **Kaggle fallback didn’t hit or didn’t match ticker**
+
+### The fastest fix
+
+**When Alpha Vantage fails, don’t do “premium full” at all** (or don’t treat it as “the” source), and make Kaggle/cache the first-class path.
+
+#### Patch: disable Alpha Vantage “full” unless premium enabled
+
+```python
+# server/data/alpha_vantage.py
+import os
+AV_PREMIUM = os.getenv("ALPHAVANTAGE_PREMIUM", "0") == "1"
+
+def fetch_daily(ticker: str):
+    outputsize = "full" if AV_PREMIUM else "compact"  # <- key
+    ...
+```
+
+#### Patch: reorder sources (cache → kaggle → yahoo → alpha_vantage)
+
+```python
+# server/data/price_provider.py
+SOURCES = ["cache", "kaggle", "yahoo", "alpha_vantage"]
+```
+
+---
+
+## 3) Patch: make Kaggle ticker matching robust (this is likely why ORCL/NOW/IBM/UBER miss)
+
+Many Kaggle OHLCV datasets store tickers as:
+
+* `ORCL` (good)
+* `ORCL.US`, `ORCL.O`, `NYSE:IBM`, `NASDAQ:ORCL`, etc.
+* or they store a `symbol` column in one big file
+
+Add normalization + alias matching:
+
+```python
+# server/data/kaggle_prices.py
+import re
+
+def norm_symbol(s: str) -> str:
+    s = s.upper().strip()
+    s = re.sub(r"^(NASDAQ:|NYSE:|AMEX:)", "", s)
+    s = re.sub(r"(\.US|\.O|\.N)$", "", s)   # common suffixes
+    return s
+
+def matches(symbol_in_data: str, ticker: str) -> bool:
+    return norm_symbol(symbol_in_data) == norm_symbol(ticker)
+```
+
+Then when selecting rows/files, compare with `matches()` instead of strict equals.
+
+---
+
+## 4) Patch: yfinance “delisted” should be treated as transient (retry + alternate call)
+
+If you keep Yahoo as a fallback, don’t accept empty history on first call:
+
+```python
+# server/data/yahoo_prices.py
+import time
+import yfinance as yf
+
+def fetch_yahoo(ticker: str, period="2y", retries=3):
+    last_err = None
+    for attempt in range(retries):
+        try:
+            df = yf.download(
+                ticker,
+                period=period,
+                interval="1d",
+                auto_adjust=False,
+                progress=False,
+                threads=False,
+            )
+            if df is not None and len(df) > 10:
+                return df
+            # alternate path
+            df2 = yf.Ticker(ticker).history(period="max")
+            if df2 is not None and len(df2) > 10:
+                return df2.tail(800)  # ~2-3 years trading days
+        except Exception as e:
+            last_err = e
+        time.sleep(1.5 * (attempt + 1))
+    raise ValueError(f"Yahoo returned no data for {ticker} after retries: {last_err}")
+```
+
+---
+
+## 5) Quick “DGX-only + offline prices” mode (recommended for your setup)
+
+Given you already have **huge cached/Kaggle coverage** (MU/CSCO/ADBE/PANW/AMAT/KLAC worked), I’d add one env flag that stops all network price fetching:
+
+### Patch: `PRICE_OFFLINE=1`
+
+```python
+# server/data/price_provider.py
+import os
+PRICE_OFFLINE = os.getenv("PRICE_OFFLINE", "0") == "1"
+
+def get_prices(ticker: str, ...):
+    sources = ["cache", "kaggle"] if PRICE_OFFLINE else ["cache","kaggle","yahoo","alpha_vantage"]
+    ...
+```
+
+This alone will eliminate the Alpha Vantage spam + yfinance false “delisted”.
+
+---
+
+## What I’d do for you (best combined config)
+
+Set these env vars on DGX:
+
+```bash
+export DGX_ONLY=1
+export DGX_BACKEND=dgx_spark
+export PRICE_OFFLINE=1
+export ALPHAVANTAGE_PREMIUM=0
+```
+
+That will:
+
+* keep everything on DGX
+* stop network-price flakiness
+* rely on cache/kaggle, which your logs show is already working well
+
+---
+
+If you paste the **file names/paths** where your `resolve_backend()` and `price_provider` live (even just a `tree` of `server/data` + `server/compute`), I can rewrite these into an exact drop-in patch that matches your repo layout and naming.
