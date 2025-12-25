@@ -1099,8 +1099,8 @@ with st.sidebar:
     active_jobs = PredictionJobRepository.get_active_jobs()
     job_stats = PredictionJobRepository.get_queue_stats()
     
-    running_count = job_stats.get('running', 0)
-    queued_count = job_stats.get('queued', 0)
+    running_count = job_stats.get('running', 0) or 0
+    queued_count = job_stats.get('queued', 0) or 0
     
     job_label = "📋 Jobs"
     if running_count > 0 or queued_count > 0:
