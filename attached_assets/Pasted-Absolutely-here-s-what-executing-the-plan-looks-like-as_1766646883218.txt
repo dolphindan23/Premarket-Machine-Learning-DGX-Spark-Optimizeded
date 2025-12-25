@@ -1,0 +1,221 @@
+Absolutely — here’s what “executing the plan” looks like as concrete steps + exactly what files/objects you’ll add/change. I’ll keep it practical and aligned with your current architecture (Streamlit + batch_worker + compute_orchestrator + bundle outputs).
+
+---
+
+## Phase 0 — Lock DGX-Only down everywhere (1–2 small passes)
+
+### A) Create one “source of truth” for backends
+
+**Add** to `utils/dgx_config.py` (or `utils/compute_orchestrator.py` if you prefer):
+
+* `get_allowed_backends()` → returns a list based on flags:
+
+  * DGX-only: `["dgx_local"]` (plus `auto` if you treat it separately)
+  * normal: `["auto","dgx_local","gpu_server","jetson_thor"]`
+
+### B) Enforce backend override at runtime (important)
+
+Anywhere you accept a backend string (UI selection, saved config, batch job spec):
+
+* call `backend = enforce_backend_policy(backend)`
+* if DGX-only and backend != dgx_local → rewrite to dgx_local and log a warning
+
+**Touchpoints**
+
+* `batch_worker.py::_resolve_compute_backend()`
+* the Streamlit tab where backend is chosen
+* any “saved config JSON” loader
+
+Deliverable: you can never accidentally hit remote compute in DGX-only even if old configs exist.
+
+---
+
+## Phase 1 — Background Jobs + Cancel (the big win)
+
+The goal: **tab switching doesn’t kill training**, and you can **cancel safely**.
+
+### 1) Define a Job Spec + Job State
+
+Pick storage: simplest is filesystem JSON under a jobs folder (works great on DGX).
+
+**New folder**
+
+* `jobs/` (or `data/jobs/`)
+
+**New files**
+
+* `utils/job_queue.py` (queue + status helpers)
+* `utils/job_store.py` (read/write job JSON + locks)
+
+**Job spec (JSON)**
+
+```json
+{
+  "job_id": "uuid",
+  "type": "train_predict",
+  "created_at": "...",
+  "status": "queued|running|done|failed|canceled",
+  "backend": "dgx_local",
+  "payload": { "ticker": "AAPL", "params": {...} },
+  "progress": { "stage": "fetch", "pct": 12 },
+  "cancel_requested": false,
+  "result_paths": { "bundle_dir": "reports/.../run_key/..." }
+}
+```
+
+### 2) Queue jobs from Streamlit instead of running inline
+
+In Predictions tab:
+
+* Add a toggle:
+
+  * ✅ “Run in background”
+* If enabled:
+
+  * create job JSON
+  * append job_id to a simple queue file `jobs/queue.json` (or a directory-based queue)
+  * show toast: “Queued job X”
+  * return immediately (don’t train inline)
+
+**Touchpoints**
+
+* `app.py` predictions tab handler code
+
+### 3) Worker loop: pick up queued jobs
+
+In `batch_worker.py` (or wherever the long-running worker is):
+
+* add a loop:
+
+  * find next queued job
+  * mark `running`
+  * call the existing training pipeline using job payload
+  * update `progress.stage/pct` as you go
+  * on finish: mark `done` + write `result_paths`
+
+This is mostly orchestration glue — you’re reusing your current model training functions.
+
+### 4) Implement Cancel (clean + safe)
+
+Cancel is just a flag in the job JSON:
+
+* UI “Cancel” button → sets `cancel_requested=true`
+* Worker checks this flag between stages and inside loops
+
+**Where to check cancellation**
+
+* before/after:
+
+  * price fetch
+  * feature build
+  * train epochs loop (check every epoch)
+  * prediction generation
+  * report render
+
+**In training loop**
+
+* each epoch: if canceled → stop training gracefully, mark job canceled
+
+**Deliverable behavior**
+
+* Cancel stops within a few seconds (epoch boundary)
+
+---
+
+## Phase 2 — Global “Jobs” panel (so you can navigate anywhere)
+
+### A) A persistent Jobs sidebar section
+
+In Streamlit, add a sidebar:
+
+* “Jobs (N running, M queued)”
+* list active jobs with:
+
+  * ticker
+  * stage + percent
+  * cancel button
+
+### B) Results surface area
+
+When job is done:
+
+* show link buttons:
+
+  * “Open bundle folder”
+  * “View report JSON”
+  * “View PDF/HTML”
+  * “Open in Batch Lab reports”
+
+**Touchpoints**
+
+* `app.py` sidebar + a small “Job detail” expander
+
+---
+
+## Phase 3 — Provenance + Structured logs (future debugging = easy)
+
+### A) Add `run_id` and flags into every bundle’s `run_summary.json`
+
+When the worker finishes:
+
+* store:
+
+  * job_id
+  * backend resolved
+  * DGX_ONLY true/false
+  * PRICE_OFFLINE true/false
+  * timings by stage
+
+### B) JSONL logs
+
+Add `logs/jobs/{job_id}.jsonl`:
+
+* each progress update writes one line
+* helps with debugging after the fact
+
+---
+
+## Phase 4 — Minimal tests (prevents regression)
+
+### Tests to add
+
+* `test_dgx_only_enforces_backend_override()`
+* `test_job_queue_creates_job_and_status()`
+* `test_cancel_requested_stops_training_loop()` (mock a tiny loop)
+
+Even if you’re not heavy on tests, these are cheap and protect the core UX.
+
+---
+
+# What I’d implement first (best ROI)
+
+1. **Job queue + background run** for Predictions
+2. **Cancel**
+3. **Jobs sidebar** (visibility while navigating)
+4. Repeat the same pattern for AI Agents debates (same job system, different type)
+
+---
+
+## Exact “file checklist” (so you can hand to the Replit agent)
+
+**Add**
+
+* `utils/job_queue.py` (enqueue/dequeue/list)
+* `utils/job_store.py` (atomic read/write + file lock)
+* `jobs/` directory (job JSONs + queue)
+* optional: `logs/jobs/`
+
+**Modify**
+
+* `app.py` (Predictions tab queues jobs; sidebar shows status/cancel)
+* `batch_worker.py` (process queued jobs + progress + cancel checks)
+* `utils/compute_orchestrator.py` (enforce backend policy centrally)
+* `utils/dgx_config.py` (get_allowed_backends + enforce_backend_policy)
+
+---
+
+If you want, paste (or tell me) **where your current long-running training function lives** (the main entry point the Predictions tab calls), and I’ll map *exactly* where to:
+
+* wrap it into a job payload
+* add progress callbacks
+* insert cancel checks without rewriting the model code.
