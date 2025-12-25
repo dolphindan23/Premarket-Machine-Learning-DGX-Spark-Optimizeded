@@ -21,10 +21,11 @@ import httpx
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from utils.dgx_config import is_dgx_only
+from utils.dgx_config import is_dgx_only, enforce_backend_policy, normalize_backend_name
 DGX_ONLY = is_dgx_only()
 
 from utils.batch_jobs_db import BatchJobRepository, init_database
+from utils.prediction_jobs_db import PredictionJobRepository, init_database as init_prediction_db
 from utils.price_provider import get_price_provider
 from utils.ohlcv_validator import validate_ohlcv, MIN_ROWS_REQUIRED
 
@@ -144,6 +145,87 @@ class BatchWorker:
         except Exception as e:
             logger.warning(f"Could not load ComputeOrchestrator: {e}")
         
+    def _process_prediction_job(self, job: dict) -> bool:
+        """
+        Process a single prediction training job from the predictions queue.
+        Returns True if job completed successfully.
+        """
+        job_id = job['id']
+        symbol = job['symbol']
+        model_type = job['model_type']
+        config = json.loads(job.get('config_json', '{}') or '{}')
+        backend = enforce_backend_policy(job.get('backend', 'auto'))
+        
+        logger.info(f"[PredictionJob] Starting {job_id}: {symbol} ({model_type}) on {backend}")
+        
+        if not PredictionJobRepository.start_job(job_id):
+            logger.warning(f"[PredictionJob] Could not start job {job_id}")
+            return False
+        
+        try:
+            self._lazy_load_ml_components()
+            
+            df = self._fetch_stock_data(symbol, config)
+            if df is None or df.empty:
+                raise ValueError(f"No price data found for {symbol}")
+            
+            PredictionJobRepository.add_log(job_id, "info", f"Fetched {len(df)} data points")
+            
+            from utils.job_callbacks import create_job_callback
+            job_callback = create_job_callback(job_id)
+            
+            callbacks = [job_callback] if job_callback else []
+            
+            result = self.trainer.train_model(
+                df=df,
+                config=config,
+                progress_callback=None,
+                status_callback=None,
+                extra_callbacks=callbacks
+            )
+            
+            flags = PredictionJobRepository.check_flags(job_id)
+            if flags.get('cancel'):
+                PredictionJobRepository.cancel_job(job_id)
+                logger.info(f"[PredictionJob] Job {job_id} cancelled")
+                return False
+            
+            if result.get('success'):
+                model_path = None
+                if result.get('model'):
+                    try:
+                        model_dir = f"models/prediction_jobs/{job_id}"
+                        os.makedirs(model_dir, exist_ok=True)
+                        model_path = os.path.join(model_dir, f"{symbol}_{model_type}.keras")
+                        result['model'].save(model_path)
+                    except Exception as e:
+                        logger.warning(f"Could not save model: {e}")
+                
+                result_data = {
+                    'success': True,
+                    'symbol': symbol,
+                    'model_type': model_type,
+                    'history': result.get('history', {}),
+                    'metrics': result.get('metrics', {}),
+                    'backend': backend
+                }
+                
+                PredictionJobRepository.complete_job(job_id, result_data, model_path)
+                logger.info(f"[PredictionJob] Completed {job_id}")
+                return True
+            else:
+                error_msg = result.get('error', 'Training failed')
+                PredictionJobRepository.fail_job(job_id, error_msg)
+                logger.error(f"[PredictionJob] Failed {job_id}: {error_msg}")
+                return False
+                
+        except Exception as e:
+            error_msg = f"{type(e).__name__}: {str(e)}"
+            PredictionJobRepository.fail_job(job_id, error_msg)
+            logger.error(f"[PredictionJob] Error in {job_id}: {error_msg}")
+            logger.error(traceback.format_exc())
+            return False
+    
     def _lazy_load_ml_components(self):
         if self.trainer is None:
             try:
@@ -1175,10 +1257,9 @@ class BatchWorker:
         Uses separate backend settings for ML tasks vs AI agent tasks:
         - ML tasks (lstm_prediction, technical_analysis): use ml_compute_backend
         - AI tasks (agent_analysis, agent_quick, agent_debate): use ai_compute_backend
-        """
-        if DGX_ONLY:
-            return "dgx_local"
         
+        All backend names are normalized and enforced through the DGX-only policy.
+        """
         is_ai_task = task_type in ['agent_analysis', 'agent_quick', 'agent_debate']
         
         if is_ai_task:
@@ -1188,6 +1269,9 @@ class BatchWorker:
             backend = config.get('ml_compute_backend', config.get('compute_backend', 'auto'))
             logger.debug(f"ML task '{task_type}': using ml_compute_backend='{backend}'")
         
+        # Normalize backend name (handles aliases like dgx_spark -> dgx_local)
+        backend = normalize_backend_name(backend)
+        
         if backend == 'auto':
             if is_ai_task:
                 import os
@@ -1195,19 +1279,21 @@ class BatchWorker:
                 gpu_serv_url = os.environ.get('OLLAMA_GPU_SERV_URL', '')
                 if gpu_serv_url:
                     logger.info(f"Auto-selecting gpu_server for AI task '{task_type}'")
-                    return 'gpu_server'
+                    backend = 'gpu_server'
                 elif thor_url:
-                    logger.info(f"Auto-selecting thor_jetson for AI task '{task_type}'")
-                    return 'thor_jetson'
+                    logger.info(f"Auto-selecting jetson_thor for AI task '{task_type}'")
+                    backend = 'jetson_thor'
                 else:
                     logger.info(f"No AI backend configured, defaulting to gpu_server for '{task_type}'")
-                    return 'gpu_server'
+                    backend = 'gpu_server'
             else:
-                logger.info(f"Auto-selecting dgx_spark (local) for ML task '{task_type}'")
-                return 'dgx_spark'
+                logger.info(f"Auto-selecting dgx_local for ML task '{task_type}'")
+                backend = 'dgx_local'
+        else:
+            logger.info(f"Using explicitly selected backend '{backend}' for {task_type}")
         
-        logger.info(f"Using explicitly selected backend '{backend}' for {task_type}")
-        return backend
+        # Enforce DGX-only policy (will override to dgx_local if needed)
+        return enforce_backend_policy(backend)
     
     def _get_ollama_config_for_backend(self, config: dict) -> dict:
         """Get Ollama URL and model based on config settings."""
@@ -1367,12 +1453,19 @@ class BatchWorker:
     def run(self):
         logger.info(f"Batch worker started. Poll interval: {self.poll_interval}s")
         init_database()
+        init_prediction_db()
         
         while self.running:
             try:
                 self._maybe_run_cache_cleanup()
                 
                 self._check_scheduled_batches()
+                
+                pred_job = PredictionJobRepository.get_next_queued_job()
+                if pred_job:
+                    self._process_prediction_job(pred_job)
+                    time.sleep(1)
+                    continue
                 
                 items = self._get_queued_batch_items(max_items=2)
                 

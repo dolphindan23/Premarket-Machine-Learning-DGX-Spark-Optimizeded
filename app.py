@@ -1095,6 +1095,54 @@ with st.sidebar:
     
     st.markdown("---")
     
+    from utils.prediction_jobs_db import PredictionJobRepository
+    active_jobs = PredictionJobRepository.get_active_jobs()
+    job_stats = PredictionJobRepository.get_queue_stats()
+    
+    running_count = job_stats.get('running', 0)
+    queued_count = job_stats.get('queued', 0)
+    
+    job_label = "📋 Jobs"
+    if running_count > 0 or queued_count > 0:
+        job_label = f"📋 Jobs ({running_count} running, {queued_count} queued)"
+    
+    with st.expander(job_label, expanded=(running_count > 0 or queued_count > 0)):
+        if not active_jobs:
+            st.caption("No active training jobs.")
+            st.caption("Use 'Run in background' in the Predictions tab to queue jobs.")
+        else:
+            for job in active_jobs:
+                job_id = job['id']
+                symbol = job['symbol']
+                status = job['status']
+                progress = job.get('progress_pct', 0) or 0
+                epoch = job.get('current_epoch', 0) or 0
+                total_epochs = job.get('total_epochs', 0) or 0
+                model_type = job.get('model_type', 'lstm')
+                
+                status_icon = "🟡" if status == 'queued' else "🔵" if status == 'running' else "⏸️"
+                st.markdown(f"**{status_icon} {symbol}** ({model_type})")
+                
+                if status == 'running':
+                    st.progress(progress / 100)
+                    st.caption(f"Epoch {epoch}/{total_epochs} • {progress:.0f}%")
+                else:
+                    st.caption(f"Status: {status}")
+                
+                if st.button("🛑 Cancel", key=f"cancel_job_{job_id}", use_container_width=True):
+                    PredictionJobRepository.set_cancel_flag(job_id)
+                    st.success(f"Cancel requested for job {job_id[:8]}...")
+                    import time as time_mod
+                    time_mod.sleep(0.1)
+                    st.rerun()
+                
+                st.markdown("---")
+        
+        if st.button("🔄 Refresh", key="refresh_jobs_sidebar", use_container_width=True):
+            st.rerun()
+    
+    st.markdown("---")
+    
     with st.expander("About & Features", expanded=False):
         st.markdown("""
         **AI Stock Predictor** helps you:
@@ -2978,6 +3026,13 @@ elif st.session_state.active_tab == "🎯 Predictions":
             </div>
             """, unsafe_allow_html=True)
             
+            run_background = st.checkbox(
+                "🔄 Run in background",
+                value=False,
+                key="run_training_background",
+                help="Queue the training job to run in the background. You can switch tabs without losing progress."
+            )
+            
             if st.button("🚀 Start Training", type="primary", use_container_width=True, key='start_training_btn'):
                     config = {
                         'model_type': selected_model_type,
@@ -2993,143 +3048,164 @@ elif st.session_state.active_tab == "🎯 Predictions":
                         config['max_depth'] = max_depth
                         config['learning_rate'] = learning_rate
                     
-                    progress_bar = st.progress(0)
-                    status_text = st.empty()
-                    nn_animation_placeholder = st.empty()
+                    if run_background:
+                        from utils.prediction_jobs_db import PredictionJobRepository
+                        from utils.dgx_config import enforce_backend_policy
+                        
+                        ticker = st.session_state.get('ticker', 'UNKNOWN')
+                        backend_name = "dgx_local" if selected_backend == ComputeBackend.DGX_LOCAL else "gpu_server" if selected_backend == ComputeBackend.GPU_SERVER else "jetson_thor"
+                        enforced_backend = enforce_backend_policy(backend_name)
+                        
+                        job_id = PredictionJobRepository.create_job(
+                            symbol=ticker,
+                            model_type=selected_model_type,
+                            config=config,
+                            owner=current_user.get('email') if current_user else None,
+                            backend=enforced_backend
+                        )
+                        
+                        st.success(f"✅ Training job queued! Job ID: **{job_id}**")
+                        st.info("📋 The batch worker will process this job in the background. Check the Jobs panel in the sidebar for status.")
+                        st.stop()
                     
-                    use_remote = selected_backend == ComputeBackend.GPU_SERVER
-                    
-                    import time as time_module
-                    training_start_time = time_module.time()
-                    
-                    if use_remote:
-                        with st.spinner("Training model on remote GPU server..."):
-                            status_text.text("🌐 Sending training job to remote GPU server...")
-                            
-                            architecture = nn_viz.get_architecture_from_config(config)
-                            training_html = nn_viz.create_animated_training_html(architecture)
-                            
-                            try:
-                                with nn_animation_placeholder.container():
-                                    components.html(training_html, height=600, scrolling=False)
-                                
-                                from utils.remote_compute_client import RemoteComputeClient
-                                remote_client = RemoteComputeClient()
-                                
-                                data_records = df.to_dict(orient='records')
-                                
-                                result = remote_client.train_model(
-                                    data=data_records,
-                                    target_column='Close',
-                                    sequence_length=config.get('lookback', 60),
-                                    epochs=config.get('epochs', 50),
-                                    batch_size=config.get('batch_size', 32),
-                                    model_type=config.get('model_type', 'lstm').upper(),
-                                    hidden_units=config.get('lstm_units_1', 128),
-                                    dropout=config.get('dropout_rate', 0.2)
-                                )
-                                
-                                if result.get('success'):
-                                    st.session_state.trained_model = result.get('model')
-                                    st.session_state.training_history = result.get('history', {'loss': [], 'val_loss': []})
-                                    st.session_state.model_config = config
-                                    st.session_state.training_backend = 'remote'
-                            finally:
-                                nn_animation_placeholder.empty()
                     else:
-                        with st.spinner("Training model locally... This may take a few minutes."):
-                            backend_name = "DGX Spark" if selected_backend == ComputeBackend.DGX_LOCAL else "Thor Jetson" if selected_backend == ComputeBackend.THOR_JETSON else "Local"
-                            status_text.text(f"🔧 Training model on {backend_name}...")
-                            trainer = get_cached_trainer()
-                            
-                            architecture = nn_viz.get_architecture_from_config(config)
-                            training_html = nn_viz.create_animated_training_html(architecture)
-                            
-                            try:
-                                with nn_animation_placeholder.container():
-                                    components.html(training_html, height=600, scrolling=False)
+                        progress_bar = st.progress(0)
+                        status_text = st.empty()
+                        nn_animation_placeholder = st.empty()
+                        
+                        use_remote = selected_backend == ComputeBackend.GPU_SERVER
+                        
+                        import time as time_module
+                        training_start_time = time_module.time()
+                        
+                        if use_remote:
+                            with st.spinner("Training model on remote GPU server..."):
+                                status_text.text("🌐 Sending training job to remote GPU server...")
                                 
-                                result = trainer.train_model(df, config, progress_bar, status_text)
-                            finally:
-                                nn_animation_placeholder.empty()
-                            
-                            if result.get('success', False):
-                                st.session_state.trained_model = result['model']
-                                st.session_state.training_history = result['history']
-                                st.session_state.model_config = config
-                                st.session_state.scaler = trainer.scaler
-                                st.session_state.training_backend = 'local'
-                    
-                    training_end_time = time_module.time()
-                    training_elapsed = training_end_time - training_start_time
-                    
-                    if result.get('success', False):
-                        st.success("✓ Model trained successfully!")
-                        
-                        if training_elapsed < 60:
-                            training_time_str = f"{training_elapsed:.1f} seconds"
-                        elif training_elapsed < 3600:
-                            training_time_str = f"{training_elapsed/60:.1f} minutes"
-                        else:
-                            hours = int(training_elapsed // 3600)
-                            mins = int((training_elapsed % 3600) // 60)
-                            training_time_str = f"{hours}h {mins}m"
-                        
-                        backend_label = "Remote GPU" if use_remote else backend_name
-                        st.info(f"⏱️ Training time: {training_time_str} on {backend_label}")
-                        
-                        if result.get('model_type') == 'ensemble' and result.get('weights'):
-                            st.markdown("### 🎯 Ensemble Model Breakdown")
-                            weights = result.get('weights', {})
-                            maes = result.get('maes', {})
-                            
-                            ens_cols = st.columns(len(weights))
-                            for idx, (model_name, weight) in enumerate(weights.items()):
-                                with ens_cols[idx]:
-                                    mae_val = maes.get(model_name, 0)
-                                    weight_pct = weight * 100
-                                    st.metric(
-                                        model_name.upper(),
-                                        f"{weight_pct:.1f}%",
-                                        f"MAE: {mae_val:.4f}",
-                                        help=f"Weight in ensemble: {weight_pct:.1f}% (based on inverse MAE)"
+                                architecture = nn_viz.get_architecture_from_config(config)
+                                training_html = nn_viz.create_animated_training_html(architecture)
+                                
+                                try:
+                                    with nn_animation_placeholder.container():
+                                        components.html(training_html, height=600, scrolling=False)
+                                    
+                                    from utils.remote_compute_client import RemoteComputeClient
+                                    remote_client = RemoteComputeClient()
+                                    
+                                    data_records = df.to_dict(orient='records')
+                                    
+                                    result = remote_client.train_model(
+                                        data=data_records,
+                                        target_column='Close',
+                                        sequence_length=config.get('lookback', 60),
+                                        epochs=config.get('epochs', 50),
+                                        batch_size=config.get('batch_size', 32),
+                                        model_type=config.get('model_type', 'lstm').upper(),
+                                        hidden_units=config.get('lstm_units_1', 128),
+                                        dropout=config.get('dropout_rate', 0.2)
                                     )
-                            
-                            st.info("💡 **Consensus Mode**: Models with lower error get higher voting weight. When all 4 models agree on direction, confidence is highest.")
+                                    
+                                    if result.get('success'):
+                                        st.session_state.trained_model = result.get('model')
+                                        st.session_state.training_history = result.get('history', {'loss': [], 'val_loss': []})
+                                        st.session_state.model_config = config
+                                        st.session_state.training_backend = 'remote'
+                                finally:
+                                    nn_animation_placeholder.empty()
+                        else:
+                            with st.spinner("Training model locally... This may take a few minutes."):
+                                backend_name = "DGX Spark" if selected_backend == ComputeBackend.DGX_LOCAL else "Thor Jetson" if selected_backend == ComputeBackend.THOR_JETSON else "Local"
+                                status_text.text(f"🔧 Training model on {backend_name}...")
+                                trainer = get_cached_trainer()
+                                
+                                architecture = nn_viz.get_architecture_from_config(config)
+                                training_html = nn_viz.create_animated_training_html(architecture)
+                                
+                                try:
+                                    with nn_animation_placeholder.container():
+                                        components.html(training_html, height=600, scrolling=False)
+                                    
+                                    result = trainer.train_model(df, config, progress_bar, status_text)
+                                finally:
+                                    nn_animation_placeholder.empty()
+                                
+                                if result.get('success', False):
+                                    st.session_state.trained_model = result['model']
+                                    st.session_state.training_history = result['history']
+                                    st.session_state.model_config = config
+                                    st.session_state.scaler = trainer.scaler
+                                    st.session_state.training_backend = 'local'
                         
-                        if not use_remote and 'history' in result:
-                            trainer = get_cached_trainer()
-                            col1, col2 = st.columns(2)
-                            with col1:
-                                st.subheader("Training Loss")
-                                fig_loss = trainer.plot_training_history(result['history'], 'loss')
-                                st.plotly_chart(fig_loss, use_container_width=True)
+                        training_end_time = time_module.time()
+                        training_elapsed = training_end_time - training_start_time
+                        
+                        if result.get('success', False):
+                            st.success("✓ Model trained successfully!")
                             
-                            with col2:
-                                st.subheader("Validation Loss")
-                                fig_val = trainer.plot_training_history(result['history'], 'val_loss')
-                                st.plotly_chart(fig_val, use_container_width=True)
+                            if training_elapsed < 60:
+                                training_time_str = f"{training_elapsed:.1f} seconds"
+                            elif training_elapsed < 3600:
+                                training_time_str = f"{training_elapsed/60:.1f} minutes"
+                            else:
+                                hours = int(training_elapsed // 3600)
+                                mins = int((training_elapsed % 3600) // 60)
+                                training_time_str = f"{hours}h {mins}m"
                             
-                            symbol = st.session_state.get('ticker', 'UNKNOWN')
-                            model_id = trainer.save_to_registry(
-                                symbol=symbol,
-                                model=result['model'],
-                                config=config,
-                                result=result,
-                                source='interactive'
-                            )
-                            st.session_state.active_model_id = model_id
+                            backend_label = "Remote GPU" if use_remote else backend_name
+                            st.info(f"⏱️ Training time: {training_time_str} on {backend_label}")
                             
-                            from utils.model_registry import ModelRegistry
-                            ModelRegistry.set_active_model(model_id)
+                            if result.get('model_type') == 'ensemble' and result.get('weights'):
+                                st.markdown("### 🎯 Ensemble Model Breakdown")
+                                weights = result.get('weights', {})
+                                maes = result.get('maes', {})
+                                
+                                ens_cols = st.columns(len(weights))
+                                for idx, (model_name, weight) in enumerate(weights.items()):
+                                    with ens_cols[idx]:
+                                        mae_val = maes.get(model_name, 0)
+                                        weight_pct = weight * 100
+                                        st.metric(
+                                            model_name.upper(),
+                                            f"{weight_pct:.1f}%",
+                                            f"MAE: {mae_val:.4f}",
+                                            help=f"Weight in ensemble: {weight_pct:.1f}% (based on inverse MAE)"
+                                        )
+                                
+                                st.info("💡 **Consensus Mode**: Models with lower error get higher voting weight. When all 4 models agree on direction, confidence is highest.")
                             
-                            st.info(f"✅ Model saved to registry (ID: {model_id})")
-                            
-                            model_file_name = f"lstm_model_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
-                            trainer.save_model(result['model'], model_file_name, config)
-                            st.caption(f"Legacy backup: {model_file_name}")
-                    else:
-                        st.error(f"Training failed: {result.get('error', 'Unknown error')}")
+                            if not use_remote and 'history' in result:
+                                trainer = get_cached_trainer()
+                                col1, col2 = st.columns(2)
+                                with col1:
+                                    st.subheader("Training Loss")
+                                    fig_loss = trainer.plot_training_history(result['history'], 'loss')
+                                    st.plotly_chart(fig_loss, use_container_width=True)
+                                
+                                with col2:
+                                    st.subheader("Validation Loss")
+                                    fig_val = trainer.plot_training_history(result['history'], 'val_loss')
+                                    st.plotly_chart(fig_val, use_container_width=True)
+                                
+                                symbol = st.session_state.get('ticker', 'UNKNOWN')
+                                model_id = trainer.save_to_registry(
+                                    symbol=symbol,
+                                    model=result['model'],
+                                    config=config,
+                                    result=result,
+                                    source='interactive'
+                                )
+                                st.session_state.active_model_id = model_id
+                                
+                                from utils.model_registry import ModelRegistry
+                                ModelRegistry.set_active_model(model_id)
+                                
+                                st.info(f"✅ Model saved to registry (ID: {model_id})")
+                                
+                                model_file_name = f"lstm_model_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+                                trainer.save_model(result['model'], model_file_name, config)
+                                st.caption(f"Legacy backup: {model_file_name}")
+                        else:
+                            st.error(f"Training failed: {result.get('error', 'Unknown error')}")
             
             if 'training_history' in st.session_state:
                 st.markdown("---")
