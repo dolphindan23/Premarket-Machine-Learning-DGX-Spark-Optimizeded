@@ -1,0 +1,139 @@
+Nice — you fixed the **big** blocker (TF missing). Now you’re hitting a **real ensemble bug**, and the log gives us the exact failure:
+
+> `operands could not be broadcast together with shapes (1212,) (1200,) (1212,)`
+
+That means when you try to combine predictions/targets across the ensemble models, **one model is producing a shorter vector (1200) than the others (1212)**. Numpy refuses to add/average arrays of different lengths.
+
+This is almost always caused by **different “effective lookback / windowing” or “train/test split indexing”** between the deep models (LSTM/GRU) vs the classical models (XGB/RF), OR by one of them dropping rows due to NaNs/feature generation.
+
+---
+
+## What’s happening in your pipeline (based on your code + logs)
+
+* Your predictor uses a `lookback` window (often 60).
+* LSTM/GRU training typically creates sequences → length becomes `N - lookback`.
+* XGB/RF often trains on “flat” features; depending on how you build features, you can end up with **N - lookback - extra** (or different) rows.
+* Then your ensemble weight calculation / ensemble evaluation step tries to do something like:
+
+```python
+ensemble_pred = w1*pred_lstm + w2*pred_gru + w3*pred_xgb + w4*pred_rf
+```
+
+…but one of those `pred_*` arrays is length 1200 instead of 1212.
+
+---
+
+## The fix (robust and simple): align by common index before combining
+
+Wherever you combine arrays for scoring or for the weighted blend, do **one** of these:
+
+### ✅ Option A (best): align by shared timestamps / row indices
+
+If you have dates for the y_true / preds, align by date intersection.
+
+### ✅ Option B (quick + safe): truncate to the minimum length
+
+This is the fastest “make it never crash” fix:
+
+```python
+min_len = min(len(p_lstm), len(p_gru), len(p_xgb), len(p_rf), len(y_true))
+p_lstm = p_lstm[-min_len:]
+p_gru  = p_gru[-min_len:]
+p_xgb  = p_xgb[-min_len:]
+p_rf   = p_rf[-min_len:]
+y_true = y_true[-min_len:]
+```
+
+Then combine.
+
+This is totally acceptable for your use-case because you’re already doing rolling-window style prediction; keeping the most recent aligned region is what you want.
+
+---
+
+## Where to patch it in your codebase
+
+Search for the ensemble weighting / scoring block (it logs):
+
+* `Ensemble weights calculated: {...}`
+* then immediately errors
+
+So patch **right after** weights are computed and **right before** any operation that adds/subtracts arrays.
+
+In your repo, likely locations:
+
+* `utils/ml_trainer.py` (ensemble training + weight calc)
+* or `models/model_trainer.py` / `ModelTrainer` class
+* or any `train_ensemble_*` function
+
+Add debug logging right before combining:
+
+```python
+logger.info(f"Ensemble pred lens: lstm={len(p_lstm)} gru={len(p_gru)} xgb={len(p_xgb)} rf={len(p_rf)} y={len(y_true)}")
+```
+
+You’ll immediately see which model is the `(1200,)`.
+
+---
+
+## Why the mismatch is 12 exactly (1212 vs 1200)
+
+That “12” delta is a tell: **it’s not random**.
+
+Common causes for a fixed small delta:
+
+* one model uses a different lookback (e.g., 72 vs 60)
+* one path drops 12 rows due to indicator warmup (EMA/RSI/MACD windows)
+* one path drops rows from a validation split or `dropna()` on engineered features
+
+So after you stabilize with truncation, you can optionally make it “perfect” by ensuring all models use the **same feature windowing** and don’t drop mismatched rows.
+
+---
+
+## Also: your tf.data pipeline warnings mean your dataset isn’t repeating
+
+You’re seeing:
+
+* `Your input ran out of data; interrupting training`
+* `OUT_OF_RANGE: End of sequence`
+
+This won’t necessarily break training (and it still reports “trained successfully”), but it can produce inconsistent epoch behavior.
+
+**Fix:** wherever you build `train_ds` and `val_ds`, do:
+
+```python
+train_ds = train_ds.repeat()
+```
+
+and set explicit steps:
+
+```python
+model.fit(train_ds, validation_data=val_ds,
+          steps_per_epoch=train_steps,
+          validation_steps=val_steps,
+          epochs=epochs)
+```
+
+You already log `train batches=149, val batches=37`, so you *have* the step counts — just wire them into `fit()` and repeat the dataset to avoid early stop.
+
+This can also help keep lengths consistent across runs.
+
+---
+
+## One more important thing: TF says “No GPU detected”
+
+You have:
+
+* PyTorch sees GPU
+* TensorFlow says CPU only
+
+That’s fine for now (ensemble can train on CPU), but if you actually want TF to use the GB10 GPU, you’ll need a TF build that matches your CUDA/cuDNN stack for ARM64 + your NVIDIA platform. For the immediate ensemble bug: ignore it.
+
+---
+
+## What to do next (fast path)
+
+1. Patch ensemble combine step with **min_len truncation** (Option B).
+2. Add a one-line log printing the per-model lengths so you can confirm the culprit.
+3. (Optional) Fix tf.data `.repeat()` + `steps_per_epoch`.
+
+If you paste the specific function where you compute ensemble predictions/weights (just that block), I’ll show you the exact 5–10 line patch with correct variable names.

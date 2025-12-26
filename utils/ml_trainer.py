@@ -1320,20 +1320,46 @@ class ModelTrainer:
                     break
             
             # Combine backtest data from all models using weighted average
-            # Use the first model with backtest data as base structure
-            combined_backtest = None
+            # First, collect all backtest data and find minimum length to align arrays
+            backtest_data = {}
             for m_type in ['lstm', 'gru', 'xgboost', 'random_forest']:
                 if m_type in results and 'backtest' in results[m_type]:
                     bt = results[m_type]['backtest']
-                    if combined_backtest is None:
-                        combined_backtest = {
-                            'predictions': np.zeros(bt['count']),
-                            'actuals': np.array(bt['actuals']),
-                            'count': bt['count']
-                        }
-                    # Weighted average of predictions
+                    backtest_data[m_type] = {
+                        'predictions': np.array(bt['predictions']),
+                        'actuals': np.array(bt['actuals']),
+                        'count': bt['count']
+                    }
+            
+            combined_backtest = None
+            if backtest_data:
+                # Find minimum length across all models to prevent shape mismatch
+                min_len = min(bd['count'] for bd in backtest_data.values())
+                counts_str = ", ".join([f"{m}:{bd['count']}" for m, bd in backtest_data.items()])
+                logger.info(f"Ensemble backtest alignment: min_len={min_len}, per-model counts={{{counts_str}}}")
+                
+                # Use last min_len elements (most recent predictions) from each model
+                combined_backtest = {
+                    'predictions': np.zeros(min_len),
+                    'actuals': None,
+                    'count': min_len
+                }
+                
+                last_actuals = None
+                for m_type, bd in backtest_data.items():
+                    # Truncate to min_len from the end (keep most recent)
+                    preds = bd['predictions'][-min_len:]
                     w = weights.get(m_type, 0)
-                    combined_backtest['predictions'] += np.array(bt['predictions']) * w
+                    combined_backtest['predictions'] += preds * w
+                    last_actuals = bd['actuals'][-min_len:]
+                    
+                    # Set actuals from first model (they should all be the same after alignment)
+                    if combined_backtest['actuals'] is None:
+                        combined_backtest['actuals'] = last_actuals
+                
+                # Fallback: ensure actuals is always set
+                if combined_backtest['actuals'] is None and last_actuals is not None:
+                    combined_backtest['actuals'] = last_actuals
             
             backtest = None
             if combined_backtest is not None:
