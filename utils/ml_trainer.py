@@ -88,27 +88,14 @@ def get_optimal_batch_size(data_size, gpu_memory_gb=128, is_dgx_spark=None):
 
 def get_xgboost_device():
     """
-    Get the optimal XGBoost device and tree_method for DGX Spark.
+    Get XGBoost device and tree_method.
     
-    On DGX Spark GB10 with CUDA 13.0, use GPU acceleration.
-    Returns: (device, tree_method) tuple
+    Forces CPU mode for XGBoost to avoid GPU compatibility issues and
+    'device changed from GPU to CPU' warnings. TensorFlow/Keras models
+    still use GPU freely for LSTM/GRU/Transformer training.
+    
+    Returns: (device, tree_method) tuple - always ('cpu', 'hist')
     """
-    try:
-        from utils.dgx_optimizer import GPU_AVAILABLE, IS_DGX_SPARK
-        if GPU_AVAILABLE:
-            return ('cuda', 'hist')
-        else:
-            return ('cpu', 'hist')
-    except ImportError:
-        pass
-    
-    try:
-        import torch
-        if torch.cuda.is_available():
-            return ('cuda', 'hist')
-    except ImportError:
-        pass
-    
     return ('cpu', 'hist')
 
 class ModelTrainer:
@@ -157,40 +144,54 @@ class ModelTrainer:
             self.use_remote = False
     
     def _configure_dgx_spark_optimizations(self):
-        """Configure TensorFlow for optimal DGX Spark GB10 performance"""
+        """Configure TensorFlow for optimal DGX Spark GB10 performance.
+        
+        Uses TensorFlow GPU detection as the single source of truth for
+        GPU availability. XGBoost uses CPU-only mode separately.
+        """
         if not TF_AVAILABLE or tf is None:
-            print("⚠ TensorFlow not available - ML training disabled")
+            logger.warning("TensorFlow not available - ML training disabled")
             self.gpu_available = False
             self.mixed_precision_enabled = False
             return
             
         try:
             gpus = tf.config.list_physical_devices('GPU')
+            
+            tf_version = getattr(tf, '__version__', 'unknown')
+            tf_build_info = getattr(tf.sysconfig, 'get_build_info', lambda: {})()
+            cuda_version = tf_build_info.get('cuda_version', 'N/A')
+            cudnn_version = tf_build_info.get('cudnn_version', 'N/A')
+            
             if gpus:
-                print(f"✓ TensorFlow GPU detected: {len(gpus)} device(s)")
+                gpu_names = [gpu.name for gpu in gpus]
+                logger.info(f"TensorFlow {tf_version} GPU Status: {len(gpus)} device(s) available")
+                logger.info(f"  CUDA: {cuda_version}, cuDNN: {cudnn_version}")
+                for gpu in gpus:
+                    logger.info(f"  Device: {gpu.name}")
                 
                 for gpu in gpus:
                     tf.config.experimental.set_memory_growth(gpu, True)
-                    print(f"  {gpu.name}: Memory growth enabled (128GB unified memory)")
                 
                 tf.config.optimizer.set_jit(True)
-                print("✓ XLA JIT compiler enabled for Grace Blackwell optimization")
+                logger.info("TensorFlow optimizations enabled: XLA JIT, memory growth")
                 
                 policy = tf.keras.mixed_precision.Policy('mixed_float16')
                 tf.keras.mixed_precision.set_global_policy(policy)
-                print("✓ Mixed precision (FP16) enabled for faster training")
+                logger.info("Mixed precision (FP16) enabled for LSTM/GRU/Transformer training")
                 
                 self.gpu_available = True
                 self.mixed_precision_enabled = True
             else:
-                print("⚠ No GPU detected - training will use CPU with float32")
+                logger.info(f"TensorFlow {tf_version}: No GPU detected, using CPU (float32)")
+                logger.info("  Note: XGBoost always uses CPU mode for compatibility")
                 policy = tf.keras.mixed_precision.Policy('float32')
                 tf.keras.mixed_precision.set_global_policy(policy)
                 self.gpu_available = False
                 self.mixed_precision_enabled = False
                 
         except Exception as e:
-            print(f"⚠ GPU configuration warning: {e}")
+            logger.warning(f"GPU configuration error: {e} - falling back to CPU")
             try:
                 policy = tf.keras.mixed_precision.Policy('float32')
                 tf.keras.mixed_precision.set_global_policy(policy)
@@ -244,9 +245,11 @@ class ModelTrainer:
         model_type = config.get('model_type', 'lstm')
         
         if model_type == 'conv1d_lstm_mc':
-            # Advanced Conv1D + LSTM with MC Dropout and BatchNormalization
-            # Optimized for DGX Spark with uncertainty quantification
             model = self._build_conv1d_lstm_mc_model(input_shape, config)
+            return model
+        
+        elif model_type == 'transformer':
+            model = self._build_transformer_model(input_shape, config)
             return model
         
         elif model_type == 'gru':
@@ -364,6 +367,66 @@ class ModelTrainer:
         
         return model
     
+    def _build_transformer_model(self, input_shape, config):
+        """
+        Build Transformer Encoder model for stock price prediction.
+        
+        Features:
+        - Multi-head self-attention for temporal pattern learning
+        - Positional encoding (learnable embeddings)
+        - Feed-forward layers with GELU activation
+        - Global average pooling for sequence-to-value regression
+        - Optimized for GPU with mixed precision support
+        
+        Args:
+            input_shape: Input tensor shape (seq_len, n_features)
+            config: Model configuration dict
+            
+        Returns:
+            Compiled Keras model with model_type='transformer'
+        """
+        seq_len = input_shape[0]
+        n_features = input_shape[1] if len(input_shape) > 1 else 1
+        
+        d_model = config.get('d_model', 64)
+        n_heads = config.get('n_heads', 4)
+        ff_dim = config.get('ff_dim', d_model * 2)
+        n_layers = config.get('n_layers', 2)
+        dropout_rate = config.get('dropout_rate', 0.1)
+        learning_rate = config.get('learning_rate', 0.001)
+        
+        inputs = keras.Input(shape=input_shape)
+        
+        x = layers.Dense(d_model)(inputs)
+        
+        pos_emb = layers.Embedding(input_dim=seq_len, output_dim=d_model)
+        positions = tf.range(start=0, limit=seq_len, delta=1)
+        x = x + pos_emb(positions)
+        
+        for _ in range(n_layers):
+            attn = layers.MultiHeadAttention(num_heads=n_heads, key_dim=d_model)(x, x)
+            attn = layers.Dropout(dropout_rate)(attn)
+            x = layers.LayerNormalization(epsilon=1e-6)(x + attn)
+            
+            ff = layers.Dense(ff_dim, activation="gelu")(x)
+            ff = layers.Dropout(dropout_rate)(ff)
+            ff = layers.Dense(d_model)(ff)
+            x = layers.LayerNormalization(epsilon=1e-6)(x + ff)
+        
+        x = layers.GlobalAveragePooling1D()(x)
+        x = layers.Dropout(dropout_rate)(x)
+        
+        outputs = layers.Dense(1, dtype='float32')(x)
+        
+        model = keras.Model(inputs, outputs, name="transformer_regressor")
+        model.compile(
+            optimizer=keras.optimizers.Adam(learning_rate=learning_rate),
+            loss="mse",
+            metrics=['mae']
+        )
+        
+        return model
+    
     def _normalize_model_type(self, model_type: str) -> str:
         """Normalize model type string for remote server compatibility."""
         model_type = model_type.lower().strip()
@@ -374,6 +437,7 @@ class ModelTrainer:
             'bidirectional_lstm': 'BiLSTM',
             'bidirectional': 'BiLSTM',
             'bi-lstm': 'BiLSTM',
+            'transformer': 'Transformer',
         }
         return mapping.get(model_type, 'LSTM')
     

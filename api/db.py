@@ -123,10 +123,14 @@ def get_connection():
 
 
 def init_api_tables():
-    """Initialize API-specific database tables."""
+    """Initialize API-specific database tables.
+    
+    In LOCAL_MODE, silently returns True (tables not needed).
+    """
+    if LOCAL_MODE:
+        return True
     conn = get_db_connection()
     if not conn:
-        print("Cannot initialize API tables: no database connection")
         return False
     
     try:
@@ -907,10 +911,14 @@ class ReportArtifactStatus(str, Enum):
 
 
 def init_scheduler_tables():
-    """Initialize scheduler-specific database tables (report_runs, report_artifacts)."""
+    """Initialize scheduler-specific database tables (report_runs, report_artifacts).
+    
+    In LOCAL_MODE, silently returns True (tables not needed).
+    """
+    if LOCAL_MODE:
+        return True
     conn = get_db_connection()
     if not conn:
-        print("Cannot initialize scheduler tables: no database connection")
         return False
     
     try:
