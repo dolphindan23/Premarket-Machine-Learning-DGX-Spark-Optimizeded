@@ -716,7 +716,7 @@ class BatchWorker:
             'predictions': pred_prices,
             'forecast_days': forecast_days,
             'lookback_days': lookback,
-            'training_epochs': result.get('metrics', {}).get('epochs_trained', epochs) if model_type in ['lstm', 'gru', 'bidirectional_lstm', 'ensemble'] else None,
+            'training_epochs': result.get('metrics', {}).get('epochs_trained', epochs) if model_type in ['lstm', 'gru', 'bidirectional_lstm', 'transformer', 'ensemble'] else None,
             'n_estimators': config.get('n_estimators', 100) if model_type in ['xgboost', 'random_forest', 'ensemble'] else None,
             'training_loss': training_loss,
             'price_change_pct': ((pred_prices[-1] - last_price) / last_price * 100) if pred_prices else None,
@@ -943,7 +943,7 @@ class BatchWorker:
                         for m_name, m_obj in sub_models.items():
                             weight = weights.get(m_name, 1.0 / len(sub_models))
                             
-                            if m_name in ['lstm', 'gru', 'bidirectional_lstm']:
+                            if m_name in ['lstm', 'gru', 'bidirectional_lstm', 'transformer']:
                                 # Deep learning models need 3D input
                                 lstm_input = last_sequence.reshape(1, lookback, 1)
                                 try:
@@ -1074,7 +1074,7 @@ class BatchWorker:
             'predictions': pred_prices,
             'forecast_days': forecast_days,
             'lookback_days': lookback,
-            'training_epochs': epochs if model_type in ['lstm', 'gru', 'bidirectional_lstm', 'ensemble'] else None,
+            'training_epochs': epochs if model_type in ['lstm', 'gru', 'bidirectional_lstm', 'transformer', 'ensemble'] else None,
             'n_estimators': n_estimators if model_type in ['xgboost', 'random_forest', 'ensemble'] else None,
             'training_loss': training_loss,
             'price_change_pct': ((pred_prices[-1] - last_price) / last_price * 100) if pred_prices else None,

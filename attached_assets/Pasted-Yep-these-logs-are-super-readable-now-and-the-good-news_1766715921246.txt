@@ -1,0 +1,213 @@
+Yep — these logs are super readable now, and the good news is: **your debate path is working** (Ollama local fixed it). What’s *actually broken* here is your **lstm_prediction job pipeline** on NFLX, and the error is very specific:
+
+> `TypeError: _estimator_type undefined. Please use appropriate mixin to define estimator type.`
+
+That error is **scikit-learn–ecosystem related**, not CUDA, and it’s happening inside your prediction job (likely during the “ensemble” phase when you combine LSTM/GRU/XGBoost/RandomForest or when you run sklearn utilities like `cross_val_score`, `GridSearchCV`, `is_classifier`, `Stacking*`, etc.).
+
+Below is what each log section means, and the fixes I recommend.
+
+---
+
+## What’s working vs what’s not
+
+### ✅ Working
+
+* **DGX-only mode is on** and batch worker starts fine.
+* Your **Ollama env is now correct**:
+
+  * `Ollama URL changed (None -> http://127.0.0.1:11434)`
+  * Debate job starts and loads the orchestrator.
+* **Technical analysis job completes**.
+
+### ❌ Not working
+
+* The **lstm_prediction job fails 3 times** with `_estimator_type undefined`.
+* GPU detection is confusing (more on that below), but it’s *not* the root cause of the crash.
+
+---
+
+## 1) Root cause: `_estimator_type undefined` (what it usually is)
+
+This almost always happens when code expects an sklearn estimator (must have `_estimator_type` or implement the mixins), but it receives something that isn’t a proper sklearn estimator — common culprits:
+
+### The usual suspects in a hybrid “ensemble” pipeline
+
+1. **Keras / TF model being passed into an sklearn tool**
+
+   * e.g. using `sklearn` stacking / voting / calibration / CV on a raw Keras model object
+   * instead of using `scikeras.wrappers.KerasRegressor` or `KerasClassifier`
+
+2. **An object that looks like an estimator but isn’t**
+
+   * e.g. a custom wrapper missing `RegressorMixin` / `ClassifierMixin`
+   * or a pipeline step that’s a function instead of an estimator
+
+3. **Wrong type used in a StackingRegressor / VotingRegressor list**
+
+   * one estimator entry is `None` or a tuple is malformed
+
+4. **A mismatch between `scikit-learn` version and wrapper library**
+
+   * e.g. old `keras.wrappers.scikit_learn` / `tensorflow.keras.wrappers` deprecated behavior
+   * or scikeras/sklearn mismatch
+
+### Why this started showing up now
+
+This error didn’t appear in your earlier META/GOOG/NVDA run logs you pasted earlier (those were finishing). So either:
+
+* NFLX triggered a code path (different model choice or parameter)
+* or you changed something recently (dependencies / wrapper / ensemble logic)
+* or a “fallback” estimator is `None` on this path
+
+---
+
+## 2) The fix I recommend (fast and robust)
+
+### **Fix A (best): don’t run sklearn stacking/voting on TF models unless you wrap them**
+
+If your ensemble is using sklearn combiners, do **either**:
+
+#### Option 1: remove LSTM/GRU from sklearn ensemble step
+
+Use them separately and combine predictions manually:
+
+```py
+pred = w_lstm * pred_lstm + w_gru * pred_gru + w_xgb * pred_xgb + w_rf * pred_rf
+```
+
+This avoids sklearn estimator interface requirements entirely.
+
+#### Option 2: wrap TF models with SciKeras
+
+Install scikeras:
+
+```bash
+pip install -U scikeras
+```
+
+Then use:
+
+```py
+from scikeras.wrappers import KerasRegressor
+```
+
+and build proper sklearn-style wrappers with `fit/predict`, etc.
+
+**This is the “correct” approach** if you truly want sklearn meta-estimators.
+
+---
+
+## 3) Where to look in your code (to patch quickly)
+
+Search for any of these in your repo:
+
+* `StackingRegressor`, `VotingRegressor`, `cross_val_score`
+* `is_classifier`, `is_regressor`
+* `_estimator_type`
+* `sklearn.base`
+* `keras.wrappers` or `tensorflow.keras.wrappers`
+
+On Linux:
+
+```bash
+grep -R "StackingRegressor\|VotingRegressor\|cross_val_score\|is_regressor\|_estimator_type\|keras.wrappers" -n .
+```
+
+When you find the ensemble section, check:
+
+* Are you passing a Keras model object into sklearn?
+* Are all estimators valid `(name, estimator)` tuples?
+* Is any estimator possibly `None`?
+
+**If you paste that ensemble block here**, I can tell you exactly which line is creating the `_estimator_type` failure and what to change.
+
+---
+
+## 4) The GPU warnings: what they mean (and why they’re not the crash)
+
+You’re seeing contradictory lines:
+
+* `⚠ No GPU detected - training will use CPU with float32`
+* then immediately:
+
+  * `Blackwell GPU detected: NVIDIA GB10`
+  * `CuPy GPU acceleration available`
+* then XGBoost says:
+
+  * `Device is changed from GPU to CPU as we couldn't find any available GPU`
+
+What’s happening:
+
+* Your code likely has **two GPU checks**:
+
+  1. one check that decides “training device”
+  2. another that prints hardware info (cupy/nvidia-smi style)
+* XGBoost GPU support on your current build is probably not enabled/compatible, so it falls back.
+
+### Fix the confusion (recommended)
+
+Pick one “truth source” (torch) and use it consistently:
+
+* Remove/disable the “No GPU detected” branch unless `torch.cuda.is_available()` is actually False.
+* For XGBoost: if you don’t need GPU XGB, set it explicitly to CPU so it stops warning.
+
+In your XGBoost config, force CPU:
+
+```py
+params["device"] = "cpu"
+params["tree_method"] = "hist"
+```
+
+(That will eliminate the spam and make logs trustworthy.)
+
+---
+
+## 5) Streamlit “No runtime found / ScriptRunContext” warnings
+
+These are expected because batch_worker runs outside Streamlit.
+
+They’re harmless, but you can silence them by ensuring batch code **doesn’t import/use `st.cache_data` or session_state**.
+
+If batch code uses `@st.cache_data`, replace with `functools.lru_cache` or a local disk cache.
+
+---
+
+## 6) “Cannot initialize API tables / scheduler tables: no database connection”
+
+Not fatal (since jobs are still running), but it means:
+
+* the worker tried to init a DB backend (likely Postgres) and didn’t have `DATABASE_URL`.
+
+Since you’re using sqlite files locally, the correct behavior in DGX-only mode is:
+
+* default DB URLs to local sqlite files
+
+You can fix this by ensuring your `.env` includes:
+
+```env
+DATABASE_URL=sqlite:///batch_jobs.db
+SCHEDULER_DB_URL=sqlite:///batch_scheduler.db
+PREDICTION_DB_URL=sqlite:///prediction_jobs.db
+```
+
+(or whatever your code expects—names vary)
+
+---
+
+# What I’d do next (in order)
+
+1. **Patch the ensemble code** that’s hitting `_estimator_type` (this is the real blocker)
+2. Force XGBoost CPU to remove GPU confusion (optional but recommended)
+3. Add sqlite DB URLs to `.env` to remove “no database connection”
+4. (Optional) remove Streamlit cache/session usage from batch paths
+
+---
+
+## If you want the fastest “tell me exactly what to change”
+
+Paste just these snippets (no need to paste whole files):
+
+1. The part of the logs *right before* `_estimator_type undefined` if there’s any extra line above it
+2. Your ensemble construction code (the list/dict of models and how you combine them), especially anything using sklearn combiners.
+
+With that, I can point to the exact wrong estimator object and give you a drop-in fix.

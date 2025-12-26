@@ -2909,9 +2909,9 @@ elif st.session_state.active_tab == "🎯 Predictions":
                     "LSTM (Long Short-Term Memory)",
                     "GRU (Gated Recurrent Unit)",
                     "Bidirectional LSTM",
+                    "Transformer",
                     "Ensemble (LSTM + XGBoost)",
-                    "XGBoost (Coming Soon)",
-                    "Transformer (Coming Soon)"
+                    "XGBoost (Coming Soon)"
                 ],
                 index=0,
                 help="Choose the machine learning algorithm for stock prediction.",
@@ -2922,20 +2922,21 @@ elif st.session_state.active_tab == "🎯 Predictions":
                 "LSTM (Long Short-Term Memory)": "lstm",
                 "GRU (Gated Recurrent Unit)": "gru",
                 "Bidirectional LSTM": "bidirectional_lstm",
+                "Transformer": "transformer",
                 "Ensemble (LSTM + XGBoost)": "ensemble",
-                "XGBoost (Coming Soon)": "xgboost",
-                "Transformer (Coming Soon)": "transformer"
+                "XGBoost (Coming Soon)": "xgboost"
             }
             
             selected_model_type = model_type_mapping[ml_method]
             
-            if ml_method in ["XGBoost (Coming Soon)", "Transformer (Coming Soon)"]:
-                st.info("🚧 This ML method is not yet implemented. Currently LSTM, GRU, Bidirectional LSTM, and Ensemble are available.")
+            if ml_method in ["XGBoost (Coming Soon)"]:
+                st.info("🚧 This ML method is not yet implemented. Currently LSTM, GRU, Bidirectional LSTM, Transformer, and Ensemble are available.")
             else:
                 model_descriptions = {
                     "LSTM (Long Short-Term Memory)": "📘 LSTM excels at learning long-term dependencies in time series data. Uses memory cells to remember important patterns over time.",
                     "GRU (Gated Recurrent Unit)": "⚡ GRU is similar to LSTM but simpler and faster to train. Great for when you need quick results with good accuracy.",
                     "Bidirectional LSTM": "🔄 Bi-LSTM processes data in both forward and backward directions, capturing context from past and future. Best for complex patterns.",
+                    "Transformer": "🤖 Transformer uses multi-head self-attention to learn complex temporal patterns. Excellent for capturing long-range dependencies in market data.",
                     "Ensemble (LSTM + XGBoost)": "🎯 Ensemble combines LSTM neural networks with XGBoost gradient boosting for robust predictions. Averages both models to reduce individual model bias."
                 }
                 if ml_method in model_descriptions:
@@ -2961,6 +2962,26 @@ elif st.session_state.active_tab == "🎯 Predictions":
                         "Dropout Rate", 0.1, 0.5, 0.2, 0.05, key='dropout_rate',
                         help="Percentage of neurons randomly disabled during training (0.2 = 20%). Prevents overfitting by forcing the model to not rely too heavily on any single neuron."
                     )
+                elif selected_model_type == 'transformer':
+                    st.subheader("Transformer Architecture")
+                    d_model = st.slider(
+                        "Model Dimension (d_model)", 32, 128, 64, 16, key='transformer_d_model',
+                        help="Internal dimension of the transformer. Higher = more capacity but slower training."
+                    )
+                    n_heads = st.selectbox(
+                        "Attention Heads", [2, 4, 8], index=1, key='transformer_n_heads',
+                        help="Number of parallel attention heads. More heads = better pattern detection."
+                    )
+                    n_layers = st.slider(
+                        "Transformer Layers", 1, 4, 2, 1, key='transformer_n_layers',
+                        help="Number of stacked transformer encoder layers."
+                    )
+                    dropout_rate = st.slider(
+                        "Dropout Rate", 0.05, 0.3, 0.1, 0.05, key='transformer_dropout_rate',
+                        help="Dropout for regularization (0.1 = 10%)."
+                    )
+                    lstm_units_1 = 128
+                    lstm_units_2 = 64
                 else:
                     lstm_units_1 = 128
                     lstm_units_2 = 64
@@ -3013,6 +3034,10 @@ elif st.session_state.active_tab == "🎯 Predictions":
                 'lstm_units_1': lstm_units_1,
                 'lstm_units_2': lstm_units_2
             }
+            if selected_model_type == 'transformer':
+                preview_config['d_model'] = d_model
+                preview_config['n_heads'] = n_heads
+                preview_config['n_layers'] = n_layers
             architecture = nn_viz.get_architecture_from_config(preview_config)
             preview_fig = nn_viz.create_network_diagram(architecture, title="🔮 Your Neural Network Architecture")
             st.plotly_chart(preview_fig, use_container_width=True)
@@ -3043,6 +3068,11 @@ elif st.session_state.active_tab == "🎯 Predictions":
                         'batch_size': batch_size,
                         'lookback': lookback
                     }
+                    if selected_model_type == 'transformer':
+                        config['d_model'] = d_model
+                        config['n_heads'] = n_heads
+                        config['n_layers'] = n_layers
+                        config['ff_dim'] = d_model * 2
                     if selected_model_type == 'ensemble':
                         config['n_estimators'] = n_estimators
                         config['max_depth'] = max_depth

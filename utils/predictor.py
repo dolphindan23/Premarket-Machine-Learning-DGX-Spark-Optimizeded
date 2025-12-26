@@ -265,7 +265,7 @@ class StockPredictor:
                         weight = weights.get(m_name, 1.0 / len(sub_models))
                         
                         # Generate prediction based on model type
-                        if m_name in ['lstm', 'gru', 'bidirectional_lstm']:
+                        if m_name in ['lstm', 'gru', 'bidirectional_lstm', 'transformer']:
                             # Deep Learning models use MC Dropout for uncertainty
                             mc_res = []
                             for _ in range(mc_samples):
