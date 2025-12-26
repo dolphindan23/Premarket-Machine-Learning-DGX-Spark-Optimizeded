@@ -19,6 +19,7 @@ from utils.job_state_machine import JobState
 logger = logging.getLogger(__name__)
 
 MIN_DISK_SPACE_GB = float(os.environ.get('MIN_DISK_SPACE_GB', 5.0))
+MEMORY_THRESHOLD_GB = float(os.environ.get('MEMORY_THRESHOLD_GB', 8.0))
 ADMISSION_RETRY_DELAY = float(os.environ.get('ADMISSION_RETRY_DELAY', 5.0))
 ADMISSION_MAX_RETRIES = int(os.environ.get('ADMISSION_MAX_RETRIES', 60))
 
@@ -65,7 +66,7 @@ def check_disk_space(min_gb: Optional[float] = None) -> Tuple[bool, float]:
         return True, 0.0
 
 
-def check_gpu_semaphore(semaphore) -> bool:
+def check_resource_semaphore(semaphore) -> bool:
     if semaphore is None:
         return True
     
@@ -77,7 +78,10 @@ def check_gpu_semaphore(semaphore) -> bool:
         return True
 
 
-async def acquire_gpu_semaphore(semaphore, timeout: float = 60.0) -> bool:
+check_gpu_semaphore = check_resource_semaphore
+
+
+async def acquire_resource_semaphore(semaphore, timeout: float = 60.0) -> bool:
     if semaphore is None:
         return True
     
@@ -85,28 +89,35 @@ async def acquire_gpu_semaphore(semaphore, timeout: float = 60.0) -> bool:
         await asyncio.wait_for(semaphore.acquire(), timeout=timeout)
         return True
     except asyncio.TimeoutError:
-        logger.warning("GPU semaphore acquisition timed out")
+        logger.warning("Resource semaphore acquisition timed out")
         return False
     except Exception as e:
-        logger.warning(f"GPU semaphore acquisition failed: {e}")
+        logger.warning(f"Resource semaphore acquisition failed: {e}")
         return False
+
+
+acquire_gpu_semaphore = acquire_resource_semaphore
 
 
 def run_admission_checks(
     job_id: str,
     memory_threshold_gb: Optional[float] = None,
     disk_threshold_gb: Optional[float] = None,
-    gpu_semaphore=None,
-    update_stage_fn: Optional[Callable] = None
+    resource_semaphore=None,
+    update_stage_fn: Optional[Callable] = None,
+    gpu_semaphore=None
 ) -> AdmissionResult:
     import time
     start_time = time.time()
+    
+    effective_semaphore = resource_semaphore if resource_semaphore is not None else gpu_semaphore
+    effective_memory_threshold = memory_threshold_gb if memory_threshold_gb is not None else MEMORY_THRESHOLD_GB
     
     if update_stage_fn:
         update_stage_fn(job_id, JobState.WAITING_FOR_MEMORY.value)
     
     memory_ok, memory_available = wait_for_memory(
-        threshold_gb=memory_threshold_gb,
+        threshold_gb=effective_memory_threshold,
         job_id=job_id,
         update_stage_fn=update_stage_fn
     )
@@ -122,11 +133,11 @@ def run_admission_checks(
     if update_stage_fn:
         update_stage_fn(job_id, JobState.WAITING_FOR_GPU.value)
     
-    gpu_ok = check_gpu_semaphore(gpu_semaphore)
-    if not gpu_ok:
+    resource_ok = check_resource_semaphore(effective_semaphore)
+    if not resource_ok:
         return AdmissionResult(
             admitted=False,
-            reason="GPU not available",
+            reason="Resource not available",
             memory_available_gb=memory_available,
             gpu_available=False,
             wait_time_s=time.time() - start_time
@@ -159,22 +170,25 @@ async def run_admission_checks_async(
     job_id: str,
     memory_threshold_gb: Optional[float] = None,
     disk_threshold_gb: Optional[float] = None,
-    gpu_semaphore=None,
+    resource_semaphore=None,
     update_stage_fn: Optional[Callable] = None,
-    max_retries: Optional[int] = None
+    max_retries: Optional[int] = None,
+    gpu_semaphore=None
 ) -> AdmissionResult:
     import time
     start_time = time.time()
     max_retries = max_retries or ADMISSION_MAX_RETRIES
+    effective_semaphore = resource_semaphore if resource_semaphore is not None else gpu_semaphore
+    effective_memory_threshold = memory_threshold_gb if memory_threshold_gb is not None else MEMORY_THRESHOLD_GB
     
     if update_stage_fn:
         update_stage_fn(job_id, JobState.WAITING_FOR_MEMORY.value)
     
-    memory_ok, memory_available = check_memory_available(memory_threshold_gb)
+    memory_ok, memory_available = check_memory_available(effective_memory_threshold)
     retries = 0
     while not memory_ok and retries < max_retries:
         await asyncio.sleep(ADMISSION_RETRY_DELAY)
-        memory_ok, memory_available = check_memory_available(memory_threshold_gb)
+        memory_ok, memory_available = check_memory_available(effective_memory_threshold)
         retries += 1
     
     if not memory_ok:
@@ -188,11 +202,11 @@ async def run_admission_checks_async(
     if update_stage_fn:
         update_stage_fn(job_id, JobState.WAITING_FOR_GPU.value)
     
-    gpu_ok = await acquire_gpu_semaphore(gpu_semaphore)
-    if not gpu_ok:
+    resource_ok = await acquire_resource_semaphore(effective_semaphore)
+    if not resource_ok:
         return AdmissionResult(
             admitted=False,
-            reason="GPU semaphore timeout",
+            reason="Resource semaphore timeout",
             memory_available_gb=memory_available,
             gpu_available=False,
             wait_time_s=time.time() - start_time
@@ -266,13 +280,9 @@ def release_training_slot():
 
 
 def acquire_debate_slot(timeout: float = 0) -> bool:
-    if is_training_active():
-        if FORCE_FAST_MODE_DURING_TRAINING:
-            logger.info("Training active - debate will use fast mode")
-            return True
-        max_concurrent = DEBATE_MAX_DURING_TRAINING
-    else:
-        max_concurrent = DEBATE_MAX_CONCURRENCY
+    if is_training_active() and FORCE_FAST_MODE_DURING_TRAINING:
+        logger.info("Training active - debate will use fast mode (bypassing semaphore)")
+        return True
     
     acquired = _debate_semaphore.acquire(blocking=timeout > 0, timeout=timeout if timeout > 0 else None)
     if acquired:
