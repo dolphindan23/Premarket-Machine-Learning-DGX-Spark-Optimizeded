@@ -63,7 +63,7 @@ def wait_for_memory(
     threshold_gb: Optional[float] = None,
     max_wait_seconds: Optional[float] = None,
     update_stage_fn=None,
-    job_id: str = None
+    job_id: Optional[str] = None
 ) -> Tuple[bool, float]:
     threshold = threshold_gb or MEMORY_THRESHOLD_GB
     max_wait = max_wait_seconds or MAX_MEMORY_WAIT_TIME
