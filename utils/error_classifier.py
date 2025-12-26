@@ -133,3 +133,72 @@ def should_retry(error_type: ErrorType, attempt: int, max_attempts: int = 3) -> 
         ErrorType.REMOTE_FAILURE,
         ErrorType.TIMEOUT
     )
+
+
+class RetryExecutor:
+    def __init__(self, max_retries: int = 1, on_retry=None, on_failure=None):
+        self.max_retries = max_retries
+        self.on_retry = on_retry
+        self.on_failure = on_failure
+        self.attempt = 0
+        self.last_error_type: Optional[ErrorType] = None
+        self.recovery_actions: list = []
+    
+    def execute_with_retry(self, job_fn, initial_config: Dict[str, Any]) -> Tuple[bool, Any, Dict[str, Any]]:
+        config = initial_config.copy()
+        
+        while self.attempt <= self.max_retries:
+            try:
+                result = job_fn(config)
+                return True, result, config
+            except Exception as e:
+                error_type, strategy = classify_error(e)
+                self.last_error_type = error_type
+                
+                recovery_config = get_recovery_config(error_type, config)
+                
+                if recovery_config and self.attempt < self.max_retries:
+                    recovery_action = {
+                        'attempt': self.attempt,
+                        'error_type': error_type.value,
+                        'strategy': strategy.value,
+                        'config_changes': {
+                            k: v for k, v in recovery_config.items() 
+                            if k != '_recovery_attempt' and config.get(k) != v
+                        }
+                    }
+                    self.recovery_actions.append(recovery_action)
+                    
+                    logger.info(f"Retry {self.attempt + 1}/{self.max_retries}: {strategy.value}")
+                    
+                    if self.on_retry:
+                        self.on_retry(self.attempt, error_type, recovery_config)
+                    
+                    config = recovery_config
+                    self.attempt += 1
+                else:
+                    if self.on_failure:
+                        self.on_failure(e, error_type, self.attempt)
+                    return False, e, config
+        
+        return False, None, config
+    
+    def get_retry_metadata(self) -> Dict[str, Any]:
+        return {
+            'total_attempts': self.attempt + 1,
+            'max_retries': self.max_retries,
+            'last_error_type': self.last_error_type.value if self.last_error_type else None,
+            'recovery_actions': self.recovery_actions
+        }
+
+
+def execute_with_auto_retry(
+    job_fn,
+    config: Dict[str, Any],
+    max_retries: int = 1,
+    on_retry=None,
+    on_failure=None
+) -> Tuple[bool, Any, Dict[str, Any], Dict[str, Any]]:
+    executor = RetryExecutor(max_retries=max_retries, on_retry=on_retry, on_failure=on_failure)
+    success, result, final_config = executor.execute_with_retry(job_fn, config)
+    return success, result, final_config, executor.get_retry_metadata()
