@@ -46,6 +46,9 @@ def apply_dgx_profile():
     if applied:
         logger.info(f"DGX_PROFILE applied: {', '.join(applied)}")
     
+    logger.info(f"DGX effective training config: {get_dgx_optimized_training_config()}")
+    logger.info(f"DGX effective debate config: {get_dgx_optimized_debate_config()}")
+    
     return True
 
 
