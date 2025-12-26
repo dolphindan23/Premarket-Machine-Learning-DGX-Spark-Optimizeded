@@ -1,0 +1,378 @@
+Yep — I’ll fold those new DGX Spark/Grace-Blackwell suggestions into the Phase 2 plan **in a way that’s actionable for the Replit agent** (tickets + ordering + “definition of done”), and I’ll also add a couple of guardrails so you don’t accidentally ship something that *sounds* fast but is brittle.
+
+One important nuance: some of the “zero-copy” and FP4 claims are directionally right, but **the implementation details matter** (it’s easy to accidentally re-introduce host copies or break correctness). So I’m including “DO NOT” notes where needed.
+
+---
+
+# Phase 2 (Revised) — DGX Spark GB10 Advanced Optimization & Monitoring
+
+### Goal: Max throughput on Spark while improving reliability + observability
+
+## Phase 2A — Data Pipeline: UMA + cuDF + Parquet (highest ROI)
+
+### Ticket 2A.1 — Parquet-first data format (CSV → Parquet)
+
+**Why:** This unlocks fast GPU dataframe reads + efficient caching.
+**Implement**
+
+* Add `DATA_FORMAT=csv|parquet` (default `parquet` on DGX)
+* On ingest: if CSV, convert once → Parquet and store alongside the dataset cache
+* Use consistent schema: `date, open, high, low, close, volume`
+
+**DoD**
+
+* New datasets saved as Parquet
+* Existing CSVs auto-convert on first use
+* Training + indicators read from Parquet when available
+
+**Pitfalls**
+
+* Make sure timezone + date parsing stays consistent across pandas/cudf.
+
+---
+
+### Ticket 2A.2 — Hybrid cuDF preprocessing (GPU where it counts)
+
+**Why:** You’ll get major speedups without breaking the UI stack.
+**Implement**
+
+* Keep pandas for Streamlit/UI
+* Add `USE_CUDF=0|1`
+* If enabled (and dataset is “large enough”), do:
+
+  * load Parquet with cuDF
+  * feature/indicator generation in cuDF
+  * convert to NumPy / tf tensors only at the ML boundary
+
+**DoD**
+
+* Preprocessing path supports both pandas + cuDF
+* Identical output (within tolerance) between pandas and cuDF pipelines
+
+**Pitfalls**
+
+* Don’t force cudf everywhere; some ops/plotting libs expect pandas.
+
+---
+
+### Ticket 2A.3 — “Actually zero-copy” cuDF → GPU array handoff
+
+**Why:** Many “GPU pipelines” accidentally copy data back to CPU (killing the benefit).
+**Implement**
+
+* When converting cuDF series → CuPy, use a direct device/zero-copy path (avoid `.to_pandas()` anywhere)
+* Standardize helper: `to_device_array(series) -> cupy.ndarray`
+
+**DO NOT**
+
+* Do **not** call `series.to_pandas().values` inside the “GPU pipeline” (that forces CPU materialization)
+
+**DoD**
+
+* Add a small benchmark log showing:
+
+  * pandas→numpy path time
+  * cudf→cupy path time
+* Confirm GPU memory doesn’t spike due to hidden copies
+
+---
+
+### Ticket 2A.4 — Indicator precompute + cache manifest + invalidation
+
+**Why:** Precompute once, reuse across runs; but only if cache is trustworthy.
+**Implement**
+
+* Precompute all indicators at fetch time (or first run), write to:
+
+  * `tickers/{TICKER}/indicators.parquet` (or feather)
+* Add `cache_manifest.json` per ticker containing:
+
+  * data source, interval, lookback, feature_set_version, indicator_version, scaler_version, fetched_at, hash
+
+**DoD**
+
+* Cached indicator file is reused if manifest matches
+* Cache invalidates automatically when config version changes
+
+---
+
+### Ticket 2A.5 — tf.data dataset disk caching (optional)
+
+**Why:** Repeated training runs on same ticker become dramatically faster.
+**Implement**
+
+* `DATASET_CACHE=none|disk|ram`
+* Cache pre-windowed sequences or cached tensors to disk keyed by:
+  `ticker + lookback + feature_set_hash + scaler_hash`
+
+**DoD**
+
+* Second run on same ticker avoids full preprocessing cost
+* Clear “cache hit/miss” logs
+
+---
+
+## Phase 2B — Training: Stability + Resume + Real Speed Controls
+
+### Ticket 2B.1 — BF16-first mixed precision on Spark
+
+**Why:** Better stability than FP16 for some time-series models.
+**Implement**
+
+* `MIXED_PRECISION=auto|bf16|fp16|off`
+* `auto` selects bf16 when supported, else fp16
+
+**DoD**
+
+* Precision policy saved into run metadata
+* “NaN / inf” frequency reduced compared to fp16-only
+
+---
+
+### Ticket 2B.2 — XLA toggle (with safe defaults)
+
+**Why:** Can help fuse ops and speed math-heavy preprocessing / model graph.
+**Implement**
+
+* `ENABLE_XLA=0|1`
+* When enabled:
+
+  * set TF XLA flags early (before model build)
+* Record XLA status in metadata
+
+**DoD**
+
+* Works in CI + DGX Spark
+* No silent fallback; logs show XLA enabled/disabled clearly
+
+**Pitfalls**
+
+* XLA can change numerics slightly; keep it behind a flag.
+
+---
+
+### Ticket 2B.3 — Gradient accumulation (effective batch > memory batch)
+
+**Why:** Lets you push large effective batch sizes without OOM.
+**Implement**
+
+* `GRAD_ACCUM_STEPS=N` (default 1)
+* In Keras: custom train step or optimizer wrapper
+
+**DoD**
+
+* Training matches baseline results with same effective batch
+* OOM reduced at high “effective” batch sizes
+
+---
+
+### Ticket 2B.4 — Learning rate scheduling pack
+
+**Implement**
+
+* `LR_SCHEDULE=none|cosine|warmup_decay`
+* Good defaults per model type
+
+**DoD**
+
+* Schedule parameters recorded in metadata
+* Improves convergence (not necessarily speed)
+
+---
+
+### Ticket 2B.5 — Checkpointing + resume training
+
+**Why:** Enables job persistence + recovery + longer runs.
+**Implement**
+
+* Save best weights + last epoch checkpoint
+* On restart: resume from checkpoint if `RESUME=1`
+
+**DoD**
+
+* Kill worker mid-run → restart → continues from last checkpoint
+* Clear logs indicate resume action
+
+---
+
+### Ticket 2B.6 — Batch size warmup probe + (optional) thermal-aware tuning
+
+**Why:** Batch autotune based on throughput is great; thermal-aware is “nice-to-have.”
+**Implement**
+
+* Keep Phase 1 throughput probe as primary
+* Optionally add a second check:
+
+  * if GPU clocks drop / temps rise past threshold → cap batch
+
+**DoD**
+
+* Autotune picks best throughput batch
+* If thermal throttling occurs, the system logs “throttle detected” and caps batch next run
+
+---
+
+## Phase 2C — Monitoring & Observability: Spark-specific
+
+### Ticket 2C.1 — Real-time GPU + UMA metrics sampler
+
+**Implement**
+
+* A background sampler (every 1–2s) that records:
+
+  * GPU utilization, memory usage, temperature
+  * UMA signals from `/proc/meminfo` (MemAvailable, SwapFree, HugePages if relevant)
+* Store into job heartbeat record + logs
+
+**DoD**
+
+* Each job page shows:
+
+  * utilization %
+  * temp
+  * MemAvailable trend
+* Helps explain “why this run slowed down”
+
+---
+
+### Ticket 2C.2 — Job dashboard (single pane of glass)
+
+**Implement**
+
+* New Streamlit page “Jobs”
+* Shows active jobs with:
+
+  * stage, progress, last heartbeat, backend, GPU metrics
+* Filter by type (train/predict/agents)
+
+**DoD**
+
+* You can navigate tabs without interrupting jobs
+* You can cancel jobs from the dashboard
+
+---
+
+### Ticket 2C.3 — Live training charts (optional polish)
+
+**Implement**
+
+* Stream metrics to UI (loss, val_loss) each epoch
+* Plot live curves
+
+**DoD**
+
+* Smooth UI updates without blocking worker threads
+
+---
+
+## Phase 2D — Reliability & Recovery: make it self-healing
+
+### Ticket 2D.1 — Error classifier → real retry policy with config fallback
+
+**Implement**
+
+* Categorize: OOM, numeric instability, data issue, remote backend failure
+* Retry with:
+
+  * OOM: reduce batch, disable XLA/mixed precision (configurable)
+  * numeric: switch bf16/off, reduce LR
+  * backend: fall back to local
+
+**DoD**
+
+* 1 automatic retry occurs for supported errors
+* Result metadata records retry actions clearly
+
+---
+
+### Ticket 2D.2 — Stalled job detector
+
+**Implement**
+
+* If heartbeat hasn’t updated for `STALL_TIMEOUT`:
+
+  * mark job stalled
+  * optionally restart or requeue
+
+**DoD**
+
+* Jobs don’t hang forever silently
+
+---
+
+## Phase 2E — Performance: Inference acceleration (do after pipeline is stable)
+
+### Ticket 2E.1 — INT8 quantization (first), then TensorRT engine caching
+
+**Why:** Lowest-risk acceleration path for inference.
+**Implement**
+
+* `PREDICT_ENGINE=keras|tensorrt`
+* Convert SavedModel → TensorRT engine once per model hash
+* Cache engine artifacts
+
+**DoD**
+
+* Inference speedup measured and logged
+* Engine reuse across repeated predictions
+
+---
+
+### Ticket 2E.2 — NVFP4 / FP4 (experimental “Phase 2.5”)
+
+**Reality check:** FP4/NVFP4 is powerful, but implementation maturity varies by stack and model type (and LSTM support can be trickier than transformer inference).
+
+**Implement**
+
+* Keep behind `EXPERIMENTAL_FP4=1`
+* Only enable if:
+
+  * engine build succeeds
+  * accuracy regression < threshold on a calibration set
+
+**DoD**
+
+* Automated calibration test + fallback to INT8/FP16 if not viable
+
+---
+
+### Ticket 2E.3 — Micro-batched inference (big throughput win)
+
+**Implement**
+
+* Collect prediction requests for 50–200ms
+* Batch forward pass
+* Split results back
+
+**DoD**
+
+* Throughput improves for bursty workloads without raising latency too much
+
+---
+
+# Updated “Priority Matrix” (what I’d tell the agent to do first)
+
+**Immediate benefit / low risk**
+
+1. Parquet + caching manifest + invalidation
+2. Hybrid cuDF preprocessing (no UI breakage)
+3. Real UMA+GPU metrics + job dashboard
+4. Checkpoint+resume + stalled-job detection
+5. Retry with fallback policies
+
+**Then**
+6) TensorRT INT8 engine caching
+7) Micro-batched inference
+8) Experimental FP4 path
+
+---
+
+# Copy/paste prompt for the Replit agent (next assignment)
+
+If you want a single directive you can paste:
+
+> Implement Phase 2A–2D first (Parquet format, hybrid cuDF preprocessing with true no-CPU-copy handoff, indicator precompute with cache_manifest+invalidation, tf.data disk caching, BF16 mixed precision toggle, XLA flag, checkpoint+resume, real retry+fallback policies, UMA+GPU metrics sampler, and a Streamlit Jobs dashboard showing live metrics + cancel). Defer TensorRT/FP4 until the pipeline is stable. Add clear feature flags for every major change and store selected config/metrics in per-run metadata.
+
+---
+
+If you want, I can also turn this into a **GitHub-style checklist with sub-tasks per file** (ml_trainer.py, prediction_worker.py, job_callbacks.py, compute_orchestrator.py, batch_worker.py, advanced_analysis.py) so it’s literally “edit these functions; add these new helpers; write these tests.”

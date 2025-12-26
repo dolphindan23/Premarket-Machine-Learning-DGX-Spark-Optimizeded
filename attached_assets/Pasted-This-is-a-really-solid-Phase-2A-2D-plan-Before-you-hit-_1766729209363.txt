@@ -1,0 +1,145 @@
+This is a really solid Phase 2A–2D plan. Before you “hit build,” here are the **last high-signal additions / guardrails** I’d include so you don’t end up with a fast-but-fragile system (or a caching mess). These are small on paper but huge in practice.
+
+---
+
+## Add these “last things” (low effort, high payoff)
+
+### 1) Add a **single canonical artifact & cache layout**
+
+Right now you have multiple places where artifacts can land (reports bundles, model outputs, cached datasets). Make it explicit.
+
+**Add one spec:**
+
+* `runs/{run_id}/` (immutable)
+
+  * `raw/` (downloaded data)
+  * `features/` (indicators/feature set)
+  * `datasets/` (tf.data caches)
+  * `models/` (checkpoints, best weights, saved model)
+  * `metrics/` (timings + performance)
+  * `manifest.json` (ties it all together)
+
+**Why:** prevents “where did this file come from?” and makes resume/retry trivial.
+
+---
+
+### 2) Cache invalidation policy needs a **versioned feature pipeline**
+
+You already have cache manifest + invalidation (2A.4). One extra: put a `FEATURE_PIPELINE_VERSION` constant somewhere.
+
+**Include in every manifest key:**
+
+* `FEATURE_PIPELINE_VERSION`
+* `INDICATOR_VERSION`
+* `SCALER_VERSION`
+* `MODEL_SCHEMA_VERSION`
+
+**Why:** lets you evolve features without stale cache poisoning.
+
+---
+
+### 3) Define **accuracy invariants** before you optimize (tiny test harness)
+
+When you swap pandas→cuDF, CSV→Parquet, and modify scaling/windowing, you can accidentally change results.
+
+**Add a mini “golden test” script/job:**
+
+* Pick 3 tickers (small)
+* Run preprocessing + one short training pass
+* Verify:
+
+  * dataset shapes match
+  * indicator columns match
+  * prediction outputs within tolerance
+* Run it automatically when `USE_CUDF=1` or `DATA_FORMAT=parquet`
+
+**Why:** you catch correctness regressions immediately.
+
+---
+
+### 4) “Zero-copy” guardrails (avoid accidental CPU copies)
+
+In 2A.3, add defensive checks/logs:
+
+* detect if a conversion path used `.to_pandas()` or `.values` from pandas
+* log “COPY DETECTED” with stack trace in debug mode
+
+**Why:** the most common failure is *thinking* you’re GPU-based while silently copying.
+
+---
+
+### 5) Put “unsafe” features behind explicit flags + safe defaults
+
+Some Phase 2 items can destabilize training if enabled by default:
+
+* XLA can change numerics
+* Gradient accumulation affects optimizer behavior
+* Thermal-aware tuning adds complexity
+
+**Recommendation**
+
+* Default `ENABLE_XLA=0`
+* Default `GRAD_ACCUM_STEPS=1`
+* Default “thermal-aware” off until you have metrics sampler (2C.1)
+
+---
+
+### 6) Add a **job lifecycle state machine** (simple but consistent)
+
+You already have heartbeats and cancellation. Make states consistent across all jobs:
+
+Suggested states:
+
+* `queued`
+* `admitted` (passed UMA/GPU checks)
+* `running`
+* `retrying`
+* `paused`
+* `canceled`
+* `failed`
+* `succeeded`
+* `stalled`
+
+**Why:** Jobs dashboard becomes clean, and retries/stalled detection become deterministic.
+
+---
+
+### 7) Admission control order (prevents thrash)
+
+Before any training job starts:
+
+1. UMA memory guard
+2. GPU token availability
+3. disk space check (Parquet + cache can grow fast)
+4. only then launch
+
+**Why:** avoids repeated OOM/retry loops and disk-fill crashes.
+
+---
+
+## Small priority tweak I’d make
+
+Within Phase 2B, I’d do:
+
+* **Checkpointing + resume (2B.5) before LR schedules (2B.4)**
+  because resume + reliability makes every other experiment safer.
+
+---
+
+## Final “Build Readiness” Checklist (quick)
+
+Before merging Phase 2A–2D:
+
+* [ ] One manifest spec for every run
+* [ ] Cache keys include pipeline versions
+* [ ] Golden test harness exists (pandas vs cuDF parity)
+* [ ] Zero-copy “copy detection” logs exist
+* [ ] Feature flags with safe defaults
+* [ ] Job states standardized
+* [ ] Admission control order enforced
+
+If you add just these, your Phase 2 implementation will be **fast, correct, and maintainable**—not just “optimized.”
+
+---
+
+If you want, paste the agent’s actual “task list output format” (how they like tickets written), and I’ll convert Phase 2A–2D + these guardrails into **copy/paste-ready tasks** with acceptance criteria.
