@@ -57,6 +57,8 @@ def init_database():
                 current_val_loss REAL,
                 best_val_loss REAL,
                 progress_pct REAL DEFAULT 0,
+                stage TEXT DEFAULT 'queued',
+                heartbeat_at TIMESTAMP,
                 
                 -- Control flags (checked by Keras callback)
                 cancel_flag INTEGER DEFAULT 0,
@@ -88,6 +90,14 @@ def init_database():
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_prediction_jobs_owner ON prediction_jobs(owner)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_prediction_jobs_created ON prediction_jobs(created_at)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_prediction_job_logs_job ON prediction_job_logs(job_id)")
+        
+        cursor.execute("PRAGMA table_info(prediction_jobs)")
+        columns = {row[1] for row in cursor.fetchall()}
+        
+        if 'stage' not in columns:
+            cursor.execute("ALTER TABLE prediction_jobs ADD COLUMN stage TEXT DEFAULT 'queued'")
+        if 'heartbeat_at' not in columns:
+            cursor.execute("ALTER TABLE prediction_jobs ADD COLUMN heartbeat_at TIMESTAMP")
         
         conn.commit()
 
@@ -219,9 +229,33 @@ class PredictionJobRepository:
             cursor.execute("""
                 UPDATE prediction_jobs 
                 SET current_epoch = ?, total_epochs = ?, current_loss = ?, 
-                    current_val_loss = ?, best_val_loss = ?, progress_pct = ?
+                    current_val_loss = ?, best_val_loss = ?, progress_pct = ?,
+                    heartbeat_at = CURRENT_TIMESTAMP
                 WHERE id = ?
             """, (current_epoch, total_epochs, loss, val_loss, best_val_loss, progress_pct, job_id))
+            conn.commit()
+            return cursor.rowcount > 0
+    
+    @staticmethod
+    def update_stage(job_id: str, stage: str, progress_pct: float = None) -> bool:
+        """Update the pipeline stage and heartbeat timestamp.
+        
+        Stages: queued, fetching_data, preparing_data, training, saving_model, completed, failed
+        """
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            if progress_pct is not None:
+                cursor.execute("""
+                    UPDATE prediction_jobs 
+                    SET stage = ?, progress_pct = ?, heartbeat_at = CURRENT_TIMESTAMP
+                    WHERE id = ?
+                """, (stage, progress_pct, job_id))
+            else:
+                cursor.execute("""
+                    UPDATE prediction_jobs 
+                    SET stage = ?, heartbeat_at = CURRENT_TIMESTAMP
+                    WHERE id = ?
+                """, (stage, job_id))
             conn.commit()
             return cursor.rowcount > 0
     

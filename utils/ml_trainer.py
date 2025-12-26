@@ -7,6 +7,12 @@ import os
 import logging
 import xgboost as xgb
 
+USE_TFDATA = os.environ.get('USE_TFDATA', '1') == '1'
+BATCH_AUTOTUNE = os.environ.get('BATCH_AUTOTUNE', '0') == '1'
+MIXED_PRECISION = os.environ.get('MIXED_PRECISION', 'auto')
+PROFILE_MODE = os.environ.get('PROFILE_MODE', '0') == '1'
+USE_CUDF = os.environ.get('USE_CUDF', '0') == '1'
+
 try:
     import tensorflow as tf
     from tensorflow import keras
@@ -98,6 +104,100 @@ def get_xgboost_device():
     """
     return ('cpu', 'hist')
 
+
+def autotune_batch_size(model, train_ds_or_X, y_train=None, candidates=None, warmup_steps=2, measure_steps=10):
+    """
+    Probe batch sizes to find optimal throughput on DGX Spark.
+    
+    Measures samples/sec for each candidate batch size and returns the one
+    with highest throughput. Used when BATCH_AUTOTUNE=1.
+    
+    Args:
+        model: Compiled Keras model
+        train_ds_or_X: Either tf.data.Dataset or X_train numpy array
+        y_train: Labels if using numpy arrays (ignored for tf.data)
+        candidates: List of batch sizes to try (default [256, 512, 1024, 2048])
+        warmup_steps: Steps to warm up before timing
+        measure_steps: Steps to measure for timing
+        
+    Returns:
+        dict with 'batch_size', 'samples_per_sec', 'all_results'
+    """
+    import time
+    
+    if candidates is None:
+        candidates = [256, 512, 1024, 2048]
+    
+    results = []
+    best_batch = candidates[0]
+    best_throughput = 0
+    
+    is_tfdata = hasattr(train_ds_or_X, 'batch') and hasattr(train_ds_or_X, 'take')
+    
+    for batch_size in candidates:
+        try:
+            if is_tfdata:
+                test_ds = train_ds_or_X.unbatch().batch(batch_size).take(warmup_steps + measure_steps)
+                test_ds = test_ds.prefetch(tf.data.AUTOTUNE)
+            else:
+                n_samples = min(batch_size * (warmup_steps + measure_steps), len(train_ds_or_X))
+                X_subset = train_ds_or_X[:n_samples]
+                y_subset = y_train[:n_samples] if y_train is not None else None
+            
+            for _ in range(warmup_steps):
+                if is_tfdata:
+                    for batch in test_ds.take(1):
+                        _ = model(batch[0], training=False)
+                else:
+                    _ = model(X_subset[:batch_size], training=False)
+            
+            start_time = time.perf_counter()
+            samples_processed = 0
+            
+            if is_tfdata:
+                for batch_x, batch_y in test_ds.skip(warmup_steps).take(measure_steps):
+                    _ = model.train_on_batch(batch_x, batch_y)
+                    samples_processed += batch_x.shape[0]
+            else:
+                for step in range(measure_steps):
+                    start_idx = (step * batch_size) % (len(X_subset) - batch_size)
+                    end_idx = start_idx + batch_size
+                    if y_subset is not None:
+                        _ = model.train_on_batch(X_subset[start_idx:end_idx], y_subset[start_idx:end_idx])
+                    samples_processed += batch_size
+            
+            elapsed = time.perf_counter() - start_time
+            throughput = samples_processed / elapsed if elapsed > 0 else 0
+            
+            results.append({
+                'batch_size': batch_size,
+                'samples_per_sec': round(throughput, 1),
+                'elapsed_s': round(elapsed, 3)
+            })
+            
+            logger.info(f"Autotune batch={batch_size}: {throughput:.1f} samples/sec")
+            
+            if throughput > best_throughput:
+                best_throughput = throughput
+                best_batch = batch_size
+                
+        except Exception as e:
+            logger.warning(f"Autotune batch={batch_size} failed (likely OOM): {e}")
+            results.append({
+                'batch_size': batch_size,
+                'samples_per_sec': 0,
+                'error': str(e)
+            })
+            break
+    
+    logger.info(f"Autotune selected batch_size={best_batch} ({best_throughput:.1f} samples/sec)")
+    
+    return {
+        'batch_size': best_batch,
+        'samples_per_sec': best_throughput,
+        'all_results': results
+    }
+
 class ModelTrainer:
     """
     ML Model Trainer optimized for NVIDIA DGX Spark GB10
@@ -148,11 +248,18 @@ class ModelTrainer:
         
         Uses TensorFlow GPU detection as the single source of truth for
         GPU availability. XGBoost uses CPU-only mode separately.
+        
+        Supports MIXED_PRECISION env var:
+        - auto: prefer bf16 if supported, else fp16, else float32
+        - bf16: force bfloat16 mixed precision
+        - fp16: force float16 mixed precision  
+        - off: disable mixed precision (float32)
         """
         if not TF_AVAILABLE or tf is None:
             logger.warning("TensorFlow not available - ML training disabled")
             self.gpu_available = False
             self.mixed_precision_enabled = False
+            self.precision_policy = 'float32'
             return
             
         try:
@@ -176,12 +283,49 @@ class ModelTrainer:
                 tf.config.optimizer.set_jit(True)
                 logger.info("TensorFlow optimizations enabled: XLA JIT, memory growth")
                 
-                policy = tf.keras.mixed_precision.Policy('mixed_float16')
-                tf.keras.mixed_precision.set_global_policy(policy)
-                logger.info("Mixed precision (FP16) enabled for LSTM/GRU/Transformer training")
+                precision_mode = MIXED_PRECISION.lower()
+                selected_policy = 'float32'
+                
+                if precision_mode == 'off':
+                    selected_policy = 'float32'
+                    logger.info("Mixed precision disabled (MIXED_PRECISION=off)")
+                elif precision_mode == 'bf16':
+                    try:
+                        policy = tf.keras.mixed_precision.Policy('mixed_bfloat16')
+                        tf.keras.mixed_precision.set_global_policy(policy)
+                        selected_policy = 'mixed_bfloat16'
+                        logger.info("Mixed precision BF16 enabled (MIXED_PRECISION=bf16)")
+                    except Exception as e:
+                        logger.warning(f"BF16 not supported: {e}, falling back to FP16")
+                        precision_mode = 'fp16'
+                elif precision_mode == 'fp16':
+                    policy = tf.keras.mixed_precision.Policy('mixed_float16')
+                    tf.keras.mixed_precision.set_global_policy(policy)
+                    selected_policy = 'mixed_float16'
+                    logger.info("Mixed precision FP16 enabled (MIXED_PRECISION=fp16)")
+                else:
+                    try:
+                        policy = tf.keras.mixed_precision.Policy('mixed_bfloat16')
+                        tf.keras.mixed_precision.set_global_policy(policy)
+                        selected_policy = 'mixed_bfloat16'
+                        logger.info("Mixed precision BF16 enabled (auto-detected)")
+                    except Exception:
+                        try:
+                            policy = tf.keras.mixed_precision.Policy('mixed_float16')
+                            tf.keras.mixed_precision.set_global_policy(policy)
+                            selected_policy = 'mixed_float16'
+                            logger.info("Mixed precision FP16 enabled (BF16 not available)")
+                        except Exception as e2:
+                            logger.warning(f"Mixed precision not available: {e2}")
+                            selected_policy = 'float32'
+                
+                if selected_policy == 'float32':
+                    policy = tf.keras.mixed_precision.Policy('float32')
+                    tf.keras.mixed_precision.set_global_policy(policy)
                 
                 self.gpu_available = True
-                self.mixed_precision_enabled = True
+                self.mixed_precision_enabled = selected_policy != 'float32'
+                self.precision_policy = selected_policy
             else:
                 logger.info(f"TensorFlow {tf_version}: No GPU detected, using CPU (float32)")
                 logger.info("  Note: XGBoost always uses CPU mode for compatibility")
@@ -189,6 +333,7 @@ class ModelTrainer:
                 tf.keras.mixed_precision.set_global_policy(policy)
                 self.gpu_available = False
                 self.mixed_precision_enabled = False
+                self.precision_policy = 'float32'
                 
         except Exception as e:
             logger.warning(f"GPU configuration error: {e} - falling back to CPU")
@@ -199,6 +344,7 @@ class ModelTrainer:
                 pass
             self.gpu_available = False
             self.mixed_precision_enabled = False
+            self.precision_policy = 'float32'
     
     def prepare_data(self, df, lookback=60, ticker=None, use_total_return=False):
         """Prepare data for LSTM training with optional total return adjustment.
@@ -240,6 +386,76 @@ class ModelTrainer:
         y_train, y_test = y[:split], y[split:]
         
         return X_train, X_test, y_train, y_test
+    
+    def prepare_dataset(self, df, lookback=60, batch_size=32, ticker=None, use_total_return=False, shuffle=True):
+        """Prepare tf.data.Dataset for efficient GPU training on DGX Spark.
+        
+        Uses tf.data pipeline with windowing, caching, prefetching for optimal throughput.
+        This eliminates Python overhead and keeps the GPU fed during training.
+        
+        Args:
+            df: DataFrame with 'close' column
+            lookback: Number of days to look back for each sample
+            batch_size: Batch size for training
+            ticker: Stock ticker (required for total return calculation)
+            use_total_return: If True and dividends exist, use total return
+            shuffle: Whether to shuffle training data
+            
+        Returns:
+            Tuple of (train_ds, val_ds, X_test_np, y_test_np) - datasets + numpy for eval
+        """
+        if not TF_AVAILABLE:
+            raise RuntimeError("TensorFlow not available for tf.data pipeline")
+        
+        self.used_total_return = False
+        
+        if use_total_return and ticker:
+            try:
+                from utils.dividend_fetcher import adjust_prices_for_total_return
+                df, self.used_total_return = adjust_prices_for_total_return(df, ticker)
+                if self.used_total_return:
+                    logger.info(f"Using total return prices for {ticker} tf.data training")
+            except Exception as e:
+                logger.warning(f"Failed to apply total return for {ticker}: {e}")
+        
+        data = df[['close']].values
+        scaled_data = self.scaler.fit_transform(data)
+        scaled_close = scaled_data.flatten().astype(np.float32)
+        
+        split_idx = int(0.8 * len(scaled_close))
+        train_data = scaled_close[:split_idx]
+        val_data = scaled_close[split_idx - lookback:]
+        
+        def make_dataset(data_array, is_training=True):
+            ds = tf.data.Dataset.from_tensor_slices(data_array)
+            ds = ds.window(lookback + 1, shift=1, drop_remainder=True)
+            ds = ds.flat_map(lambda w: w.batch(lookback + 1))
+            ds = ds.map(lambda w: (tf.reshape(w[:-1], (lookback, 1)), w[-1]), 
+                       num_parallel_calls=tf.data.AUTOTUNE)
+            
+            ds = ds.cache()
+            
+            if is_training and shuffle:
+                ds = ds.shuffle(buffer_size=min(1000, len(data_array)))
+            
+            ds = ds.batch(batch_size, drop_remainder=True)
+            ds = ds.prefetch(tf.data.AUTOTUNE)
+            
+            return ds
+        
+        train_ds = make_dataset(train_data, is_training=True)
+        val_ds = make_dataset(val_data, is_training=False)
+        
+        X_test, y_test = [], []
+        for i in range(lookback, len(val_data)):
+            X_test.append(val_data[i-lookback:i])
+            y_test.append(val_data[i])
+        X_test_np = np.array(X_test).reshape(-1, lookback, 1)
+        y_test_np = np.array(y_test)
+        
+        logger.info(f"tf.data pipeline: train batches={len(list(train_ds))}, val batches={len(list(val_ds))}, batch_size={batch_size}")
+        
+        return train_ds, val_ds, X_test_np, y_test_np
     
     def build_model(self, config, input_shape):
         model_type = config.get('model_type', 'lstm')
@@ -619,6 +835,9 @@ class ModelTrainer:
     def _train_model_local(self, df, config, progress_bar=None, status_text=None, extra_callbacks=None):
         """Train model locally with optional time-weighted learning.
         
+        Uses tf.data pipeline when USE_TFDATA=1 (default) for optimal DGX Spark performance.
+        Falls back to NumPy arrays when USE_TFDATA=0.
+        
         Args:
             extra_callbacks: Optional list of additional Keras callbacks (e.g., job control)
         """
@@ -631,17 +850,36 @@ class ModelTrainer:
             ticker = config.get('ticker')
             use_total_return = config.get('use_total_return', False)
             
-            X_train, X_test, y_train, y_test = self.prepare_data(
-                df, lookback, ticker=ticker, use_total_return=use_total_return
-            )
+            use_tfdata = USE_TFDATA and TF_AVAILABLE
             
-            # Compute time weights for training samples
-            sample_weight = None
-            if use_time_weights:
-                sample_weight = self._compute_time_weights(len(y_train), time_decay)
-                logger.info(f"Using time-weighted training (decay={time_decay})")
+            if use_tfdata:
+                logger.info("Using tf.data pipeline for optimal GPU throughput")
+                train_ds, val_ds, X_test, y_test = self.prepare_dataset(
+                    df, lookback, batch_size, ticker=ticker, use_total_return=use_total_return
+                )
+                sample_weight = None
+            else:
+                X_train, X_test, y_train, y_test = self.prepare_data(
+                    df, lookback, ticker=ticker, use_total_return=use_total_return
+                )
+                sample_weight = None
+                if use_time_weights:
+                    sample_weight = self._compute_time_weights(len(y_train), time_decay)
+                    logger.info(f"Using time-weighted training (decay={time_decay})")
             
-            model = self.build_model(config, input_shape=(X_train.shape[1], 1))
+            model = self.build_model(config, input_shape=(lookback, 1))
+            
+            autotune_result = None
+            if BATCH_AUTOTUNE and use_tfdata:
+                logger.info("Running batch size autotune...")
+                autotune_result = autotune_batch_size(model, train_ds)
+                selected_batch = autotune_result['batch_size']
+                if selected_batch != batch_size:
+                    logger.info(f"Autotune: rebatching train_ds from {batch_size} to {selected_batch}")
+                    train_ds, val_ds, X_test, y_test = self.prepare_dataset(
+                        df, lookback, selected_batch, ticker=ticker, use_total_return=use_total_return
+                    )
+                    batch_size = selected_batch
             
             class ProgressCallback(keras.callbacks.Callback):
                 def __init__(self, progress_bar, status_text, total_epochs):
@@ -672,45 +910,114 @@ class ModelTrainer:
             if extra_callbacks:
                 callbacks.extend(extra_callbacks)
             
-            history = model.fit(
-                X_train, y_train,
-                epochs=epochs,
-                batch_size=batch_size,
-                validation_data=(X_test, y_test),
-                sample_weight=sample_weight,
-                callbacks=callbacks,
-                verbose=0
-            )
+            profile_logdir = None
+            if PROFILE_MODE and TF_AVAILABLE:
+                import tempfile
+                profile_logdir = tempfile.mkdtemp(prefix='tf_profile_')
+                logger.info(f"Profiling enabled: traces will be saved to {profile_logdir}")
             
-            # Generate backtest data: predictions on test set vs actuals
+            if use_tfdata:
+                if profile_logdir:
+                    profile_epochs = min(epochs, 5)
+                    with tf.profiler.experimental.Profile(profile_logdir):
+                        history = model.fit(
+                            train_ds,
+                            epochs=profile_epochs,
+                            validation_data=val_ds,
+                            callbacks=callbacks,
+                            verbose=0
+                        )
+                    if epochs > profile_epochs:
+                        history2 = model.fit(
+                            train_ds,
+                            epochs=epochs,
+                            validation_data=val_ds,
+                            callbacks=callbacks,
+                            verbose=0,
+                            initial_epoch=profile_epochs
+                        )
+                        for key in history.history:
+                            if key in history2.history:
+                                history.history[key].extend(history2.history[key])
+                else:
+                    history = model.fit(
+                        train_ds,
+                        epochs=epochs,
+                        validation_data=val_ds,
+                        callbacks=callbacks,
+                        verbose=0
+                    )
+            else:
+                if profile_logdir:
+                    profile_epochs = min(epochs, 5)
+                    with tf.profiler.experimental.Profile(profile_logdir):
+                        history = model.fit(
+                            X_train, y_train,
+                            epochs=profile_epochs,
+                            batch_size=batch_size,
+                            validation_data=(X_test, y_test),
+                            sample_weight=sample_weight,
+                            callbacks=callbacks,
+                            verbose=0
+                        )
+                    if epochs > profile_epochs:
+                        history2 = model.fit(
+                            X_train, y_train,
+                            epochs=epochs,
+                            batch_size=batch_size,
+                            validation_data=(X_test, y_test),
+                            sample_weight=sample_weight,
+                            callbacks=callbacks,
+                            verbose=0,
+                            initial_epoch=profile_epochs
+                        )
+                        for key in history.history:
+                            if key in history2.history:
+                                history.history[key].extend(history2.history[key])
+                else:
+                    history = model.fit(
+                        X_train, y_train,
+                        epochs=epochs,
+                        batch_size=batch_size,
+                        validation_data=(X_test, y_test),
+                        sample_weight=sample_weight,
+                        callbacks=callbacks,
+                        verbose=0
+                    )
+            
             test_predictions_scaled = model.predict(X_test, verbose=0).flatten()
             test_actuals_scaled = y_test.flatten()
             
-            # Inverse transform to get real USD prices
             test_predictions = self.scaler.inverse_transform(test_predictions_scaled.reshape(-1, 1)).flatten()
             test_actuals = self.scaler.inverse_transform(test_actuals_scaled.reshape(-1, 1)).flatten()
             
-            # Calculate metrics in real USD price space (not scaled space)
             mse = float(np.mean((test_actuals - test_predictions) ** 2))
             mae = float(np.mean(np.abs(test_actuals - test_predictions)))
             rmse = float(np.sqrt(mse))
             
-            # Build backtest trace (will be aligned with dates in batch_worker)
             backtest = {
                 'predictions': test_predictions.tolist(),
                 'actuals': test_actuals.tolist(),
                 'count': len(test_predictions)
             }
             
-            return {
+            result = {
                 'success': True,
                 'model': model,
                 'history': history.history,
                 'test_score': model.evaluate(X_test, y_test, verbose=0),
                 'used_total_return': getattr(self, 'used_total_return', False),
+                'used_tfdata': use_tfdata,
+                'batch_size_used': batch_size,
+                'precision_policy': getattr(self, 'precision_policy', 'float32'),
                 'backtest': backtest,
                 'metrics': {'mse': mse, 'mae': mae, 'rmse': rmse}
             }
+            if autotune_result:
+                result['autotune'] = autotune_result
+            if profile_logdir:
+                result['profile_logdir'] = profile_logdir
+            return result
             
         except Exception as e:
             return {
