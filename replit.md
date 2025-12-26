@@ -109,3 +109,35 @@ The application is 100% local-only, prioritizing data privacy and performance. N
   - Polls `prediction_jobs.db` every 30 seconds for queued jobs
   - Updates progress via `PredictionJobRepository.update_progress()`
   - Respects cancel flags checked at epoch boundaries
+
+### Phase 1 DGX Spark Optimizations (December 2025)
+- **tf.data Pipeline** (`USE_TFDATA=1`): GPU-optimized data pipeline with prefetching, windowing, and caching
+- **Batch Autotune** (`BATCH_AUTOTUNE=1`): Probes batch sizes [256,512,1024,2048] for optimal GPU throughput
+- **Mixed Precision Toggle** (`MIXED_PRECISION=auto|fp16|bf16|off`): Auto-detects BF16 support, falls back to FP16
+- **Resource-Aware Concurrency**: GPU training semaphore (`TRAIN_MAX_CONCURRENCY=1`) prevents concurrent training conflicts
+- **Pipeline Stage Heartbeat**: Fine-grained stage tracking (queued→fetching_data→preparing_data→training→saving_model→completed)
+- **Structured Logging**: run_id, backend, precision_policy, batch_size, stage timings (fetch_s, prep_s, train_s, save_s, total_s)
+- **Unified Job Spec** (`utils/job_spec.py`): Canonical schema for job_id, task_type, backend_preference, config_hash
+- **Indicator Caching** (`utils/indicator_cache.py`): Per-ticker/run caching with TTL for technical indicators
+- **Profiling Harness** (`PROFILE_MODE=1`): tf.profiler traces for first 5 epochs, saved per job
+- **Error Classifier** (`utils/error_classifier.py`): OOM→reduce batch, numeric instability→disable mixed precision, remote failure→use local
+- **UMA Memory Guard** (`utils/spark_memory_budget.py`): Pre-flight memory check, job waits if below `MEMORY_THRESHOLD_GB`
+
+### New Environment Variables
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `USE_TFDATA` | 1 | Enable tf.data pipeline for GPU-optimized training |
+| `BATCH_AUTOTUNE` | 0 | Enable batch size autotuning (probes 256-2048) |
+| `MIXED_PRECISION` | auto | Mixed precision mode: auto, fp16, bf16, off |
+| `TRAIN_MAX_CONCURRENCY` | 1 | Max concurrent GPU training jobs |
+| `PREDICT_MAX_CONCURRENCY` | 4 | Max concurrent prediction inference jobs |
+| `AGENT_MAX_CONCURRENCY` | 4 | Max concurrent LLM agent jobs |
+| `PROFILE_MODE` | 0 | Enable TensorFlow profiler traces |
+| `USE_CUDF` | 0 | Enable cuDF for GPU-accelerated preprocessing |
+| `MEMORY_THRESHOLD_GB` | 8.0 | Minimum available memory to start training |
+
+### New Utility Modules
+- `utils/job_spec.py`: JobSpec dataclass with TaskType, BackendPreference, OutputPaths
+- `utils/indicator_cache.py`: Memory+disk caching with TTL for technical indicators
+- `utils/spark_memory_budget.py`: UMA memory monitoring and wait_for_memory()
+- `utils/error_classifier.py`: ErrorType classification and recovery strategies

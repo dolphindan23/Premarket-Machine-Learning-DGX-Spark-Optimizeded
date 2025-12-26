@@ -1,0 +1,182 @@
+Absolutely — here’s an **implementation checklist** for **PreMarketML** that applies the DGX Spark–specific optimizations *where they matter most*: job scheduling, memory safety (UMA), containers, profiling, and “Spark stacking” readiness.
+
+I’m grounding each major item in the uploaded DGX docs so you can justify the work when you implement it. (Citations inline.)
+
+---
+
+# PreMarketML DGX Spark Implementation Checklist
+
+## A) Baseline: Make Spark the “first-class compute target”
+
+**Goal:** ensure every training/inference run can be routed and tuned for DGX Spark.
+
+* [ ] Add a compute profile `dgx_spark` with:
+
+  * GPU/CPU telemetry collection (basic)
+  * Memory model = **UMA** (unified memory architecture)
+* [ ] Add a single “Spark runtime contract”:
+
+  * required env vars
+  * required container image tag
+  * required health checks
+
+Why: Spark is UMA + the OS can reclaim memory in ways CUDA APIs don’t reflect, so you want Spark-specific guardrails. 
+
+---
+
+## B) UMA-safe Memory Guard for Training & Batch Inference (High impact)
+
+**Goal:** stop OOM crashes and make queueing predictable on Spark.
+
+### Implement “Spark Memory Budget” (pre-flight gate)
+
+* [ ] Before starting a run, compute a safe budget using `/proc/meminfo`:
+
+  * `MemAvailable`
+  * `SwapFree`
+  * (optional) hugetlb handling
+* [ ] Use two modes:
+
+  * **No-swap mode:** budget = MemAvailable
+  * **Swap-allowed mode:** budget = MemAvailable + SwapFree
+* [ ] Do **not** rely solely on `cudaMemGetInfo` for scheduling decisions, since it may under-report usable memory on UMA. 
+* [ ] Add queue behavior:
+
+  * if budget < required → queue instead of launching
+
+NVIDIA literally provides a reference implementation pattern based on reading `/proc/meminfo` and explains why `cudaMemGetInfo` can be misleading on Spark. 
+
+### Add an operator-only “debug cache flush”
+
+* [ ] Add an admin-only maintenance action that runs:
+
+  * `sudo sh -c 'sync; echo 3 > /proc/sys/vm/drop_caches'`
+* [ ] Use only for debugging memory pressure and then restart the workload. 
+
+---
+
+## C) Job Orchestration: Concurrency, Isolation, and Reproducibility
+
+**Goal:** make PreMarketML runs parallelizable and reproducible (aligned with what Spark stacking + future orchestration wants).
+
+* [ ] Define a unified “Job Spec” for training/inference/report runs:
+
+  * run_id, git_sha, dataset_id, model config hash
+  * input artifacts + output bundle paths
+* [ ] Ensure each job runs in its own isolated working dir + logs
+* [ ] Implement job-level retry policies (only for safe steps)
+* [ ] Add per-job resource caps (CPU threads, memory budget mode, GPU usage)
+* [ ] Add job state machine: queued → running → succeeded/failed/canceled
+
+This aligns with “parallel execution, reliability, reproducibility” themes in the posting and the DGX guidance around distributed + orchestrated workloads. 
+
+---
+
+## D) Containerize Compute Workers with NVIDIA Runtime + NGC (Stability win)
+
+**Goal:** eliminate environment drift and take advantage of the Spark AI stack.
+
+* [ ] Split PreMarketML compute into images:
+
+  * `premarketml-train-worker`
+  * `premarketml-infer-worker`
+  * `premarketml-report-worker`
+* [ ] Validate NVIDIA Container Runtime for Docker is part of your deployment assumptions (the DGX Spark guide has a dedicated section for this). 
+* [ ] (Optional but ideal) Base images on NGC where possible (the guide includes NGC in the software section index). 
+* [ ] Add a “container validation” command in PreMarketML:
+
+  * checks GPU visibility
+  * checks driver/CUDA compatibility
+  * prints key versions
+
+---
+
+## E) Profiling + Microbenchmarks (So you optimize the right things)
+
+**Goal:** get measurable speedups instead of guessing.
+
+* [ ] Add a “Profiling Mode” job type:
+
+  * runs a standardized workload
+  * stores results next to the run bundle
+* [ ] Add microbenchmark harness for hotspots (e.g., feature calc, dataset transforms, inference loops)
+
+  * NVIDIA recommends profiling first and using reproducible microbenchmarks. 
+* [ ] Enable `perf` workflow for CPU-side bottlenecks (docs show `perf` and required sysctl adjustments). 
+
+Practical tip: “supercharge” usually means your bottleneck is **data pipeline + Python overhead**, not the GPU.
+
+---
+
+## F) Spark CPU Build Flags for Native/Performance-Critical Pieces
+
+**Goal:** get free speedups on Spark’s ARM CPU if you compile anything.
+
+If you build any native deps (or you have any C/C++ extensions, or you can build your own wheels):
+
+* [ ] For Spark-native builds:
+
+  * use `-march=native` or explicitly `-mcpu=gb10` (preferred) 
+* [ ] Enable LSE atomics when relevant:
+
+  * `-march=armv8-a+lse` or `-moutline-atomics` 
+* [ ] Add a CI job that produces “Spark-optimized wheels” (optional but powerful)
+
+Why: LSE can drastically improve throughput for lock-heavy/concurrent code paths (databases, queues, etc.). 
+
+---
+
+## G) Spark Stacking Readiness (if/when you add a second Spark)
+
+**Goal:** keep PreMarketML ready for multi-node scaling without rewriting later.
+
+* [ ] Add a compute backend placeholder: `spark_cluster`
+* [ ] Add node discovery & SSH trust bootstrap step (the DGX guide includes a discovery script that sets up passwordless SSH). 
+* [ ] Add a “distributed-run flag” in job spec:
+
+  * if enabled → launch via MPI/NCCL path (later)
+* [ ] Create a “cluster networking checklist” in ops docs:
+
+  * netplan or manual IP, verify ping 
+* [ ] Record in roadmap: once stacked, you can move toward orchestration via Slurm/Kubernetes (DGX guide explicitly lists this as a next step). 
+
+---
+
+## H) Observability “Health Surfaces” in PreMarketML
+
+**Goal:** you should be able to answer “why is this slow” in 60 seconds.
+
+* [ ] Add structured logs with:
+
+  * run_id
+  * stage timings (download → preprocess → train → infer → render)
+* [ ] Add metrics:
+
+  * queue length, job duration, failure reason taxonomy
+  * memory budget values (MemAvailable/SwapFree)
+* [ ] Add links/notes for Spark monitoring tooling
+
+  * DGX includes monitoring/telemetry features in its software stack overview. 
+
+---
+
+# “Do These First” Priority Order (fastest wins)
+
+1. **UMA Memory Guard + queue gating** 
+2. **Containerized workers w/ NVIDIA runtime** 
+3. **Profiling + microbench harness** 
+4. **Observability surfaces** 
+5. **Spark-native build flags (if you compile anything)** 
+6. **Spark stacking readiness (optional, future-proof)** 
+
+---
+
+## If you tell me one thing, I can make this checklist “file-by-file”
+
+What job system does PreMarketML use right now for training runs?
+
+* Python subprocess?
+* Celery/RQ?
+* Your custom batch worker?
+
+Reply with just that, and I’ll turn the checklist into a **concrete PR plan** (modules to add, function signatures, and exactly where to wire the Spark memory guard + container workers in).

@@ -1,0 +1,383 @@
+Yep — this task list is **the right scope**, it just needs an “engineering approach” under each bullet so you (or Replit Agent) can implement it without thrash.
+
+Below I’m going to **flesh out each task** with:
+
+* what to change
+* where to change it in *your* code
+* what “done” looks like
+* pitfalls to avoid
+
+I’ll reference your current architecture so it’s concrete (ml_trainer, predictor, batch_worker, Streamlit UI).    
+
+---
+
+# 1) Use datasets instead of arrays (tf.data pipeline)
+
+### Why it matters
+
+Right now LSTM training builds Python lists → NumPy arrays in `prepare_data()`  and then trains with `model.fit(X_train, y_train, ...)` . That’s exactly where you lose throughput on a big GPU: Python is feeding it too slowly.
+
+### Approach
+
+**Option A (fastest path):** keep your current windowing logic but convert to `tf.data` after you’ve made arrays.
+
+* Pros: easiest, low risk
+* Cons: still does Python windowing (not the full win)
+
+**Option B (real win):** do windowing inside `tf.data` so you never materialize huge X arrays in Python.
+
+* Pros: best performance + memory behavior
+* Cons: a little more code
+
+### Implementation steps (recommended Option B)
+
+* Add `prepare_dataset(df, lookback, batch_size, shuffle=True)` to `ml_trainer.py`
+* Steps inside:
+
+  1. extract close series
+  2. scale (still ok to use MinMaxScaler initially)
+  3. create `tf.data.Dataset.from_tensor_slices(scaled_close)`
+  4. window using `.window(lookback+1, shift=1, drop_remainder=True)`
+  5. flatten with `.flat_map(lambda w: w.batch(lookback+1))`
+  6. map to `(X, y)` where `X=w[:-1]`, `y=w[-1]`
+  7. `cache() → shuffle() → batch() → prefetch(AUTOTUNE)`
+
+### “Done” checklist
+
+* `train_*` uses `model.fit(train_ds, validation_data=val_ds, ...)`
+* you can toggle it with `USE_TFDATA=1` so you can fall back if needed
+
+### Pitfalls
+
+* caching: `cache()` in RAM is great on DGX Spark, but for huge datasets you may want disk caching
+* validation split: easiest is to split by index before dataset creation
+
+---
+
+# 2) Find best batch size for speed (batch auto-tuner)
+
+### Why it matters
+
+Your `get_optimal_batch_size()` is “Spark-aware” but still conservative (max 256). 
+On Spark, the correct answer depends on **model + lookback + dataset length**.
+
+### Approach
+
+Make batch size empirical:
+
+* probe candidate batch sizes
+* measure throughput (samples/sec)
+* stop when OOM or throughput stops improving
+
+### Implementation steps
+
+* Add env flag: `BATCH_AUTOTUNE=1`
+* Create `autotune_batch_size(train_ds, candidates=[256,512,1024,2048])`
+
+  * run ~1–2 warmup steps
+  * time ~N steps (e.g., 50)
+  * compute samples/sec
+  * pick best
+* Save chosen batch size into:
+
+  * run metadata JSON (so results are reproducible)
+  * (optional) a “last good” cache keyed by model_type+lookback
+
+### “Done” checklist
+
+* When enabled, it prints/logs:
+
+  * candidate results + selected batch size
+* When disabled, uses your existing selection logic
+
+### Pitfalls
+
+* If you probe too long, autotune itself becomes slow (keep it short)
+* Use a fixed small number of steps; don’t run full epochs
+
+---
+
+# 3) Separate work for better running (resource-aware concurrency)
+
+### Why it matters
+
+`batch_worker.py` currently parallelizes jobs with `ThreadPoolExecutor(max_workers=min(len(items),2))`  and also processes “queued items” two at a time. 
+But not all jobs are equal: training jobs shouldn’t fight prediction jobs on the GPU.
+
+### Approach
+
+Add task-class concurrency limits:
+
+* training: 1 (or 2 if proven safe)
+* inference: N
+* agents: N (mostly CPU/network)
+
+### Implementation steps
+
+* In `batch_worker.py`, classify each item by `task_type`
+* Maintain 3 executors:
+
+  * `train_pool = ThreadPoolExecutor(max_workers=TRAIN_MAX)`
+  * `predict_pool = ThreadPoolExecutor(max_workers=PREDICT_MAX)`
+  * `agent_pool = ThreadPoolExecutor(max_workers=AGENT_MAX)`
+* Adjust `_get_queued_batch_items()` call to fetch more than 2 items, then dispatch by pool
+* Add a “GPU token” semaphore:
+
+  * training acquires 1 token
+  * inference acquires 0.25–0.5 token (or 1 token if you prefer simple)
+  * prevents GPU thrash
+
+### “Done” checklist
+
+* A training job doesn’t get starved
+* Prediction jobs can run concurrently without killing training stability
+
+---
+
+# 4) Toggle number precision for speed (bf16/fp16/off)
+
+### Why it matters
+
+You currently force FP16 mixed precision in Spark config. 
+For some recurrent workloads, BF16 is more stable.
+
+### Approach
+
+Add: `MIXED_PRECISION=auto|fp16|bf16|off`
+
+### Implementation steps
+
+* In `_configure_dgx_spark_optimizations()`:
+
+  * read env
+  * `auto`: prefer bf16 if supported → else fp16 → else off
+  * `off`: set float32 policy
+* Store the selected precision policy in training metadata.
+
+### “Done” checklist
+
+* You can switch precision without code changes
+* Your training doesn’t randomly NaN on fp16-only runs
+
+---
+
+# 5) Check job progress and cancel (heartbeat + cancellation)
+
+### Why it matters
+
+Your Streamlit UI already shows progress for predictions via callback. 
+But background jobs need a **persistent heartbeat** stored in your DB so navigation doesn’t interrupt.
+
+### Approach
+
+* Add `progress_pct`, `stage`, `heartbeat_at`, `cancel_requested` fields for job items
+* Training loop polls `cancel_requested` each epoch (and optionally every N batches)
+
+### Implementation steps
+
+* In batch DB layer (BatchJobRepository):
+
+  * `update_job_progress(item_id, pct, stage)`
+  * `request_cancel(item_id)`
+* In worker:
+
+  * before expensive phases: check `cancel_requested`
+  * during training: add Keras callback:
+
+    * `on_epoch_end` checks cancel flag → `model.stop_training=True`
+
+### “Done” checklist
+
+* UI can show: stage + last heartbeat time + percent
+* Cancel actually stops training gracefully
+
+---
+
+# 6) Log job details and timings (structured logging + metrics)
+
+### Why it matters
+
+You have logs, but you want them searchable per run/job.
+
+### Approach
+
+Standardize:
+
+* `run_id`, `batch_id`, `item_id`, `symbol`, `task_type`, `backend`, `gpu_index`
+* per-stage timing: load → preprocess → train → infer → render
+
+### Implementation steps
+
+* In worker around `_process_single_job`:
+
+  * capture timestamps per stage
+  * log JSON-like lines
+* Save stage timings into the job’s summary record (you already write artifacts). 
+
+### “Done” checklist
+
+* Every completed job produces a timing breakdown
+* You can spot bottlenecks quickly
+
+---
+
+# 7) Organize job details and rules (Unified Job Spec)
+
+### Why it matters
+
+You’re already passing configs around (`config_json`, `batch_config`). 
+Formalize it so everything else (containers, retries, TensorRT, etc.) becomes easy.
+
+### Approach
+
+Define a single job schema:
+
+* identifiers: `run_id`, `batch_id`, `item_id`
+* config hash, git sha, dataset id
+* resources: precision, batch size, backend, GPU preference
+* IO paths: input dataset location, output bundle location
+* retry policy + error classification
+
+### Implementation steps
+
+* Create `job_spec.py`
+* Add `JobSpec.from_item(item)` and `job_spec.to_json()`
+* Store the spec snapshot per job for reproducibility
+
+---
+
+# 8) Speed up calculations with vectors (vectorize + optional Numba)
+
+### Why it matters
+
+Indicators / feature engineering is often the real bottleneck.
+
+### Approach
+
+* Ensure indicator code avoids Python loops
+* For “can’t vectorize” steps, add Numba behind a flag
+
+### Implementation steps
+
+* Identify hotspots using profiling mode (task 10)
+* Refactor: loops → NumPy vector ops
+* Add `USE_NUMBA=1` to accelerate a small number of functions
+
+---
+
+# 9) Use graphics card for data (hybrid cuDF preprocessing)
+
+### Why it matters
+
+cuDF can accelerate large ETL + feature generation, but swapping pandas everywhere is risky.
+
+### Approach
+
+Hybrid:
+
+* training pipeline uses cuDF for large operations
+* UI stays pandas
+
+### Implementation steps
+
+* Add `USE_CUDF=1`
+* In preprocessing path:
+
+  * `if USE_CUDF and large_df: df = cudf.from_pandas(df)` (or load directly with cudf)
+  * compute features in cudf
+  * convert back to pandas right before model pipeline if needed
+
+---
+
+# 10) Profile job performance and speed (profiling harness)
+
+### Why it matters
+
+You don’t want “optimizations” that don’t move the needle.
+
+### Approach
+
+* Add job type: `profile`
+* Supports:
+
+  * `tf.profiler` traces for training/inference
+  * basic wall-clock stage timings
+
+### Implementation steps
+
+* Create `ProfilingJobRunner`
+* When enabled:
+
+  * run a small standardized job
+  * output artifacts next to report bundle (like other artifacts)
+
+---
+
+# 11) Fix device errors automatically (fallback + auto-recovery)
+
+### Why it matters
+
+Your worker already does a post-job recovery check. 
+Expand this into a real policy.
+
+### Approach
+
+If training fails due to GPU/memory:
+
+* reduce batch size
+* disable mixed precision
+* retry once
+* if still failing: CPU fallback (and clearly mark in metadata)
+
+### Implementation steps
+
+* Add error classifier:
+
+  * OOM / CUDA errors / TF internal errors
+* Add retry policy in Job Spec:
+
+  * `max_retries_gpu=1`
+  * `then_cpu_fallback=True`
+
+---
+
+# 12) Check memory before starting jobs (UMA memory guard)
+
+### Why it matters
+
+DGX Spark UMA means “GPU memory” isn’t the real constraint — **system memory availability** is.
+
+### Approach
+
+Pre-flight gate:
+
+* read `/proc/meminfo`
+* compute budget
+* block starting new heavy jobs if budget is low
+
+### Implementation steps
+
+* Implement `spark_memory_budget.py`
+* In worker, before training job starts:
+
+  * if `MemAvailable` below threshold → requeue with delay
+* Record the decision in logs + job status (“waiting for memory”)
+
+---
+
+## How I’d hand this to Replit Agent (copy/paste prompt skeleton)
+
+If you want, you can paste something like:
+
+* Implement Phase 1 tasks in this order:
+
+  1. tf.data pipeline in `ml_trainer.py` (new `prepare_dataset`), switch `model.fit()` to dataset form
+  2. batch size autotune (env flag `BATCH_AUTOTUNE=1`, save chosen batch_size into job metadata)
+  3. resource-aware concurrency in `batch_worker.py` (separate pools + GPU token semaphore)
+  4. mixed precision toggle (`MIXED_PRECISION=auto|fp16|bf16|off`) in `_configure_dgx_spark_optimizations`
+  5. heartbeat + cancel flag (DB fields + Keras callback to stop training)
+  6. structured stage timing logs (persist in job summary artifacts)
+
+---
+
+If you tell me what **your job DB schema** looks like (or paste `utils/batch_jobs_db.py`), I can get even more specific about the exact columns/migrations and the exact functions to add for heartbeat/cancel.

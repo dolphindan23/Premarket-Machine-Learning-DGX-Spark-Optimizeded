@@ -2,6 +2,11 @@
 """
 Batch Worker - Background processor for ML/AI analysis jobs.
 Polls the batch jobs database and executes queued analysis tasks.
+
+Resource-Aware Concurrency:
+- TRAIN_MAX_CONCURRENCY: Max concurrent training jobs (default 1)
+- PREDICT_MAX_CONCURRENCY: Max concurrent prediction jobs (default 4)
+- AGENT_MAX_CONCURRENCY: Max concurrent agent/LLM jobs (default 4)
 """
 
 import os
@@ -12,9 +17,16 @@ import json
 import logging
 import argparse
 import traceback
+import threading
 from datetime import datetime
 from typing import Dict, Any, Optional, List
 from concurrent.futures import ThreadPoolExecutor, as_completed
+
+TRAIN_MAX_CONCURRENCY = int(os.environ.get('TRAIN_MAX_CONCURRENCY', '1'))
+PREDICT_MAX_CONCURRENCY = int(os.environ.get('PREDICT_MAX_CONCURRENCY', '4'))
+AGENT_MAX_CONCURRENCY = int(os.environ.get('AGENT_MAX_CONCURRENCY', '4'))
+
+gpu_training_semaphore = threading.Semaphore(TRAIN_MAX_CONCURRENCY)
 
 import pandas as pd
 import httpx
@@ -148,6 +160,7 @@ class BatchWorker:
     def _process_prediction_job(self, job: dict) -> bool:
         """
         Process a single prediction training job from the predictions queue.
+        Uses GPU training semaphore to limit concurrent GPU training jobs.
         Returns True if job completed successfully.
         """
         job_id = job['id']
@@ -156,75 +169,119 @@ class BatchWorker:
         config = json.loads(job.get('config_json', '{}') or '{}')
         backend = enforce_backend_policy(job.get('backend', 'auto'))
         
-        logger.info(f"[PredictionJob] Starting {job_id}: {symbol} ({model_type}) on {backend}")
-        
-        if not PredictionJobRepository.start_job(job_id):
-            logger.warning(f"[PredictionJob] Could not start job {job_id}")
-            return False
+        logger.info(f"[PredictionJob] Acquiring GPU semaphore for {job_id} (limit={TRAIN_MAX_CONCURRENCY})")
         
         try:
-            self._lazy_load_ml_components()
-            
-            df = self._fetch_stock_data(symbol, config)
-            if df is None or df.empty:
-                raise ValueError(f"No price data found for {symbol}")
-            
-            PredictionJobRepository.add_log(job_id, "info", f"Fetched {len(df)} data points")
-            
-            from utils.job_callbacks import create_job_callback
-            job_callback = create_job_callback(job_id)
-            
-            callbacks = [job_callback] if job_callback else []
-            
-            result = self.trainer.train_model(
-                df=df,
-                config=config,
-                progress_callback=None,
-                status_callback=None,
-                extra_callbacks=callbacks
+            from utils.spark_memory_budget import wait_for_memory, estimate_job_memory_gb
+            batch_size = config.get('batch_size', 256)
+            estimated_mem = estimate_job_memory_gb(model_type, batch_size)
+            can_proceed, available_mem = wait_for_memory(
+                threshold_gb=estimated_mem,
+                update_stage_fn=PredictionJobRepository.update_stage,
+                job_id=job_id
             )
-            
-            flags = PredictionJobRepository.check_flags(job_id)
-            if flags.get('cancel'):
-                PredictionJobRepository.cancel_job(job_id)
-                logger.info(f"[PredictionJob] Job {job_id} cancelled")
-                return False
-            
-            if result.get('success'):
-                model_path = None
-                if result.get('model'):
-                    try:
-                        model_dir = f"models/prediction_jobs/{job_id}"
-                        os.makedirs(model_dir, exist_ok=True)
-                        model_path = os.path.join(model_dir, f"{symbol}_{model_type}.keras")
-                        result['model'].save(model_path)
-                    except Exception as e:
-                        logger.warning(f"Could not save model: {e}")
-                
-                result_data = {
-                    'success': True,
-                    'symbol': symbol,
-                    'model_type': model_type,
-                    'history': result.get('history', {}),
-                    'metrics': result.get('metrics', {}),
-                    'backend': backend
-                }
-                
-                PredictionJobRepository.complete_job(job_id, result_data, model_path)
-                logger.info(f"[PredictionJob] Completed {job_id}")
-                return True
-            else:
-                error_msg = result.get('error', 'Training failed')
-                PredictionJobRepository.fail_job(job_id, error_msg)
-                logger.error(f"[PredictionJob] Failed {job_id}: {error_msg}")
-                return False
-                
+            if not can_proceed:
+                logger.warning(f"[PredictionJob] Memory wait timeout for {job_id}, proceeding anyway")
         except Exception as e:
-            error_msg = f"{type(e).__name__}: {str(e)}"
-            PredictionJobRepository.fail_job(job_id, error_msg)
-            logger.error(f"[PredictionJob] Error in {job_id}: {error_msg}")
-            logger.error(traceback.format_exc())
-            return False
+            logger.debug(f"Memory check skipped: {e}")
+        
+        with gpu_training_semaphore:
+            logger.info(f"[PredictionJob] Starting {job_id}: {symbol} ({model_type}) on {backend}")
+            
+            if not PredictionJobRepository.start_job(job_id):
+                logger.warning(f"[PredictionJob] Could not start job {job_id}")
+                return False
+            
+            stage_timings = {}
+            job_start_time = time.time()
+            
+            try:
+                self._lazy_load_ml_components()
+                
+                fetch_start = time.time()
+                PredictionJobRepository.update_stage(job_id, 'fetching_data', 5.0)
+                df = self._fetch_stock_data(symbol, config)
+                if df is None or df.empty:
+                    raise ValueError(f"No price data found for {symbol}")
+                stage_timings['fetch_s'] = round(time.time() - fetch_start, 2)
+                
+                PredictionJobRepository.add_log(job_id, "info", f"Fetched {len(df)} data points")
+                
+                prep_start = time.time()
+                PredictionJobRepository.update_stage(job_id, 'preparing_data', 10.0)
+                
+                from utils.job_callbacks import create_job_callback
+                job_callback = create_job_callback(job_id)
+                
+                callbacks = [job_callback] if job_callback else []
+                stage_timings['prep_s'] = round(time.time() - prep_start, 2)
+                
+                train_start = time.time()
+                PredictionJobRepository.update_stage(job_id, 'training', 15.0)
+                result = self.trainer.train_model(
+                    df=df,
+                    config=config,
+                    progress_callback=None,
+                    status_callback=None,
+                    extra_callbacks=callbacks
+                )
+                stage_timings['train_s'] = round(time.time() - train_start, 2)
+                
+                flags = PredictionJobRepository.check_flags(job_id)
+                if flags.get('cancel'):
+                    PredictionJobRepository.cancel_job(job_id)
+                    logger.info(f"[PredictionJob] Job {job_id} cancelled")
+                    return False
+                
+                if result.get('success'):
+                    save_start = time.time()
+                    PredictionJobRepository.update_stage(job_id, 'saving_model', 90.0)
+                    model_path = None
+                    if result.get('model'):
+                        try:
+                            model_dir = f"models/prediction_jobs/{job_id}"
+                            os.makedirs(model_dir, exist_ok=True)
+                            model_path = os.path.join(model_dir, f"{symbol}_{model_type}.keras")
+                            result['model'].save(model_path)
+                        except Exception as e:
+                            logger.warning(f"Could not save model: {e}")
+                    stage_timings['save_s'] = round(time.time() - save_start, 2)
+                    stage_timings['total_s'] = round(time.time() - job_start_time, 2)
+                    
+                    result_data = {
+                        'success': True,
+                        'run_id': job_id,
+                        'symbol': symbol,
+                        'model_type': model_type,
+                        'history': result.get('history', {}),
+                        'metrics': result.get('metrics', {}),
+                        'backend': backend,
+                        'batch_size_used': result.get('batch_size_used'),
+                        'used_tfdata': result.get('used_tfdata'),
+                        'precision_policy': result.get('precision_policy'),
+                        'autotune': result.get('autotune'),
+                        'stage_timings': stage_timings
+                    }
+                    
+                    logger.info(f"[PredictionJob] {job_id} timings: fetch={stage_timings.get('fetch_s')}s, prep={stage_timings.get('prep_s')}s, train={stage_timings.get('train_s')}s, save={stage_timings.get('save_s')}s, total={stage_timings.get('total_s')}s")
+                    
+                    PredictionJobRepository.update_stage(job_id, 'completed', 100.0)
+                    PredictionJobRepository.complete_job(job_id, result_data, model_path)
+                    logger.info(f"[PredictionJob] Completed {job_id}")
+                    return True
+                else:
+                    error_msg = result.get('error', 'Training failed')
+                    PredictionJobRepository.update_stage(job_id, 'failed')
+                    PredictionJobRepository.fail_job(job_id, error_msg)
+                    logger.error(f"[PredictionJob] Failed {job_id}: {error_msg}")
+                    return False
+                    
+            except Exception as e:
+                error_msg = f"{type(e).__name__}: {str(e)}"
+                PredictionJobRepository.fail_job(job_id, error_msg)
+                logger.error(f"[PredictionJob] Error in {job_id}: {error_msg}")
+                logger.error(traceback.format_exc())
+                return False
     
     def _lazy_load_ml_components(self):
         if self.trainer is None:

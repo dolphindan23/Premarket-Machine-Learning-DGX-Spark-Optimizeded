@@ -1,0 +1,264 @@
+Nice — these files *do* pull it together. The good news is: **you already have the scaffolding for Phase 1** (job control callbacks + background worker + compute orchestrator). What’s missing is mostly (a) **tf.data + autotune**, (b) **resource-aware concurrency**, and (c) **consistent “job spec + logging” across both Batch Lab + Predictions**.
+
+Below is how I’d “stitch” the approach to your existing modules, file-by-file, so it’s implementation-ready.
+
+---
+
+## What you already have (and should reuse)
+
+### ✅ Pause/Cancel + Progress is already basically done
+
+* `prediction_worker.py` creates a job callback and passes it into training via `extra_callbacks` 
+* `job_callbacks.py` implements a Keras callback that:
+
+  * updates progress each epoch
+  * checks cancel/pause flags
+  * stops training cleanly 
+
+**So your “Check job progress and cancel” task is not a new feature** — it’s an expansion:
+
+* add “stage heartbeat” (data load / preprocess / training / save / report)
+* add “percent progress” beyond epochs (e.g., overall pipeline progress)
+* show it in Streamlit consistently.
+
+---
+
+## Where each task should land (and what to implement)
+
+### 1) Use datasets instead of arrays
+
+Right now `ModelTrainer.prepare_data()` builds `X/y` in Python loops and returns NumPy arrays. 
+This is the biggest bottleneck on DGX Spark.
+
+**Implementation target:** `ml_trainer.py`
+
+* Add `prepare_dataset()` that returns `(train_ds, val_ds)` using `tf.data`
+* Update `_train_model_local()` to use `model.fit(train_ds, validation_data=val_ds, ...)`
+
+**Minimal-risk approach (good first pass):**
+
+* keep your current scaling logic, but move batching/prefetch to `tf.data`
+* later, move windowing into `tf.data` for the “full win”
+
+---
+
+### 2) Find best batch size for speed (autotune)
+
+You have `get_optimal_batch_size()` but it caps at 256 for DGX Spark. 
+
+**Implementation target:** `ml_trainer.py`
+
+* Add `BATCH_AUTOTUNE=1`
+* Probe `[256, 512, 1024, 2048]` on the *actual* dataset/model
+* Pick max throughput (samples/sec), save into job metadata + config used for the run
+
+**Where to store it:**
+
+* In Predictions DB result JSON (PredictionJobRepository.complete_job already stores a result dict) 
+* Also in your report bundle metadata if this is Batch Lab mode.
+
+---
+
+### 3) Separate work for better running (resource-aware concurrency)
+
+This is less about `prediction_worker.py` (which runs one job at a time in a loop) and more about your main batch worker system — but you *can* still prevent conflicts by adding a GPU “token” concept.
+
+**Implementation targets:**
+
+* `compute_orchestrator.py` (policy + backend selection)
+* your batch worker (pool separation)
+
+**What’s already strong:**
+
+* Your `ComputeOrchestrator` already understands multiple backends and task types. 
+* It also supports “DGX-only mode” which is perfect for reproducibility on Spark. 
+
+**What to add:**
+
+* A simple scheduler constraint:
+
+  * TRAINING: max 1 concurrent GPU job on DGX_LOCAL
+  * PREDICTION: allow N concurrent *only if no training is running*, or cap to 1–2
+* If you don’t want heavy refactors: implement this as a **process-level lock file** or **DB semaphore**.
+
+---
+
+### 4) Toggle number precision for speed (fp16/bf16/off)
+
+You currently always enable FP16 mixed precision when TF sees a GPU. 
+
+**Implementation target:** `ml_trainer.py` in `_configure_dgx_spark_optimizations()`
+
+* Add env: `MIXED_PRECISION=auto|fp16|bf16|off`
+* `auto`: prefer bf16 (if supported) else fp16 else off
+* Record chosen policy into job logs/metadata.
+
+---
+
+### 5) Check job progress + cancel (expand from epoch-only to pipeline stages)
+
+You already have epoch progress and pause/cancel in `job_callbacks.py`. 
+
+**Implementation targets:**
+
+* `prediction_worker.py` — update stage heartbeats
+* `job_callbacks.py` — keep as-is, but also allow “stage updates” from non-Keras phases
+
+**Add stage updates like:**
+
+* “Fetching data”
+* “Preparing dataset”
+* “Training”
+* “Saving model”
+* “Finalizing metrics”
+
+In `prediction_worker.process_job()` you already log key steps. 
+Upgrade that to persist `stage` + `percent` fields as well, not just logs.
+
+---
+
+### 6) Log job details and timings (structured)
+
+You’re logging text lines now.
+
+**Implementation targets:**
+
+* `prediction_worker.py` (per-stage timers)
+* the Batch Lab worker similarly
+
+**Add:**
+
+* `run_id` (job_id works)
+* `backend` chosen by orchestrator
+* `precision_policy`
+* `batch_size_selected` (especially if autotuned)
+* stage timings: `fetch_s`, `prep_s`, `train_s`, `save_s`
+
+This makes profiling and “why did this run take 10x longer?” trivial.
+
+---
+
+### 7) Organize job details and rules (unified Job Spec)
+
+Right now the prediction job has `model_type` + `config_json` and then you reconstruct `training_config` ad-hoc. 
+
+**Implementation target:** a shared `job_spec.py` (or `utils/job_spec.py`)
+
+* A single canonical schema:
+
+  * `job_id/run_id`
+  * `task_type`
+  * `backend_preference`
+  * `dataset_id/source`
+  * `config_hash`
+  * `output_paths`
+
+Then both:
+
+* `prediction_worker.py`
+* Batch Lab worker
+
+…can use the same “job spec”, same metadata recording, same logging.
+
+---
+
+### 8) Speed up calculations with vectors (technical indicators)
+
+You have an `advanced_analysis.py` module that computes tons of indicators using pandas rolling ops. 
+That’s already vectorized *enough* for most workloads, but it will get slow when you run it across hundreds of tickers.
+
+**Implementation targets:**
+
+* `advanced_analysis.py`
+* wherever you call it in batch runs
+
+**Add:**
+
+* caching per ticker/run for indicators (don’t recompute if already present)
+* optional Numba only for the few hotspots that are loop-heavy (if any)
+
+---
+
+### 9) Use graphics card for data (hybrid cuDF)
+
+Don’t replace pandas everywhere; use a flag.
+
+**Implementation targets:**
+
+* the preprocessing path in `ml_trainer.py` (or a new `feature_engineering.py`)
+
+**Add:**
+
+* `USE_CUDF=1`:
+
+  * use cuDF for big loads / joins / feature generation
+  * convert to numpy/tf tensors at the boundary into training
+
+---
+
+### 10) Profile performance and speed
+
+Once you implement tf.data + structured timings, profiling becomes straightforward.
+
+**Implementation targets:**
+
+* `prediction_worker.py` add `PROFILE_MODE=1`:
+
+  * run `tf.profiler` around `model.fit`
+  * save trace files per job
+
+---
+
+### 11) Fix device errors automatically (fallback)
+
+You already have a multi-backend orchestrator and strong fallback concepts. 
+You also have DGX-only enforcement when needed. 
+
+**Implementation target:** `prediction_worker.py` + `ml_trainer.py`
+
+* classify errors:
+
+  * OOM → reduce batch size and retry once
+  * numeric instability → disable mixed precision and retry once
+  * remote failure → fallback to local training (you already do this inside trainer) 
+
+---
+
+### 12) Check memory before starting jobs (UMA guard)
+
+This matters specifically for Spark: UMA means “GPU memory” isn’t the only limiting factor.
+
+**Implementation target:** `prediction_worker.py` (preflight before training)
+
+* read `/proc/meminfo`
+* if `MemAvailable` below threshold:
+
+  * delay job (keep it queued)
+  * set job stage: “waiting_for_memory”
+
+---
+
+## How to “connect the dots” cleanly (recommended mini-roadmap)
+
+### Step A (1–2 days): unify job control + stage heartbeat
+
+* Extend PredictionJobRepository to store `stage`, `heartbeat_at`, maybe `progress_pct`
+* Update `prediction_worker.py` to write stage updates around each phase
+* Keep using `job_callbacks.py` for epoch-level updates 
+
+### Step B (2–4 days): tf.data (minimal risk version)
+
+* Keep your scaling
+* Convert arrays → tf.data → prefetch
+* Switch model.fit to dataset mode
+
+### Step C (1–2 days): batch autotune + persist selected batch size
+
+* Add tuner + timings
+* Save to result JSON
+
+### Step D (later): full tf.data windowing + hybrid cuDF + profiling
+
+---
+
+If you want, paste (or upload) `utils/prediction_jobs_db.py` next — that’s the one piece I need to give you **exact DB field additions + exact update methods** for heartbeat/stage/progress so the UI can render it perfectly.
