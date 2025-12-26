@@ -1,0 +1,114 @@
+Yep — with **Ollama** + models like **qwen3:8b** and **phi4-mini-reasoning:3.8b**, you can absolutely optimize the debate path, and in many cases you *can* get real speedup from running Bull + Bear concurrently. The trick is to tune **Ollama’s parallel request handling** and **your debate structure/token budgets**.
+
+Here’s the practical playbook.
+
+---
+
+## 1) Can Ollama run Bull + Bear in parallel?
+
+Yes. Ollama has explicit knobs for concurrency:
+
+* `OLLAMA_NUM_PARALLEL`: max parallel requests **per loaded model** ([Ollama Documentation][1])
+* `OLLAMA_MAX_LOADED_MODELS`: max number of models Ollama keeps loaded concurrently ([Ollama Documentation][1])
+
+### What to set (starting point)
+
+If you usually run one model at a time for debates:
+
+* `OLLAMA_MAX_LOADED_MODELS=1` (concentrates resources on the active model) ([Ollama Documentation][1])
+* `OLLAMA_NUM_PARALLEL=2` (Bull + Bear concurrent)
+
+Then test `OLLAMA_NUM_PARALLEL=4` if memory allows and you want multiple debates at once. (Ollama will auto-pick 4 or 1 depending on memory by default.) ([Ollama Documentation][1])
+
+**Reality check:** parallel requests can increase throughput, but if you’re already near compute saturation, latency per request might go up slightly. Net wall-clock for “two agents” usually still improves.
+
+---
+
+## 2) Your biggest win: parallelize the debate *phases*, not just “rounds”
+
+Even with parallel request handling, your debate will be slow if it’s strict turn-taking.
+
+Best structure for speed + quality:
+
+1. **Parallel thesis:** Bull and Bear independently write their best case.
+2. **Parallel critique:** each critiques the other’s thesis.
+3. **Serial judge:** short synthesis/decision.
+
+This keeps the “debate” but removes most serial waiting.
+
+---
+
+## 3) Control token output (often a bigger speedup than concurrency)
+
+Ollama supports request `options` like `num_predict` (max tokens) and `num_ctx` (context window). ([Ollama Documentation][2])
+
+### Suggested per-phase budgets
+
+* Thesis: `num_predict: 350–500`
+* Critique: `num_predict: 250–400`
+* Judge: `num_predict: 200–300`
+
+If you don’t cap tokens, the debate expands and becomes your #1 time sink.
+
+---
+
+## 4) Keep models warm (avoid reload latency)
+
+Ollama supports keeping models loaded (“keep alive”). ([Cuterwrite's Blog][3])
+This matters when batch analysis runs many tickers.
+
+Do this:
+
+* Use a long keep-alive for debate models so they don’t unload between symbols.
+* Avoid swapping models mid-run (e.g., don’t alternate between qwen3 and phi4 every ticker unless you must).
+
+---
+
+## 5) Evidence pack (reduce context = faster)
+
+Instead of feeding the agents full report text, pass a compact JSON “evidence pack”:
+
+* headline metrics
+* indicator highlights
+* risk flags
+* 8–12 bullet facts
+
+This reduces prompt tokens → faster inference → more stable output.
+
+---
+
+## 6) When to consider a faster serving backend
+
+Ollama is convenient, but at higher concurrency, **vLLM tends to outperform Ollama on throughput/latency**. ([Red Hat Developer][4])
+You don’t have to switch right now — but if you end up wanting “many debates concurrently,” that’s the natural next step.
+
+---
+
+# Concrete recommended settings for your use (start here)
+
+For “two agents per ticker” on DGX Spark:
+
+* `OLLAMA_MAX_LOADED_MODELS=1` ([Ollama Documentation][1])
+* `OLLAMA_NUM_PARALLEL=2` ([Ollama Documentation][1])
+* In each Ollama request:
+
+  * set `options.num_predict` based on phase ([Ollama Documentation][2])
+  * keep `num_ctx` reasonable (don’t max it unless needed) ([Ollama Documentation][2])
+
+Then implement the parallel thesis/critique/judge structure.
+
+---
+
+## If you want, I can make this “drop-in”
+
+If you tell me how you’re calling Ollama (direct HTTP `/api/chat` or a wrapper), I’ll provide a ready-to-paste function that:
+
+* runs Bull + Bear with `asyncio.gather()` (or a thread pool)
+* applies per-phase `num_predict`
+* emits heartbeats so your batch dashboard shows debate progress
+* returns a compact debate JSON you can render into HTML/PDF later
+
+[1]: https://docs.ollama.com/faq?utm_source=chatgpt.com "FAQ"
+[2]: https://ollama.readthedocs.io/en/api/?utm_source=chatgpt.com "API Reference - Ollama English Documentation"
+[3]: https://cuterwrite.top/en/p/ollama/?utm_source=chatgpt.com "Ollama: From Beginner to Advanced - Cuterwrite's Blog"
+[4]: https://developers.redhat.com/articles/2025/08/08/ollama-vs-vllm-deep-dive-performance-benchmarking?utm_source=chatgpt.com "Ollama vs. vLLM: A deep dive into performance ..."
