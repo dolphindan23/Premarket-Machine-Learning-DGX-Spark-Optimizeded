@@ -1,15 +1,20 @@
 """
 Indicator Caching Module
 Per-ticker/run caching for technical indicators to avoid recomputation across batch runs.
+Includes version-based cache invalidation and Parquet storage for computed indicators.
 """
 
 import hashlib
 import json
 import os
 import time
-from typing import Optional, Dict, Any, Tuple
+from typing import Optional, Dict, Any, Tuple, List
 from functools import lru_cache
 import logging
+
+import pandas as pd
+
+from utils.pipeline_versions import INDICATOR_VERSION, get_cache_version_key
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +25,8 @@ _memory_cache: Dict[str, Tuple[float, Any]] = {}
 
 
 def _cache_key(ticker: str, data_hash: str, indicator_name: str) -> str:
-    return f"{ticker.upper()}_{indicator_name}_{data_hash}"
+    version_key = get_cache_version_key()
+    return f"{ticker.upper()}_{indicator_name}_{data_hash}_{version_key}"
 
 
 def _compute_data_hash(df_shape: Tuple[int, int], date_range: Tuple[str, str]) -> str:
@@ -133,3 +139,104 @@ def cached_indicator(indicator_name: str):
             return result
         return wrapper
     return decorator
+
+
+class IndicatorParquetCache:
+    def __init__(self, ticker: str, base_dir: Optional[str] = None):
+        from utils.artifact_layout import TICKERS_CACHE_DIR
+        self.ticker = ticker.upper()
+        self.base_dir = base_dir or TICKERS_CACHE_DIR
+        self.ticker_dir = os.path.join(self.base_dir, self.ticker)
+    
+    def _manifest_path(self) -> str:
+        return os.path.join(self.ticker_dir, 'indicators_manifest.json')
+    
+    def _parquet_path(self) -> str:
+        return os.path.join(self.ticker_dir, 'indicators.parquet')
+    
+    def get_manifest(self) -> Optional[Dict[str, Any]]:
+        path = self._manifest_path()
+        if not os.path.exists(path):
+            return None
+        try:
+            with open(path, 'r') as f:
+                return json.load(f)
+        except Exception:
+            return None
+    
+    def is_valid(self, data_hash: str) -> bool:
+        manifest = self.get_manifest()
+        if manifest is None:
+            return False
+        if manifest.get('indicator_version') != INDICATOR_VERSION:
+            logger.debug(f"Indicator cache invalid: version mismatch")
+            return False
+        if manifest.get('data_hash') != data_hash:
+            logger.debug(f"Indicator cache invalid: data hash mismatch")
+            return False
+        if not os.path.exists(self._parquet_path()):
+            return False
+        return True
+    
+    def load(self) -> Optional[pd.DataFrame]:
+        path = self._parquet_path()
+        if not os.path.exists(path):
+            return None
+        try:
+            df = pd.read_parquet(path)
+            logger.info(f"Loaded cached indicators for {self.ticker}")
+            return df
+        except Exception as e:
+            logger.warning(f"Failed to load indicator cache: {e}")
+            return None
+    
+    def save(self, df: pd.DataFrame, data_hash: str, columns: List[str]) -> None:
+        os.makedirs(self.ticker_dir, exist_ok=True)
+        
+        df.to_parquet(self._parquet_path(), engine='pyarrow', compression='snappy')
+        
+        manifest = {
+            'ticker': self.ticker,
+            'indicator_version': INDICATOR_VERSION,
+            'data_hash': data_hash,
+            'columns': columns,
+            'row_count': len(df),
+            'created_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+        }
+        with open(self._manifest_path(), 'w') as f:
+            json.dump(manifest, f, indent=2)
+        
+        logger.info(f"Saved indicator cache for {self.ticker}: {len(columns)} indicators")
+    
+    def invalidate(self) -> None:
+        for path in [self._manifest_path(), self._parquet_path()]:
+            if os.path.exists(path):
+                os.remove(path)
+        logger.info(f"Invalidated indicator cache for {self.ticker}")
+
+
+def get_or_compute_indicators(
+    ticker: str,
+    df: pd.DataFrame,
+    compute_fn,
+    force_recompute: bool = False
+) -> pd.DataFrame:
+    if len(df) == 0:
+        return df
+    
+    data_hash = hashlib.md5(
+        f"{len(df)}_{df.index[0]}_{df.index[-1]}_{df['close'].iloc[-1]}".encode()
+    ).hexdigest()[:12]
+    
+    cache = IndicatorParquetCache(ticker)
+    
+    if not force_recompute and cache.is_valid(data_hash):
+        cached_df = cache.load()
+        if cached_df is not None:
+            return cached_df
+    
+    result_df = compute_fn(df)
+    
+    cache.save(result_df, data_hash, list(result_df.columns))
+    
+    return result_df

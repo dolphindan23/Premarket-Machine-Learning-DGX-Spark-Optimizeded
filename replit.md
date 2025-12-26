@@ -136,8 +136,73 @@ The application is 100% local-only, prioritizing data privacy and performance. N
 | `USE_CUDF` | 0 | Enable cuDF for GPU-accelerated preprocessing |
 | `MEMORY_THRESHOLD_GB` | 8.0 | Minimum available memory to start training |
 
-### New Utility Modules
+### New Utility Modules (Phase 1)
 - `utils/job_spec.py`: JobSpec dataclass with TaskType, BackendPreference, OutputPaths
 - `utils/indicator_cache.py`: Memory+disk caching with TTL for technical indicators
 - `utils/spark_memory_budget.py`: UMA memory monitoring and wait_for_memory()
 - `utils/error_classifier.py`: ErrorType classification and recovery strategies
+
+### Phase 2 DGX Spark Advanced Optimizations (December 2025)
+
+#### Phase 2A - Data Pipeline (UMA + cuDF + Parquet)
+- **Canonical Artifact Layout** (`utils/artifact_layout.py`): Unified runs/{run_id}/ structure with raw/, features/, datasets/, models/, metrics/ directories and manifest.json
+- **Pipeline Versioning** (`utils/pipeline_versions.py`): FEATURE_PIPELINE_VERSION, INDICATOR_VERSION, SCALER_VERSION, MODEL_SCHEMA_VERSION for cache invalidation
+- **Parquet-First Data Format** (`utils/data_format.py`): DATA_FORMAT=csv|parquet (default parquet on DGX), automatic CSV to Parquet conversion
+- **Hybrid cuDF Preprocessing** (`utils/cudf_handler.py`): USE_CUDF=0|1 for GPU-accelerated DataFrame operations, falls back to pandas gracefully
+- **Zero-Copy Device Handoff** (`to_device_array()`): Direct cuDF→CuPy transfer avoiding .to_pandas(), COPY_DETECT=1 for debugging
+- **Indicator Parquet Cache** (`IndicatorParquetCache`): Precomputed indicators stored as tickers/{TICKER}/indicators.parquet with version-aware manifests
+- **tf.data Disk Caching** (`utils/dataset_cache.py`): DATASET_CACHE=none|disk|ram, caches pre-windowed sequences by ticker+lookback+feature_set_hash
+
+#### Phase 2B - Training Stability + Resume
+- **XLA Toggle** (`utils/training_config.py`): ENABLE_XLA=0|1 (default 0), sets TF XLA flags before model build
+- **Gradient Accumulation**: GRAD_ACCUM_STEPS=N (default 1), custom optimizer wrapper for large effective batch sizes
+- **Learning Rate Scheduling**: LR_SCHEDULE=none|cosine|warmup_decay with model-specific defaults
+- **Checkpointing + Resume**: ENABLE_CHECKPOINTING=1, RESUME=1 for training continuation from last checkpoint
+
+#### Phase 2C - Monitoring & Observability
+- **GPU Metrics Sampler** (`utils/gpu_metrics.py`): Real-time GPU utilization, memory, temperature, power via nvidia-smi
+- **Thermal Throttle Detection**: Automatic detection of GPU clock drops and temperature spikes
+- **System Metrics Integration**: Combined GPU + UMA memory monitoring with MetricsSampler class
+
+#### Phase 2D - Reliability & Recovery
+- **Job State Machine** (`utils/job_state_machine.py`): Standardized states (queued, admitted, running, retrying, paused, canceled, failed, succeeded, stalled)
+- **Admission Control** (`utils/admission_control.py`): Pre-flight checks (UMA memory → GPU token → disk space) before job launch
+- **Retry Executor** (`RetryExecutor`): Automatic retry with config fallback (OOM→reduce batch, numeric→disable mixed precision, remote→use local)
+- **Stalled Job Detection**: Heartbeat-based detection with configurable STALL_TIMEOUT
+
+#### Phase 2 Environment Variables
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `DATA_FORMAT` | parquet | Data storage format: csv or parquet |
+| `USE_CUDF` | 0 | Enable cuDF GPU preprocessing |
+| `COPY_DETECT` | 0 | Debug mode: log CPU materializations |
+| `CUDF_MIN_ROWS` | 10000 | Minimum rows to use cuDF |
+| `DATASET_CACHE` | none | Dataset caching: none, disk, or ram |
+| `DATASET_CACHE_TTL` | 86400 | Dataset cache TTL in seconds |
+| `ENABLE_XLA` | 0 | Enable TensorFlow XLA JIT |
+| `GRAD_ACCUM_STEPS` | 1 | Gradient accumulation steps |
+| `LR_SCHEDULE` | none | LR schedule: none, cosine, warmup_decay |
+| `ENABLE_CHECKPOINTING` | 1 | Enable model checkpointing |
+| `RESUME` | 0 | Resume training from checkpoint |
+| `GPU_SAMPLE_INTERVAL` | 2.0 | GPU metrics sampling interval |
+| `ENABLE_GPU_METRICS` | 1 | Enable GPU metrics collection |
+| `STALL_TIMEOUT` | 300 | Seconds before job marked stalled |
+| `MIN_DISK_SPACE_GB` | 5.0 | Minimum disk space for admission |
+
+#### Phase 2 Utility Modules
+- `utils/pipeline_versions.py`: Version constants for cache invalidation
+- `utils/artifact_layout.py`: RunArtifacts, TickerCache, manifest management
+- `utils/data_format.py`: Parquet-first data handling
+- `utils/cudf_handler.py`: Hybrid cuDF/pandas preprocessing
+- `utils/dataset_cache.py`: tf.data disk/RAM caching
+- `utils/training_config.py`: XLA, LR schedules, gradient accumulation, checkpointing
+- `utils/job_state_machine.py`: Job lifecycle state machine
+- `utils/admission_control.py`: Pre-flight resource checks
+- `utils/gpu_metrics.py`: Real-time GPU/UMA metrics sampler
+
+#### Golden Test Harness
+- `tests/test_golden_data.py`: Verification of data pipeline correctness
+  - CSV/Parquet parity testing
+  - Indicator computation reproducibility
+  - Preprocessing shape validation
+  - cuDF/pandas roundtrip verification
