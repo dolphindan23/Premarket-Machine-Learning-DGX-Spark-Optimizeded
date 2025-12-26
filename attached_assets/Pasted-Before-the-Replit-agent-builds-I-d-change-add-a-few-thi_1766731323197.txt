@@ -1,0 +1,146 @@
+Before the Replit agent builds, I’d change/add a few things so this doesn’t turn into a half-working UI patch or a “settings explosion” that breaks batch runs.
+
+Here are the **best last-minute adjustments** (very practical, low-risk) based on what you asked:
+
+---
+
+## 1) Don’t “match Predictions tab” by copying everything — align via a shared schema
+
+If you just manually add more sliders to BatchLab, you’ll drift again in a week.
+
+**Change to request:**
+✅ “Create a shared `TrainingConfigSchema` used by both Predictions and BatchLab, and generate UI controls from it.”
+
+**Why:** one source of truth = consistent ranges/options everywhere.
+
+**Acceptance criteria**
+
+* Same hyperparameter ranges appear in both places
+* Both tabs validate config the same way
+* Both tabs save configs the same way (job spec)
+
+---
+
+## 2) Lookback days: add more options, but enforce safety limits
+
+Adding “more lookback days” can silently explode memory/runtime.
+
+**Change to request:**
+✅ Expand lookback options, but add:
+
+* max lookback cap per model type (LSTM vs ensemble)
+* warning when lookback > X (e.g., 365)
+* auto-reduce batch size when lookback grows
+
+**Suggested ranges**
+
+* LSTM: 30 → 720 (with warnings at 365+)
+* Ensemble (tree/linear): 30 → 2520 is ok if features are compact, but still warn at 720+
+
+---
+
+## 3) Ensemble hyperparams: decide what “ensemble” means (so UI matches correctly)
+
+Right now “ensemble” could mean:
+
+* stacking
+* voting
+* bagging
+* blending
+* “LSTM + classical” hybrid
+
+**Change to request:**
+✅ “Define ensemble types explicitly in config and expose only relevant hyperparams per type.”
+
+Example:
+
+* Voting: `n_estimators`, `weights`, `vote=hard/soft`
+* Bagging: `n_estimators`, `max_samples`, `bootstrap`
+* Stacking: `base_models[]`, `meta_model`, `cv_folds`
+* Blend: `blend_weights`
+
+**Why:** prevents useless knobs and broken jobs.
+
+---
+
+## 4) Add batch size (as you noted), but also add **autotune** toggle
+
+BatchLab missing batch size is a real gap. But on DGX Spark you’ll want a fast default.
+
+**Change to request:**
+✅ Add:
+
+* `batch_size` selector
+* `BATCH_AUTOTUNE` toggle (256→512→1024→2048)
+* show “Selected batch size” after autotune in job metadata
+
+---
+
+## 5) Trading agents: make it a “DebateConfig” section, not random flags
+
+You listed debate improvements (model choice, threads, token limits, keep warm, evidence packs, fast mode, caching). This will get messy unless it’s grouped.
+
+**Change to request:**
+✅ Add `DebateConfig` with:
+
+* `enabled`
+* `model_primary` (qwen3:8b / phi4-mini-reasoning:3.8b)
+* `fast_mode` (skip critique + judge only)
+* `rounds` (1–2)
+* `num_predict_thesis`, `num_predict_critique`, `num_predict_judge`
+* `num_ctx`
+* `keep_alive`
+* `parallel_agents` (true/false; default true)
+* `cache_results` (true/false)
+
+**Why:** clean UI + clean job spec + reproducible runs.
+
+---
+
+## 6) Make debate parallelism safe with scheduling rules
+
+If BatchLab can run training + debate + report rendering, you need a rule:
+
+**Change to request:**
+✅ “When training is active on DGX Spark, limit debates to 1 concurrent job (or route to the smaller model).”
+
+Otherwise you’ll create GPU contention and everything slows down.
+
+---
+
+## 7) Don’t let users select debate model per-ticker unless you really want that
+
+Per-ticker model selection sounds cool but bloats complexity.
+
+**Change to request:**
+✅ Set debate model at the run level, not per ticker.
+
+---
+
+## 8) Add caching keys now (or don’t ship caching yet)
+
+Caching debate output is great, but only if keyed correctly:
+
+**Change to request:**
+✅ Cache key = `symbol + debate_model + evidence_pack_hash + prompt_version + config_hash`
+
+If they can’t implement that cleanly, tell them to **skip caching for this build** and add it next.
+
+---
+
+# The “best final wording” to give Replit Agent (copy/paste)
+
+Here’s a clean build instruction:
+
+1. Create a shared `TrainingConfigSchema` used by BOTH Predictions tab and BatchLab UI + validation. Use it to align hyperparameter ranges (epochs up to 200, add batch_size, etc.).
+2. Expand lookback range (LSTM up to 720) with warnings and automatic batch-size safety adjustments.
+3. For Ensemble, define explicit ensemble types (voting/bagging/stacking/blend) and expose relevant hyperparameters per type.
+4. Add `BATCH_AUTOTUNE` toggle and persist selected batch size into job metadata.
+5. Add a `DebateConfig` section in BatchLab (model choice, fast mode, num_predict caps, num_ctx, keep_alive, parallel_agents).
+6. Implement parallel debate phases (Bull + Bear in parallel) using threads, with Ollama options (`num_predict`, `num_ctx`, `keep_alive`) and set Ollama service env vars for parallelism on DGX (`OLLAMA_NUM_PARALLEL=2`, `OLLAMA_MAX_LOADED_MODELS=1`).
+7. Add scheduling guardrail: when training jobs are running on DGX, cap debates to 1 concurrent job or force phi4-mini fast mode.
+8. If implementing debate caching, use cache keys with evidence_pack_hash + prompt_version + config_hash.
+
+---
+
+If you only change ONE thing before they build: **the shared schema**. That prevents 80% of future rework.

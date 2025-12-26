@@ -3009,18 +3009,34 @@ elif st.session_state.active_tab == "🎯 Predictions":
                 
             with col2:
                 st.subheader("Training Parameters")
+                
+                try:
+                    from utils.training_config_schema import HYPERPARAMETER_HELP, get_lookback_limit
+                    hp_help = HYPERPARAMETER_HELP
+                    max_lookback = get_lookback_limit(selected_model_type)
+                except ImportError:
+                    hp_help = {}
+                    max_lookback = 365
+                
+                epochs_help = hp_help.get('epochs', {}).get('help', "Number of times the model sees the entire dataset. More epochs = better learning, but too many can cause overfitting.")
                 epochs = st.slider(
                     "Epochs", 10, 200, 50, 10, key='epochs_slider',
-                    help="Number of times the model sees the entire dataset. More epochs = better learning, but too many can cause overfitting."
+                    help=epochs_help
                 )
+                
+                batch_size_help = hp_help.get('batch_size', {}).get('help', "Number of samples per batch. Smaller = more updates, larger = faster.")
                 batch_size = st.selectbox(
-                    "Batch Size", [16, 32, 64, 128], index=1, key='batch_size_selector',
-                    help="Number of samples processed before updating the model. Smaller batches (16-32) = more updates, noisier training. Larger batches (64-128) = smoother, faster training but uses more memory."
+                    "Batch Size", [16, 32, 64, 128, 256], index=2, key='batch_size_selector',
+                    help=batch_size_help
                 )
+                
+                lookback_help = hp_help.get('lookback', {}).get('help', "How many past days the model uses to predict.")
                 lookback = st.slider(
-                    "Lookback Period (days)", 10, 90, 60, 5, key='lookback_slider',
-                    help="How many past days the model uses to predict the next day. Longer = captures more history but needs more data."
+                    "Lookback Period (days)", 10, max_lookback, 60, 10, key='lookback_slider',
+                    help=lookback_help
                 )
+                if lookback > 180:
+                    st.caption("⚠️ Long lookback may dilute recent signals")
             
             st.markdown("---")
             
@@ -7124,28 +7140,91 @@ elif st.session_state.active_tab == "📦 Batch Lab":
             key="batch_allow_fallback"
         )
         
+        try:
+            from utils.training_config_schema import HYPERPARAMETER_HELP, get_lookback_limit
+            hp_help = HYPERPARAMETER_HELP
+        except ImportError:
+            hp_help = {}
+            def get_lookback_limit(m): return 365
+        
+        is_lstm_type = ml_model_type[0] in ['lstm', 'gru', 'bidirectional_lstm']
+        max_lookback = get_lookback_limit(ml_model_type[0])
+        
+        st.markdown("**Training Hyperparameters**")
+        
         step4_row2_col1, step4_row2_col2, step4_row2_col3, step4_row2_col4 = st.columns(4)
         
         with step4_row2_col1:
-            lookback_days = st.slider("Lookback Days", 30, 120, preset_lookback, help="Historical days for training", key="lookback_slider")
-        with step4_row2_col2:
-            forecast_days = st.slider("Forecast Days", 1, 30, preset_forecast, help="Days ahead to predict", key="forecast_slider")
-        with step4_row2_col3:
-            epochs = st.slider("Training Epochs", 10, 100, preset_epochs, help="Training iterations", key="epochs_slider")
-        with step4_row2_col4:
-            retention_days = st.slider("Retention Days", 7, 365, preset_retention, help="How long to keep reports", key="retention_slider")
+            lookback_help = hp_help.get('lookback', {}).get('help', 'Historical days for training')
+            lookback_days = st.slider(
+                "Lookback Days", 
+                10, max_lookback, 
+                min(preset_lookback, max_lookback), 
+                10,
+                help=lookback_help, 
+                key="lookback_slider"
+            )
+            if lookback_days > 365:
+                st.warning("⚠️ Lookback >365 days may include outdated market regimes. Old data could hurt predictions.")
+            elif lookback_days > 180:
+                st.caption("⚠️ Long lookback - monitor for signal dilution")
         
-        step4_row3_col1, step4_row3_col2, step4_row3_col3 = st.columns(3)
+        with step4_row2_col2:
+            forecast_help = hp_help.get('forecast_days', {}).get('help', 'Days ahead to predict')
+            forecast_days = st.slider(
+                "Forecast Days", 
+                1, 30, 
+                preset_forecast, 
+                help=forecast_help, 
+                key="forecast_slider"
+            )
+        
+        with step4_row2_col3:
+            epochs_help = hp_help.get('epochs', {}).get('help', 'Training iterations')
+            epochs = st.slider(
+                "Training Epochs", 
+                10, 200, 
+                preset_epochs, 
+                10,
+                help=epochs_help, 
+                key="epochs_slider"
+            )
+        
+        with step4_row2_col4:
+            retention_days = st.slider(
+                "Retention Days", 
+                7, 365, 
+                preset_retention, 
+                help="How long to keep reports before cleanup", 
+                key="retention_slider"
+            )
+        
+        step4_row3_col1, step4_row3_col2, step4_row3_col3, step4_row3_col4 = st.columns(4)
         
         with step4_row3_col1:
+            batch_size_help = hp_help.get('batch_size', {}).get('help', 'Samples per batch')
+            batch_size_options = [16, 32, 64, 128, 256]
+            default_batch_idx = 2
+            if lookback_days > 240:
+                default_batch_idx = 1
+                st.caption("📉 Auto-reduced batch for long lookback")
             batch_size = st.selectbox(
                 "Batch Size",
-                options=[16, 32, 64, 128],
-                index=1,
-                help="Number of samples per training batch. Larger = faster but more memory",
+                options=batch_size_options,
+                index=default_batch_idx,
+                help=batch_size_help,
                 key="batch_size_select"
             )
+        
         with step4_row3_col2:
+            batch_autotune = st.checkbox(
+                "🔄 Batch Autotune",
+                value=False,
+                help="Automatically find optimal batch size (probes 256→512→1024→2048). Best for DGX Spark.",
+                key="batch_autotune_check"
+            )
+        
+        with step4_row3_col3:
             data_days_options = [30, 60, 90, 180, 365, 730, 1000]
             data_days = st.selectbox(
                 "Days of Data",
@@ -7154,13 +7233,113 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                 help="How many days of historical data to include in analysis",
                 key="data_days_select"
             )
-        with step4_row3_col3:
-            st.caption(f"📊 Config: Batch {batch_size} | {data_days} days data")
         
-        # Tree model settings
+        with step4_row3_col4:
+            st.caption(f"📊 Batch: {batch_size} | Data: {data_days}d")
+            if batch_autotune:
+                st.caption("🔄 Autotune enabled")
+        
         n_estimators = 100
+        xgb_max_depth = 6
+        rf_max_depth = 15
+        
         if ml_model_type[0] in ['xgboost', 'random_forest', 'ensemble']:
-            n_estimators = st.slider("Number of Trees", 50, 500, 100, help="More trees = better accuracy but slower", key="n_estimators_slider")
+            with st.expander("🌲 Tree Model Settings", expanded=False):
+                tree_col1, tree_col2 = st.columns(2)
+                with tree_col1:
+                    n_est_help = hp_help.get('xgboost_n_estimators', {}).get('help', 'Number of trees')
+                    n_estimators = st.slider(
+                        "Number of Trees", 
+                        50, 500, 100, 50,
+                        help=n_est_help, 
+                        key="n_estimators_slider"
+                    )
+                with tree_col2:
+                    depth_help = hp_help.get('xgboost_max_depth', {}).get('help', 'Tree depth')
+                    if ml_model_type[0] == 'xgboost':
+                        xgb_max_depth = st.slider("Max Depth", 2, 15, 6, help=depth_help, key="xgb_depth_slider")
+                    else:
+                        rf_max_depth = st.slider("Max Depth", 5, 50, 15, 5, help=depth_help, key="rf_depth_slider")
+        
+        ensemble_type = 'voting'
+        ensemble_voting_weights = 'lstm:0.4,xgboost:0.35,rf:0.25'
+        ensemble_vote_type = 'soft'
+        
+        if ml_model_type[0] == 'ensemble':
+            with st.expander("🎯 Ensemble Configuration", expanded=True):
+                ens_help = hp_help.get('ensemble_type', {}).get('help', 'How to combine models')
+                ensemble_type = st.selectbox(
+                    "Ensemble Method",
+                    options=['voting', 'bagging', 'stacking', 'blend'],
+                    format_func=lambda x: {'voting': '🗳️ Voting', 'bagging': '🎒 Bagging', 'stacking': '📚 Stacking', 'blend': '🎨 Blend'}.get(x, x),
+                    help=ens_help,
+                    key="ensemble_type_select"
+                )
+                
+                if ensemble_type == 'voting':
+                    vote_col1, vote_col2 = st.columns(2)
+                    with vote_col1:
+                        ensemble_vote_type = st.radio(
+                            "Vote Type",
+                            options=['soft', 'hard'],
+                            horizontal=True,
+                            help="Soft: average probabilities. Hard: majority vote.",
+                            key="vote_type_radio"
+                        )
+                    with vote_col2:
+                        ensemble_voting_weights = st.text_input(
+                            "Model Weights",
+                            value='lstm:0.4,xgboost:0.35,rf:0.25',
+                            help="Relative importance of each model",
+                            key="voting_weights_input"
+                        )
+                elif ensemble_type == 'stacking':
+                    stack_col1, stack_col2 = st.columns(2)
+                    with stack_col1:
+                        stacking_cv_folds = st.slider("CV Folds", 3, 10, 5, key="stacking_cv_slider")
+                    with stack_col2:
+                        stacking_meta = st.selectbox(
+                            "Meta Model",
+                            options=['linear', 'ridge', 'xgboost'],
+                            index=1,
+                            help="Final model combining base predictions",
+                            key="stacking_meta_select"
+                        )
+        
+        if any(t[0] in ['agent_quick', 'agent_debate'] for t in analysis_types):
+            st.markdown("---")
+            st.markdown("**🎭 AI Debate Settings**")
+            with st.expander("Debate Configuration", expanded=False):
+                debate_col1, debate_col2, debate_col3 = st.columns(3)
+                with debate_col1:
+                    debate_fast_mode = st.checkbox(
+                        "⚡ Fast Mode",
+                        value=False,
+                        help="Skip critique phase for faster results (thesis + judge only). Recommended during batch processing or when GPU is busy.",
+                        key="debate_fast_mode_check"
+                    )
+                with debate_col2:
+                    debate_parallel = st.checkbox(
+                        "🔀 Parallel Agents",
+                        value=True,
+                        help="Run Bull and Bear researchers simultaneously. Requires OLLAMA_NUM_PARALLEL=2.",
+                        key="debate_parallel_check"
+                    )
+                with debate_col3:
+                    debate_cache = st.checkbox(
+                        "💾 Cache Results",
+                        value=True,
+                        help="Cache debate outputs to avoid recomputing for same inputs.",
+                        key="debate_cache_check"
+                    )
+                
+                token_col1, token_col2, token_col3 = st.columns(3)
+                with token_col1:
+                    st.caption("Thesis: 450 tokens")
+                with token_col2:
+                    st.caption("Critique: 350 tokens")
+                with token_col3:
+                    st.caption("Judge: 280 tokens")
         
         st.markdown("---")
         

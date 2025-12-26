@@ -1,0 +1,172 @@
+Short answer: **yes, there is a real downside to increasing lookback too far**, and *more data is not automatically better*—especially for financial time-series and LSTM-style models.
+
+Here’s how to think about it clearly and practically.
+
+---
+
+## The intuition (why this happens)
+
+Markets are **non-stationary**:
+
+* regimes change (rates, inflation, liquidity)
+* correlations flip
+* volatility clusters come and go
+* strategies decay
+
+So very old data often describes **a different market than the one you’re trading now**.
+
+A longer lookback increases *historical coverage* but can **reduce relevance**.
+
+---
+
+## What happens when lookback gets too large
+
+### 1) Signal dilution
+
+Recent patterns get “washed out” by old regimes.
+
+Example:
+
+* 2015–2019: low-rate, QE-driven bull market
+* 2020–2022: shock + stimulus
+* 2023–2025: higher rates, tighter liquidity
+
+A 720–1000 day lookback mixes **three incompatible regimes**.
+
+Result:
+
+* model learns averages
+* predictions regress toward “meh”
+* confidence drops without obvious errors
+
+---
+
+### 2) LSTM-specific issues
+
+LSTMs are *not* magic long-memory machines.
+
+* Very long sequences → vanishing gradients
+* Model struggles to decide what matters
+* Training becomes slower and less stable
+* Overfitting risk rises sharply
+
+In practice:
+
+* LSTMs usually work best with **30–180 steps**
+* Beyond ~365 steps, gains flatten or reverse
+
+---
+
+### 3) Feature mismatch problem
+
+Indicators themselves have implicit lookbacks:
+
+* RSI(14)
+* MACD(12,26)
+* SMA(50/200)
+
+Feeding years of history when your features already summarize trends is redundant.
+
+---
+
+### 4) Computational cost with little return
+
+Longer lookback:
+
+* larger tensors
+* smaller batch sizes
+* slower training
+* higher OOM risk
+
+On DGX Spark this is *manageable*, but still wasted compute if accuracy doesn’t improve.
+
+---
+
+## When longer lookback *does* make sense
+
+There **are valid cases**, but they’re specific:
+
+### ✔ Regime-aware or segmented models
+
+If you:
+
+* label regimes
+* use attention
+* or train separate regime models
+
+Then longer history can help.
+
+### ✔ Classical/statistical models
+
+Tree-based ensembles or linear models can sometimes benefit from longer engineered histories (rolling stats, regime features).
+
+### ✔ Macro or cycle detection
+
+Very long lookbacks help when the task is:
+
+* cycle identification
+* stress testing
+* scenario analysis
+
+Not short-term prediction.
+
+---
+
+## Practical recommendation (what you should do)
+
+### For **LSTM / deep sequence models**
+
+**Best default ranges:**
+
+* 30–90 → short-term momentum
+* 90–180 → swing / intermediate
+* 180–365 → *upper limit*, with warning
+
+👉 **Do not default beyond 365**.
+
+---
+
+### For **Ensembles / classical ML**
+
+You can allow:
+
+* 30–720 (with warnings)
+* but encourage feature aggregation instead of raw sequences
+
+---
+
+## Best compromise: adaptive lookback (what you hinted at earlier)
+
+Instead of “just increasing lookback”, do this:
+
+* Keep **raw sequence lookback modest** (≤365)
+* Add **summary features**:
+
+  * rolling means
+  * volatility regimes
+  * trend strength
+  * drawdown stats
+
+This gives long-term context *without forcing the model to memorize years of data*.
+
+---
+
+## What to tell the Replit agent (clean guidance)
+
+> Increasing lookback indefinitely is not better for financial prediction.
+> For LSTM models, cap effective lookback at 365 days with warnings beyond 180.
+> Longer historical context should be expressed via engineered summary features or ensemble models, not raw sequences.
+
+---
+
+## TL;DR
+
+* ❌ More lookback ≠ more accuracy
+* ✅ Recency matters more than volume
+* ✅ Long-term context should be **summarized**, not memorized
+* ✅ Guardrails you added are the right call
+
+If you want, next we can:
+
+* design a **regime-aware lookback selector**, or
+* auto-test multiple lookbacks and pick the best per symbol/run.

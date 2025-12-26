@@ -2,11 +2,13 @@
 Admission Control Module
 Pre-flight checks before training jobs: UMA memory, GPU token, disk space.
 Prevents thrash loops and resource exhaustion.
+Extended with DGX training/debate concurrency controls.
 """
 
 import os
 import shutil
 import asyncio
+import threading
 from dataclasses import dataclass
 from typing import Optional, Tuple, Dict, Any, Callable
 import logging
@@ -19,6 +21,16 @@ logger = logging.getLogger(__name__)
 MIN_DISK_SPACE_GB = float(os.environ.get('MIN_DISK_SPACE_GB', 5.0))
 ADMISSION_RETRY_DELAY = float(os.environ.get('ADMISSION_RETRY_DELAY', 5.0))
 ADMISSION_MAX_RETRIES = int(os.environ.get('ADMISSION_MAX_RETRIES', 60))
+
+TRAIN_MAX_CONCURRENCY = int(os.environ.get('TRAIN_MAX_CONCURRENCY', 1))
+DEBATE_MAX_CONCURRENCY = int(os.environ.get('DEBATE_MAX_CONCURRENCY', 2))
+DEBATE_MAX_DURING_TRAINING = int(os.environ.get('DEBATE_MAX_DURING_TRAINING', 1))
+FORCE_FAST_MODE_DURING_TRAINING = os.environ.get('FORCE_FAST_MODE_DURING_TRAINING', '1') == '1'
+
+_training_semaphore = threading.Semaphore(TRAIN_MAX_CONCURRENCY)
+_debate_semaphore = threading.Semaphore(DEBATE_MAX_CONCURRENCY)
+_active_training_jobs = 0
+_training_lock = threading.Lock()
 
 
 @dataclass
@@ -219,5 +231,138 @@ def get_system_resources() -> Dict[str, Any]:
             'available_gb': disk_gb,
             'sufficient': disk_ok,
             'threshold_gb': MIN_DISK_SPACE_GB
+        }
+    }
+
+
+def is_training_active() -> bool:
+    global _active_training_jobs
+    with _training_lock:
+        return _active_training_jobs > 0
+
+
+def get_active_training_count() -> int:
+    global _active_training_jobs
+    with _training_lock:
+        return _active_training_jobs
+
+
+def acquire_training_slot(timeout: float = 0) -> bool:
+    global _active_training_jobs
+    acquired = _training_semaphore.acquire(blocking=timeout > 0, timeout=timeout if timeout > 0 else None)
+    if acquired:
+        with _training_lock:
+            _active_training_jobs += 1
+        logger.info(f"Training slot acquired, active={_active_training_jobs}")
+    return acquired
+
+
+def release_training_slot():
+    global _active_training_jobs
+    with _training_lock:
+        _active_training_jobs = max(0, _active_training_jobs - 1)
+    _training_semaphore.release()
+    logger.info(f"Training slot released, active={_active_training_jobs}")
+
+
+def acquire_debate_slot(timeout: float = 0) -> bool:
+    if is_training_active():
+        if FORCE_FAST_MODE_DURING_TRAINING:
+            logger.info("Training active - debate will use fast mode")
+            return True
+        max_concurrent = DEBATE_MAX_DURING_TRAINING
+    else:
+        max_concurrent = DEBATE_MAX_CONCURRENCY
+    
+    acquired = _debate_semaphore.acquire(blocking=timeout > 0, timeout=timeout if timeout > 0 else None)
+    if acquired:
+        logger.debug("Debate slot acquired")
+    return acquired
+
+
+def release_debate_slot():
+    _debate_semaphore.release()
+    logger.debug("Debate slot released")
+
+
+def should_use_fast_mode() -> bool:
+    return FORCE_FAST_MODE_DURING_TRAINING and is_training_active()
+
+
+@dataclass
+class DebateAdmissionResult:
+    admitted: bool
+    fast_mode_required: bool = False
+    reason: Optional[str] = None
+    wait_time_s: float = 0.0
+
+
+def admit_debate_job(job_id: str, timeout: float = 30.0) -> DebateAdmissionResult:
+    import time
+    start_time = time.time()
+    
+    fast_mode_required = should_use_fast_mode()
+    
+    if fast_mode_required:
+        logger.info(f"Debate {job_id} admitted with fast_mode (training active)")
+        return DebateAdmissionResult(
+            admitted=True,
+            fast_mode_required=True,
+            reason="Training active - using fast mode",
+            wait_time_s=time.time() - start_time
+        )
+    
+    if acquire_debate_slot(timeout=timeout):
+        return DebateAdmissionResult(
+            admitted=True,
+            fast_mode_required=False,
+            wait_time_s=time.time() - start_time
+        )
+    else:
+        return DebateAdmissionResult(
+            admitted=False,
+            reason="Debate concurrency limit reached",
+            wait_time_s=time.time() - start_time
+        )
+
+
+class TrainingSlotContext:
+    def __enter__(self):
+        acquire_training_slot(timeout=300)
+        return self
+    
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        release_training_slot()
+        return False
+
+
+class DebateSlotContext:
+    def __init__(self):
+        self.fast_mode_required = False
+    
+    def __enter__(self):
+        self.fast_mode_required = should_use_fast_mode()
+        if not self.fast_mode_required:
+            acquire_debate_slot(timeout=60)
+        return self
+    
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        if not self.fast_mode_required:
+            release_debate_slot()
+        return False
+
+
+def get_concurrency_status() -> Dict[str, Any]:
+    return {
+        'training': {
+            'active': get_active_training_count(),
+            'max': TRAIN_MAX_CONCURRENCY,
+            'available': TRAIN_MAX_CONCURRENCY - get_active_training_count()
+        },
+        'debate': {
+            'max': DEBATE_MAX_CONCURRENCY,
+            'max_during_training': DEBATE_MAX_DURING_TRAINING,
+            'force_fast_mode': FORCE_FAST_MODE_DURING_TRAINING,
+            'training_active': is_training_active()
         }
     }

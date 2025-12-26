@@ -1,0 +1,99 @@
+That task list is in a really good “buildable” state. For DGX Spark specifically, I’d add **just 5 more items**—small, but they’ll make the system faster, safer, and easier to tune on Spark.
+
+---
+
+## DGX Spark additions worth adding (high ROI, low scope)
+
+### 1) Add a **DGX profile mode** (one switch that sets sane defaults)
+
+**Task to add:**
+
+* **Add `DGX_PROFILE=1` that auto-sets best defaults** (batch autotune on, bf16 auto, tf.data prefetch on, Ollama keep_alive on, debates fast_mode on during training).
+
+**Why:** You’ll stop hand-tuning environment variables every run.
+
+---
+
+### 2) Add a **UMA memory budget gate** before job admission (not just concurrency)
+
+You already have admission control. Make it Spark-aware.
+
+**Task to add:**
+
+* **Add UMA memory guard using `/proc/meminfo` with thresholds**
+
+  * If `MemAvailable` below threshold: queue job with state `waiting_for_memory`
+
+**Why:** UMA can “feel like VRAM,” but the OS can reclaim memory unexpectedly. This prevents surprise stalls/OOM.
+
+---
+
+### 3) Add **model warmup + keepalive** for Ollama and TF
+
+You’ll get big latency reductions across many tickers.
+
+**Task to add:**
+
+* **Warm models at worker startup**
+
+  * Send a tiny Ollama prompt for each debate model to keep loaded
+  * Run a short TF warmup step (optional) so first job doesn’t pay compilation overhead
+
+**Why:** TTFT and first-run overhead is a real time sink.
+
+---
+
+### 4) Add **throughput benchmarks + profiling hooks** (minimal)
+
+Not full profiling mode — just enough to prove improvements.
+
+**Task to add:**
+
+* **Add per-job “speed metrics”**:
+
+  * data load time, feature time, training time, debate phase times
+  * samples/sec for training
+  * tokens/sec (rough estimate) for debate
+
+**Why:** Otherwise you won’t know what changes helped.
+
+---
+
+### 5) Add “copy detection” guardrail for cuDF/Parquet path (if you do GPU data)
+
+If you implement cuDF later, this prevents silent regressions.
+
+**Task to add:**
+
+* **Debug flag that logs if a GPU path falls back to `.to_pandas()` or CPU materialization**
+
+**Why:** This is the #1 way people accidentally lose 80% of the speedup.
+
+---
+
+## Optional (only if you want one more)
+
+### 6) Add “fast mode” policy tied to DGX load
+
+**Task to add:**
+
+* **Auto-enable Debate fast_mode when training active or when GPU util > threshold**
+  (requires basic GPU util sampling)
+
+**Why:** Prevents debates from dragging the whole run down when the box is busy.
+
+---
+
+# Clean “final” task list additions (copy/paste)
+
+Add these after “Control resource use on DGX”:
+
+* Add DGX_PROFILE=1 to apply Spark-optimized defaults automatically
+* Add UMA memory guard using /proc/meminfo with waiting_for_memory state
+* Warm up Ollama + TF models at worker startup to reduce first-run overhead
+* Log throughput metrics (samples/sec, phase timings, rough tokens/sec)
+* Add debug “copy detection” for GPU dataframe path (detect .to_pandas fallback)
+
+---
+
+If you keep it to these, you’ll get real DGX Spark leverage without turning Phase 2 into a science project.

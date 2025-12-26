@@ -1,0 +1,134 @@
+Looks good — I’d only tweak a few items **before you tell the agent “go build”** so you don’t end up with missing pieces or subtle regressions.
+
+Here are the “last edits” I’d make to that task list (and why), in the same wording style the agent is using.
+
+---
+
+## 1) Add “Config migration + defaults” (otherwise old jobs break)
+
+**Add task:**
+
+* **Add config versioning + migration for old Prediction/BatchLab configs.**
+
+**Why:** once you introduce `TrainingConfigSchema` + `DebateConfig`, any saved JSON from before can fail validation.
+
+**Acceptance criteria**
+
+* Old saved configs still run (migrated in code)
+* Unknown fields are ignored safely
+* New defaults are applied deterministically
+
+---
+
+## 2) Add “Validation + bounds” explicitly (UI-only changes aren’t enough)
+
+**Add task:**
+
+* **Centralize validation in schema (bounds, lookback warnings, batch-size safety rules).**
+
+**Why:** users can still trigger jobs via API/back-end paths; validation must not rely on UI.
+
+**Acceptance criteria**
+
+* Invalid configs reject early with clear error messages
+* Lookback > 365 triggers warning + auto guardrail behavior (not just UI text)
+
+---
+
+## 3) Change “Build evidence package for caching” to “Evidence pack v1 + prompt versioning”
+
+Right now the task sounds like it’s only for caching, but it’s also critical for speed.
+
+**Edit task name to:**
+
+* **Build evidence pack (small context) + add prompt_version field**
+
+**Why:** caching is unsafe without a prompt/version key; also evidence pack reduces tokens and speeds debate even without caching.
+
+**Acceptance criteria**
+
+* Evidence pack includes only the minimal fields
+* `prompt_version` is included in debate config + cache key
+
+---
+
+## 4) “Limit DGX training jobs” should be “Admission control for training+debate”
+
+Right now it’s ambiguous whether it limits training or debates.
+
+**Replace task with:**
+
+* **Add DGX admission control: cap concurrent training; cap concurrent debates when training active**
+
+**Why:** you want both rules, not just one.
+
+**Acceptance criteria**
+
+* Training max concurrency enforced (e.g., 1)
+* If training active, debates max concurrency enforced (e.g., 1) or forced fast mode
+
+---
+
+## 5) Ensure “Wrapper for AI client” includes Ollama options you need
+
+**Clarify task scope:**
+
+* Wrapper must support `num_predict`, `num_ctx`, `keep_alive`, and timeouts.
+* Optional: `temperature`, `top_p`
+
+**Why:** without these, parallel debate helps but token runaway still dominates.
+
+---
+
+## 6) Add “Debate parallelism implementation detail”
+
+**Clarify task scope:**
+
+* Use parallel phases (thesis parallel + critique parallel + judge serial)
+* Not just “run both agents parallel” inside the current round loop
+
+**Why:** phase-parallel is the reliable speedup with minimal quality loss.
+
+---
+
+## 7) Add minimal instrumentation so you can verify improvements
+
+**Add task:**
+
+* **Log debate timings per phase + token counts (estimates OK)**
+
+**Why:** otherwise you won’t know if it worked, and you can’t tune budgets.
+
+**Acceptance criteria**
+
+* Logs show: thesis_s, critique_s, judge_s, total_s
+* Logs include selected model + num_predict + num_ctx
+
+---
+
+# Revised task list (copy/paste-ready)
+
+Here’s what I’d tell the agent to use as the final list:
+
+1. Create shared TrainingConfigSchema for Predictions + BatchLab (single source of truth).
+2. Add config versioning + migration for existing saved configs.
+3. Add centralized validation in schema (bounds, lookback warnings, auto batch-size safety).
+4. Add batch size + expanded lookback options via schema-driven UI.
+5. Define ensemble group types (voting/bagging/stacking/blend) + type-specific hyperparams.
+6. Create DebateConfig structure (token budgets, ctx, keep_alive, parallel_agents, fast_mode, cache_results, prompt_version).
+7. Add DebateConfig controls to BatchLab UI.
+8. Implement Ollama client wrapper (localhost) supporting num_predict/num_ctx/keep_alive/timeouts.
+9. Implement evidence pack v1 (small context) + include prompt_version in metadata.
+10. Implement phase-parallel debates (thesis parallel + critique parallel + judge serial).
+11. Add DGX admission control: cap training concurrency; cap debates during training (or force fast mode).
+12. Cache debate results with safe key: symbol+model+evidence_hash+prompt_version+config_hash.
+13. Add debate timing logs per phase + key settings in logs.
+14. Update documentation for new settings + guardrails.
+
+---
+
+If you want the shortest “green light” message to the agent, it’s basically:
+
+> “Looks good — add config migration/versioning, central validation, prompt_version, admission control for both training and debate, and phase-level debate timing logs. Then build.”
+
+That’s it.

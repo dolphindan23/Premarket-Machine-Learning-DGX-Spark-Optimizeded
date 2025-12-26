@@ -270,3 +270,134 @@ def run_debate(
         'bull_reports': bull_reports,
         'bear_reports': bear_reports
     }
+
+
+def run_debate_parallel(
+    bull: BullResearcher,
+    bear: BearResearcher,
+    symbol: str,
+    analyst_reports: List[AgentReport],
+    max_rounds: int = 2,
+    fast_mode: bool = False,
+    timings_callback: Any = None
+) -> Dict[str, Any]:
+    """
+    Run a phase-parallel debate between bull and bear researchers.
+    
+    Phase-parallel execution:
+    - Round 1: Bull and Bear thesis generated in parallel (no prior arguments)
+    - Round 2+: Critiques generated in parallel (each responds to other's thesis)
+    - Judge phase remains serial (needs all context)
+    
+    Args:
+        bull: Bull researcher agent
+        bear: Bear researcher agent
+        symbol: Stock symbol
+        analyst_reports: Reports from analyst team
+        max_rounds: Number of debate rounds
+        fast_mode: Skip critique phase (thesis + judge only)
+        timings_callback: Optional callback to receive DebateTimings
+        
+    Returns:
+        Dict with 'bull_reports', 'bear_reports', and 'timings'
+    """
+    import time
+    import logging
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    
+    logger = logging.getLogger(__name__)
+    
+    try:
+        from utils.ollama_client import DebateTimings
+        timings = DebateTimings()
+    except ImportError:
+        timings = None
+    
+    bull_reports = []
+    bear_reports = []
+    total_start = time.time()
+    
+    def run_bull_thesis(round_num: int, bear_arg: str = '') -> AgentReport:
+        start = time.time()
+        data = {
+            'analyst_reports': analyst_reports,
+            'debate_round': round_num,
+            'bear_argument': bear_arg
+        }
+        report = bull.analyze(symbol, data)
+        elapsed = time.time() - start
+        if timings:
+            if round_num == 1:
+                timings.thesis_bull_s = elapsed
+            else:
+                timings.critique_bull_s = elapsed
+        return report
+    
+    def run_bear_thesis(round_num: int, bull_arg: str = '') -> AgentReport:
+        start = time.time()
+        data = {
+            'analyst_reports': analyst_reports,
+            'debate_round': round_num,
+            'bull_argument': bull_arg
+        }
+        report = bear.analyze(symbol, data)
+        elapsed = time.time() - start
+        if timings:
+            if round_num == 1:
+                timings.thesis_bear_s = elapsed
+            else:
+                timings.critique_bear_s = elapsed
+        return report
+    
+    try:
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            logger.debug(f"Running parallel thesis phase for {symbol}")
+            
+            bull_future = executor.submit(run_bull_thesis, 1, '')
+            bear_future = executor.submit(run_bear_thesis, 1, '')
+            
+            bull_thesis = bull_future.result()
+            bear_thesis = bear_future.result()
+            
+            bull_reports.append(bull_thesis)
+            bear_reports.append(bear_thesis)
+            
+            if not fast_mode and max_rounds >= 2:
+                for round_num in range(2, max_rounds + 1):
+                    logger.debug(f"Running parallel critique phase round {round_num} for {symbol}")
+                    
+                    bull_critique_future = executor.submit(
+                        run_bull_thesis, round_num, bear_reports[-1].analysis
+                    )
+                    bear_critique_future = executor.submit(
+                        run_bear_thesis, round_num, bull_reports[-1].analysis
+                    )
+                    
+                    bull_critique = bull_critique_future.result()
+                    bear_critique = bear_critique_future.result()
+                    
+                    bull_reports.append(bull_critique)
+                    bear_reports.append(bear_critique)
+    
+    except Exception as e:
+        logger.warning(f"Parallel debate failed, falling back to serial: {e}")
+        return run_debate(bull, bear, symbol, analyst_reports, max_rounds)
+    
+    if timings:
+        timings.total_s = time.time() - total_start
+        timings.tokens_generated = sum(r.latency_ms for r in bull_reports + bear_reports) // 10
+        if bull_reports:
+            timings.model_used = bull_reports[0].model_used or bull.model
+        timings.log_summary()
+    
+    result = {
+        'bull_reports': bull_reports,
+        'bear_reports': bear_reports,
+    }
+    
+    if timings:
+        result['timings'] = timings.to_dict()
+        if timings_callback:
+            timings_callback(timings)
+    
+    return result
