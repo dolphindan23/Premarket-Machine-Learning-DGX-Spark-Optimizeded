@@ -1,7 +1,7 @@
 # PreMarketML - Local Stock Market AI Predictor
 
 ## Overview
-PreMarketML is a streamlined, local-only stock market prediction application designed for high-performance, dual-GPU analysis. It integrates ensemble ML models (LSTM, GRU, XGBoost, Random Forest) for stock price prediction, with multi-agent trading analysis through Ollama LLMs. The project focuses on core functionality: ML training, charting, and AI trading agents, optimized for local GPU deployment.
+PreMarketML is a streamlined, local-only stock market prediction application designed for high-performance, dual-GPU analysis. It integrates ensemble ML models (LSTM, GRU, XGBoost, Random Forest, Transformer) for stock price prediction, with multi-agent trading analysis through Ollama LLMs. The project focuses on core functionality: ML training, charting, and AI trading agents, optimized for local GPU deployment.
 
 ## User Preferences
 Preferred communication style: Simple, everyday language.
@@ -9,7 +9,7 @@ Preferred communication style: Simple, everyday language.
 ## System Architecture
 
 ### Core Focus (Local-Only)
-- **ML Training**: Ensemble models (LSTM, GRU, XGBoost, Random Forest)
+- **ML Training**: Ensemble models (LSTM, GRU, XGBoost, Random Forest, Transformer)
 - **Technical Charting**: Interactive candlestick charts with indicators
 - **AI Trading Agents**: Multi-agent analysis via Ollama
 
