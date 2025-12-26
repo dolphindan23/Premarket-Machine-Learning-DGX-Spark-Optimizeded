@@ -1,0 +1,314 @@
+Yep. Since you’re calling **Ollama on `http://127.0.0.1:11434` on the DGX Spark**, you can make the debate agents *much* faster with:
+
+1. **Parallel debate phases** (Bull + Bear at the same time)
+2. **Hard token budgets per phase** (`num_predict`)
+3. **Keep the model warm** (`keep_alive`)
+4. **Evidence-pack prompts** (smaller context → faster generation)
+5. **DGX Spark scheduling guardrails** (don’t let debates fight training)
+
+Below is a drop-in set of changes you can hand to the Replit agent (or implement yourself). I’ll keep this in a “PR-style task + code” format.
+
+---
+
+# A) Ollama server settings on DGX Spark (enables real parallelism)
+
+### Set these environment variables for the Ollama service
+
+Start with:
+
+* `OLLAMA_NUM_PARALLEL=2`  (Bull + Bear concurrently)
+* `OLLAMA_MAX_LOADED_MODELS=1` (keep one model loaded; avoid thrash)
+
+If you’re running Ollama via systemd, you can add an override:
+
+```bash
+sudo systemctl edit ollama
+```
+
+Add:
+
+```ini
+[Service]
+Environment="OLLAMA_NUM_PARALLEL=2"
+Environment="OLLAMA_MAX_LOADED_MODELS=1"
+```
+
+Then:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl restart ollama
+```
+
+That alone makes concurrent requests actually run concurrently (instead of just queueing).
+
+---
+
+# B) Implement a fast Ollama client with token budgets + keep-alive
+
+Create `ollama_client.py` (or add to your LLM client wrapper):
+
+```python
+import requests
+from typing import Any, Dict, Optional
+
+class OllamaClient:
+    def __init__(self, base_url: str = "http://127.0.0.1:11434", timeout_s: int = 600):
+        self.base_url = base_url.rstrip("/")
+        self.timeout_s = timeout_s
+
+    def chat(
+        self,
+        model: str,
+        messages: list[dict],
+        *,
+        num_predict: int = 400,
+        num_ctx: int = 4096,
+        temperature: float = 0.3,
+        top_p: float = 0.9,
+        keep_alive: str = "30m",
+        stream: bool = False,
+        extra_options: Optional[Dict[str, Any]] = None,
+    ) -> str:
+        payload: Dict[str, Any] = {
+            "model": model,
+            "messages": messages,
+            "stream": stream,
+            "keep_alive": keep_alive,
+            "options": {
+                "num_predict": num_predict,
+                "num_ctx": num_ctx,
+                "temperature": temperature,
+                "top_p": top_p,
+            },
+        }
+        if extra_options:
+            payload["options"].update(extra_options)
+
+        r = requests.post(
+            f"{self.base_url}/api/chat",
+            json=payload,
+            timeout=self.timeout_s,
+        )
+        r.raise_for_status()
+        data = r.json()
+        return data["message"]["content"]
+```
+
+**Why this matters**
+
+* `num_predict` caps output length (huge speed win)
+* `keep_alive` prevents unload/reload between tickers
+* `num_ctx` prevents giant context windows from slowing everything
+
+---
+
+# C) Change the debate from serial turn-taking → parallel phases
+
+Right now your debate loop is serial (Bull then Bear each round). You want this structure:
+
+### Debate structure (fast + still “debate”)
+
+1. **Parallel thesis** (Bull thesis + Bear thesis)
+2. **Parallel critique** (Bull critiques Bear + Bear critiques Bull)
+3. **Judge/summarizer** (short, serial synthesis)
+
+### Drop-in parallel runner
+
+Create `debate_runner.py` and call it from your pipeline:
+
+```python
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from typing import Dict, Any, Optional
+
+@dataclass
+class DebateResult:
+    bull_thesis: str
+    bear_thesis: str
+    bull_critique: str
+    bear_critique: str
+    judge_summary: str
+
+def run_debate_parallel_phases(
+    *,
+    ollama,
+    model: str,
+    evidence_pack: Dict[str, Any],
+    symbol: str,
+    keep_alive: str = "30m",
+) -> DebateResult:
+    # Token budgets (tune these)
+    THESIS_TOK = 450
+    CRIT_TOK = 350
+    JUDGE_TOK = 280
+
+    def bull_thesis():
+        return ollama.chat(
+            model=model,
+            keep_alive=keep_alive,
+            num_predict=THESIS_TOK,
+            messages=[
+                {"role": "system", "content": "You are a bullish market analyst. Be concise, evidence-based, and actionable."},
+                {"role": "user", "content": f"SYMBOL: {symbol}\nEVIDENCE:\n{evidence_pack}\n\nWrite a bullish thesis with 5 bullet points, then 3 risks."}
+            ],
+        )
+
+    def bear_thesis():
+        return ollama.chat(
+            model=model,
+            keep_alive=keep_alive,
+            num_predict=THESIS_TOK,
+            messages=[
+                {"role": "system", "content": "You are a bearish market analyst. Be concise, evidence-based, and actionable."},
+                {"role": "user", "content": f"SYMBOL: {symbol}\nEVIDENCE:\n{evidence_pack}\n\nWrite a bearish thesis with 5 bullet points, then 3 risks."}
+            ],
+        )
+
+    # Phase 1: theses in parallel
+    with ThreadPoolExecutor(max_workers=2) as ex:
+        f_bull = ex.submit(bull_thesis)
+        f_bear = ex.submit(bear_thesis)
+        bull_t = f_bull.result()
+        bear_t = f_bear.result()
+
+    def bull_critique():
+        return ollama.chat(
+            model=model,
+            keep_alive=keep_alive,
+            num_predict=CRIT_TOK,
+            messages=[
+                {"role": "system", "content": "You are a bullish analyst rebutting the bearish thesis. Be specific and cite evidence."},
+                {"role": "user", "content": f"SYMBOL: {symbol}\nEVIDENCE:\n{evidence_pack}\n\nBEAR THESIS:\n{bear_t}\n\nCritique in 5 bullets + propose 2 tests to validate."}
+            ],
+        )
+
+    def bear_critique():
+        return ollama.chat(
+            model=model,
+            keep_alive=keep_alive,
+            num_predict=CRIT_TOK,
+            messages=[
+                {"role": "system", "content": "You are a bearish analyst rebutting the bullish thesis. Be specific and cite evidence."},
+                {"role": "user", "content": f"SYMBOL: {symbol}\nEVIDENCE:\n{evidence_pack}\n\nBULL THESIS:\n{bull_t}\n\nCritique in 5 bullets + propose 2 tests to validate."}
+            ],
+        )
+
+    # Phase 2: critiques in parallel
+    with ThreadPoolExecutor(max_workers=2) as ex:
+        f_bull = ex.submit(bull_critique)
+        f_bear = ex.submit(bear_critique)
+        bull_c = f_bull.result()
+        bear_c = f_bear.result()
+
+    # Phase 3: short judge synthesis (serial)
+    judge = ollama.chat(
+        model=model,
+        keep_alive=keep_alive,
+        num_predict=JUDGE_TOK,
+        messages=[
+            {"role": "system", "content": "You are a neutral judge. Summarize and output a decision. Keep it tight."},
+            {"role": "user", "content": (
+                f"SYMBOL: {symbol}\nEVIDENCE:\n{evidence_pack}\n\n"
+                f"BULL THESIS:\n{bull_t}\n\nBEAR THESIS:\n{bear_t}\n\n"
+                f"BULL CRITIQUE:\n{bull_c}\n\nBEAR CRITIQUE:\n{bear_c}\n\n"
+                "Return:\n"
+                "1) Decision: Bullish/Bearish/Neutral\n"
+                "2) Confidence (0-100)\n"
+                "3) Top 5 evidence bullets\n"
+                "4) Red flags\n"
+                "5) What would change your mind\n"
+            )}
+        ],
+    )
+
+    return DebateResult(
+        bull_thesis=bull_t,
+        bear_thesis=bear_t,
+        bull_critique=bull_c,
+        bear_critique=bear_c,
+        judge_summary=judge,
+    )
+```
+
+**Expected win:** This removes the biggest serial bottleneck. On a single DGX Spark with Ollama parallel enabled, this is commonly close to **~1.5–2× faster** than strict turn-taking.
+
+---
+
+# D) Evidence Pack (shrinks prompts, improves speed + consistency)
+
+Instead of passing full report text into the agents, build a small dict like:
+
+```python
+def build_evidence_pack(report_bundle: dict) -> dict:
+    # Keep this intentionally small (fast inference)
+    return {
+        "price": report_bundle.get("price_summary"),
+        "technicals": report_bundle.get("technical_highlights"),
+        "fundamentals": report_bundle.get("fundamental_highlights"),
+        "news": report_bundle.get("news_highlights"),
+        "lstm": report_bundle.get("lstm_headline"),
+        "risks": report_bundle.get("risk_flags"),
+    }
+```
+
+If you don’t have these fields yet, you can generate them once during analysis (cheap) and reuse them across both agents.
+
+---
+
+# E) DGX Spark-specific “don’t slow everything down” scheduling
+
+If you’re running **model training + debates** on the same Spark, debates should not steal the GPU mid-training.
+
+Add a simple policy in your compute/job orchestrator:
+
+* If any **training** job is running:
+
+  * allow **at most 1 debate at a time**, or
+  * route debates to a smaller model (phi4-mini) with smaller ctx/token caps
+
+Also add **token and ctx caps** per model:
+
+* `phi4-mini-reasoning:3.8b`: great for fast debate; use `num_ctx=2048–4096`
+* `qwen3:8b`: better depth; use `num_ctx=4096` and keep token budgets strict
+
+---
+
+# F) Extra DGX Spark optimizations that people forget for agents
+
+### 1) Keep model warm across the whole batch run
+
+Set `keep_alive="30m"` so the model stays loaded while you iterate tickers.
+
+### 2) Use a “fast mode” for batch analysis
+
+When you’re processing lots of tickers, add:
+
+* `DEBATE_FAST_MODE=1`
+
+  * 1 thesis phase only + judge (skip critique), OR
+  * critique capped to 200 tokens
+
+This is huge for throughput.
+
+### 3) Cache debate outputs per ticker+run hash
+
+If you re-run the same symbol/config, reuse the debate artifact.
+
+Key = `symbol + model + evidence_pack_hash + prompt_version`.
+
+---
+
+# What to tell the Replit agent to implement (copy/paste)
+
+1. Enable Ollama concurrency on DGX Spark: `OLLAMA_NUM_PARALLEL=2`, `OLLAMA_MAX_LOADED_MODELS=1`.
+2. Add an Ollama chat wrapper that supports `options.num_predict`, `options.num_ctx`, `keep_alive`.
+3. Replace serial debate loop with **parallel phases** (thesis parallel, critique parallel, judge serial).
+4. Introduce an “evidence pack” input so agents don’t consume full report text.
+5. Add debate token budgets per phase and a batch “FAST_MODE” toggle.
+6. Add simple scheduling so debates don’t contend with training (cap concurrent debates during training).
+7. Add caching of debate results keyed by `symbol+model+evidence_hash+prompt_version`.
+
+---
+
+If you want, I can adapt this to your exact existing agent classes (Bullish/Bearish researchers + your `execution.py` pipeline) so it’s literally “edit these functions” instead of adding a new runner.

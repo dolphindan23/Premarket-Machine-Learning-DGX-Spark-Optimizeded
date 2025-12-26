@@ -1,0 +1,153 @@
+Yep — your current debate loop is **strictly serial**, so you’re paying full wall-clock for Bull → then Bear, round after round. The good news: the code is clean and it’s easy to get a big speedup by restructuring the debate into **parallel phases**.
+
+## What’s slow right now (in your code)
+
+`run_debate()` runs Bull, waits, then runs Bear, for each round. That guarantees no parallelism. 
+
+Also, each agent call is a full LLM generation via `generate_analysis_with_fallback(...)` (blocking), so the “debate” becomes your longest pole. 
+
+---
+
+## Optimization 1 (big win): Make Round 1 parallel + Round 2 parallel
+
+Right now, round N bull depends on bear’s previous argument, but **Round 1 has no dependency** (both start from the same analyst summaries). So:
+
+### New debate structure (same quality, much faster)
+
+* **Round 1 (parallel):**
+
+  * Bull writes bullish thesis (no bear argument)
+  * Bear writes bearish thesis (no bull argument)
+* **Round 2 (parallel):**
+
+  * Bull writes rebuttal responding to Bear’s Round 1 text
+  * Bear writes rebuttal responding to Bull’s Round 1 text
+* (Optional) **Judge (short, serial):** merge into a final conclusion
+
+This preserves the “debate” feel but removes the serial dependency for the heaviest token generation.
+
+### Where to change it
+
+Replace your current `run_debate()` loop  with a parallel version.
+
+Because your `.analyze()` methods are synchronous, simplest is **ThreadPoolExecutor**:
+
+```python
+from concurrent.futures import ThreadPoolExecutor
+
+def run_debate_parallel(bull, bear, symbol, analyst_reports, max_rounds=2):
+    bull_reports, bear_reports = [], []
+
+    # Round 1: independent theses in parallel
+    with ThreadPoolExecutor(max_workers=2) as ex:
+        f_bull = ex.submit(bull.analyze, symbol, {
+            "analyst_reports": analyst_reports,
+            "debate_round": 1,
+            "bear_argument": ""
+        })
+        f_bear = ex.submit(bear.analyze, symbol, {
+            "analyst_reports": analyst_reports,
+            "debate_round": 1,
+            "bull_argument": ""
+        })
+        bull_r1 = f_bull.result()
+        bear_r1 = f_bear.result()
+
+    bull_reports.append(bull_r1)
+    bear_reports.append(bear_r1)
+
+    if max_rounds < 2:
+        return {"bull_reports": bull_reports, "bear_reports": bear_reports}
+
+    # Round 2: rebuttals in parallel
+    with ThreadPoolExecutor(max_workers=2) as ex:
+        f_bull = ex.submit(bull.analyze, symbol, {
+            "analyst_reports": analyst_reports,
+            "debate_round": 2,
+            "bear_argument": bear_r1.analysis
+        })
+        f_bear = ex.submit(bear.analyze, symbol, {
+            "analyst_reports": analyst_reports,
+            "debate_round": 2,
+            "bull_argument": bull_r1.analysis
+        })
+        bull_r2 = f_bull.result()
+        bear_r2 = f_bear.result()
+
+    bull_reports.append(bull_r2)
+    bear_reports.append(bear_r2)
+
+    return {"bull_reports": bull_reports, "bear_reports": bear_reports}
+```
+
+**Expected impact:** on one DGX Spark, this can get you close to **~1.5–2× faster** debates (depends on your LLM backend concurrency).
+
+---
+
+## Optimization 2: Token budgeting for debate (often another 30–60% speedup)
+
+Your prompts are open-ended (“Be persuasive but grounded…”) and you don’t pass `max_tokens`, so responses can run long. 
+
+### What to do
+
+Add debate-specific caps, e.g.
+
+* Thesis: 350–500 tokens
+* Rebuttal: 250–400 tokens
+* Judge: 200–300 tokens
+
+Right now researchers call:
+
+```python
+self.llm_client.generate_analysis_with_fallback(...)
+```
+
+and that call doesn’t show a max token parameter in these files. 
+
+**Best fix:** route all agent LLM calls through `BaseAgent._chat_with_fallback()` which already supports `max_tokens`. 
+Then each agent can set a default token budget by type (analysts vs researchers vs execution).
+
+---
+
+## Optimization 3: Stop re-summarizing + stop sending too much text
+
+Your researchers compile analyst reports into a short summary string (good), but it still includes key points and confidence for every analyst every round. 
+
+### Improvements
+
+* Build **one “evidence pack”** once per symbol:
+
+  * top 5 indicators
+  * LSTM headline (if present)
+  * 5–10 bullet facts
+* Give Bull/Bear *only that*, not repeated long text.
+
+This is the #1 way to reduce debate latency if the model is generating large outputs.
+
+---
+
+## Optimization 4: Parallelize analysts too (if you run many agents per symbol)
+
+You have 4 analysts (fundamentals, sentiment, news, technical). They’re independent. 
+If your pipeline is: run 4 analysts → run debate → trader → risk manager, you can also run the 4 analysts in parallel (same ThreadPoolExecutor trick).
+
+---
+
+## One caution on “parallel on DGX Spark”
+
+Parallel LLM calls only speed things up if your backend supports concurrency. If the backend is single-lane, you’ll see no wall-clock gain. In that case, the biggest wins are:
+
+1. token budgets
+2. evidence pack reduction
+3. fewer rounds (often 1 thesis + judge is enough)
+
+---
+
+## Quick “do this next” checklist
+
+1. Replace `run_debate()` with `run_debate_parallel()` as above. 
+2. Add token budgets per agent type by routing calls through `BaseAgent._chat_with_fallback(max_tokens=...)`. 
+3. Build a per-symbol “debate evidence pack” and feed it to both researchers to shrink context. 
+4. (Optional) Parallelize analyst team calls. 
+
+If you tell me what LLM backend you’re using for the debate (Ollama vs vLLM vs OpenAI-compatible server), I’ll suggest the best concurrency setting (threads vs async vs microbatch) for that specific runtime.
