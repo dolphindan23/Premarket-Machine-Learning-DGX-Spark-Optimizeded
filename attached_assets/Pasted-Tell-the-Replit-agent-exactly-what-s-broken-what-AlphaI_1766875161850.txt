@@ -1,0 +1,139 @@
+Tell the Replit agent **exactly what’s broken, what AlphaInsight expects, and the concrete patch rules** below. Copy/paste this as your agent task.
+
+---
+
+## Replit Agent Task: Fix bundling + empty backtests (Ensemble + LSTM)
+
+### Context
+
+PreMarketML bundling is failing in two places:
+
+1. **Ensemble backtest data bundling**
+   `train_ensemble_model()` emits an incomplete `backtest` object compared to `train_model()`. AlphaInsight expects the **same backtest schema** (including `plot_html` and metadata) so the UI can render charts + diagnostics.
+
+2. **LSTM batch failures due to alignment patch**
+   The alignment code computes `min_len = min(len(...))`. When any model returns **zero-length predictions**, `min_len` becomes `0`, and validation fails with `"no backtest points"`. Single-model paths hit this; ensembles bypass due to different code path.
+
+Also in logs we see TF data warnings about “input ran out of data / OUT_OF_RANGE end of sequence” which often correlates with producing **empty/short prediction arrays** in some edge configurations.
+
+---
+
+## Required Fixes
+
+### Fix A — Unify backtest schema for ensembles
+
+**Goal:** The ensemble output must include the same backtest fields as the single-model training output.
+
+**Do this:**
+
+* Find the canonical backtest builder used by `train_model()` (single model) and **reuse it** for ensembles, or extract a shared helper like:
+
+* `build_backtest_payload(...) -> dict` that returns:
+
+  * `points` (aligned list of {date, y_true, y_pred, ...})
+  * `metrics` (rmse/mae/mape/r2/etc as you already do)
+  * `plot_html` (HTML string for the chart)
+  * `model_meta` (model type, params, feature set, train window, interval)
+  * `data_meta` (timezone, currency, source, n_points)
+  * `run_meta` (created_at, duration_ms, backend, gpu/cpu)
+
+**Acceptance criteria:**
+
+* The **ensemble** `report.json` contains `backtest.plot_html` (non-empty string) and the same metadata keys that single-model has.
+* AlphaInsight can render the same backtest chart without special-casing ensembles.
+
+---
+
+### Fix B — Guard against zero-length predictions during alignment
+
+**Goal:** Never set `min_len` to 0 silently. If any model produces empty output, either:
+
+* drop that model from the alignment, or
+* mark backtest as “empty” with a clear reason and skip downstream validation.
+
+**Implement one of these safe rules (preferred order):**
+
+#### Rule 1 (recommended): Filter empties before min()
+
+```python
+series = [s for s in candidate_series if s is not None and len(s) > 0]
+if not series:
+    return make_empty_backtest(reason="All prediction series empty")
+min_len = min(len(s) for s in series)
+if min_len < MIN_BACKTEST_POINTS:
+    return make_empty_backtest(reason=f"Not enough points after alignment: {min_len}")
+```
+
+#### Rule 2: If a model is empty, exclude it + continue
+
+* Log: `WARNING: model X produced 0 predictions; excluding from backtest alignment`
+* Proceed with remaining models.
+* If after exclusion you still have < MIN points → empty backtest payload.
+
+**Acceptance criteria:**
+
+* No more `"no backtest points"` crashes.
+* If predictions are empty, the bundle still completes and the UI shows a friendly “No backtest available” state (with reason).
+
+---
+
+### Fix C — Make bundling resilient (never break the whole bundle)
+
+Even if backtest is empty:
+
+* still emit `report.json` / `lstm.json` / `indicators.json`
+* include:
+
+```json
+"backtest": {
+  "status": "empty",
+  "reason": "...",
+  "points": [],
+  "metrics": {},
+  "plot_html": ""
+}
+```
+
+So AlphaInsight can render a stable “empty state” instead of failing validation.
+
+---
+
+## Log signals to address (from my run)
+
+In the LSTM batch logs:
+
+* `UserWarning: Your input ran out of data; interrupting training... you may need .repeat()`
+* multiple `OUT_OF_RANGE: End of sequence`
+
+This suggests your tf.data pipeline may not be repeating for multi-epoch training (or `steps_per_epoch` is mismatched). **Even if training finishes**, this can lead to edge cases where prediction windows end up empty.
+
+**Agent should:**
+
+* inspect tf.data dataset build: if using `model.fit(ds, epochs=E, steps_per_epoch=...)` then ensure `ds = ds.repeat()` OR don’t set `steps_per_epoch` manually and let Keras infer it.
+* ensure prediction window creation always yields at least 1 sequence; otherwise return empty backtest payload with reason `"Insufficient sequence length"`.
+
+---
+
+## What to implement / where
+
+Ask the agent to:
+
+1. Locate where `train_model()` builds `backtest` and `plot_html` (likely in `ModelTrainer`, `StockPredictor`, or a `backtest_utils` module).
+2. Extract a shared helper: `build_backtest_payload(...)`.
+3. Update `train_ensemble_model()` to call the same helper so schema matches.
+4. Patch the LSTM alignment logic to **filter empties before computing min_len** and emit `status:"empty"` payload instead of hard failing.
+5. Add tests:
+
+   * single model with empty preds → bundle completes, backtest.status=empty
+   * ensemble → backtest.plot_html exists and non-empty
+
+---
+
+## One-liner “definition of done”
+
+* **Ensembles** produce the **same backtest structure** as single models (including `plot_html` + metadata).
+* **Zero-length predictions never crash** bundling; they produce an empty backtest payload with a reason.
+
+---
+
+If you want, paste the file paths where `train_model`, `train_ensemble_model`, and the backtest alignment code live, and I’ll rewrite the exact patch as a ready-to-apply diff.

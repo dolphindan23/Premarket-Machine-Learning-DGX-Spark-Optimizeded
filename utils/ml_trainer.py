@@ -30,6 +30,191 @@ from utils.compute_orchestrator import (
 
 logger = logging.getLogger(__name__)
 
+MIN_BACKTEST_POINTS = 10  # Minimum points required for a valid backtest
+
+
+def build_backtest_payload(
+    predictions: list,
+    actuals: list,
+    dates: list = None,
+    model_type: str = None,
+    metrics: dict = None,
+    config: dict = None,
+    status: str = "complete",
+    reason: str = None,
+    data_meta: dict = None,
+    run_meta: dict = None
+) -> dict:
+    """
+    Build a standardized backtest payload with all fields AlphaInsight expects.
+    
+    This is the single source of truth for backtest structure across all model types
+    (LSTM, GRU, XGBoost, Random Forest, Ensemble).
+    
+    Args:
+        predictions: List of predicted values
+        actuals: List of actual values
+        dates: Optional list of date strings
+        model_type: Model type (lstm, gru, xgboost, random_forest, ensemble)
+        metrics: Dict with mse, mae, rmse, r2, mape etc.
+        config: Training config dict
+        status: 'complete', 'empty', or 'partial'
+        reason: Reason string if status is 'empty'
+        data_meta: Dict with timezone, currency, source, n_points
+        run_meta: Dict with created_at, duration_ms, backend, gpu/cpu
+        
+    Returns:
+        Standardized backtest dict with plot_html and all metadata
+    """
+    from datetime import datetime
+    
+    if predictions is not None:
+        predictions = list(predictions) if hasattr(predictions, '__iter__') else []
+    else:
+        predictions = []
+    
+    if actuals is not None:
+        actuals = list(actuals) if hasattr(actuals, '__iter__') else []
+    else:
+        actuals = []
+    
+    if dates is not None:
+        dates = list(dates) if hasattr(dates, '__iter__') else []
+    else:
+        dates = []
+    
+    pred_len = len(predictions)
+    actual_len = len(actuals)
+    
+    if pred_len != actual_len and pred_len > 0 and actual_len > 0:
+        min_len = min(pred_len, actual_len)
+        logger.warning(f"Backtest length mismatch: predictions={pred_len}, actuals={actual_len}. Truncating to {min_len}")
+        predictions = predictions[:min_len]
+        actuals = actuals[:min_len]
+    
+    count = len(predictions)
+    
+    if len(dates) != count and count > 0:
+        if len(dates) > count:
+            dates = dates[:count]
+        else:
+            dates = dates + [None] * (count - len(dates))
+    
+    default_data_meta = {
+        'timezone': 'UTC',
+        'currency': 'USD',
+        'source': 'unknown',
+        'n_points': count
+    }
+    if data_meta:
+        default_data_meta.update(data_meta)
+    
+    default_run_meta = {
+        'created_at': datetime.utcnow().isoformat() + 'Z',
+        'duration_ms': None,
+        'backend': 'local',
+        'device': 'cpu'
+    }
+    if run_meta:
+        default_run_meta.update(run_meta)
+    
+    if count == 0 or len(actuals) == 0:
+        return {
+            'status': 'empty',
+            'reason': reason or 'No prediction data available',
+            'points': [],
+            'predictions': [],
+            'actuals': [],
+            'count': 0,
+            'dates': dates if dates is not None else [],
+            'metrics': metrics or {},
+            'plot_html': '',
+            'model_meta': {
+                'model_type': model_type,
+                'params': config or {}
+            },
+            'data_meta': default_data_meta,
+            'run_meta': default_run_meta
+        }
+    
+    points = []
+    for i in range(count):
+        point = {
+            'y_pred': float(predictions[i]),
+            'y_true': float(actuals[i])
+        }
+        if dates and i < len(dates):
+            point['date'] = dates[i]
+        points.append(point)
+    
+    plot_html = _generate_backtest_plot_html(predictions, actuals, dates, model_type)
+    
+    return {
+        'status': status,
+        'reason': reason,
+        'points': points,
+        'predictions': predictions if isinstance(predictions, list) else list(predictions),
+        'actuals': actuals if isinstance(actuals, list) else list(actuals),
+        'count': count,
+        'dates': dates if dates is not None else [],
+        'metrics': metrics or {},
+        'plot_html': plot_html,
+        'model_meta': {
+            'model_type': model_type,
+            'params': config or {}
+        },
+        'data_meta': default_data_meta,
+        'run_meta': default_run_meta
+    }
+
+
+def _generate_backtest_plot_html(predictions, actuals, dates=None, model_type=None):
+    """Generate HTML for backtest comparison chart."""
+    try:
+        fig = go.Figure()
+        
+        x_axis = dates if dates else list(range(len(actuals)))
+        
+        fig.add_trace(go.Scatter(
+            x=x_axis,
+            y=actuals,
+            mode='lines',
+            name='Actual',
+            line=dict(color='#00ff88', width=2)
+        ))
+        
+        fig.add_trace(go.Scatter(
+            x=x_axis,
+            y=predictions,
+            mode='lines',
+            name='Predicted',
+            line=dict(color='#ff6b6b', width=2, dash='dash')
+        ))
+        
+        title = f'{model_type.upper() if model_type else "Model"} Backtest: Predicted vs Actual'
+        
+        fig.update_layout(
+            title=title,
+            xaxis_title='Date' if dates else 'Index',
+            yaxis_title='Price ($)',
+            template='plotly_dark',
+            height=400,
+            hovermode='x unified',
+            legend=dict(
+                orientation="h",
+                yanchor="bottom",
+                y=1.02,
+                xanchor="right",
+                x=1
+            )
+        )
+        
+        return fig.to_html(full_html=False, include_plotlyjs='cdn')
+    except Exception as e:
+        logger.warning(f"Failed to generate backtest plot: {e}")
+        return ''
+
+
 # MC Dropout for uncertainty quantification
 if TF_AVAILABLE and layers is not None:
     class MCDropout(layers.Dropout):
@@ -438,10 +623,26 @@ class ModelTrainer:
             if is_training and shuffle:
                 ds = ds.shuffle(buffer_size=min(1000, len(data_array)))
             
-            ds = ds.batch(batch_size, drop_remainder=True)
+            ds = ds.batch(batch_size, drop_remainder=is_training)
+            
+            if is_training:
+                ds = ds.repeat()
+            
             ds = ds.prefetch(tf.data.AUTOTUNE)
             
             return ds
+        
+        n_train_samples = len(train_data) - lookback
+        n_val_samples = len(val_data) - lookback
+        
+        if n_train_samples < batch_size:
+            raise ValueError(f"Insufficient training data: {n_train_samples} samples < {batch_size} batch_size. Need at least {lookback + batch_size} data points.")
+        if n_val_samples < 1:
+            raise ValueError(f"Insufficient validation data: need at least {lookback + 1} data points after 80% split.")
+        
+        steps_per_epoch = max(1, (n_train_samples + batch_size - 1) // batch_size)
+        val_batches = n_val_samples // batch_size
+        validation_steps = val_batches if val_batches > 0 else None
         
         train_ds = make_dataset(train_data, is_training=True)
         val_ds = make_dataset(val_data, is_training=False)
@@ -453,9 +654,9 @@ class ModelTrainer:
         X_test_np = np.array(X_test).reshape(-1, lookback, 1)
         y_test_np = np.array(y_test)
         
-        logger.info(f"tf.data pipeline: train batches={len(list(train_ds))}, val batches={len(list(val_ds))}, batch_size={batch_size}")
+        logger.info(f"tf.data pipeline: steps_per_epoch={steps_per_epoch}, validation_steps={validation_steps}, batch_size={batch_size}")
         
-        return train_ds, val_ds, X_test_np, y_test_np
+        return train_ds, val_ds, X_test_np, y_test_np, steps_per_epoch, validation_steps
     
     def build_model(self, config, input_shape):
         model_type = config.get('model_type', 'lstm')
@@ -852,9 +1053,12 @@ class ModelTrainer:
             
             use_tfdata = USE_TFDATA and TF_AVAILABLE
             
+            steps_per_epoch = None
+            validation_steps = None
+            
             if use_tfdata:
                 logger.info("Using tf.data pipeline for optimal GPU throughput")
-                train_ds, val_ds, X_test, y_test = self.prepare_dataset(
+                train_ds, val_ds, X_test, y_test, steps_per_epoch, validation_steps = self.prepare_dataset(
                     df, lookback, batch_size, ticker=ticker, use_total_return=use_total_return
                 )
                 sample_weight = None
@@ -876,7 +1080,7 @@ class ModelTrainer:
                 selected_batch = autotune_result['batch_size']
                 if selected_batch != batch_size:
                     logger.info(f"Autotune: rebatching train_ds from {batch_size} to {selected_batch}")
-                    train_ds, val_ds, X_test, y_test = self.prepare_dataset(
+                    train_ds, val_ds, X_test, y_test, steps_per_epoch, validation_steps = self.prepare_dataset(
                         df, lookback, selected_batch, ticker=ticker, use_total_return=use_total_return
                     )
                     batch_size = selected_batch
@@ -923,7 +1127,9 @@ class ModelTrainer:
                         history = model.fit(
                             train_ds,
                             epochs=profile_epochs,
+                            steps_per_epoch=steps_per_epoch,
                             validation_data=val_ds,
+                            validation_steps=validation_steps,
                             callbacks=callbacks,
                             verbose=0
                         )
@@ -931,7 +1137,9 @@ class ModelTrainer:
                         history2 = model.fit(
                             train_ds,
                             epochs=epochs,
+                            steps_per_epoch=steps_per_epoch,
                             validation_data=val_ds,
+                            validation_steps=validation_steps,
                             callbacks=callbacks,
                             verbose=0,
                             initial_epoch=profile_epochs
@@ -943,7 +1151,9 @@ class ModelTrainer:
                     history = model.fit(
                         train_ds,
                         epochs=epochs,
+                        steps_per_epoch=steps_per_epoch,
                         validation_data=val_ds,
+                        validation_steps=validation_steps,
                         callbacks=callbacks,
                         verbose=0
                     )
@@ -1320,54 +1530,74 @@ class ModelTrainer:
                     break
             
             # Combine backtest data from all models using weighted average
-            # First, collect all backtest data and find minimum length to align arrays
+            # First, collect all backtest data - FILTER OUT EMPTY SERIES
             backtest_data = {}
             for m_type in ['lstm', 'gru', 'xgboost', 'random_forest']:
                 if m_type in results and 'backtest' in results[m_type]:
                     bt = results[m_type]['backtest']
-                    backtest_data[m_type] = {
-                        'predictions': np.array(bt['predictions']),
-                        'actuals': np.array(bt['actuals']),
-                        'count': bt['count']
-                    }
+                    if bt and bt.get('count', 0) > 0 and bt.get('predictions') and bt.get('actuals'):
+                        backtest_data[m_type] = {
+                            'predictions': np.array(bt['predictions']),
+                            'actuals': np.array(bt['actuals']),
+                            'count': bt['count']
+                        }
+                    else:
+                        logger.warning(f"Ensemble: {m_type.upper()} produced 0 predictions; excluding from backtest alignment")
             
-            combined_backtest = None
-            if backtest_data:
-                # Find minimum length across all models to prevent shape mismatch
+            ensemble_metrics = {'mse': float(avg_mse), 'mae': float(avg_mae), 'rmse': avg_rmse}
+            
+            # If no valid backtest data from any model, return empty backtest payload
+            if not backtest_data:
+                backtest = build_backtest_payload(
+                    predictions=[],
+                    actuals=[],
+                    model_type='ensemble',
+                    metrics=ensemble_metrics,
+                    config=config,
+                    status='empty',
+                    reason='All component models produced empty predictions'
+                )
+            else:
+                # Find minimum length across all models (only non-empty ones)
                 min_len = min(bd['count'] for bd in backtest_data.values())
                 counts_str = ", ".join([f"{m}:{bd['count']}" for m, bd in backtest_data.items()])
                 logger.info(f"Ensemble backtest alignment: min_len={min_len}, per-model counts={{{counts_str}}}")
                 
-                # Use last min_len elements (most recent predictions) from each model
-                combined_backtest = {
-                    'predictions': np.zeros(min_len),
-                    'actuals': None,
-                    'count': min_len
-                }
-                
-                last_actuals = None
-                for m_type, bd in backtest_data.items():
-                    # Truncate to min_len from the end (keep most recent)
-                    preds = bd['predictions'][-min_len:]
-                    w = weights.get(m_type, 0)
-                    combined_backtest['predictions'] += preds * w
-                    last_actuals = bd['actuals'][-min_len:]
+                # Check if we have enough points after alignment
+                if min_len < MIN_BACKTEST_POINTS:
+                    backtest = build_backtest_payload(
+                        predictions=[],
+                        actuals=[],
+                        model_type='ensemble',
+                        metrics=ensemble_metrics,
+                        config=config,
+                        status='empty',
+                        reason=f'Not enough aligned points: {min_len} < {MIN_BACKTEST_POINTS} required'
+                    )
+                else:
+                    # Use last min_len elements (most recent predictions) from each model
+                    combined_predictions = np.zeros(min_len)
+                    combined_actuals = None
                     
-                    # Set actuals from first model (they should all be the same after alignment)
-                    if combined_backtest['actuals'] is None:
-                        combined_backtest['actuals'] = last_actuals
-                
-                # Fallback: ensure actuals is always set
-                if combined_backtest['actuals'] is None and last_actuals is not None:
-                    combined_backtest['actuals'] = last_actuals
-            
-            backtest = None
-            if combined_backtest is not None:
-                backtest = {
-                    'predictions': combined_backtest['predictions'].tolist(),
-                    'actuals': combined_backtest['actuals'].tolist(),
-                    'count': combined_backtest['count']
-                }
+                    for m_type, bd in backtest_data.items():
+                        # Truncate to min_len from the end (keep most recent)
+                        preds = bd['predictions'][-min_len:]
+                        w = weights.get(m_type, 0)
+                        combined_predictions += preds * w
+                        
+                        # Set actuals from first model (they should all be the same after alignment)
+                        if combined_actuals is None:
+                            combined_actuals = bd['actuals'][-min_len:]
+                    
+                    # Build the full backtest payload with plot_html
+                    backtest = build_backtest_payload(
+                        predictions=combined_predictions.tolist(),
+                        actuals=combined_actuals.tolist() if combined_actuals is not None else [],
+                        model_type='ensemble',
+                        metrics=ensemble_metrics,
+                        config=config,
+                        status='complete'
+                    )
 
             return {
                 'success': True,
