@@ -1,0 +1,195 @@
+HTTP **403** means: *you reached an HTTP server on Thor*, but it **intentionally refused** the request (so it’s not a network/ping/SSH issue). The fix is almost always one of these:
+
+* wrong **URL/path** (you’re hitting a protected route instead of the API route)
+* missing/invalid **auth header / API key**
+* reverse proxy (nginx/caddy/cloudflare) **allowlisting/denylisting** your DGX IP
+* server app enforcing **Origin/Host** rules or CSRF (common if it’s accidentally hitting a web app endpoint)
+* you’re hitting the *wrong service/port* on Thor (some other service is answering with 403)
+
+Here’s how to pinpoint it fast.
+
+---
+
+## 1) Confirm exactly what URL PreMarketML is calling
+
+On the DGX, search for Thor config:
+
+```bash
+grep -R "THOR\|thor\|JETSON_THOR\|ComputeBackend.*THOR" -n .env utils api | head -n 80
+```
+
+You’re looking for something like `JETSON_THOR_URL=http://...:PORT` (or similar).
+
+If it’s using `https://` via a proxy, 403 is often coming from the proxy layer.
+
+---
+
+## 2) Reproduce the 403 *manually* from DGX with curl (this tells you who’s refusing)
+
+From DGX:
+
+```bash
+# replace with the exact URL/port your app uses
+curl -i http://THOR_IP:PORT/health
+curl -i http://THOR_IP:PORT/
+curl -i http://THOR_IP:PORT/predict
+curl -i http://THOR_IP:PORT/api/health
+```
+
+What you learn:
+
+* If `/health` works but `/predict` is 403 → auth/route protection.
+* If **everything** is 403 (even `/`) → proxy or allowlist.
+* If the response headers mention **nginx**, **cloudflare**, **caddy**, etc → it’s not your python server refusing; it’s a reverse proxy rule.
+
+**Tip:** also run:
+
+```bash
+curl -i http://THOR_IP:PORT/health | sed -n '1,25p'
+```
+
+Look for `Server:` and any `WWW-Authenticate:` header.
+
+---
+
+## 3) Check whether PreMarketML sends an API key header (and whether Thor expects it)
+
+403 is very often “missing API key”.
+
+On DGX, search your remote client for headers:
+
+```bash
+grep -R "Authorization\|X-API-KEY\|api_key\|Bearer" -n utils api | head -n 120
+```
+
+If you see something like:
+
+* `headers={"Authorization": f"Bearer {TOKEN}"}`
+  or
+* `X-API-KEY`
+
+…then Thor must be configured with the same secret.
+
+### Quick test (if you find a key)
+
+Try calling Thor with that header:
+
+```bash
+curl -i \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  http://THOR_IP:PORT/health
+```
+
+or
+
+```bash
+curl -i \
+  -H "X-API-KEY: YOUR_KEY" \
+  http://THOR_IP:PORT/health
+```
+
+If that turns 403 → 200, you’ve found it.
+
+---
+
+## 4) Make sure you’re hitting the *remote compute server* on Thor, not something else
+
+SSH into Thor and see what’s listening:
+
+```bash
+sudo ss -lntp | grep -E "(:8000|:5000|:11434|:443|:80)"
+```
+
+If your PreMarketML config points to `:8000` but Thor’s server is actually on `:8080` (or behind nginx on :443), you can end up hitting a different service that returns 403.
+
+Also check what process is serving that port:
+
+```bash
+sudo lsof -iTCP -sTCP:LISTEN -P | grep -E "8000|8080|5000|443|80"
+```
+
+---
+
+## 5) Inspect logs on Thor *at the moment the 403 happens*
+
+If you run your remote compute server as a systemd service:
+
+```bash
+sudo journalctl -u remote-compute --since "10 min ago" -n 200
+```
+
+If it’s just a python process, run it in foreground once and watch:
+
+```bash
+# example: if you start it from repo
+python remote_compute_server.py
+```
+
+If you see **no log entry** when DGX gets 403, it’s almost certainly a proxy/firewall rule (nginx/caddy) returning 403 before it hits your app.
+
+---
+
+## 6) Common culprits + fixes
+
+### A) Nginx allowlist/denylist
+
+If Thor uses nginx, look for rules like `deny all;` or allow-only local subnet.
+
+Check:
+
+```bash
+sudo nginx -T | grep -n "deny\|allow\|auth_basic\|return 403" | head -n 120
+```
+
+Fix: allow DGX IP/subnet or remove that restriction for the compute API path.
+
+---
+
+### B) Hitting an endpoint that requires POST but you’re GET’ing it (less common, usually 405)
+
+But some frameworks return 403 depending on middleware.
+
+Make sure the path/verb matches what your client uses.
+
+---
+
+### C) CSRF / Origin enforcement
+
+If you accidentally hit a web app endpoint behind a CSRF middleware, it can 403 without a proper Origin/cookie.
+
+Fix: point PreMarketML to the **API port** directly (bypass the web reverse proxy), or disable CSRF on that API.
+
+---
+
+### D) Cloudflare / Zero Trust / Access policy
+
+If Thor is behind Cloudflare Access, you’ll get 403 unless you provide the Access token/header.
+
+Tell-tale header: `cf-*` in the response.
+
+Fix: use local LAN URL (recommended) or configure Cloudflare Access service token and add its headers in your remote client.
+
+---
+
+## The fastest path to the root cause
+
+Reply with the output of these two commands (redact IPs/tokens if you want):
+
+1. From DGX:
+
+```bash
+curl -i http://THOR_IP:PORT/health | sed -n '1,25p'
+```
+
+2. From Thor:
+
+```bash
+sudo ss -lntp | head -n 30
+```
+
+With just those, I can usually tell you exactly whether it’s:
+
+* wrong port/service
+* auth header missing
+* proxy policy (nginx/cloudflare)
+* app-level deny rule
