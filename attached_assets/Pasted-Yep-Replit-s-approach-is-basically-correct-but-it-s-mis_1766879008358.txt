@@ -1,0 +1,196 @@
+Yep — Replit’s approach is basically correct, but it’s missing 2 key “queue reliability” pieces that will keep biting you unless you add them:
+
+1. **A guaranteed status update in a `finally:` block** (so *any* exception after training still flips the job out of `running`)
+2. **A watchdog / lease timeout** (so if the worker crashes mid-job, the queue can recover without manual DB edits)
+
+Below is what I’d tell the Replit agent, plus the exact implementation pattern.
+
+---
+
+## What’s most likely happening (based on your logs + symptoms)
+
+Your log shows:
+
+* LSTM job trains, saves model: `Saved model to registry: e4e25e5c`
+* Then nothing about “job completed / wrote bundle / updated status”
+* Queue stops progressing to the next job
+
+That strongly implies: **an exception occurred after the model save** (backtest bundling, writing report files, JSON serialization, HTML plot build, etc.). If the code sets status to `running` early, but only sets `completed` at the end, then **any crash in post-processing will strand the job in `running`**, and your worker likely refuses to pick another job while it believes one is still running (or it holds a lock).
+
+So the Replit plan is right: wrap *everything* after “job start” in try/except, and always mark terminal state.
+
+---
+
+## Tell the Replit agent to implement this pattern (non-negotiable)
+
+### Fix 1 — Make job status updates “finally-safe”
+
+Wherever your worker processes a job (something like `process_job(job)`), enforce this structure:
+
+* Mark `running` only once
+* Capture start time
+* Wrap training + bundling + writing in `try`
+* In `except`, set `failed` with error info
+* In `finally`, **always** write end time, release any locks, and ensure job is not left `running`
+
+**Pseudo-implementation (agent can adapt to your codebase):**
+
+```python
+def run_job(job):
+    job_id = job["id"]
+    start = time.time()
+    set_status(job_id, "running", started_at=iso_now())
+
+    try:
+        result = train(job)                     # model training
+        bundle = build_bundle(job, result)       # backtest, plot_html, metrics, etc.
+        write_bundle(job, bundle)                # filesystem writes
+        set_status(job_id, "completed",
+                   completed_at=iso_now(),
+                   duration_s=round(time.time()-start, 3))
+        return True
+
+    except Exception as e:
+        err = traceback.format_exc(limit=50)
+        safe_err = err[-8000:]  # avoid giant DB writes
+        set_status(job_id, "failed",
+                   error=str(e),
+                   traceback=safe_err,
+                   completed_at=iso_now(),
+                   duration_s=round(time.time()-start, 3))
+        return False
+
+    finally:
+        release_job_lease(job_id)  # or unlock file/DB lock if you have one
+```
+
+**Important nuance:**
+If you already set `completed` in the `try`, you still keep `finally` for cleanup. Don’t try to set status in `finally` unless you track whether it succeeded; otherwise you risk overwriting completed with failed.
+
+---
+
+### Fix 2 — Prevent “stuck running” jobs forever (lease + heartbeat)
+
+This is the missing piece.
+
+Add:
+
+* `worker_id`
+* `lease_expires_at`
+* `last_heartbeat_at`
+
+When worker starts a job:
+
+* set `lease_expires_at = now + 10 minutes` (or based on job type)
+* update heartbeat every ~10–30 seconds while training/bundling runs
+* extend lease as heartbeat happens
+
+When worker looks for next job:
+
+* treat jobs as available if:
+
+  * `status == queued`, OR
+  * `status == running AND lease_expires_at < now` (stale lease)
+
+That way, if bundling crashes or worker dies, the next worker loop can recover automatically.
+
+**Recovery rule (simple):**
+
+* If job is `running` but lease expired → mark `failed` with reason `"Lease expired / worker crashed"` OR requeue it.
+
+---
+
+## Manual “unstick META so NVDA can proceed” instructions (generic)
+
+Replit said “fix stuck job in DB”; that’s fine, but do it safely:
+
+* Change META job from `running` → `failed` (or `queued`)
+* Clear `worker_id`, `lease_expires_at`
+* Add `error = "Manually released: stuck running after post-processing exception"`
+
+If you’re using:
+
+* **SQLite**: an UPDATE on the jobs table
+* **JSON file** queue: edit that job entry
+* **Redis**: move key/state and clear lock key
+
+If you paste the job storage method (SQLite? JSON? Redis?) I can give the exact command, but the above is what the agent should do.
+
+---
+
+## Fix 3 — Ensure worker loop doesn’t stop on one exception
+
+Even if a job fails, the worker should keep polling. Common bug:
+
+```python
+while True:
+    job = get_next_job()
+    process_job(job)  # throws -> loop dies -> queue stuck
+```
+
+So the *outer loop* also needs a catch:
+
+```python
+while True:
+    try:
+        job = get_next_job()
+        if not job:
+            sleep(poll)
+            continue
+        run_job(job)
+    except Exception:
+        log.critical("Worker loop exception", exc_info=True)
+        sleep(5)
+```
+
+---
+
+## Monte Carlo Samples slider: Replit plan is good (but define semantics)
+
+Replit’s slider idea is good. Two important clarifications to prevent confusion:
+
+* **MC Dropout only works if dropout is active at inference** (Keras: call model with `training=True` during prediction)
+* `mc_samples` should control **number of stochastic forward passes**, and you should return:
+
+  * mean prediction
+  * stddev (uncertainty band)
+
+**UI slider spec:**
+
+* Range 10–200
+* Default 50
+* Tooltip: “More samples = smoother uncertainty estimate, slower runtime”
+
+**Job config flow:**
+`app.py slider → job_config["mc_samples"] → trainer.predict(mc_samples=...)`
+
+---
+
+## What to ask the agent to log (so you can prove the fix)
+
+Add 4 log lines per job:
+
+* `JOB_START job_id=... ticker=... type=...`
+* `TRAIN_DONE job_id=... model_id=...`
+* `BUNDLE_DONE job_id=... wrote=... path=...`
+* `JOB_END job_id=... status=completed|failed duration=...`
+
+Right now your logs show TRAIN_DONE but not JOB_END, which is how you know where it’s dying.
+
+---
+
+## Copy/paste message to Replit agent
+
+If you want a single clean instruction block to send them, use this:
+
+> Implement robust queue progression:
+>
+> 1. Wrap job processing (train + backtest/bundling + writes) in try/except and **always** update status to completed/failed (never leave running). Use a `finally` to release locks/lease.
+> 2. Add job lease + heartbeat (`worker_id`, `lease_expires_at`, `last_heartbeat_at`). When fetching next job, treat running jobs with expired lease as recoverable (fail or requeue).
+> 3. Protect the outer worker loop so any exception inside doesn’t kill the worker.
+> 4. Add logs: JOB_START, TRAIN_DONE, BUNDLE_DONE, JOB_END.
+>    Also add mc_samples slider (10–200 default 50) and pass through to LSTM MC-dropout inference (use `training=True` in forward passes).
+
+---
+
+If you paste (a) the file where the batch worker loop runs and (b) how jobs are stored (SQLite/JSON/Redis), I can write you an exact patch/diff with correct function names and minimal changes.

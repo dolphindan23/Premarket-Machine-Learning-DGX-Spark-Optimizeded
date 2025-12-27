@@ -1,0 +1,90 @@
+Yes — that task list is solid, and it’s the right order of operations. If you implement those 5 fixes, you’ll stop the “queue freezes after one bad bundle” class of failures.
+
+Two small tweaks will make it *production-stable* instead of just “better”:
+
+### Add these 2 items (high impact, low effort)
+
+**Fix 6: Idempotent bundling + atomic writes**
+Bundling should be safe to retry without corrupting partially-written outputs.
+
+* Write outputs to a temp dir/file first (e.g. `.../run_key/_tmp/`)
+* When successful, rename/move to final path (atomic on same filesystem)
+* If bundling re-runs, it either:
+
+  * overwrites cleanly, or
+  * detects “already complete” and skips
+
+This prevents a crash mid-write from leaving half a `report.json` that breaks the UI forever.
+
+**Fix 7: Recover policy definition (requeue vs fail)**
+When a lease expires, define what happens:
+
+* If `attempts < MAX_ATTEMPTS` → requeue (increment attempts, clear lease)
+* Else → fail with reason “Lease expired too many times”
+
+This stops infinite retry loops on bad jobs.
+
+---
+
+## Minor changes to your existing list (recommended)
+
+### Fix 1 (Finally-safe updates)
+
+Keep it, but make sure status updates are **single-source-of-truth**:
+
+* Only one function does “transition state” (queued→running→completed/failed).
+* Every job ends in a terminal state.
+
+### Fix 2 (Lease + heartbeat)
+
+Perfect. Also add:
+
+* `attempts` int
+* `claimed_at` timestamp (nice for debugging)
+* `last_stage` (train/bundle/write) optional (helps you pinpoint where it dies)
+
+### Fix 4 (Logging)
+
+Add the job id + ticker + run_key on every log line. Example:
+
+* `JOB_START id=... ticker=... type=... backend=...`
+* `TRAIN_DONE id=... model_id=...`
+* `BUNDLE_DONE id=... out_dir=...`
+* `JOB_END id=... status=... duration=...`
+
+### Fix 5 (MC samples slider)
+
+Good. Also ensure you record `mc_samples` into the bundle metadata so AlphaInsight can display “Uncertainty: MC=50”.
+
+---
+
+## Your “Immediate Fix: Unstick META job”
+
+✅ Good. One extra safety step:
+
+* clear any `worker_id` / `lease_expires_at` / `last_heartbeat_at` fields too, so it doesn’t look “claimed.”
+
+---
+
+## Suggested execution order (so you don’t get stuck again)
+
+1. **Fix 3 (outer loop protection)** — prevents worker dying while you debug
+2. **Fix 1 (finally-safe status)** — prevents stuck `running`
+3. **Immediate unstick** META
+4. **Fix 4 (logging)** — so the next failure tells you where
+5. **Fix 2 (lease + heartbeat)** — long-term reliability
+6. **Fix 6/7 (atomic bundling + retry policy)** — long-term correctness
+7. **Fix 5 (MC slider)** — feature addition, least urgent
+
+---
+
+## “Definition of done” checklist
+
+* A job that throws during bundling ends as `failed` (not `running`)
+* Worker continues to next job automatically
+* A killed worker recovers jobs via lease expiry
+* No partial bundle files after crashes (atomic writes)
+* `attempts` increments and stops after MAX_ATTEMPTS
+* Logs clearly show train vs bundle vs write stages
+
+If you paste what you’re using for `batch_job_items` (SQLite? Postgres? JSON?) and the worker file name, I can give you the exact schema migration + a copy-paste “claim job with lease” query and the Python wrapper you can drop in.
