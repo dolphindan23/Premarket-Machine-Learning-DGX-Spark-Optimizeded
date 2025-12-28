@@ -133,12 +133,16 @@ class ReportPublisher:
         if indicators_path:
             paths['indicators_path'] = indicators_path
         
-        if task_type == 'lstm_prediction':
+        is_prediction_task = task_type.endswith('_prediction') or result_data.get('analysis_kind') == 'prediction'
+        if is_prediction_task:
+            model_json_path = self.generate_model_json(ticker_dir, result_data)
+            if model_json_path:
+                paths['model_json_path'] = model_json_path
+            
             lstm_path = self.generate_lstm_json(ticker_dir, result_data)
             if lstm_path:
                 paths['lstm_path'] = lstm_path
             
-            # Generate comprehensive chart data for frontend visualization
             chart_data_path = self.generate_chart_data_json(ticker_dir, result_data)
             if chart_data_path:
                 paths['chart_data_path'] = chart_data_path
@@ -220,6 +224,112 @@ class ReportPublisher:
             return str(path)
         except Exception as e:
             logger.warning(f"Failed to generate indicators.json: {e}")
+            return None
+    
+    def generate_model_json(self, ticker_dir: Path, result_data: Dict[str, Any], as_of: datetime = None) -> Optional[str]:
+        """Generate model.json for AlphaInsight frontend with full model metadata.
+        
+        Works for all prediction model types (LSTM, GRU, XGBoost, Random Forest, Ensemble, Transformer).
+        """
+        try:
+            predictions = result_data.get('predictions', [])
+            model_type = result_data.get('model_type', 'lstm')
+            
+            forecast_days = result_data.get('forecast_days', len(predictions)) if predictions else 0
+            current_price = result_data.get('current_price')
+            timestamp = result_data.get('timestamp', '')
+            
+            from datetime import timedelta
+            base_date = as_of or datetime.utcnow()
+            if isinstance(timestamp, str) and timestamp:
+                try:
+                    base_date = datetime.fromisoformat(timestamp.replace('Z', '+00:00'))
+                except:
+                    pass
+            
+            forecast = []
+            for i, pred in enumerate(predictions):
+                future_date = base_date + timedelta(days=i + 1)
+                while future_date.weekday() >= 5:
+                    future_date += timedelta(days=1)
+                forecast.append({
+                    't': future_date.strftime('%Y-%m-%d'),
+                    'y': round(float(pred), 2)
+                })
+            
+            metrics = result_data.get('metrics', {})
+            if not metrics:
+                remote_metrics = result_data.get('remote_metrics', {})
+                mae_raw = remote_metrics.get('mae') or result_data.get('training_loss')
+                mse_raw = remote_metrics.get('mse')
+                if mae_raw is not None:
+                    metrics['mae'] = round(float(mae_raw), 6)
+                if mse_raw is not None:
+                    mse_val = float(mse_raw)
+                    metrics['mse'] = round(mse_val, 8)
+                    metrics['rmse'] = round(mse_val ** 0.5, 6)
+            
+            training = {}
+            epochs = result_data.get('training_epochs')
+            if epochs is not None:
+                training['epochs'] = int(epochs)
+            n_estimators = result_data.get('n_estimators')
+            if n_estimators is not None:
+                training['n_estimators'] = int(n_estimators)
+            train_time = result_data.get('training_time_seconds')
+            if train_time is not None:
+                training['train_time_s'] = round(float(train_time), 2)
+            training_loss = result_data.get('training_loss')
+            if training_loss is not None:
+                training['loss'] = round(float(training_loss), 10)
+            
+            model_id = result_data.get('model_id')
+            if not model_id:
+                symbol = result_data.get('symbol', 'UNKNOWN').upper()
+                model_id = f"{model_type}_{symbol}_{base_date.strftime('%Y%m%d')}"
+            
+            backtest = result_data.get('backtest')
+            backtest_summary = None
+            if backtest and backtest.get('status') == 'ok' and backtest.get('count', 0) > 0:
+                backtest_summary = {
+                    'status': 'ok',
+                    'count': backtest.get('count', 0),
+                    'metrics': backtest.get('metrics', metrics)
+                }
+            
+            now_utc = datetime.utcnow().isoformat() + 'Z'
+            output = {
+                'ticker': result_data.get('symbol', '').upper(),
+                'fetched_at': now_utc,
+                'source': f'premarketml:{model_type}',
+                'model_id': model_id,
+                'model_type': model_type,
+                'task_type': result_data.get('task_type', f'{model_type}_prediction'),
+                'analysis_kind': result_data.get('analysis_kind', 'prediction'),
+                'chart_capabilities': result_data.get('chart_capabilities', ['historical']),
+                'lookback_days': result_data.get('lookback_days'),
+                'forecast_days': forecast_days,
+                'current_price': round(float(current_price), 2) if current_price else None,
+                'predictions': [round(float(p), 2) for p in predictions] if predictions else [],
+                'forecast': forecast,
+                'metrics': metrics if metrics else None,
+                'training': training if training else None,
+                'backtest_summary': backtest_summary,
+                'direction': result_data.get('direction'),
+                'price_change_pct': result_data.get('price_change_pct'),
+                'asof': timestamp[:10] if timestamp else base_date.strftime('%Y-%m-%d'),
+                'generated_at': now_utc
+            }
+            
+            output = {k: v for k, v in output.items() if v is not None}
+            
+            path = ticker_dir / "model.json"
+            with open(path, 'w') as f:
+                json.dump(output, f, separators=(',', ':'))
+            logger.info(f"Wrote {path}")
+            return str(path)
+        except Exception as e:
+            logger.warning(f"Failed to generate model.json: {e}")
             return None
     
     def generate_lstm_json(self, ticker_dir: Path, result_data: Dict[str, Any], as_of: datetime = None) -> Optional[str]:
@@ -433,11 +543,32 @@ class ReportPublisher:
                     logger.warning(f"Failed to calculate Bollinger bands: {e}")
                     bollinger = None
             
+            backtest_envelope = result_data.get('backtest', {})
+            backtest_output = None
+            if backtest_traces:
+                backtest_output = {
+                    'status': 'ok',
+                    'data': backtest_traces,
+                    'count': len(backtest_traces),
+                    'metrics': backtest_envelope.get('metrics', metrics) if backtest_envelope else metrics
+                }
+            elif backtest_envelope and backtest_envelope.get('status') == 'empty':
+                backtest_output = {
+                    'status': 'empty',
+                    'reason': backtest_envelope.get('reason', 'No backtest data available'),
+                    'data': [],
+                    'count': 0
+                }
+            
+            model_type = result_data.get('model_type', 'lstm')
             output = {
                 'ticker': ticker,
                 'generated_at': now_utc,
                 'source': 'premarketml',
-                'model_type': result_data.get('model_type', 'lstm'),
+                'model_type': model_type,
+                'task_type': result_data.get('task_type', f'{model_type}_prediction'),
+                'analysis_kind': result_data.get('analysis_kind', 'prediction'),
+                'chart_capabilities': result_data.get('chart_capabilities', ['historical']),
                 'current_price': round(float(current_price), 2) if current_price else None,
                 'asof': timestamp[:10] if timestamp else base_date.strftime('%Y-%m-%d'),
                 'candles': {
@@ -448,10 +579,7 @@ class ReportPublisher:
                     'data': forecast,
                     'days_ahead': forecast_days
                 },
-                'backtest': {
-                    'data': backtest_traces,
-                    'count': len(backtest_traces) if backtest_traces else 0
-                } if backtest_traces else None,
+                'backtest': backtest_output,
                 'metrics': metrics if metrics else None,
                 'bollinger': {
                     'window': 20,
@@ -840,15 +968,25 @@ class ReportPublisher:
             if result_data.get('indicator_series') and not ticker_entry['indicators']:
                 ticker_entry['indicators'] = result_data['indicator_series']
             
-            if task_type == 'lstm_prediction' and result_data.get('predictions'):
-                ticker_entry['lstm'] = {
+            is_prediction_task = task_type.endswith('_prediction') or result_data.get('analysis_kind') == 'prediction'
+            if is_prediction_task and result_data.get('predictions'):
+                model_type = result_data.get('model_type', 'lstm')
+                prediction_entry = {
                     'current_price': result_data.get('current_price'),
                     'predictions': result_data.get('predictions'),
                     'forecast_days': result_data.get('forecast_days'),
                     'lookback_days': result_data.get('lookback_days'),
                     'direction': result_data.get('direction'),
-                    'model_type': result_data.get('model_type')
+                    'model_type': model_type,
+                    'analysis_kind': result_data.get('analysis_kind', 'prediction'),
+                    'chart_capabilities': result_data.get('chart_capabilities', ['historical']),
+                    'backtest_status': result_data.get('backtest', {}).get('status', 'unknown')
                 }
+                if 'prediction' not in ticker_entry:
+                    ticker_entry['prediction'] = {}
+                ticker_entry['prediction'][model_type] = prediction_entry
+                if not ticker_entry.get('lstm'):
+                    ticker_entry['lstm'] = prediction_entry
             
             if task_type in ['agent_quick', 'agent_debate', 'agent_analysis']:
                 agent_result = result_data.get('result', {})
