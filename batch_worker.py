@@ -148,6 +148,19 @@ class BatchWorker:
         self.last_cache_cleanup = 0
         self._setup_compute_orchestrator()
     
+    ACCEPTED_TASK_PATTERNS = [
+        '*_prediction (routes to ml_prediction handler)',
+        'agent_analysis',
+        'agent_quick', 
+        'agent_debate',
+        'technical_analysis'
+    ]
+    
+    SUPPORTED_MODEL_TYPES = [
+        'lstm', 'gru', 'bidirectional_lstm', 'transformer',
+        'xgboost', 'random_forest', 'ensemble'
+    ]
+    
     def _setup_compute_orchestrator(self):
         """Initialize compute orchestrator for task routing."""
         try:
@@ -156,6 +169,16 @@ class BatchWorker:
             logger.info(f"Compute orchestrator initialized. Environment: {self.compute_orchestrator.environment}")
         except Exception as e:
             logger.warning(f"Could not load ComputeOrchestrator: {e}")
+    
+    def _log_accepted_task_types(self):
+        """Log accepted task types and patterns on startup for audit purposes."""
+        logger.info("=== ACCEPTED TASK TYPES ===")
+        for pattern in self.ACCEPTED_TASK_PATTERNS:
+            logger.info(f"  - {pattern}")
+        logger.info("=== SUPPORTED MODEL TYPES ===")
+        for model in self.SUPPORTED_MODEL_TYPES:
+            logger.info(f"  - {model}")
+        logger.info("===========================")
         
     def _process_prediction_job(self, job: dict) -> bool:
         """
@@ -883,7 +906,29 @@ class BatchWorker:
         
         raise ValueError(f"Could not fetch valid OHLCV data for {symbol} from any source")
     
-    def _run_lstm_prediction(self, symbol: str, df: 'pd.DataFrame', config: dict, 
+    def _get_task_route(self, task_type: str, model_type: str) -> str:
+        """
+        Determine the route/handler for a given task type.
+        Returns: 'ml_prediction', 'agent_analysis', 'agent_quick', 'agent_debate', 
+                 'technical_analysis', or 'unknown'
+        Case-insensitive matching to handle both lowercase and uppercase task types.
+        """
+        task_lower = task_type.lower()
+        
+        if task_lower.endswith('_prediction'):
+            return 'ml_prediction'
+        elif task_lower == 'agent_analysis':
+            return 'agent_analysis'
+        elif task_lower == 'agent_quick':
+            return 'agent_quick'
+        elif task_lower == 'agent_debate':
+            return 'agent_debate'
+        elif task_lower == 'technical_analysis':
+            return 'technical_analysis'
+        else:
+            return 'unknown'
+    
+    def _run_ml_prediction(self, symbol: str, df: 'pd.DataFrame', config: dict, 
                                batch_id: Optional[str] = None, gpu_index: int = 0) -> dict:
         model_type = config.get('model_type', 'lstm')
         lookback = config.get('lookback_days', 60)
@@ -1421,25 +1466,30 @@ class BatchWorker:
         merged_config['_resolved_backend'] = resolved_backend
         merged_config['_ollama_config'] = ollama_config
         
-        logger.info(f"Processing {task_type} for {symbol} (GPU {gpu_index}, backend: {resolved_backend})")
+        model_type = merged_config.get('model_type', 'lstm')
+        route = self._get_task_route(task_type, model_type)
+        logger.info(f"Processing {task_type} for {symbol} (GPU {gpu_index}, backend: {resolved_backend}, route: {route}, model_type: {model_type})")
+        
+        if route == 'unknown':
+            error_msg = f"Unknown task type: {task_type} (no matching route)"
+            logger.error(error_msg)
+            return {'error': error_msg, 'status': 'failed', 'task_type': task_type}
         
         df = self._fetch_stock_data(symbol, merged_config)
         logger.info(f"Fetched {len(df)} data points for {symbol}")
         
-        if task_type == 'lstm_prediction':
-            return self._run_lstm_prediction(symbol, df, merged_config, batch_id=batch_id, gpu_index=gpu_index)
-        elif task_type == 'agent_analysis':
+        if route == 'ml_prediction':
+            return self._run_ml_prediction(symbol, df, merged_config, batch_id=batch_id, gpu_index=gpu_index)
+        elif route == 'agent_analysis':
             return self._run_agent_analysis(symbol, df, merged_config)
-        elif task_type == 'agent_quick':
+        elif route == 'agent_quick':
             merged_config['analysis_type'] = 'quick'
             return self._run_agent_analysis(symbol, df, merged_config)
-        elif task_type == 'agent_debate':
+        elif route == 'agent_debate':
             merged_config['analysis_type'] = 'full'
             return self._run_agent_analysis(symbol, df, merged_config)
-        elif task_type == 'technical_analysis':
+        elif route == 'technical_analysis':
             return self._run_technical_analysis(symbol, df, merged_config)
-        else:
-            raise ValueError(f"Unknown task type: {task_type}")
     
     def _get_queued_batch_items(self, max_items: int = 10) -> List[dict]:
         """Get multiple queued items for parallel processing."""
@@ -1469,6 +1519,21 @@ class BatchWorker:
         try:
             result = self.process_job_item(item, gpu_index=gpu_index)
             processing_time = time.time() - start_time
+            
+            if result and result.get('status') == 'failed' and result.get('error'):
+                error_msg = result.get('error')
+                logger.error(f"Job {item_id} returned error: {error_msg}")
+                BatchJobRepository.fail_job_item(item_id, error_msg)
+                self._write_report_artifact(
+                    item=item,
+                    result=result,
+                    success=False,
+                    error_message=error_msg,
+                    processing_time=processing_time
+                )
+                logger.info(f"JOB_END job_id={item_id} ticker={symbol} status=failed duration={processing_time:.2f}s")
+                return (item_id, error_msg, False)
+            
             summary = self._generate_summary(result)
             BatchJobRepository.complete_job_item(item_id=item_id, report=result, summary=summary)
             
@@ -1548,6 +1613,7 @@ class BatchWorker:
     
     def run(self):
         logger.info(f"Batch worker started. Poll interval: {self.poll_interval}s")
+        self._log_accepted_task_types()
         init_database()
         init_prediction_db()
         
