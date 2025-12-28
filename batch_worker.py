@@ -1046,12 +1046,14 @@ class BatchWorker:
                 from utils.predictor import StockPredictor
                 self.predictor = StockPredictor()
             
+            mc_samples_count = config.get('mc_samples', 50)
             predict_result = self.predictor.predict(
                 model=model,
                 df=df,
                 config={'lookback': lookback},
                 scaler=scaler,
-                days_ahead=forecast_days
+                days_ahead=forecast_days,
+                mc_samples=mc_samples_count
             )
             
             if isinstance(predict_result, dict) and 'predictions' in predict_result:
@@ -1142,7 +1144,8 @@ class BatchWorker:
             'price_history': price_history,
             'indicator_series': indicator_series,
             'backtest': backtest_with_dates,
-            'metrics': metrics
+            'metrics': metrics,
+            'mc_samples': config.get('mc_samples', 50)
         }
     
     def _run_agent_analysis(self, symbol: str, df: 'pd.DataFrame', config: dict) -> dict:
