@@ -6,10 +6,18 @@ Handles SQLite-based persistence for batch ML/AI analysis jobs.
 import sqlite3
 import json
 import os
-from datetime import datetime
+import socket
+from datetime import datetime, timedelta
 from typing import Optional, List, Dict
 from contextlib import contextmanager
 import uuid
+
+LEASE_TIMEOUT_SECONDS = 600
+MAX_ATTEMPTS = 3
+
+def get_worker_id() -> str:
+    """Generate a unique worker ID for this process."""
+    return f"{socket.gethostname()}-{os.getpid()}"
 
 
 DB_PATH = os.path.join(os.path.dirname(__file__), '..', 'batch_jobs.db')
@@ -73,9 +81,24 @@ def init_database():
                 attempts INTEGER DEFAULT 0,
                 error_message TEXT,
                 config_json TEXT,
+                worker_id TEXT,
+                lease_expires_at TIMESTAMP,
+                last_heartbeat_at TIMESTAMP,
+                last_stage TEXT,
                 FOREIGN KEY (batch_id) REFERENCES batch_jobs(id) ON DELETE CASCADE
             )
         """)
+        
+        for col_def in [
+            ("worker_id", "TEXT"),
+            ("lease_expires_at", "TIMESTAMP"),
+            ("last_heartbeat_at", "TIMESTAMP"),
+            ("last_stage", "TEXT")
+        ]:
+            try:
+                cursor.execute(f"ALTER TABLE batch_job_items ADD COLUMN {col_def[0]} {col_def[1]}")
+            except sqlite3.OperationalError:
+                pass
         
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS batch_results (
@@ -319,17 +342,42 @@ class BatchJobRepository:
     def get_next_queued_item() -> Optional[Dict]:
         with get_connection() as conn:
             cursor = conn.cursor()
+            now = datetime.utcnow().isoformat()
+            
             cursor.execute("""
                 SELECT ji.*, bj.name as batch_name, bj.config_json as batch_config
                 FROM batch_job_items ji
                 JOIN batch_jobs bj ON ji.batch_id = bj.id
-                WHERE ji.status = 'queued' AND bj.status NOT IN ('paused', 'cancelled', 'completed_early')
+                WHERE bj.status NOT IN ('paused', 'cancelled', 'completed_early')
+                AND (
+                    ji.status = 'queued' 
+                    OR (ji.status = 'running' AND ji.lease_expires_at < ?)
+                )
                 ORDER BY ji.priority DESC, ji.created_at ASC
                 LIMIT 1
-            """)
+            """, (now,))
             row = cursor.fetchone()
             if row:
-                return dict(row)
+                result = dict(row)
+                if result.get('status') == 'running':
+                    if result.get('attempts', 0) >= MAX_ATTEMPTS:
+                        cursor.execute("""
+                            UPDATE batch_job_items 
+                            SET status = 'failed', error_message = 'Lease expired too many times',
+                                completed_at = CURRENT_TIMESTAMP, worker_id = NULL, lease_expires_at = NULL
+                            WHERE id = ?
+                        """, (result['id'],))
+                        conn.commit()
+                        return BatchJobRepository.get_next_queued_item()
+                    else:
+                        cursor.execute("""
+                            UPDATE batch_job_items 
+                            SET status = 'queued', worker_id = NULL, lease_expires_at = NULL
+                            WHERE id = ?
+                        """, (result['id'],))
+                        conn.commit()
+                        result['status'] = 'queued'
+                return result
         return None
     
     @staticmethod
@@ -362,14 +410,26 @@ class BatchJobRepository:
             return False
     
     @staticmethod
-    def start_job_item(item_id: str) -> bool:
+    def start_job_item(item_id: str, worker_id: str = None) -> bool:
+        if worker_id is None:
+            worker_id = get_worker_id()
+        
+        lease_expires = (datetime.utcnow() + timedelta(seconds=LEASE_TIMEOUT_SECONDS)).isoformat()
+        now = datetime.utcnow().isoformat()
+        
         with get_connection() as conn:
             cursor = conn.cursor()
             cursor.execute("""
                 UPDATE batch_job_items 
-                SET status = 'running', started_at = CURRENT_TIMESTAMP, attempts = attempts + 1
+                SET status = 'running', 
+                    started_at = CURRENT_TIMESTAMP, 
+                    attempts = attempts + 1,
+                    worker_id = ?,
+                    lease_expires_at = ?,
+                    last_heartbeat_at = ?,
+                    last_stage = 'starting'
                 WHERE id = ? AND status = 'queued'
-            """, (item_id,))
+            """, (worker_id, lease_expires, now, item_id))
             
             if cursor.rowcount > 0:
                 cursor.execute("""
@@ -399,7 +459,8 @@ class BatchJobRepository:
             
             cursor.execute("""
                 UPDATE batch_job_items 
-                SET status = 'completed', completed_at = CURRENT_TIMESTAMP
+                SET status = 'completed', completed_at = CURRENT_TIMESTAMP,
+                    worker_id = NULL, lease_expires_at = NULL, last_stage = 'completed'
                 WHERE id = ?
             """, (item_id,))
             
@@ -440,7 +501,8 @@ class BatchJobRepository:
             
             cursor.execute("""
                 UPDATE batch_job_items 
-                SET status = 'failed', completed_at = CURRENT_TIMESTAMP, error_message = ?
+                SET status = 'failed', completed_at = CURRENT_TIMESTAMP, error_message = ?,
+                    worker_id = NULL, lease_expires_at = NULL, last_stage = 'failed'
                 WHERE id = ?
             """, (error_message, item_id))
             
@@ -485,13 +547,37 @@ class BatchJobRepository:
             return count
     
     @staticmethod
+    def update_heartbeat(item_id: str, stage: str = None) -> bool:
+        """Update heartbeat and extend lease for a running job."""
+        lease_expires = (datetime.utcnow() + timedelta(seconds=LEASE_TIMEOUT_SECONDS)).isoformat()
+        now = datetime.utcnow().isoformat()
+        
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            if stage:
+                cursor.execute("""
+                    UPDATE batch_job_items 
+                    SET last_heartbeat_at = ?, lease_expires_at = ?, last_stage = ?
+                    WHERE id = ? AND status = 'running'
+                """, (now, lease_expires, stage, item_id))
+            else:
+                cursor.execute("""
+                    UPDATE batch_job_items 
+                    SET last_heartbeat_at = ?, lease_expires_at = ?
+                    WHERE id = ? AND status = 'running'
+                """, (now, lease_expires, item_id))
+            conn.commit()
+            return cursor.rowcount > 0
+    
+    @staticmethod
     def requeue_for_retry(item_id: str) -> bool:
         """Re-queue an item for retry after a failed attempt. Keeps attempt count."""
         with get_connection() as conn:
             cursor = conn.cursor()
             cursor.execute("""
                 UPDATE batch_job_items 
-                SET status = 'queued', error_message = NULL, started_at = NULL
+                SET status = 'queued', error_message = NULL, started_at = NULL,
+                    worker_id = NULL, lease_expires_at = NULL, last_heartbeat_at = NULL
                 WHERE id = ?
             """, (item_id,))
             conn.commit()

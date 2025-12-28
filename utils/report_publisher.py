@@ -944,11 +944,15 @@ def update_run_bundle_path(run_id: str, bundle_path: str) -> bool:
 
 def publish_completed_run(run_id: str) -> Optional[str]:
     """
-    Publish all artifacts for a completed run.
+    Publish all artifacts for a completed run using atomic writes.
     
+    Writes to a temp directory first, then renames to final path on success.
     Fetches all completed artifacts, generates files, updates paths in Postgres.
     Returns the bundle path if successful.
     """
+    import shutil
+    import tempfile
+    
     try:
         from api.db import get_db_connection, RealDictCursor
         
@@ -980,59 +984,90 @@ def publish_completed_run(run_id: str) -> Optional[str]:
             tickers = run['tickers'] if isinstance(run['tickers'], list) else []
             as_of = run['as_of']
             
-            publisher = ReportPublisher(schedule_name, run_key, run_id)
+            final_run_dir = get_run_dir(schedule_name, run_key)
+            complete_marker = final_run_dir / ".publish_complete"
             
-            highlights = {'up': 0, 'down': 0, 'neutral': 0, 'top_signals': []}
+            if complete_marker.exists():
+                logger.info(f"Run {run_id} already published, skipping")
+                return str(final_run_dir)
             
-            for artifact in artifacts:
-                result_data = artifact['result_json'] or {}
-                if isinstance(result_data, str):
+            temp_run_key = f"{run_key}_tmp_{run_id[:8]}"
+            temp_run_dir = get_run_dir(schedule_name, temp_run_key)
+            
+            try:
+                if temp_run_dir.exists():
+                    shutil.rmtree(temp_run_dir)
+                
+                publisher = ReportPublisher(schedule_name, temp_run_key, run_id)
+                
+                highlights = {'up': 0, 'down': 0, 'neutral': 0, 'top_signals': []}
+                
+                for artifact in artifacts:
+                    result_data = artifact['result_json'] or {}
+                    if isinstance(result_data, str):
+                        try:
+                            result_data = json.loads(result_data)
+                        except:
+                            result_data = {}
+                    
+                    paths = publisher.publish_ticker_artifact(
+                        ticker=artifact['ticker'],
+                        task_type=artifact['task_type'],
+                        result_data=result_data,
+                        direction=artifact['direction'],
+                        confidence=artifact['confidence'],
+                        summary=artifact['summary']
+                    )
+                    
+                    if paths:
+                        final_paths = {}
+                        for key, path in paths.items():
+                            final_paths[key] = path.replace(temp_run_key, run_key)
+                        update_artifact_paths(str(artifact['id']), final_paths)
+                    
+                    temp_ticker_dir = get_ticker_dir(schedule_name, temp_run_key, artifact['ticker'])
+                    publisher.generate_chart_data_json(temp_ticker_dir, result_data, as_of)
+                    
+                    direction = artifact['direction']
+                    if direction in highlights:
+                        highlights[direction] += 1
+                    
+                    if artifact['confidence'] and artifact['confidence'] > 0.7:
+                        highlights['top_signals'].append({
+                            'ticker': artifact['ticker'],
+                            'direction': direction,
+                            'confidence': artifact['confidence']
+                        })
+                
+                highlights['top_signals'] = sorted(
+                    highlights['top_signals'], 
+                    key=lambda x: x.get('confidence', 0), 
+                    reverse=True
+                )[:5]
+                
+                publisher.generate_run_summary(tickers, highlights, as_of)
+                publisher.generate_all_tickers_json(as_of)
+                
+                if final_run_dir.exists():
+                    shutil.rmtree(final_run_dir)
+                
+                shutil.move(str(temp_run_dir), str(final_run_dir))
+                
+                complete_marker.touch()
+                
+                bundle_path = str(final_run_dir)
+                update_run_bundle_path(run_id, bundle_path)
+                
+                logger.info(f"Published run {run_id} to {bundle_path} (atomic)")
+                return bundle_path
+                
+            except Exception as e:
+                if temp_run_dir.exists():
                     try:
-                        result_data = json.loads(result_data)
+                        shutil.rmtree(temp_run_dir)
                     except:
-                        result_data = {}
-                
-                paths = publisher.publish_ticker_artifact(
-                    ticker=artifact['ticker'],
-                    task_type=artifact['task_type'],
-                    result_data=result_data,
-                    direction=artifact['direction'],
-                    confidence=artifact['confidence'],
-                    summary=artifact['summary']
-                )
-                
-                if paths:
-                    update_artifact_paths(str(artifact['id']), paths)
-                
-                # Generate chart_data.json for frontend visualization
-                ticker_dir = get_ticker_dir(schedule_name, run_key, artifact['ticker'])
-                publisher.generate_chart_data_json(ticker_dir, result_data, as_of)
-                
-                direction = artifact['direction']
-                if direction in highlights:
-                    highlights[direction] += 1
-                
-                if artifact['confidence'] and artifact['confidence'] > 0.7:
-                    highlights['top_signals'].append({
-                        'ticker': artifact['ticker'],
-                        'direction': direction,
-                        'confidence': artifact['confidence']
-                    })
-            
-            highlights['top_signals'] = sorted(
-                highlights['top_signals'], 
-                key=lambda x: x.get('confidence', 0), 
-                reverse=True
-            )[:5]
-            
-            publisher.generate_run_summary(tickers, highlights, as_of)
-            publisher.generate_all_tickers_json(as_of)
-            
-            bundle_path = publisher.get_bundle_path()
-            update_run_bundle_path(run_id, bundle_path)
-            
-            logger.info(f"Published run {run_id} to {bundle_path}")
-            return bundle_path
+                        pass
+                raise
             
         finally:
             conn.close()
