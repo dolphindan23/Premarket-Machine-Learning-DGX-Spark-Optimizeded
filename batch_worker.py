@@ -1071,9 +1071,12 @@ class BatchWorker:
         indicator_series = self._extract_indicator_series(df)
         
         # Extract backtest data with dates from training result
+        # Only create backtest_with_dates if we have real non-empty data
         backtest_with_dates = None
         backtest = result.get('backtest')
-        if backtest and 'predictions' in backtest and 'actuals' in backtest:
+        if (backtest and 
+            backtest.get('predictions') and len(backtest.get('predictions', [])) > 0 and
+            backtest.get('actuals') and len(backtest.get('actuals', [])) > 0):
             # Calculate dates for backtest data
             # Test set starts at 80% split after lookback
             split_idx = int(0.8 * (len(df) - lookback)) + lookback
@@ -1103,12 +1106,30 @@ class BatchWorker:
                     logger.warning(f"Failed to extract backtest dates: {e}")
                     test_dates = []
             
-            backtest_with_dates = {
-                'dates': test_dates if test_dates else None,
-                'predictions': backtest['predictions'],
-                'actuals': backtest['actuals'],
-                'count': backtest['count']
-            }
+            backtest_predictions = backtest.get('predictions', [])
+            backtest_actuals = backtest.get('actuals', [])
+            backtest_count = backtest.get('count', min(len(backtest_predictions), len(backtest_actuals)))
+            
+            backtest_points = []
+            for i in range(backtest_count):
+                if i < len(backtest_predictions) and i < len(backtest_actuals):
+                    point = {
+                        'y_pred': round(float(backtest_predictions[i]), 4),
+                        'y_true': round(float(backtest_actuals[i]), 4)
+                    }
+                    if test_dates and i < len(test_dates):
+                        point['date'] = test_dates[i]
+                    backtest_points.append(point)
+            
+            if backtest_points:
+                backtest_with_dates = {
+                    'status': 'ok',
+                    'dates': test_dates if test_dates else None,
+                    'predictions': backtest_predictions,
+                    'actuals': backtest_actuals,
+                    'points': backtest_points,
+                    'count': len(backtest_points)
+                }
         
         # Extract metrics from training result
         metrics = result.get('metrics', {})
@@ -1124,10 +1145,19 @@ class BatchWorker:
                     'rmse': float(mse_val ** 0.5)
                 }
         
-        return {
+        chart_capabilities = ['historical']
+        if pred_prices:
+            chart_capabilities.append('forecast')
+        if backtest_with_dates and backtest_with_dates.get('count', 0) > 0:
+            chart_capabilities.append('backtest')
+            backtest_with_dates['metrics'] = metrics
+        
+        result_payload = {
             'symbol': symbol,
-            'task_type': 'lstm_prediction',
+            'task_type': f'{model_type}_prediction',
             'model_type': model_type,
+            'analysis_kind': 'prediction',
+            'chart_capabilities': chart_capabilities,
             'timestamp': datetime.now().isoformat(),
             'current_price': last_price,
             'predictions': pred_prices,
@@ -1143,10 +1173,14 @@ class BatchWorker:
             'training_time_seconds': training_time,
             'price_history': price_history,
             'indicator_series': indicator_series,
-            'backtest': backtest_with_dates,
             'metrics': metrics,
             'mc_samples': config.get('mc_samples', 50)
         }
+        
+        if backtest_with_dates:
+            result_payload['backtest'] = backtest_with_dates
+        
+        return result_payload
     
     def _run_agent_analysis(self, symbol: str, df: 'pd.DataFrame', config: dict) -> dict:
         enable_fallback = config.get('allow_fallback', True)
