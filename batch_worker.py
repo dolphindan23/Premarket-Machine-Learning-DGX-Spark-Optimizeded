@@ -1008,85 +1008,83 @@ class BatchWorker:
         )
         logger.info(f"TRAIN_DONE ticker={symbol} model_id={model_id} model_type={model_type} training_time={training_time:.2f}s")
         
-        last_price = float(df['close'].iloc[-1])
-        pred_prices = []
+        logger.info(f"POST_TRAIN_START job_id={batch_id} ticker={symbol} model_type={model_type}")
         
-        if model_type in ['xgboost', 'random_forest']:
-            try:
-                import numpy as np
-                close_data = df['close'].values
-                scaled_close = scaler.transform(close_data.reshape(-1, 1))
-                
-                last_sequence = scaled_close[-lookback:].flatten()
-                
-                for _ in range(forecast_days):
-                    pred_scaled = model.predict(last_sequence.reshape(1, -1))[0]
-                    pred_price = scaler.inverse_transform([[pred_scaled]])[0][0]
-                    pred_prices.append(float(pred_price))
-                    last_sequence = np.append(last_sequence[1:], pred_scaled)
-            except Exception as e:
-                logger.warning(f"Prediction failed for {model_type}: {e}")
-                pred_prices = []
-        elif model_type == 'ensemble':
-            try:
-                import numpy as np
-                close_data = df['close'].values
-                scaled_close = scaler.transform(close_data.reshape(-1, 1))
-                last_sequence = scaled_close[-lookback:].flatten()
-                
-                # Handle both old (lstm/xgboost) and new (sub_models/weights) ensemble structure
-                if isinstance(model, dict) and 'sub_models' in model:
-                    # New enhanced ensemble with sub_models and weights
-                    sub_models = model.get('sub_models', {})
-                    weights = model.get('weights', {})
+        try:
+            last_price = float(df['close'].iloc[-1])
+            pred_prices = []
+            
+            if model_type in ['xgboost', 'random_forest']:
+                try:
+                    import numpy as np
+                    close_data = df['close'].values
+                    scaled_close = scaler.transform(close_data.reshape(-1, 1))
+                    
+                    last_sequence = scaled_close[-lookback:].flatten()
                     
                     for _ in range(forecast_days):
-                        weighted_preds = []
-                        for m_name, m_obj in sub_models.items():
-                            weight = weights.get(m_name, 1.0 / len(sub_models))
-                            
-                            if m_name in ['lstm', 'gru', 'bidirectional_lstm', 'transformer']:
-                                # Deep learning models need 3D input
-                                lstm_input = last_sequence.reshape(1, lookback, 1)
-                                try:
-                                    pred = m_obj(lstm_input, training=False).numpy()[0][0]
-                                except Exception:
-                                    pred = m_obj.predict(lstm_input, verbose=0)[0][0]
-                            else:
-                                # ML models (XGBoost, Random Forest) need 2D input
-                                pred = m_obj.predict(last_sequence.reshape(1, -1))[0]
-                            
-                            weighted_preds.append(pred * weight)
-                        
-                        if weighted_preds:
-                            pred_scaled = sum(weighted_preds)
-                            pred_price = scaler.inverse_transform([[pred_scaled]])[0][0]
-                            pred_prices.append(float(pred_price))
-                            last_sequence = np.append(last_sequence[1:], pred_scaled)
-                else:
-                    # Legacy ensemble structure (lstm + xgboost only)
-                    lstm_model = model.get('lstm') if isinstance(model, dict) else None
-                    xgb_model = model.get('xgboost') if isinstance(model, dict) else None
+                        pred_scaled = model.predict(last_sequence.reshape(1, -1))[0]
+                        pred_price = scaler.inverse_transform([[pred_scaled]])[0][0]
+                        pred_prices.append(float(pred_price))
+                        last_sequence = np.append(last_sequence[1:], pred_scaled)
+                except Exception as e:
+                    logger.warning(f"Prediction failed for {model_type}: {e}")
+                    pred_prices = []
+            elif model_type == 'ensemble':
+                try:
+                    import numpy as np
+                    close_data = df['close'].values
+                    scaled_close = scaler.transform(close_data.reshape(-1, 1))
+                    last_sequence = scaled_close[-lookback:].flatten()
                     
-                    for _ in range(forecast_days):
-                        preds = []
-                        if xgb_model:
-                            xgb_pred = xgb_model.predict(last_sequence.reshape(1, -1))[0]
-                            preds.append(xgb_pred)
-                        if lstm_model:
-                            lstm_input = last_sequence.reshape(1, lookback, 1)
-                            lstm_pred = lstm_model.predict(lstm_input, verbose=0)[0][0]
-                            preds.append(lstm_pred)
-                        
-                        if preds:
-                            pred_scaled = sum(preds) / len(preds)
-                            pred_price = scaler.inverse_transform([[pred_scaled]])[0][0]
-                            pred_prices.append(float(pred_price))
-                            last_sequence = np.append(last_sequence[1:], pred_scaled)
-            except Exception as e:
-                logger.warning(f"Ensemble prediction failed: {e}")
-                pred_prices = []
-        else:
+                        if isinstance(model, dict) and 'sub_models' in model:
+                            sub_models = model.get('sub_models', {})
+                            weights = model.get('weights', {})
+                            
+                            for _ in range(forecast_days):
+                                weighted_preds = []
+                                for m_name, m_obj in sub_models.items():
+                                    weight = weights.get(m_name, 1.0 / len(sub_models))
+                                    
+                                    if m_name in ['lstm', 'gru', 'bidirectional_lstm', 'transformer']:
+                                        lstm_input = last_sequence.reshape(1, lookback, 1)
+                                        try:
+                                            pred = m_obj(lstm_input, training=False).numpy()[0][0]
+                                        except Exception:
+                                            pred = m_obj.predict(lstm_input, verbose=0)[0][0]
+                                    else:
+                                        pred = m_obj.predict(last_sequence.reshape(1, -1))[0]
+                                    
+                                    weighted_preds.append(pred * weight)
+                                
+                                if weighted_preds:
+                                    pred_scaled = sum(weighted_preds)
+                                    pred_price = scaler.inverse_transform([[pred_scaled]])[0][0]
+                                    pred_prices.append(float(pred_price))
+                                    last_sequence = np.append(last_sequence[1:], pred_scaled)
+                        else:
+                            lstm_model = model.get('lstm') if isinstance(model, dict) else None
+                            xgb_model = model.get('xgboost') if isinstance(model, dict) else None
+                            
+                            for _ in range(forecast_days):
+                                preds = []
+                                if xgb_model:
+                                    xgb_pred = xgb_model.predict(last_sequence.reshape(1, -1))[0]
+                                    preds.append(xgb_pred)
+                                if lstm_model:
+                                    lstm_input = last_sequence.reshape(1, lookback, 1)
+                                    lstm_pred = lstm_model.predict(lstm_input, verbose=0)[0][0]
+                                    preds.append(lstm_pred)
+                                
+                                if preds:
+                                    pred_scaled = sum(preds) / len(preds)
+                                    pred_price = scaler.inverse_transform([[pred_scaled]])[0][0]
+                                    pred_prices.append(float(pred_price))
+                                    last_sequence = np.append(last_sequence[1:], pred_scaled)
+                except Exception as e:
+                    logger.warning(f"Ensemble prediction failed: {e}")
+                    pred_prices = []
+            else:
             if self.predictor is None:
                 from utils.predictor import StockPredictor
                 self.predictor = StockPredictor()
