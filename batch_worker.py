@@ -888,6 +888,13 @@ class BatchWorker:
         model_type = config.get('model_type', 'lstm')
         lookback = config.get('lookback_days', 60)
         resolved_backend = config.get('_resolved_backend', 'auto')
+        job_timeout_s = config.get('job_timeout_s', 1800)  # 30 min default
+        job_start_time = time.time()
+        
+        def check_timeout(stage: str):
+            elapsed = time.time() - job_start_time
+            if elapsed > job_timeout_s:
+                raise TimeoutError(f"Job timeout ({job_timeout_s}s) exceeded at stage: {stage} (elapsed: {elapsed:.1f}s)")
         
         from utils.ohlcv_validator import pick_close_column
         validation = validate_ohlcv(df, min_rows=max(MIN_ROWS_REQUIRED, lookback + 10))
@@ -962,6 +969,10 @@ class BatchWorker:
             batch_job_id=batch_id
         )
         logger.info(f"TRAIN_DONE ticker={symbol} model_id={model_id} model_type={model_type} training_time={training_time:.2f}s")
+        
+        # POST_TRAIN: Build predictions and result payload
+        logger.info(f"POST_TRAIN_START ticker={symbol} model_type={model_type}")
+        check_timeout("post_train_start")
         
         last_price = float(df['close'].iloc[-1])
         pred_prices = []
@@ -1042,26 +1053,91 @@ class BatchWorker:
                 logger.warning(f"Ensemble prediction failed: {e}")
                 pred_prices = []
         else:
-            if self.predictor is None:
-                from utils.predictor import StockPredictor
-                self.predictor = StockPredictor()
+            # LSTM/GRU/Transformer: Future-only forecasting with MC sampling
+            # Only predict the next N days using the last lookback window
+            # This avoids the full-dataset loop that was causing hour-long hangs
+            import numpy as np
+            from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
             
-            mc_samples_count = config.get('mc_samples', 50)
-            predict_result = self.predictor.predict(
-                model=model,
-                df=df,
-                config={'lookback': lookback},
-                scaler=scaler,
-                days_ahead=forecast_days,
-                mc_samples=mc_samples_count
-            )
+            mc_samples_count = max(1, config.get('mc_samples', 50))  # Ensure at least 1 MC sample
+            close_data = df['close'].values
+            scaled_close = scaler.transform(close_data.reshape(-1, 1))
             
-            if isinstance(predict_result, dict) and 'predictions' in predict_result:
-                pred_prices = [float(p) for p in predict_result['predictions'][-forecast_days:]]
-            elif hasattr(predict_result, '__iter__'):
-                pred_prices = [float(p) for p in list(predict_result)[-forecast_days:]]
-            else:
-                pred_prices = []
+            # Use only the last lookback window
+            last_window = scaled_close[-lookback:].reshape(1, lookback, 1).astype(np.float32)
+            
+            logger.info(f"FORECAST_START ticker={symbol} model_type={model_type} forecast_days={forecast_days} mc_samples={mc_samples_count}")
+            
+            def run_mc_forecast():
+                """Run MC forecast in a separate thread with timeout protection."""
+                # Check if model supports training=True for MC dropout
+                use_training_mode = True
+                try:
+                    test_pred = model(last_window, training=True)
+                    test_pred.numpy()
+                except Exception:
+                    use_training_mode = False
+                
+                # Collect MC samples for each future day
+                all_trajectories = []
+                for mc_run in range(mc_samples_count):
+                    window = last_window.copy()
+                    trajectory = []
+                    
+                    for day in range(forecast_days):
+                        if use_training_mode:
+                            try:
+                                pred = model(window, training=True).numpy()[0][0]
+                            except Exception:
+                                pred = model.predict(window, verbose=0)[0][0]
+                        else:
+                            pred = model.predict(window, verbose=0)[0][0]
+                        
+                        trajectory.append(float(pred))
+                        # Roll window forward
+                        window = np.concatenate([window[:, 1:, :], np.array([[[pred]]], dtype=np.float32)], axis=1)
+                    
+                    all_trajectories.append(trajectory)
+                
+                # Average across MC samples to get mean predictions
+                trajectories_arr = np.array(all_trajectories)  # (mc_samples, forecast_days)
+                mean_scaled = trajectories_arr.mean(axis=0)  # (forecast_days,)
+                
+                # Convert back to price space
+                result_prices = []
+                for scaled_val in mean_scaled:
+                    price = scaler.inverse_transform([[scaled_val]])[0][0]
+                    result_prices.append(float(price))
+                
+                return result_prices
+            
+            # Calculate remaining time for forecast timeout
+            elapsed = time.time() - job_start_time
+            forecast_timeout = max(60, job_timeout_s - elapsed - 30)  # At least 60s, leave 30s buffer
+            
+            try:
+                executor = ThreadPoolExecutor(max_workers=1)
+                future = executor.submit(run_mc_forecast)
+                try:
+                    pred_prices = future.result(timeout=forecast_timeout)
+                    logger.info(f"FORECAST_DONE ticker={symbol} predictions={len(pred_prices)}")
+                except FuturesTimeoutError:
+                    logger.error(f"POST_TRAIN_FAILED ticker={symbol} model_type={model_type} error=Forecast timeout ({forecast_timeout:.0f}s)")
+                    # Don't wait for blocked thread - let it die naturally
+                    executor.shutdown(wait=False)
+                    raise TimeoutError(f"Forecast timed out after {forecast_timeout:.0f}s for {symbol}")
+                finally:
+                    executor.shutdown(wait=False)
+            except TimeoutError:
+                raise  # Let timeout propagate to fail the job properly
+            except Exception as e:
+                logger.error(f"POST_TRAIN_FAILED ticker={symbol} model_type={model_type} error={e}")
+                raise RuntimeError(f"Forecast failed for {model_type}: {e}")
+        
+        # Verify we have predictions - fail job if forecast produced nothing
+        if not pred_prices:
+            logger.error(f"POST_TRAIN_FAILED ticker={symbol} model_type={model_type} error=No predictions generated")
+            raise RuntimeError(f"No predictions generated for {symbol} with {model_type}")
         
         training_loss = None
         if history and 'loss' in history:
@@ -1179,6 +1255,9 @@ class BatchWorker:
         
         if backtest_with_dates:
             result_payload['backtest'] = backtest_with_dates
+        
+        check_timeout("post_train_done")
+        logger.info(f"POST_TRAIN_DONE ticker={symbol} model_type={model_type} predictions={len(pred_prices)}")
         
         return result_payload
     
@@ -1426,7 +1505,13 @@ class BatchWorker:
         df = self._fetch_stock_data(symbol, merged_config)
         logger.info(f"Fetched {len(df)} data points for {symbol}")
         
-        if task_type == 'lstm_prediction':
+        # Route ALL *_prediction task types to _run_lstm_prediction (which handles all model types)
+        if task_type.endswith('_prediction'):
+            # Extract model_type from task_type (e.g., 'xgboost_prediction' -> 'xgboost')
+            inferred_model_type = task_type.replace('_prediction', '')
+            if 'model_type' not in merged_config:
+                merged_config['model_type'] = inferred_model_type
+            logger.info(f"Processing {task_type} for {symbol} (GPU {gpu_index}, backend: {resolved_backend}, route: ml_prediction, model_type: {merged_config.get('model_type')})")
             return self._run_lstm_prediction(symbol, df, merged_config, batch_id=batch_id, gpu_index=gpu_index)
         elif task_type == 'agent_analysis':
             return self._run_agent_analysis(symbol, df, merged_config)
