@@ -1,0 +1,173 @@
+Yeah — that log snippet basically proves **the LSTM training finishes**, but the worker **never performs the “finalize + mark complete + enqueue next” step**.
+
+You’ve got:
+
+* `JOB_START ... lstm_prediction`
+* data loads fine
+* `TRAIN_DONE ...`
+* **missing** the usual next lines you should see, like:
+
+  * `JOB_COMPLETE ...`
+  * `Saved report.json / lstm.json / backtest payload...`
+  * `ENQUEUE_NEXT ...` (or whatever your handoff log is)
+
+So the failure is almost certainly **after `TRAIN_DONE`** in the “post-processing” phase (saving artifacts, updating DB status, writing bundle files, building charts/backtest payload, etc.). When that throws, the worker often leaves the job “stuck/running” and never moves to the next item.
+
+Here’s how to nail it fast.
+
+---
+
+## 1) Confirm what blows up right after TRAIN_DONE (you’re not seeing the traceback)
+
+In another terminal, run:
+
+```bash
+# if you log to stdout only:
+python -u batch_worker.py 2>&1 | tee /tmp/batch.log
+```
+
+Or if you already have it running, just:
+
+```bash
+tail -n 200 -f /tmp/batch.log
+```
+
+What you’re looking for is a traceback **immediately after** `TRAIN_DONE`.
+
+If you don’t see any traceback at all, it’s usually because the exception is being swallowed or logged at DEBUG.
+
+---
+
+## 2) Add a “POST_TRAIN_START / POST_TRAIN_DONE” guard log (this finds the exact failing step)
+
+In your LSTM handler (where `TRAIN_DONE` is logged), wrap the steps after training like this:
+
+```python
+logger.info(f"POST_TRAIN_START job_id={job_id} ticker={ticker}")
+
+try:
+    # 1) build predictions/backtest payload
+    # 2) write lstm.json
+    # 3) write report.json / chart_data.json / price_history.json
+    # 4) update DB job status -> completed
+    # 5) enqueue next task in chain
+
+    logger.info(f"POST_TRAIN_DONE job_id={job_id} ticker={ticker}")
+
+except Exception:
+    logger.exception(f"POST_TRAIN_FAILED job_id={job_id} ticker={ticker}")
+    raise
+```
+
+This will tell you if it’s dying during:
+
+* artifact writing
+* report generation
+* DB update
+* or enqueue
+
+---
+
+## 3) The most common root cause in your setup: “job completion” isn’t in a `finally`
+
+If your code does something like:
+
+```python
+train()
+save_files()
+mark_complete()
+enqueue_next()
+```
+
+…and `save_files()` throws once (permissions, missing dir, JSON serialize issue, path reset, etc.), then `mark_complete()` and `enqueue_next()` never run.
+
+**Fix pattern:**
+
+* Always mark the job as `failed` on exception
+* Always commit status updates
+* Only enqueue next when completion is confirmed
+
+Example structure:
+
+```python
+try:
+    result = train()
+    artifacts = build_artifacts(result)
+    write_artifacts(artifacts)
+    mark_job_completed(job_id, artifacts_meta)
+    enqueue_next(job_id)
+except Exception as e:
+    mark_job_failed(job_id, str(e))
+    raise
+```
+
+If you don’t already have `mark_job_failed()`, add it. Otherwise your chain will silently stall.
+
+---
+
+## 4) Verify the chain logic isn’t “LSTM-only”
+
+Your log shows:
+
+* Accepted types include `*_prediction` ✅
+* Supported model types include `xgboost`, `random_forest`, etc ✅
+
+But I’ve seen this exact bug: the orchestrator only calls “enqueue next” in `_run_lstm_prediction`, and the “multi-model batch flow” is implemented elsewhere (or was partially refactored).
+
+So search for the handoff call:
+
+```bash
+grep -R "enqueue_next" -n .
+grep -R "next_task" -n .
+grep -R "move to next" -n .
+grep -R "JOB_COMPLETE" -n .
+```
+
+Then verify:
+
+* the LSTM path **actually calls it**
+* the call isn’t behind a conditional like `if model_type != "lstm": return`
+
+---
+
+## 5) The artifact path can still be killing you (even locally)
+
+Even on DGX-local, if you’re writing bundle files under something that gets cleaned / differs per run key, a missing directory will crash post-train.
+
+Make sure artifact writing does:
+
+```python
+os.makedirs(target_dir, exist_ok=True)
+```
+
+…and do atomic writes (prevents “corrupted bundle”):
+
+* write to `*.tmp`
+* fsync
+* rename to final filename
+
+If your report corruption issue is still happening, this is **very** likely part of it: a half-written JSON causes the UI to “lose graphs”.
+
+---
+
+## 6) Separate issue: PyTorch/TF GPU warnings aren’t the chain blocker
+
+These lines:
+
+* PyTorch: “GPU capability 12.1; supported max 12.0”
+* TensorFlow: “No GPU detected, using CPU”
+
+Those explain performance / detection weirdness, but **they don’t explain why the job doesn’t enqueue next** — because you still reached `TRAIN_DONE`.
+
+So treat GPU support as a second task after the queue is reliable.
+
+---
+
+## What I’d do first (fastest path)
+
+1. Add `POST_TRAIN_START/FAILED/DONE` logging.
+2. Ensure exceptions mark job failed and don’t silently stall.
+3. Confirm the “enqueue next” call runs after completion.
+4. Make artifact write paths `mkdir -p` + atomic write.
+
+If you paste the next ~60 log lines after `TRAIN_DONE` (or the traceback once you add `POST_TRAIN_FAILED`), I can tell you exactly which step is breaking and what to change.
