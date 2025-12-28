@@ -6915,7 +6915,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
         st.markdown("### Step 3: Analysis Types")
         
         task_type_options = [
-            ("lstm_prediction", "🧠 LSTM Price Prediction", "Neural network forecasting with uncertainty quantification"),
+            ("lstm_prediction", "🧠 Price Prediction", "Neural network forecasting with uncertainty quantification"),
             ("technical_analysis", "📊 Technical Analysis", "RSI, MACD, Bollinger Bands, and trend indicators"),
             ("agent_quick", "⚡ Quick AI Analysis", "Fast AI-powered market sentiment summary"),
             ("agent_debate", "🎭 Multi-Agent Debate", "Multiple AI agents debate bullish/bearish positions")
@@ -6927,7 +6927,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
             if task_id in preset_tasks:
                 default_tasks.append((task_id, label))
         if not default_tasks:
-            default_tasks = [("lstm_prediction", "🧠 LSTM Price Prediction"), ("technical_analysis", "📊 Technical Analysis")]
+            default_tasks = [("lstm_prediction", "🧠 Price Prediction"), ("technical_analysis", "📊 Technical Analysis")]
         
         analysis_types = st.multiselect(
             "Select Analysis Types *",
