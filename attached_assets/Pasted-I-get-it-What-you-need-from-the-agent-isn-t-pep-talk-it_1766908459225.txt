@@ -1,0 +1,118 @@
+I get it. What you need from “the agent” isn’t pep-talk — it needs **a precise bug statement + exact acceptance criteria + the smallest set of code changes** that make the batch queue **never hang** and **always pass to the next job**.
+
+Here’s the reality based on what you described (and the log behavior you pasted earlier):
+
+### Why jobs don’t pass to the next
+
+There are only a few ways a batch queue “hangs” after `TRAIN_DONE`:
+
+1. **Post-train step is taking forever** (looks “stuck” but is actually running)
+
+   * Example: LSTM “predict” computes over the entire historical dataset, sometimes with Monte Carlo dropout sampling.
+   * With 3,422 rows × 50 MC samples = ~171,000 forward passes → can easily sit for an hour on CPU.
+
+2. **Post-train throws an exception but job status isn’t updated**
+
+   * Queue stops because job never becomes `completed` or `failed`, so the next never enqueues.
+
+3. **Enqueue-next is conditional / broken**
+
+   * e.g. only called for LSTM, not for ensemble or other model types.
+
+4. **Artifact writing corrupts bundle or blocks**
+
+   * missing directories, half-written JSON, or a write deadlock can prevent completion.
+
+So yes: “models not working” in batch lab usually means **the workflow is not finishing**, not that the model math can’t run.
+
+---
+
+## What to tell Replit (copy/paste) — clear bug report + required fix
+
+Use this verbatim. It forces them to implement the correct guardrails.
+
+### Message to Replit Agent
+
+**Problem:** Batch Lab queue hangs and jobs do not advance to the next job. LSTM and ensemble jobs frequently reach `TRAIN_DONE` but never emit `JOB_COMPLETE` and never enqueue the next job, leaving the queue stuck indefinitely.
+
+**Evidence:** Logs show `TRAIN_DONE` but no subsequent `JOB_COMPLETE` / status update / enqueue-next logs. Queue sits “running” for 30–60+ minutes with no progress.
+
+**Root causes likely:**
+
+1. LSTM post-train prediction is recomputing predictions across the full historical dataset (and sometimes Monte Carlo sampling), causing extremely long runtimes (hours).
+2. Post-train errors are not caught; job status remains `running` and queue never progresses.
+3. Enqueue-next is not executed for all model types (especially ensemble).
+
+**Required fixes (non-negotiable):**
+
+1. **Hard guarantee:** every job must transition to either `completed` or `failed` — never stay stuck in `running`.
+2. Add `POST_TRAIN_START`, `POST_TRAIN_DONE`, and `POST_TRAIN_FAILED` logs around post-train.
+3. Wrap post-train in `try/except` and on exception call `mark_job_failed(job_id, error)` and return.
+4. Only enqueue the next job **after** the current job is marked completed.
+5. Modify LSTM prediction in batch mode to ONLY forecast the next N future steps (e.g., 5–10 days) — do NOT loop over entire dataset. Disable Monte Carlo sampling in batch mode or cap it to a small number (e.g., 5) and only for future steps.
+6. Write artifacts using `os.makedirs(..., exist_ok=True)` and atomic JSON writes (write temp then rename) to prevent corrupted bundles.
+7. Add a watchdog timeout (e.g., 20–30 min per job). If exceeded, mark failed and move on.
+
+**Acceptance criteria:**
+
+* Running a batch of 10 jobs completes end-to-end without manual intervention.
+* Each job produces `JOB_COMPLETE` or `JOB_FAILED` log line.
+* After each job completes/fails, the next job starts within 1 poll interval.
+* LSTM jobs complete within a reasonable time (e.g., <5 minutes on local DGX environment for one ticker).
+
+---
+
+## The actual fix you should implement (the short list)
+
+If you (or the agent) implement only these 3 changes, you’ll stop the “hang forever” behavior:
+
+### 1) Post-train must be wrapped + must set failed status
+
+After `TRAIN_DONE`:
+
+* `POST_TRAIN_START`
+* build payload
+* write artifacts
+* mark complete
+* enqueue next
+* `POST_TRAIN_DONE`
+
+On error:
+
+* `POST_TRAIN_FAILED` with traceback
+* `mark_job_failed`
+* **do not enqueue next**
+* return
+
+### 2) LSTM batch prediction must forecast only future N days
+
+In batch mode, never do:
+
+* “for i in range(lookback, len(data))” across all history
+* MC sampling across all points
+
+Instead:
+
+* use last lookback window
+* predict next N steps only
+
+### 3) Enqueue-next must be model-agnostic
+
+Enqueue next should happen for:
+
+* lstm, gru, transformer, xgboost, random_forest, ensemble
+  …as long as the job status is completed.
+
+---
+
+## Why it “worked before” and broke after ensemble
+
+Because ensemble changes often do one of these:
+
+* introduces a new output schema that the report builder doesn’t expect → post-train crashes
+* changes the routing so jobs hit a path that doesn’t call “complete + enqueue”
+* increases runtime and reveals the LSTM prediction inefficiency (full-history + MC)
+
+---
+
+If you want, paste **just 40–80 lines of log after `TRAIN_DONE`** from a hanging job run (or tell me the file/function names for the batch ML handler + predictor call), and I’ll tell you exactly which call is hanging (full-history prediction vs artifact writing vs DB update) and the exact edit to make it stop.

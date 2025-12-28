@@ -1,0 +1,254 @@
+Perfect — that plan is exactly the right fix. Here’s how to implement it in a way that **guarantees batches always advance** and **LSTM batch jobs finish in minutes instead of hours**.
+
+I’m going to give you copy-paste-ready patch patterns you (or Replit) can drop in.
+
+---
+
+## 1) LSTM batch prediction: future-only forecasting (no full-history loop)
+
+### Goal
+
+After `TRAIN_DONE`, you should **never** call `self.predictor.predict()` in batch mode.
+
+Instead:
+
+* Use the **last lookback window only**
+* Forecast **next N days only** (e.g., 5–10)
+* If you want uncertainty, run MC on **future steps only**, capped to **5**
+
+### Minimal implementation pattern
+
+In your batch worker ML handler (where it currently does something like):
+
+```python
+pred = self.predictor.predict(model, scaled_data, lookback, mc_samples=50)
+```
+
+Replace with:
+
+```python
+future_days = int(job.get("forecast_horizon", 7))
+mc = 5 if job.get("batch_mode", True) else int(job.get("mc_samples", 50))
+
+pred = self.predictor.forecast_future_only(
+    model=model,
+    scaled_data=scaled_data,
+    lookback=lookback,
+    horizon=future_days,
+    mc_samples=mc,
+)
+```
+
+### Add this method to your predictor (or reuse your existing `_forecast_future`)
+
+```python
+import numpy as np
+
+def forecast_future_only(self, model, scaled_data, lookback: int, horizon: int = 7, mc_samples: int = 5):
+    """
+    Forecast ONLY the next `horizon` steps using the final lookback window.
+    Optional MC-dropout sampling is applied ONLY on those future steps.
+    """
+    # last window only
+    window = np.array(scaled_data[-lookback:], dtype=np.float32).reshape(1, lookback, 1)
+
+    # deterministic forecast (no MC)
+    if mc_samples <= 1:
+        out = []
+        w = window.copy()
+        for _ in range(horizon):
+            y = model.predict(w, verbose=0)
+            yv = float(y.reshape(-1)[0])
+            out.append(yv)
+            # roll window forward
+            w = np.concatenate([w[:, 1:, :], np.array([[[yv]]], dtype=np.float32)], axis=1)
+        return {"future_scaled": out, "mc_samples": 1}
+
+    # MC forecast: only future steps, capped
+    mc_samples = int(min(mc_samples, 5))
+    samples = []
+
+    for _ in range(mc_samples):
+        out = []
+        w = window.copy()
+        for _ in range(horizon):
+            # If you use dropout at inference, you may need model(x, training=True)
+            # Keras model.predict doesn't enable dropout. If you built a custom call path,
+            # replace this line accordingly.
+            y = model.predict(w, verbose=0)
+            yv = float(y.reshape(-1)[0])
+            out.append(yv)
+            w = np.concatenate([w[:, 1:, :], np.array([[[yv]]], dtype=np.float32)], axis=1)
+        samples.append(out)
+
+    samples = np.array(samples, dtype=np.float32)  # (mc, horizon)
+    mean = samples.mean(axis=0).tolist()
+    std = samples.std(axis=0).tolist()
+
+    return {
+        "future_scaled_mean": mean,
+        "future_scaled_std": std,
+        "mc_samples": mc_samples
+    }
+```
+
+**Important note about MC Dropout in Keras:**
+If your current MC approach relied on dropout being active, `model.predict()` doesn’t activate dropout. To do MC dropout properly you need a `model(x, training=True)` call. If your existing code already does that, keep it — just apply it to **future-only**.
+
+---
+
+## 2) Wrap post-train in try/except and always finalize status
+
+This is the “no more hanging ever” guardrail.
+
+Right after you log `TRAIN_DONE`, do:
+
+```python
+logger.info(f"POST_TRAIN_START job_id={job_id} ticker={ticker} model_type={model_type}")
+
+try:
+    # Build predictions (future-only for LSTM)
+    prediction_payload = ...
+
+    # Write artifacts (mkdir + atomic write)
+    ensure_dirs(out_dir)
+    write_json_atomic(f"{out_dir}/prediction.json", prediction_payload)
+
+    # Write model-specific artifact if needed
+    if model_type == "lstm":
+        write_json_atomic(f"{out_dir}/lstm.json", prediction_payload)  # or your lstm-specific payload
+    elif model_type == "ensemble":
+        write_json_atomic(f"{out_dir}/ensemble.json", ensemble_payload)
+
+    # Mark complete
+    db.mark_job_complete(job_id, out_dir=out_dir, meta={"model_type": model_type})
+    logger.info(f"JOB_COMPLETE job_id={job_id} ticker={ticker} model_type={model_type}")
+
+    # Enqueue next (only after completion)
+    enqueue_next_in_chain(job_id)
+    logger.info(f"ENQUEUE_NEXT_OK job_id={job_id} ticker={ticker}")
+
+    logger.info(f"POST_TRAIN_DONE job_id={job_id} ticker={ticker}")
+
+except Exception as e:
+    logger.exception(f"POST_TRAIN_FAILED job_id={job_id} ticker={ticker} model_type={model_type}")
+
+    # hard guarantee: never leave job 'running'
+    try:
+        db.mark_job_failed(job_id, error=str(e))
+        logger.info(f"JOB_FAILED job_id={job_id} ticker={ticker} model_type={model_type}")
+    except Exception:
+        logger.exception(f"JOB_FAILED_WRITE_FAILED job_id={job_id} ticker={ticker}")
+
+    return
+```
+
+### And make your JSON writes atomic (prevents “bundle corruption”)
+
+Use this everywhere you write report data:
+
+```python
+import os, json, tempfile
+
+def ensure_dirs(path: str):
+    os.makedirs(path, exist_ok=True)
+
+def write_json_atomic(path: str, obj):
+    d = os.path.dirname(path)
+    ensure_dirs(d)
+    fd, tmp = tempfile.mkstemp(prefix=".tmp_", dir=d)
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(obj, f, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        try:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        except:
+            pass
+```
+
+---
+
+## 3) Add timeout protection (watchdog)
+
+You want: if a job runs too long → **fail it and move on**.
+
+### Simple approach (no threads needed)
+
+At job start:
+
+```python
+started_at = time.time()
+timeout_s = int(job.get("timeout_s", 1800))  # 30 min default
+```
+
+During long operations, add checkpoints:
+
+```python
+def _check_timeout():
+    if time.time() - started_at > timeout_s:
+        raise TimeoutError(f"Job exceeded timeout: {timeout_s}s")
+```
+
+Call `_check_timeout()`:
+
+* before training starts
+* after training
+* before/after prediction building
+* before/after artifact write
+
+This is usually enough once you remove the full-history predictor. The timeout becomes your “never hang” insurance.
+
+### Stronger approach (run job in a subprocess)
+
+If you *really* want hard enforcement (e.g., stuck native call), run each job in a subprocess and kill it on timeout. That’s heavier, but it’s the “nothing can hang forever” version.
+
+---
+
+## The one acceptance test that proves the fix
+
+Run a batch like:
+
+* 3 tickers
+* model types: lstm, xgboost, random_forest, ensemble
+
+Expected:
+
+* Each job logs:
+
+  * `TRAIN_DONE`
+  * `POST_TRAIN_DONE`
+  * `JOB_COMPLETE` or `JOB_FAILED`
+  * `ENQUEUE_NEXT_OK`
+* No job stays `running` after timeout
+* LSTM job time drops dramatically (minutes, not hours)
+
+---
+
+## Extra: Why ensemble also “hangs”
+
+Ensemble often appears stuck because:
+
+* It triggers LSTM path internally (and thus previously hit the full-history predictor)
+* Or it tries to build a report that expects `lstm.json` and crashes in post-train
+
+Once you:
+
+* make LSTM future-only
+* wrap post-train and always mark status
+* write a canonical `prediction.json`
+
+…ensemble will stop “hanging” too.
+
+---
+
+If you tell me the filenames / function names where:
+
+* `TRAIN_DONE` is logged, and
+* `self.predictor.predict()` is called,
+
+I can write the exact diff against your structure (like “replace lines X–Y with Z”). But even without that, the patterns above are the exact changes that fix the root cause you identified.
