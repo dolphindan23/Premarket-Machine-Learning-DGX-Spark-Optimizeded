@@ -148,19 +148,6 @@ class BatchWorker:
         self.last_cache_cleanup = 0
         self._setup_compute_orchestrator()
     
-    ACCEPTED_TASK_PATTERNS = [
-        '*_prediction (routes to ml_prediction handler)',
-        'agent_analysis',
-        'agent_quick', 
-        'agent_debate',
-        'technical_analysis'
-    ]
-    
-    SUPPORTED_MODEL_TYPES = [
-        'lstm', 'gru', 'bidirectional_lstm', 'transformer',
-        'xgboost', 'random_forest', 'ensemble'
-    ]
-    
     def _setup_compute_orchestrator(self):
         """Initialize compute orchestrator for task routing."""
         try:
@@ -169,16 +156,6 @@ class BatchWorker:
             logger.info(f"Compute orchestrator initialized. Environment: {self.compute_orchestrator.environment}")
         except Exception as e:
             logger.warning(f"Could not load ComputeOrchestrator: {e}")
-    
-    def _log_accepted_task_types(self):
-        """Log accepted task types and patterns on startup for audit purposes."""
-        logger.info("=== ACCEPTED TASK TYPES ===")
-        for pattern in self.ACCEPTED_TASK_PATTERNS:
-            logger.info(f"  - {pattern}")
-        logger.info("=== SUPPORTED MODEL TYPES ===")
-        for model in self.SUPPORTED_MODEL_TYPES:
-            logger.info(f"  - {model}")
-        logger.info("===========================")
         
     def _process_prediction_job(self, job: dict) -> bool:
         """
@@ -906,29 +883,7 @@ class BatchWorker:
         
         raise ValueError(f"Could not fetch valid OHLCV data for {symbol} from any source")
     
-    def _get_task_route(self, task_type: str, model_type: str) -> str:
-        """
-        Determine the route/handler for a given task type.
-        Returns: 'ml_prediction', 'agent_analysis', 'agent_quick', 'agent_debate', 
-                 'technical_analysis', or 'unknown'
-        Case-insensitive matching to handle both lowercase and uppercase task types.
-        """
-        task_lower = task_type.lower()
-        
-        if task_lower.endswith('_prediction'):
-            return 'ml_prediction'
-        elif task_lower == 'agent_analysis':
-            return 'agent_analysis'
-        elif task_lower == 'agent_quick':
-            return 'agent_quick'
-        elif task_lower == 'agent_debate':
-            return 'agent_debate'
-        elif task_lower == 'technical_analysis':
-            return 'technical_analysis'
-        else:
-            return 'unknown'
-    
-    def _run_ml_prediction(self, symbol: str, df: 'pd.DataFrame', config: dict, 
+    def _run_lstm_prediction(self, symbol: str, df: 'pd.DataFrame', config: dict, 
                                batch_id: Optional[str] = None, gpu_index: int = 0) -> dict:
         model_type = config.get('model_type', 'lstm')
         lookback = config.get('lookback_days', 60)
@@ -1008,83 +963,85 @@ class BatchWorker:
         )
         logger.info(f"TRAIN_DONE ticker={symbol} model_id={model_id} model_type={model_type} training_time={training_time:.2f}s")
         
-        logger.info(f"POST_TRAIN_START job_id={batch_id} ticker={symbol} model_type={model_type}")
+        last_price = float(df['close'].iloc[-1])
+        pred_prices = []
         
-        try:
-            last_price = float(df['close'].iloc[-1])
-            pred_prices = []
-            
-            if model_type in ['xgboost', 'random_forest']:
-                try:
-                    import numpy as np
-                    close_data = df['close'].values
-                    scaled_close = scaler.transform(close_data.reshape(-1, 1))
-                    
-                    last_sequence = scaled_close[-lookback:].flatten()
+        if model_type in ['xgboost', 'random_forest']:
+            try:
+                import numpy as np
+                close_data = df['close'].values
+                scaled_close = scaler.transform(close_data.reshape(-1, 1))
+                
+                last_sequence = scaled_close[-lookback:].flatten()
+                
+                for _ in range(forecast_days):
+                    pred_scaled = model.predict(last_sequence.reshape(1, -1))[0]
+                    pred_price = scaler.inverse_transform([[pred_scaled]])[0][0]
+                    pred_prices.append(float(pred_price))
+                    last_sequence = np.append(last_sequence[1:], pred_scaled)
+            except Exception as e:
+                logger.warning(f"Prediction failed for {model_type}: {e}")
+                pred_prices = []
+        elif model_type == 'ensemble':
+            try:
+                import numpy as np
+                close_data = df['close'].values
+                scaled_close = scaler.transform(close_data.reshape(-1, 1))
+                last_sequence = scaled_close[-lookback:].flatten()
+                
+                # Handle both old (lstm/xgboost) and new (sub_models/weights) ensemble structure
+                if isinstance(model, dict) and 'sub_models' in model:
+                    # New enhanced ensemble with sub_models and weights
+                    sub_models = model.get('sub_models', {})
+                    weights = model.get('weights', {})
                     
                     for _ in range(forecast_days):
-                        pred_scaled = model.predict(last_sequence.reshape(1, -1))[0]
-                        pred_price = scaler.inverse_transform([[pred_scaled]])[0][0]
-                        pred_prices.append(float(pred_price))
-                        last_sequence = np.append(last_sequence[1:], pred_scaled)
-                except Exception as e:
-                    logger.warning(f"Prediction failed for {model_type}: {e}")
-                    pred_prices = []
-            elif model_type == 'ensemble':
-                try:
-                    import numpy as np
-                    close_data = df['close'].values
-                    scaled_close = scaler.transform(close_data.reshape(-1, 1))
-                    last_sequence = scaled_close[-lookback:].flatten()
+                        weighted_preds = []
+                        for m_name, m_obj in sub_models.items():
+                            weight = weights.get(m_name, 1.0 / len(sub_models))
+                            
+                            if m_name in ['lstm', 'gru', 'bidirectional_lstm', 'transformer']:
+                                # Deep learning models need 3D input
+                                lstm_input = last_sequence.reshape(1, lookback, 1)
+                                try:
+                                    pred = m_obj(lstm_input, training=False).numpy()[0][0]
+                                except Exception:
+                                    pred = m_obj.predict(lstm_input, verbose=0)[0][0]
+                            else:
+                                # ML models (XGBoost, Random Forest) need 2D input
+                                pred = m_obj.predict(last_sequence.reshape(1, -1))[0]
+                            
+                            weighted_preds.append(pred * weight)
+                        
+                        if weighted_preds:
+                            pred_scaled = sum(weighted_preds)
+                            pred_price = scaler.inverse_transform([[pred_scaled]])[0][0]
+                            pred_prices.append(float(pred_price))
+                            last_sequence = np.append(last_sequence[1:], pred_scaled)
+                else:
+                    # Legacy ensemble structure (lstm + xgboost only)
+                    lstm_model = model.get('lstm') if isinstance(model, dict) else None
+                    xgb_model = model.get('xgboost') if isinstance(model, dict) else None
                     
-                        if isinstance(model, dict) and 'sub_models' in model:
-                            sub_models = model.get('sub_models', {})
-                            weights = model.get('weights', {})
-                            
-                            for _ in range(forecast_days):
-                                weighted_preds = []
-                                for m_name, m_obj in sub_models.items():
-                                    weight = weights.get(m_name, 1.0 / len(sub_models))
-                                    
-                                    if m_name in ['lstm', 'gru', 'bidirectional_lstm', 'transformer']:
-                                        lstm_input = last_sequence.reshape(1, lookback, 1)
-                                        try:
-                                            pred = m_obj(lstm_input, training=False).numpy()[0][0]
-                                        except Exception:
-                                            pred = m_obj.predict(lstm_input, verbose=0)[0][0]
-                                    else:
-                                        pred = m_obj.predict(last_sequence.reshape(1, -1))[0]
-                                    
-                                    weighted_preds.append(pred * weight)
-                                
-                                if weighted_preds:
-                                    pred_scaled = sum(weighted_preds)
-                                    pred_price = scaler.inverse_transform([[pred_scaled]])[0][0]
-                                    pred_prices.append(float(pred_price))
-                                    last_sequence = np.append(last_sequence[1:], pred_scaled)
-                        else:
-                            lstm_model = model.get('lstm') if isinstance(model, dict) else None
-                            xgb_model = model.get('xgboost') if isinstance(model, dict) else None
-                            
-                            for _ in range(forecast_days):
-                                preds = []
-                                if xgb_model:
-                                    xgb_pred = xgb_model.predict(last_sequence.reshape(1, -1))[0]
-                                    preds.append(xgb_pred)
-                                if lstm_model:
-                                    lstm_input = last_sequence.reshape(1, lookback, 1)
-                                    lstm_pred = lstm_model.predict(lstm_input, verbose=0)[0][0]
-                                    preds.append(lstm_pred)
-                                
-                                if preds:
-                                    pred_scaled = sum(preds) / len(preds)
-                                    pred_price = scaler.inverse_transform([[pred_scaled]])[0][0]
-                                    pred_prices.append(float(pred_price))
-                                    last_sequence = np.append(last_sequence[1:], pred_scaled)
-                except Exception as e:
-                    logger.warning(f"Ensemble prediction failed: {e}")
-                    pred_prices = []
-            else:
+                    for _ in range(forecast_days):
+                        preds = []
+                        if xgb_model:
+                            xgb_pred = xgb_model.predict(last_sequence.reshape(1, -1))[0]
+                            preds.append(xgb_pred)
+                        if lstm_model:
+                            lstm_input = last_sequence.reshape(1, lookback, 1)
+                            lstm_pred = lstm_model.predict(lstm_input, verbose=0)[0][0]
+                            preds.append(lstm_pred)
+                        
+                        if preds:
+                            pred_scaled = sum(preds) / len(preds)
+                            pred_price = scaler.inverse_transform([[pred_scaled]])[0][0]
+                            pred_prices.append(float(pred_price))
+                            last_sequence = np.append(last_sequence[1:], pred_scaled)
+            except Exception as e:
+                logger.warning(f"Ensemble prediction failed: {e}")
+                pred_prices = []
+        else:
             if self.predictor is None:
                 from utils.predictor import StockPredictor
                 self.predictor = StockPredictor()
@@ -1464,30 +1421,25 @@ class BatchWorker:
         merged_config['_resolved_backend'] = resolved_backend
         merged_config['_ollama_config'] = ollama_config
         
-        model_type = merged_config.get('model_type', 'lstm')
-        route = self._get_task_route(task_type, model_type)
-        logger.info(f"Processing {task_type} for {symbol} (GPU {gpu_index}, backend: {resolved_backend}, route: {route}, model_type: {model_type})")
-        
-        if route == 'unknown':
-            error_msg = f"Unknown task type: {task_type} (no matching route)"
-            logger.error(error_msg)
-            return {'error': error_msg, 'status': 'failed', 'task_type': task_type}
+        logger.info(f"Processing {task_type} for {symbol} (GPU {gpu_index}, backend: {resolved_backend})")
         
         df = self._fetch_stock_data(symbol, merged_config)
         logger.info(f"Fetched {len(df)} data points for {symbol}")
         
-        if route == 'ml_prediction':
-            return self._run_ml_prediction(symbol, df, merged_config, batch_id=batch_id, gpu_index=gpu_index)
-        elif route == 'agent_analysis':
+        if task_type == 'lstm_prediction':
+            return self._run_lstm_prediction(symbol, df, merged_config, batch_id=batch_id, gpu_index=gpu_index)
+        elif task_type == 'agent_analysis':
             return self._run_agent_analysis(symbol, df, merged_config)
-        elif route == 'agent_quick':
+        elif task_type == 'agent_quick':
             merged_config['analysis_type'] = 'quick'
             return self._run_agent_analysis(symbol, df, merged_config)
-        elif route == 'agent_debate':
+        elif task_type == 'agent_debate':
             merged_config['analysis_type'] = 'full'
             return self._run_agent_analysis(symbol, df, merged_config)
-        elif route == 'technical_analysis':
+        elif task_type == 'technical_analysis':
             return self._run_technical_analysis(symbol, df, merged_config)
+        else:
+            raise ValueError(f"Unknown task type: {task_type}")
     
     def _get_queued_batch_items(self, max_items: int = 10) -> List[dict]:
         """Get multiple queued items for parallel processing."""
@@ -1517,21 +1469,6 @@ class BatchWorker:
         try:
             result = self.process_job_item(item, gpu_index=gpu_index)
             processing_time = time.time() - start_time
-            
-            if result and result.get('status') == 'failed' and result.get('error'):
-                error_msg = result.get('error')
-                logger.error(f"Job {item_id} returned error: {error_msg}")
-                BatchJobRepository.fail_job_item(item_id, error_msg)
-                self._write_report_artifact(
-                    item=item,
-                    result=result,
-                    success=False,
-                    error_message=error_msg,
-                    processing_time=processing_time
-                )
-                logger.info(f"JOB_END job_id={item_id} ticker={symbol} status=failed duration={processing_time:.2f}s")
-                return (item_id, error_msg, False)
-            
             summary = self._generate_summary(result)
             BatchJobRepository.complete_job_item(item_id=item_id, report=result, summary=summary)
             
@@ -1611,7 +1548,6 @@ class BatchWorker:
     
     def run(self):
         logger.info(f"Batch worker started. Poll interval: {self.poll_interval}s")
-        self._log_accepted_task_types()
         init_database()
         init_prediction_db()
         
