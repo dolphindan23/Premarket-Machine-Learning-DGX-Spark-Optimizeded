@@ -1,0 +1,63 @@
+Goal
+
+“Guarantee every model type produces a consistent backtest payload + correct labels so AlphaInsight can display it reliably.”
+
+The key bug you found
+
+task_type is hardcoded to 'lstm_prediction' even for xgboost/random_forest/ensemble/etc. That can confuse AlphaInsight routing/grouping.
+
+Ask them to implement
+Fix 1 — Correct task_type
+
+Set it to reflect the real job/model:
+
+task_type: keep as the job category (e.g. "prediction", "train_model", "ensemble_backtest") OR
+
+set task_type = f"{model_type}_prediction" for prediction runs
+
+But don’t lie and always call it lstm_prediction.
+
+Rule: task_type should match what the job actually is.
+model_type should be the specific algorithm (lstm, xgboost, rf, ensemble, gru, transformer).
+
+Fix 2 — Normalize the backtest schema across all models
+
+Even if all trainers “return backtest”, ensure the shape is identical:
+
+Minimal compatible backtest payload (example):
+
+"backtest": {
+  "status": "ok",
+  "points": [{"date":"YYYY-MM-DD","y_true":123,"y_pred":124}],
+  "metrics": {"rmse":..., "mae":...},
+  "plot_html": "<div>...</div>"
+}
+
+
+If a model can’t produce it:
+
+"backtest": {"status":"empty","reason":"...", "points":[], "metrics":{}, "plot_html":""}
+
+Fix 3 — Ensure chart_data.json is written for every prediction-style run
+
+If AlphaInsight expects chart_data.json.backtest, then for every model that produces predictions, always emit:
+
+historical series
+
+backtest series
+
+optional forecast series
+
+So the UI doesn’t need to inspect random file names.
+
+Fix 4 — Stop relying on naming conventions
+
+Add explicit fields:
+
+analysis_kind: "prediction" / "classification" / "signal" / "screen"
+
+chart_capabilities: ["historical", "backtest", "forecast"]
+
+One-liner to send:
+
+“Please fix _run_lstm_prediction returning task_type='lstm_prediction' for all models. task_type must reflect the actual job/model; keep model_type accurate too. Also normalize backtest payload across all models and ensure chart_data.json includes backtest whenever predictions exist (or an empty backtest object with reason).”
