@@ -961,7 +961,7 @@ class BatchWorker:
             source='batch',
             batch_job_id=batch_id
         )
-        logger.info(f"Saved model to registry: {model_id}")
+        logger.info(f"TRAIN_DONE ticker={symbol} model_id={model_id} model_type={model_type} training_time={training_time:.2f}s")
         
         last_price = float(df['close'].iloc[-1])
         pred_prices = []
@@ -1421,7 +1421,7 @@ class BatchWorker:
         symbol = item['symbol']
         task_type = item['task_type']
         
-        logger.info(f"[GPU {gpu_index}] Starting job: {item_id} ({symbol} - {task_type})")
+        logger.info(f"JOB_START job_id={item_id} ticker={symbol} type={task_type} gpu={gpu_index}")
         
         if not BatchJobRepository.start_job_item(item_id):
             logger.warning(f"Could not start job {item_id} - may have been claimed")
@@ -1441,8 +1441,9 @@ class BatchWorker:
                 success=True,
                 processing_time=processing_time
             )
+            logger.info(f"BUNDLE_DONE job_id={item_id} ticker={symbol}")
             
-            logger.info(f"[GPU {gpu_index}] Completed job: {item_id}")
+            logger.info(f"JOB_END job_id={item_id} ticker={symbol} status=completed duration={processing_time:.2f}s")
             
             if self.compute_orchestrator:
                 try:
@@ -1456,7 +1457,7 @@ class BatchWorker:
         except Exception as e:
             processing_time = time.time() - start_time
             error_msg = f"{type(e).__name__}: {str(e)}"
-            logger.error(f"[GPU {gpu_index}] Job {item_id} failed: {error_msg}")
+            logger.error(f"Job {item_id} failed: {error_msg}")
             BatchJobRepository.fail_job_item(item_id, error_msg)
             
             self._write_report_artifact(
@@ -1466,6 +1467,7 @@ class BatchWorker:
                 error_message=error_msg,
                 processing_time=processing_time
             )
+            logger.info(f"JOB_END job_id={item_id} ticker={symbol} status=failed duration={processing_time:.2f}s")
             
             return (item_id, error_msg, False)
     
@@ -1550,7 +1552,7 @@ class BatchWorker:
                     symbol = item['symbol']
                     task_type = item['task_type']
                     
-                    logger.info(f"Starting job: {item_id} ({symbol} - {task_type})")
+                    logger.info(f"JOB_START job_id={item_id} ticker={symbol} type={task_type}")
                     
                     if not BatchJobRepository.start_job_item(item_id):
                         logger.warning(f"Could not start job {item_id} - may have been claimed by another worker")
@@ -1601,6 +1603,8 @@ class BatchWorker:
                         if result is not None:
                             processing_time = time.time() - start_time
                             
+                            BatchJobRepository.update_heartbeat(item_id, stage='bundling')
+                            
                             if not BatchJobRepository.is_item_still_active(item_id):
                                 logger.warning(f"Job {item_id} was cancelled during processing (batch ended early), discarding results")
                                 job_completed = True
@@ -1620,8 +1624,9 @@ class BatchWorker:
                                     success=True,
                                     processing_time=processing_time
                                 )
+                                logger.info(f"BUNDLE_DONE job_id={item_id} ticker={symbol}")
                                 
-                                logger.info(f"Completed job: {item_id}")
+                                logger.info(f"JOB_END job_id={item_id} ticker={symbol} status=completed duration={processing_time:.2f}s")
                         else:
                             processing_time = time.time() - start_time
                             error_msg = f"{type(last_error).__name__}: {str(last_error)}" if last_error else "Unknown error"
@@ -1631,6 +1636,7 @@ class BatchWorker:
                                 logger.warning(f"Job {item_id} failed (attempt {current_attempts}/{self.max_attempts}), will retry: {error_msg}")
                                 BatchJobRepository.requeue_for_retry(item_id)
                                 job_completed = True
+                                logger.info(f"JOB_END job_id={item_id} ticker={symbol} status=requeued duration={processing_time:.2f}s")
                             else:
                                 logger.error(f"Job {item_id} failed after {current_attempts} attempts: {error_msg}")
                                 logger.error(traceback.format_exc())
@@ -1644,6 +1650,7 @@ class BatchWorker:
                                     error_message=error_msg,
                                     processing_time=processing_time
                                 )
+                                logger.info(f"JOB_END job_id={item_id} ticker={symbol} status=failed duration={processing_time:.2f}s")
                     
                     except Exception as e:
                         processing_time = time.time() - start_time
@@ -1656,6 +1663,7 @@ class BatchWorker:
                         try:
                             BatchJobRepository.fail_job_item(item_id, error_msg)
                             job_completed = True
+                            logger.info(f"JOB_END job_id={item_id} ticker={symbol} status=failed duration={processing_time:.2f}s")
                         except Exception as db_error:
                             logger.critical(f"Failed to update job {item_id} status to failed: {db_error}")
                     
