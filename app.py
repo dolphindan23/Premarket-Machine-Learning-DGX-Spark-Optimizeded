@@ -7261,6 +7261,25 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     else:
                         rf_max_depth = st.slider("Max Depth", 5, 50, 15, 5, help=depth_help, key="rf_depth_slider")
         
+        mc_samples = 50
+        if is_lstm_type:
+            with st.expander("🎲 LSTM Prediction Settings", expanded=False):
+                mc_col1, mc_col2 = st.columns(2)
+                with mc_col1:
+                    mc_samples = st.slider(
+                        "Monte Carlo Samples",
+                        min_value=10,
+                        max_value=200,
+                        value=50,
+                        step=10,
+                        help="Number of stochastic forward passes for uncertainty estimation. More samples = more accurate confidence intervals but slower predictions. 10-30: Fast, 50: Balanced, 100+: High precision.",
+                        key="batch_mc_samples_slider"
+                    )
+                with mc_col2:
+                    mc_speed = "⚡ Very Fast" if mc_samples <= 20 else "🚀 Fast" if mc_samples <= 40 else "⏱️ Moderate" if mc_samples <= 80 else "🐌 Slower"
+                    st.markdown(f"**Speed:** {mc_speed}")
+                    st.caption(f"Each prediction runs {mc_samples} forward passes with dropout enabled to estimate uncertainty bounds.")
+        
         ensemble_type = 'voting'
         ensemble_voting_weights = 'lstm:0.4,xgboost:0.35,rf:0.25'
         ensemble_vote_type = 'soft'
@@ -7515,7 +7534,11 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         'llm_model_quick': selected_quick_llm,
                         'retention_days': retention_days,
                         'description': batch_description,
-                        'allow_fallback': batch_allow_fallback
+                        'allow_fallback': batch_allow_fallback,
+                        'mc_samples': mc_samples,
+                        'batch_size': batch_size,
+                        'batch_autotune': batch_autotune,
+                        'data_days': data_days
                     }
                     
                     # Calculate scheduled datetime
