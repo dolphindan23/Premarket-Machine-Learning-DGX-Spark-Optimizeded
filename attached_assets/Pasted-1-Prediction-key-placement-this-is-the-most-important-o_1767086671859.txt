@@ -1,0 +1,62 @@
+1️⃣ Prediction key placement (this is the most important one)
+
+For a non-LSTM model (e.g. XGBoost or Random Forest), under which key does the prediction analysis currently get written in analysesJson?
+(lstm, prediction, forecast, or something else?)
+
+What you’re checking:
+Whether it is incorrectly hard-coded to analysesJson.lstm.
+
+2️⃣ Model identity fields (source of truth)
+
+Does every prediction entry currently include model_type and/or model_label in the bundle JSON?
+If so, where are those fields set in the pipeline?
+
+What you’re checking:
+Whether the bundle actually carries method identity, or the UI is guessing.
+
+3️⃣ Canonical values & casing
+
+What exact values (and casing) does PremarketML emit for model_type today?
+(e.g. lstm vs LSTM, random_forest vs rf)
+
+What you’re checking:
+Whether values match AlphaInsight’s MODEL_LABELS mapping.
+
+4️⃣ Title usage (legacy leakage)
+
+What is the purpose of the title field in prediction analyses right now?
+Is it generated dynamically per model, or is it inherited / hardcoded?
+
+What you’re checking:
+Whether title is being misused as the model identifier.
+
+5️⃣ Multiple prediction models per ticker (future-proofing)
+
+Can a single ticker bundle currently contain more than one prediction model, or is it limited to one?
+If limited to one, what enforces that?
+
+What you’re checking:
+Whether the current structure will block ensemble / comparison views later.
+
+6️⃣ Zip contents sanity check (arrival issues)
+
+For a completed run, which exact JSON files are included in the zip for each ticker?
+(especially prediction-related JSON files)
+
+What you’re checking:
+Whether prediction JSON is sometimes missing from the bundle.
+
+7️⃣ Upload path & storage (the “disappearing charts” class of bugs)
+
+When uploading bundles, are all JSON assets uploaded to object storage, or only HTML/PDF outputs?
+
+What you’re checking:
+Whether chart JSON is being dropped during upload.
+
+8️⃣ Validation before publish (or lack thereof)
+
+Is there currently any validation step that checks prediction bundles for required fields before upload?
+If not, where would be the best place to add one?
+
+What you’re checking:
+Whether silent failures are possible (they are, if there’s no validator).
