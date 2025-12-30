@@ -971,6 +971,19 @@ class ReportPublisher:
             is_prediction_task = task_type.endswith('_prediction') or result_data.get('analysis_kind') == 'prediction'
             if is_prediction_task and result_data.get('predictions'):
                 model_type = result_data.get('model_type', 'lstm')
+                
+                # Map model_type to display label for AlphaInsight
+                model_label_map = {
+                    'lstm': 'LSTM',
+                    'gru': 'GRU',
+                    'bidirectional_lstm': 'BiLSTM',
+                    'transformer': 'Transformer',
+                    'xgboost': 'XGBoost',
+                    'random_forest': 'Random Forest',
+                    'ensemble': 'Ensemble'
+                }
+                model_label = model_label_map.get(model_type, model_type.upper())
+                
                 prediction_entry = {
                     'current_price': result_data.get('current_price'),
                     'predictions': result_data.get('predictions'),
@@ -978,6 +991,7 @@ class ReportPublisher:
                     'lookback_days': result_data.get('lookback_days'),
                     'direction': result_data.get('direction'),
                     'model_type': model_type,
+                    'model_label': model_label,
                     'analysis_kind': result_data.get('analysis_kind', 'prediction'),
                     'chart_capabilities': result_data.get('chart_capabilities', ['historical']),
                     'backtest_status': result_data.get('backtest', {}).get('status', 'unknown')
@@ -985,7 +999,8 @@ class ReportPublisher:
                 if 'prediction' not in ticker_entry:
                     ticker_entry['prediction'] = {}
                 ticker_entry['prediction'][model_type] = prediction_entry
-                if not ticker_entry.get('lstm'):
+                # Only set legacy 'lstm' key when model_type is actually 'lstm'
+                if model_type == 'lstm' and not ticker_entry.get('lstm'):
                     ticker_entry['lstm'] = prediction_entry
             
             if task_type in ['agent_quick', 'agent_debate', 'agent_analysis']:
@@ -1023,6 +1038,105 @@ class ReportPublisher:
     def get_bundle_path(self) -> str:
         """Get the bundle path (run directory) for storing in Postgres."""
         return str(self.run_dir)
+    
+    def validate_prediction_bundles(self) -> List[str]:
+        """
+        Validate prediction bundles for required fields.
+        
+        Checks:
+        - ticker_entry['prediction'] exists and has at least one entry
+        - Each prediction entry includes model_type
+        - (Optional) predictions non-empty and current_price present
+        
+        Returns list of validation error messages.
+        """
+        errors = []
+        
+        # Read all_tickers.json if it exists
+        all_tickers_path = self.run_dir / "all_tickers.json"
+        if not all_tickers_path.exists():
+            errors.append("all_tickers.json not found - cannot validate")
+            return errors
+        
+        try:
+            with open(all_tickers_path, 'r') as f:
+                all_tickers_data = json.load(f)
+        except Exception as e:
+            errors.append(f"Failed to read all_tickers.json: {e}")
+            return errors
+        
+        tickers = all_tickers_data.get('tickers', {})
+        
+        for ticker, ticker_entry in tickers.items():
+            prediction = ticker_entry.get('prediction')
+            
+            # Check if any prediction task was expected
+            task_types = ticker_entry.get('task_types', [])
+            has_prediction_task = any(t.endswith('_prediction') for t in task_types)
+            
+            if has_prediction_task:
+                if not prediction:
+                    errors.append(f"{ticker}: prediction entry missing (expected from {task_types})")
+                    continue
+                
+                if not isinstance(prediction, dict) or len(prediction) == 0:
+                    errors.append(f"{ticker}: prediction entry empty")
+                    continue
+                
+                for model_type, pred_entry in prediction.items():
+                    if not pred_entry.get('model_type'):
+                        errors.append(f"{ticker}: prediction[{model_type}] missing model_type field")
+                    
+                    if not pred_entry.get('predictions'):
+                        errors.append(f"{ticker}: prediction[{model_type}] has empty predictions array")
+                    
+                    if pred_entry.get('current_price') is None:
+                        errors.append(f"{ticker}: prediction[{model_type}] missing current_price")
+        
+        return errors
+    
+    def _write_validation_errors(self, errors: List[str]):
+        """Write validation errors to a separate file in the run directory."""
+        if not errors:
+            return
+        
+        errors_path = self.run_dir / "validation_errors.json"
+        try:
+            error_data = {
+                'run_id': self.run_id,
+                'error_count': len(errors),
+                'errors': errors,
+                'generated_at': datetime.utcnow().isoformat() + 'Z'
+            }
+            with open(errors_path, 'w') as f:
+                json.dump(error_data, f, indent=2)
+            logger.info(f"Wrote {len(errors)} validation errors to {errors_path}")
+        except Exception as e:
+            logger.error(f"Failed to write validation errors: {e}")
+    
+    def _update_run_summary_with_errors(self, errors: List[str]):
+        """Update run_summary.json to include validation errors."""
+        if not errors:
+            return
+        
+        summary_path = self.run_dir / "run_summary.json"
+        if not summary_path.exists():
+            return
+        
+        try:
+            with open(summary_path, 'r') as f:
+                summary = json.load(f)
+            
+            summary['validation_errors'] = errors
+            summary['validation_error_count'] = len(errors)
+            summary['has_validation_issues'] = True
+            
+            with open(summary_path, 'w') as f:
+                json.dump(summary, f, indent=2, default=json_serializer)
+            
+            logger.info(f"Updated run_summary.json with {len(errors)} validation errors")
+        except Exception as e:
+            logger.error(f"Failed to update run_summary with errors: {e}")
 
 
 def update_artifact_paths(artifact_id: str, paths: Dict[str, str]) -> bool:
@@ -1185,6 +1299,16 @@ def publish_completed_run(run_id: str) -> Optional[str]:
                 
                 publisher.generate_run_summary(tickers, highlights, as_of)
                 publisher.generate_all_tickers_json(as_of)
+                
+                # Validate prediction bundles before finalizing
+                validation_errors = publisher.validate_prediction_bundles()
+                if validation_errors:
+                    for error in validation_errors:
+                        logger.warning(f"Prediction validation: {error}")
+                    # Record errors in validation_errors.json
+                    publisher._write_validation_errors(validation_errors)
+                    # Also update run_summary.json with validation errors
+                    publisher._update_run_summary_with_errors(validation_errors)
                 
                 if final_run_dir.exists():
                     shutil.rmtree(final_run_dir)
