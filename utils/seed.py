@@ -3,7 +3,10 @@ Seed control utility for reproducible training runs.
 """
 import os
 import random
+import logging
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 def set_global_seed(seed: int):
     """
@@ -108,6 +111,15 @@ def aggregate_runs(run_outputs: list) -> dict:
     else:
         within_run_std = np.zeros_like(mean_predictions)
         total_std = between_run_std
+    
+    mean_between_std = float(np.mean(between_run_std))
+    if mean_between_std < 1e-6:
+        logger.info(
+            "Multi-run (k=%d) produced near-zero between_run_std (%.2e). "
+            "This is normal for deterministic models (tree/boosting). "
+            "For deep models, check if seeds are affecting training.",
+            len(run_outputs), mean_between_std
+        )
     
     base_df = dfs[0].copy()
     base_df['predicted_price'] = mean_predictions
