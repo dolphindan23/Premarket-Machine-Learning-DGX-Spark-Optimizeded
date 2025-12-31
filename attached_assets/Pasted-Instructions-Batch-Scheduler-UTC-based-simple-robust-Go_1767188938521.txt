@@ -1,0 +1,109 @@
+Instructions — Batch Scheduler (UTC-based, simple & robust)
+Goal
+
+Fix scheduled batches running immediately by standardizing all scheduling logic to UTC, while allowing the UI to accept and display local time.
+
+1️⃣ Canonical rule (important)
+
+All timestamps stored in DB = UTC (naive)
+
+All scheduling comparisons = UTC
+
+UI converts local → UTC before saving
+
+UI converts UTC → local for display
+
+No mixed semantics.
+
+2️⃣ UI fix (app-most-recent-premarketml.py)
+Where
+
+Batch creation logic around:
+
+run_timing == "scheduled"
+
+schedule_date
+
+schedule_time
+
+Change
+
+Convert user-selected local datetime → UTC before calling create_batch().
+
+Required patch
+from datetime import datetime as datetime_mod
+from zoneinfo import ZoneInfo
+
+scheduled_datetime = None
+
+if run_timing == "scheduled" and schedule_date and schedule_time:
+    # User thinks in local time
+    local_dt = datetime_mod.combine(schedule_date, schedule_time).replace(
+        tzinfo=ZoneInfo("America/Los_Angeles")
+    )
+
+    # Convert to UTC for storage
+    scheduled_datetime = (
+        local_dt.astimezone(ZoneInfo("UTC"))
+        .replace(tzinfo=None)  # store naive UTC
+    )
+
+
+Then pass:
+
+scheduled_at=scheduled_datetime
+
+3️⃣ Add UI validation (prevents accidental instant runs)
+
+Immediately after computing local_dt:
+
+now_local = datetime_mod.now(ZoneInfo("America/Los_Angeles"))
+if local_dt <= now_local:
+    st.error("Scheduled time must be in the future (local time).")
+    st.stop()
+
+4️⃣ DB layer — NO CHANGE NEEDED (this is why UTC is simpler)
+
+Your existing logic is already correct:
+
+batch_jobs_db.py
+
+CURRENT_TIMESTAMP is UTC ✅
+
+scheduled_at <= CURRENT_TIMESTAMP works correctly when scheduled_at is UTC ✅
+
+So do NOT modify:
+
+scheduled_at <= CURRENT_TIMESTAMP
+
+5️⃣ Worker logic — confirmed correct
+
+No changes required in:
+
+_check_scheduled_batches()
+
+activation logic
+
+queue transitions
+
+These already assume UTC semantics and work once timestamps are normalized.
+
+6️⃣ (Optional but recommended) Local display helper
+
+For rendering scheduled time back to the user:
+
+from zoneinfo import ZoneInfo
+
+def utc_to_local_display(utc_dt):
+    return (
+        utc_dt.replace(tzinfo=ZoneInfo("UTC"))
+              .astimezone(ZoneInfo("America/Los_Angeles"))
+              .strftime("%Y-%m-%d %H:%M")
+    )
+
+
+Use this only for display, never logic.
+
+7️⃣ One-line summary for the agent
+
+“Convert scheduled time from local → UTC at the UI boundary, store only UTC in the DB, keep all scheduler comparisons in UTC.”
