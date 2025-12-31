@@ -406,58 +406,181 @@ class StockPredictor:
             return df
     
     def _forecast_future(self, model, scaled_data, scaler, lookback, days_ahead, mc_samples, progress_callback):
+        """
+        Enhanced future forecasting with ensemble/tree support, step clamping,
+        and proper uncertainty estimation.
+        """
         future_predictions = []
         future_uncertainties = []
         
         current_sequence = scaled_data[-lookback:, 0].copy()
         
-        use_training_mode = True
-        test_X = np.reshape(current_sequence.copy(), (1, lookback, 1))
-        try:
-            test_pred = model(test_X, training=True)
-            test_pred.numpy()
-        except Exception as e:
-            print(f"⚠️ Forecast mode: Model does not support training=True, using predict(): {e}")
-            use_training_mode = False
+        # Compute volatility for step clamping (use recent scaled data std)
+        recent_window = min(60, len(scaled_data))
+        recent_volatility = np.std(scaled_data[-recent_window:, 0])
+        max_step_change = 3.0 * recent_volatility  # ±3σ clamp
+        
+        # Compute residual-based fallback uncertainty from recent data
+        if len(scaled_data) > lookback + 10:
+            # Use last 10 points to estimate prediction residual std
+            residual_window = scaled_data[-(lookback+10):-lookback, 0]
+            fallback_uncertainty = np.std(residual_window) if len(residual_window) > 1 else recent_volatility
+        else:
+            fallback_uncertainty = recent_volatility
+        
+        # Check if this is an ensemble model
+        is_ensemble = isinstance(model, dict) and model.get('model_type') == 'ensemble'
+        
+        # For tree models (XGBoost, RandomForest), check model type
+        is_tree_model = False
+        if not is_ensemble and hasattr(model, 'predict') and not hasattr(model, 'call'):
+            # Tree models have predict() but no call() method (not Keras)
+            is_tree_model = True
+        
+        # For single deep models, test if training mode works (MC Dropout)
+        use_training_mode = False
+        if not is_ensemble and not is_tree_model:
+            test_X = np.reshape(current_sequence.copy(), (1, lookback, 1))
+            try:
+                test_pred = model(test_X, training=True)
+                test_pred.numpy()
+                use_training_mode = True
+            except Exception as e:
+                print(f"⚠️ Forecast mode: Model does not support training=True, using residual uncertainty: {e}")
         
         for day in range(days_ahead):
-            X = np.reshape(current_sequence, (1, lookback, 1))
+            X_lstm = np.reshape(current_sequence, (1, lookback, 1))  # Deep models
+            X_flat = np.reshape(current_sequence, (1, lookback))     # Tree models
             
-            mc_predictions = []
-            if use_training_mode:
-                for _ in range(mc_samples):
-                    pred = model(X, training=True)
-                    mc_predictions.append(pred.numpy()[0][0])
+            if is_ensemble:
+                # Ensemble mode: weighted prediction from sub-models
+                weights = model.get('weights', {})
+                sub_models = model.get('sub_models', {})
+                
+                weighted_preds = []
+                model_uncertainties = []  # Per-model uncertainty in scaled space
+                
+                for m_name, m_obj in sub_models.items():
+                    weight = weights.get(m_name, 1.0 / len(sub_models))
+                    
+                    if m_name in ['lstm', 'gru', 'bidirectional_lstm', 'transformer']:
+                        # Deep Learning: check if MC Dropout is supported
+                        try:
+                            test_pred = m_obj(X_lstm, training=True)
+                            test_pred.numpy()
+                            has_dropout = True
+                        except Exception:
+                            has_dropout = False
+                        
+                        if has_dropout:
+                            # MC Dropout for uncertainty
+                            mc_res = []
+                            for _ in range(mc_samples):
+                                try:
+                                    p = m_obj(X_lstm, training=True).numpy()[0][0]
+                                except Exception:
+                                    p = m_obj.predict(X_lstm, verbose=0)[0][0]
+                                mc_res.append(p)
+                            p = np.mean(mc_res)
+                            m_std = np.std(mc_res)
+                        else:
+                            # No dropout: single prediction, use fallback uncertainty
+                            p = m_obj.predict(X_lstm, verbose=0)[0][0]
+                            m_std = fallback_uncertainty
+                    else:
+                        # Tree models (XGB/RF): single deterministic prediction
+                        p = m_obj.predict(X_flat)[0]
+                        m_std = fallback_uncertainty  # Use residual/ATR-based fallback
+                    
+                    weighted_preds.append(p * weight)
+                    model_uncertainties.append((weight, m_std))
+                
+                # Weighted mean in scaled space
+                pred_mean = sum(weighted_preds)
+                
+                # Ensemble uncertainty: sqrt(sum((w_i * std_i)^2))
+                pred_std = np.sqrt(sum((w * s) ** 2 for w, s in model_uncertainties))
+                
+            elif is_tree_model:
+                # Tree model: single deterministic prediction
+                pred_mean = model.predict(X_flat)[0]
+                pred_std = fallback_uncertainty  # Use residual-based uncertainty
+                
             else:
-                for _ in range(mc_samples):
-                    pred = model.predict(X, verbose=0)
-                    mc_predictions.append(pred[0][0])
+                # Single deep model
+                if use_training_mode:
+                    # MC Dropout for uncertainty
+                    mc_predictions = []
+                    for _ in range(mc_samples):
+                        pred = model(X_lstm, training=True)
+                        mc_predictions.append(pred.numpy()[0][0])
+                    pred_mean = np.mean(mc_predictions)
+                    pred_std = np.std(mc_predictions)
+                else:
+                    # No dropout: single prediction with fallback uncertainty
+                    pred_mean = model.predict(X_lstm, verbose=0)[0][0]
+                    pred_std = fallback_uncertainty
+            
+            # Volatility-aware step clamp to prevent explosion
+            last_value = current_sequence[-1]
+            pred_mean = np.clip(pred_mean, last_value - max_step_change, last_value + max_step_change)
+            
+            # Ensure pred_mean is a scalar for inverse_transform
+            if hasattr(pred_mean, 'item'):
+                pred_mean = pred_mean.item()
+            else:
+                pred_mean = float(pred_mean)
             
             if progress_callback:
                 progress = 50 + int(((day + 1) / days_ahead) * 50)
                 progress_callback(progress)
             
-            pred_mean = np.mean(mc_predictions)
-            pred_std = np.std(mc_predictions)
-            
+            # Uncertainty growth over forecast horizon
             uncertainty_growth = 1.0 + (day * 0.1)
             pred_std_adjusted = pred_std * uncertainty_growth
             
             pred_price = scaler.inverse_transform([[pred_mean]])[0][0]
             
-            # Convert uncertainty to price space using scaler-appropriate method
+            # Convert uncertainty to price space
             uncertainty_in_price = _convert_uncertainty_to_price(pred_std_adjusted, scaler)
             
             future_predictions.append(pred_price)
             future_uncertainties.append(uncertainty_in_price)
             
+            # Roll sequence forward with clamped prediction
             current_sequence = np.roll(current_sequence, -1)
             current_sequence[-1] = pred_mean
+        
+        # Compute persistence baseline (last known price repeated)
+        last_price = scaler.inverse_transform([[scaled_data[-1, 0]]])[0][0]
+        baseline_predictions = [last_price] * days_ahead
+        
+        # Calculate model vs baseline performance metrics
+        # Model direction: first prediction vs last known price
+        model_direction = future_predictions[-1] - last_price if future_predictions else 0
+        
+        # Warning badge if model doesn't show meaningful movement vs baseline
+        beats_baseline = True
+        baseline_warning = None
+        if len(future_predictions) >= 1:
+            # Check if model prediction differs meaningfully from persistence
+            max_deviation = max(abs(p - last_price) for p in future_predictions)
+            avg_uncertainty = np.mean(future_uncertainties) if future_uncertainties else 0
+            if max_deviation < avg_uncertainty * 0.5:
+                beats_baseline = False
+                baseline_warning = "Forecast shows minimal deviation from persistence baseline"
         
         return {
             'predictions': future_predictions,
             'uncertainties': future_uncertainties,
-            'days_ahead': days_ahead
+            'days_ahead': days_ahead,
+            'baseline': {
+                'type': 'persistence',
+                'predictions': baseline_predictions,
+                'last_price': last_price
+            },
+            'beats_baseline': beats_baseline,
+            'baseline_warning': baseline_warning
         }
     
     def plot_predictions(self, predictions_df, actual_data=None):
