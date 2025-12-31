@@ -38,7 +38,9 @@ def set_global_seed(seed: int):
 
 def _extract_df(run: dict):
     """Extract DataFrame from run output, handling both 'df' and 'predictions_df' keys."""
-    return run.get("predictions_df") or run.get("df")
+    if "predictions_df" in run and run["predictions_df"] is not None:
+        return run["predictions_df"]
+    return run.get("df")
 
 
 def _get_alignment_keys(df) -> list:
