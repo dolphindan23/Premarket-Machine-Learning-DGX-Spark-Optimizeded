@@ -14,7 +14,7 @@ pandas>=2.2.0
 openpyxl>=3.1.0
 
 # Machine Learning
-tensorflow>=2.18.0
+# tensorflow>=2.18.0
 scikit-learn>=1.5.0
 xgboost>=2.1.0
 
