@@ -1211,6 +1211,59 @@ class BatchWorker:
                             run_preds.append(float(pred_price))
                             last_seq = np.append(last_seq[1:], pred_scaled)
                         all_run_predictions.append(run_preds)
+                    elif model_type == 'ensemble' and isinstance(run_model, dict):
+                        close_data = df['close'].values
+                        scaled_close = run_scaler.transform(close_data.reshape(-1, 1))
+                        last_seq = scaled_close[-lookback:].flatten()
+                        run_preds = []
+                        
+                        if 'sub_models' in run_model:
+                            sub_models = run_model.get('sub_models', {})
+                            weights = run_model.get('weights', {})
+                            
+                            for _ in range(forecast_days):
+                                weighted_preds = []
+                                for m_name, m_obj in sub_models.items():
+                                    weight = weights.get(m_name, 1.0 / len(sub_models))
+                                    
+                                    if m_name in ['lstm', 'gru', 'bidirectional_lstm', 'transformer']:
+                                        lstm_input = last_seq.reshape(1, lookback, 1)
+                                        try:
+                                            pred = m_obj(lstm_input, training=False).numpy()[0][0]
+                                        except Exception:
+                                            pred = m_obj.predict(lstm_input, verbose=0)[0][0]
+                                    else:
+                                        pred = m_obj.predict(last_seq.reshape(1, -1))[0]
+                                    
+                                    weighted_preds.append(pred * weight)
+                                
+                                if weighted_preds:
+                                    pred_scaled = sum(weighted_preds)
+                                    pred_price = run_scaler.inverse_transform([[pred_scaled]])[0][0]
+                                    run_preds.append(float(pred_price))
+                                    last_seq = np.append(last_seq[1:], pred_scaled)
+                        else:
+                            lstm_model = run_model.get('lstm')
+                            xgb_model = run_model.get('xgboost')
+                            
+                            for _ in range(forecast_days):
+                                preds = []
+                                if xgb_model:
+                                    xgb_pred = xgb_model.predict(last_seq.reshape(1, -1))[0]
+                                    preds.append(xgb_pred)
+                                if lstm_model:
+                                    lstm_input = last_seq.reshape(1, lookback, 1)
+                                    lstm_pred = lstm_model.predict(lstm_input, verbose=0)[0][0]
+                                    preds.append(lstm_pred)
+                                
+                                if preds:
+                                    pred_scaled = sum(preds) / len(preds)
+                                    pred_price = run_scaler.inverse_transform([[pred_scaled]])[0][0]
+                                    run_preds.append(float(pred_price))
+                                    last_seq = np.append(last_seq[1:], pred_scaled)
+                        
+                        if run_preds:
+                            all_run_predictions.append(run_preds)
                     else:
                         close_data = df['close'].values
                         scaled_close = run_scaler.transform(close_data.reshape(-1, 1))
