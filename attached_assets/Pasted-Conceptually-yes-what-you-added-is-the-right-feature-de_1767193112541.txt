@@ -1,0 +1,151 @@
+Conceptually: **yes**, what you added is the *right* feature design (seed control + K-run averaging + between-run instability + combine with within-run uncertainty). 👍
+
+But with the files you’ve shared, there are **2 concrete mismatches** and a couple **small robustness tweaks** I’d have the agent fix so it’s truly “surgical” and not brittle.
+
+---
+
+## 1) ✅ Biggest mismatch: your predictor returns `predictions_df`, not `df`
+
+In your actual predictor, `predict()` returns a dict like:
+
+* `{'success': True, 'predictions_df': results_df, ... }`
+
+So your `aggregate_runs()` expecting `run['df']` will break unless the agent is wrapping things.
+
+**Surgical fix:** make `aggregate_runs` accept either shape:
+
+```python
+df = run.get("predictions_df") or run.get("df")
+```
+
+And in the single-run case:
+
+```python
+df = run_outputs[0].get("predictions_df") or run_outputs[0].get("df")
+```
+
+That keeps backward compatibility and avoids refactors.
+
+---
+
+## 2) ⚠️ Alignment risk: averaging `.values` assumes every run has identical rows/order
+
+Right now you do:
+
+```python
+all_predictions.append(df['predicted_price'].values)
+```
+
+That’s only safe if each run’s `predictions_df` has the **same length and same index order**.
+
+If any run drops rows (market hours, NaNs, different date handling), you’ll silently average misaligned days.
+
+**Surgical fix:** align on the DataFrame index (or a `date` column if that’s your canonical key):
+
+### Option A (best): align by index
+
+```python
+dfs = [ (run.get("predictions_df") or run.get("df")).set_index("date", drop=False)
+        if "date" in df.columns else df
+        for run in run_outputs ]
+
+common_index = dfs[0].index
+for d in dfs[1:]:
+    common_index = common_index.intersection(d.index)
+
+dfs = [d.loc[common_index] for d in dfs]
+```
+
+Then pull arrays from the aligned dfs.
+
+### Option B (minimum): assert equal length
+
+If you don’t want alignment logic yet, at least guard:
+
+```python
+lens = [len(df) for df in dfs]
+if len(set(lens)) != 1:
+    raise ValueError(f"Multi-run outputs differ in length: {lens}")
+```
+
+---
+
+## 3) ✅ Combining uncertainties: your math is correct (with a tiny nuance)
+
+You’re doing:
+
+* `between_run_std = std(predictions across runs)`
+* `within_run_std = mean(per-run uncertainty)` (per timestep)
+* `total_std = sqrt(within^2 + between^2)`
+
+That’s a standard “independent sources” combination. Good.
+
+**Nuance:** your `between_run_std` uses `np.std(..., ddof=0)` (population). Many folks prefer `ddof=1` for small K (3–5) to avoid underestimating variance:
+
+```python
+between_run_std = np.std(predictions_array, axis=0, ddof=1) if K > 1 else ...
+```
+
+Not required, but it’s a small accuracy improvement.
+
+---
+
+## 4) ✅ Seed utility: good, but add these for completeness
+
+Your project does use TensorFlow (and you import torch elsewhere), so seed coverage should be “best effort”:
+
+### Recommended surgical additions
+
+* `PYTHONHASHSEED` (helps deterministic hashing)
+* Torch seeds *if torch is installed*
+* Optional TF deterministic ops (advanced; can slow things down)
+
+```python
+import os
+os.environ["PYTHONHASHSEED"] = str(seed)
+
+try:
+    import torch
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+except ImportError:
+    pass
+
+try:
+    import tensorflow as tf
+    tf.random.set_seed(seed)
+    # optional:
+    # tf.config.experimental.enable_op_determinism()
+except ImportError:
+    pass
+```
+
+This doesn’t “patch over” anything; it just makes the feature reproducible.
+
+---
+
+## 5) Output metadata looks good (and is worth keeping)
+
+Storing:
+
+* `multi_run_k`, `seed_base`, `seeds_used`
+* `between_run_std`, `within_run_std`, `total_std`
+
+…is exactly what you want for transparency.
+
+One small improvement: store **time-series arrays** too (not just means), since you already add per-row columns:
+
+* you already do `base_df['within_run_std']`, `['between_run_std']` — perfect.
+
+---
+
+# Bottom line
+
+✅ **Feature design is correct** and not a band-aid.
+⚠️ You just need to fix:
+
+1. `df` vs `predictions_df` key mismatch
+2. alignment/length safety so averages don’t silently misalign
+
+If you want, paste the snippet where the agent *collects* `run_outputs` (the loop that appends each run result), and I’ll tell you the exact 3–6 lines to change so it matches `aggregate_runs()` cleanly.
