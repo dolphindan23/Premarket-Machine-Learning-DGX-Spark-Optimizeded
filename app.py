@@ -3531,6 +3531,41 @@ elif st.session_state.active_tab == "🎯 Predictions":
                 st.caption(f"Speed: {speed_estimate}")
             
             with col4:
+                multi_run_enabled = st.checkbox(
+                    "🔁 Multi-run (K seeds)",
+                    value=False,
+                    help="Run training K times with different random seeds to measure training instability. Multiplies compute time by K.",
+                    key='multi_run_enabled_checkbox'
+                )
+            
+            if multi_run_enabled:
+                mr_col1, mr_col2 = st.columns(2)
+                with mr_col1:
+                    multi_run_k = st.slider(
+                        "K (number of runs)",
+                        min_value=2,
+                        max_value=5,
+                        value=3,
+                        step=1,
+                        help="Number of training runs with different seeds. 3-5 recommended.",
+                        key='multi_run_k_slider'
+                    )
+                with mr_col2:
+                    seed_base = st.number_input(
+                        "Seed Base",
+                        min_value=0,
+                        max_value=9999,
+                        value=42,
+                        step=1,
+                        help="Base seed for reproducibility. Each run uses seed_base + i.",
+                        key='seed_base_input'
+                    )
+                st.warning(f"⚠️ Multi-run will train {multi_run_k}x, multiplying compute time by {multi_run_k}.")
+            else:
+                multi_run_k = 1
+                seed_base = 42
+            
+            with col4:
                 forecast_mode = st.radio(
                     "Forecast Method",
                     ["Recursive", "Direct"],
@@ -7300,6 +7335,40 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     mc_speed = "⚡ Very Fast" if mc_samples <= 20 else "🚀 Fast" if mc_samples <= 40 else "⏱️ Moderate" if mc_samples <= 80 else "🐌 Slower"
                     st.markdown(f"**Speed:** {mc_speed}")
                     st.caption(f"Each prediction runs {mc_samples} forward passes with dropout enabled to estimate uncertainty bounds.")
+        
+        with st.expander("🔁 Multi-run (K Seeds)", expanded=False):
+            mr_batch_col1, mr_batch_col2, mr_batch_col3 = st.columns(3)
+            with mr_batch_col1:
+                batch_multi_run_enabled = st.checkbox(
+                    "Enable Multi-run",
+                    value=False,
+                    help="Run training K times with different random seeds to measure training instability.",
+                    key='batch_multi_run_enabled_checkbox'
+                )
+            with mr_batch_col2:
+                batch_multi_run_k = st.slider(
+                    "K (runs)",
+                    min_value=2,
+                    max_value=5,
+                    value=3,
+                    step=1,
+                    disabled=not batch_multi_run_enabled,
+                    help="Number of training runs with different seeds.",
+                    key='batch_multi_run_k_slider'
+                )
+            with mr_batch_col3:
+                batch_seed_base = st.number_input(
+                    "Seed Base",
+                    min_value=0,
+                    max_value=9999,
+                    value=42,
+                    step=1,
+                    disabled=not batch_multi_run_enabled,
+                    help="Base seed for reproducibility.",
+                    key='batch_seed_base_input'
+                )
+            if batch_multi_run_enabled:
+                st.warning(f"⚠️ Multi-run multiplies compute time by {batch_multi_run_k}x per ticker.")
         
         ensemble_type = 'voting'
         ensemble_voting_weights = 'lstm:0.4,xgboost:0.35,rf:0.25'

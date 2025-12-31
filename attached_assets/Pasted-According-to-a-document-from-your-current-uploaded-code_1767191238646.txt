@@ -1,0 +1,100 @@
+According to a document from your current uploaded code snapshot (Dec 31, 2025), you already have **MC Dropout** and **Ensemble** uncertainty built into your predictor:
+
+* In **single-model mode**, it runs `mc_samples` forward passes (with `training=True` when supported) and uses **mean + std** for uncertainty.
+* In **ensemble mode**, it runs MC Dropout for the deep models and aggregates all samples to compute an overall `pred_std`.
+* Your Streamlit “Generate predictions” path calls `predictor.predict(..., mc_samples=mc_samples, ...)` and drives the progress bar off the callback.
+
+So the “Recommended next step” you quoted is **not a patch over a bug**—it’s a clean *optional feature* on top of an already-working uncertainty pipeline.
+
+## What to tell the Replit agent (surgical feature spec)
+
+### Goal
+
+Add an **advanced toggle**: **“Multi-run (K seeds)”** that repeats **train → predict** K times with different random seeds and then **averages the final forecast** (and optionally reports variability across runs).
+
+Keep defaults unchanged:
+
+* Default remains: **MC Dropout + Ensemble** as the “stable forecast” mode.
+* Multi-run is **OFF** by default and only enabled when toggled on.
+
+---
+
+## Minimal UI change (Streamlit)
+
+Where you build `config = {...}` for training, add:
+
+* Checkbox: `Enable Multi-run (K seeds)` (default false)
+* Slider: `K` = 3/5 (cap at maybe 10)
+* Optional number input: `seed_base` (default 42)
+
+Then include in the config dict you already pass into training:
+`config['multi_run_k'] = K` and `config['seed_base'] = seed_base`.
+
+(You already have a clean “config dict” pattern there, so this is a tiny diff.)
+
+---
+
+## Minimal backend change (where to implement)
+
+Implement the feature at the **app-level wrapper** (lowest risk, smallest blast radius):
+
+### Pseudocode behavior
+
+If `multi_run_k <= 1` → run exactly as today.
+
+If enabled:
+
+1. For run i in 0..K-1:
+
+   * Set seed = `seed_base + i`
+   * Train a new model (same hyperparams, same data)
+   * Call `predictor.predict(trained_model, df_filtered, model_config, mc_samples=mc_samples, ...)` (exact same call as today)
+   * Store the resulting `predictions_df` (must include `predicted_price` and `uncertainty`, which you already produce).
+2. Align all K prediction dataframes by date/index.
+3. Produce final aggregated output:
+
+   * `predicted_price = mean(predicted_price across K runs)`
+   * `uncertainty_within = mean(uncertainty across K runs)`  (this is your MC-dropout/ensemble uncertainty already)
+   * `uncertainty_between = std(predicted_price across K runs)` (new: “seed instability”)
+   * `uncertainty_total = sqrt(uncertainty_within^2 + uncertainty_between^2)` (optional, but nice)
+
+This is clean because it **doesn’t modify** your existing MC Dropout or ensemble logic at all—those remain exactly as-is inside `predictor.predict`.
+
+---
+
+## “Set seed” helper (tiny utility)
+
+Add a helper function (wherever you keep utils) and call it before each training run:
+
+* `random.seed(seed)`
+* `np.random.seed(seed)`
+* For TensorFlow/Keras: `tf.random.set_seed(seed)`
+
+This ensures your K runs actually differ in initialization/shuffle in a controlled way (and makes results reproducible).
+
+---
+
+## What you get (how to explain it in the UI)
+
+* **MC Dropout** = “uncertainty from the model *given this trained model*”
+* **Multi-run (K seeds)** = “uncertainty from *training randomness / initialization / shuffle*”
+* Combined = more stable forecast + a real “how fragile is this result?” measure.
+
+This directly complements what your predictor already does with MC samples (and ensemble consensus).
+
+---
+
+## Guardrails (so it’s clearly not a band-aid)
+
+Tell the agent to include these safeguards:
+
+* Cap K to small values (3 or 5 recommended; 10 is “advanced/slow”)
+* If GPU is in use / background mode: warn the user “Multi-run multiplies compute by K”
+* Store metadata in results:
+
+  * `multi_run_k`, `seed_base`, maybe `seeds_used=[...]`
+  * optionally `uncertainty_between`
+
+---
+
+If you want, paste back the agent’s planned implementation location (which function they’ll touch for the training call), and I’ll rewrite it into an exact “diff plan” with the *fewest* file edits possible.
