@@ -3560,7 +3560,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                         help="Base seed for reproducibility. Each run uses seed_base + i.",
                         key='seed_base_input'
                     )
-                st.warning(f"⚠️ Multi-run will train {multi_run_k}x, multiplying compute time by {multi_run_k}.")
+                st.warning(f"⚠️ Multi-run will train {multi_run_k}x locally, multiplying compute time by {multi_run_k}. Remote backends not supported for multi-run.")
             else:
                 multi_run_k = 1
                 seed_base = 42
@@ -7421,7 +7421,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     key='batch_seed_base_input'
                 )
             if batch_multi_run_enabled:
-                st.warning(f"⚠️ Multi-run multiplies compute time by {batch_multi_run_k}x per ticker.")
+                st.warning(f"⚠️ Multi-run multiplies compute time by {batch_multi_run_k}x per ticker. Uses local training only.")
         
         ensemble_type = 'voting'
         ensemble_voting_weights = 'lstm:0.4,xgboost:0.35,rf:0.25'
