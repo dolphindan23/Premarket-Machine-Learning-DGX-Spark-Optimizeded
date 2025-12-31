@@ -784,6 +784,8 @@ def log_prediction(symbol, company_name, prediction_data, metrics, settings):
                     'predictions': future_data.get('predictions', []),
                     'uncertainties': future_data.get('uncertainties', []),
                     'final_price': future_data['predictions'][-1] if future_data.get('predictions') else None,
+                    'beats_baseline': future_data.get('beats_baseline', True),
+                    'baseline_warning': future_data.get('baseline_warning'),
                 }
         except Exception:
             pass
@@ -3768,6 +3770,9 @@ elif st.session_state.active_tab == "🎯 Predictions":
                                 
                                 future_data = predictions['future_forecast'].iloc[0]
                                 if future_data and isinstance(future_data, dict):
+                                    if not future_data.get('beats_baseline', True):
+                                        st.warning(f"⚠️ {future_data.get('baseline_warning', 'Forecast shows minimal deviation from baseline')}")
+                                    
                                     last_date = predictions['date'].iloc[-1] if 'date' in predictions.columns else None
                                     forecast_fig = predictor.plot_future_forecast(predictions, last_date)
                                     

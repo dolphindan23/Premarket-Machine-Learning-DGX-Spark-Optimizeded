@@ -409,6 +409,29 @@ class StockPredictor:
         """
         Enhanced future forecasting with ensemble/tree support, step clamping,
         and proper uncertainty estimation.
+        
+        Design Notes:
+        -------------
+        1. VOLATILITY-AWARE CLAMP: Recursive rollout can explode if predictions
+           drift unchecked. We clamp each step's change to ±3σ of recent volatility
+           (in scaled space) to prevent unrealistic jumps while allowing real trends.
+        
+        2. UNCERTAINTY ESTIMATION (Deep vs Tree):
+           - Deep models (LSTM, GRU, BiLSTM, Transformer): Use MC Dropout when
+             model supports training=True. Run mc_samples forward passes and
+             compute mean/std of predictions.
+           - Tree models (XGBoost, RandomForest): Single deterministic prediction.
+             Uncertainty estimated from residual std of recent backtest window.
+        
+        3. ENSEMBLE UNCERTAINTY (Weighted RMS):
+           For ensembles, we compute per-model uncertainty in scaled space, then
+           combine via: ensemble_std = sqrt(sum((w_i * std_i)^2))
+           This respects weight contributions and avoids double-counting correlated
+           uncertainty. Final uncertainty is converted to price space.
+        
+        4. BASELINE GATING: Returns beats_baseline flag comparing model forecast
+           to persistence baseline (last price repeated). If max deviation from
+           baseline is less than half the average uncertainty, sets warning flag.
         """
         future_predictions = []
         future_uncertainties = []
