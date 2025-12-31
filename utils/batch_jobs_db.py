@@ -191,7 +191,7 @@ class BatchJobRepository:
             
             cursor.execute("""
                 UPDATE batch_jobs SET total_items = (
-                    SELECT COUNT(*) FROM batch_job_items WHERE batch_id = ?
+                    SELECT COUNT(DISTINCT id) FROM batch_job_items WHERE batch_id = ?
                 ) WHERE id = ?
             """, (batch_id, batch_id))
             
@@ -330,9 +330,9 @@ class BatchJobRepository:
             cursor.execute("DELETE FROM batch_job_items WHERE id = ?", (item_id,))
             cursor.execute("""
                 UPDATE batch_jobs SET 
-                    total_items = (SELECT COUNT(*) FROM batch_job_items WHERE batch_id = ?),
-                    completed_items = (SELECT COUNT(*) FROM batch_job_items WHERE batch_id = ? AND status = 'completed'),
-                    failed_items = (SELECT COUNT(*) FROM batch_job_items WHERE batch_id = ? AND status = 'failed')
+                    total_items = (SELECT COUNT(DISTINCT id) FROM batch_job_items WHERE batch_id = ?),
+                    completed_items = (SELECT COUNT(DISTINCT id) FROM batch_job_items WHERE batch_id = ? AND status = 'completed'),
+                    failed_items = (SELECT COUNT(DISTINCT id) FROM batch_job_items WHERE batch_id = ? AND status = 'failed')
                 WHERE id = ?
             """, (batch_id, batch_id, batch_id, batch_id))
             conn.commit()
@@ -472,7 +472,7 @@ class BatchJobRepository:
             
             cursor.execute("""
                 UPDATE batch_jobs SET completed_items = (
-                    SELECT COUNT(*) FROM batch_job_items WHERE batch_id = ? AND status = 'completed'
+                    SELECT COUNT(DISTINCT id) FROM batch_job_items WHERE batch_id = ? AND status = 'completed'
                 ) WHERE id = ?
             """, (item['batch_id'], item['batch_id']))
             
@@ -508,7 +508,7 @@ class BatchJobRepository:
             
             cursor.execute("""
                 UPDATE batch_jobs SET failed_items = (
-                    SELECT COUNT(*) FROM batch_job_items WHERE batch_id = ? AND status = 'failed'
+                    SELECT COUNT(DISTINCT id) FROM batch_job_items WHERE batch_id = ? AND status = 'failed'
                 ) WHERE id = ?
             """, (item['batch_id'], item['batch_id']))
             

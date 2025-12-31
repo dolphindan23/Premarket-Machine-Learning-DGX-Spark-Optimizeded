@@ -1,0 +1,66 @@
+Where the bug is in your app.py
+
+In the Batch Lab UI, you calculate:
+
+total = batch['total_items']
+
+completed = batch['completed_items']
+
+failed = batch['failed_items']
+
+progress = (completed + failed) / total
+
+then you call st.progress(progress, ...)
+
+That’s shown here: 
+
+So if (completed + failed) > total even once (out-of-sync counters, retries, etc.), Streamlit hard-crashes.
+
+✅ The correct UI-side fix (prevents crashes immediately)
+
+Tell your agent to implement this exact pattern in that Batch Lab block:
+
+total = batch['total_items'] or 0
+completed = batch['completed_items'] or 0
+failed = batch['failed_items'] or 0
+
+terminal = completed + failed
+if total > 0:
+    # never allow terminal > total
+    terminal = min(total, terminal)
+    progress = terminal / total
+else:
+    progress = 0.0
+
+# Clamp as a last line of defense (Streamlit requirement)
+progress = max(0.0, min(1.0, progress))
+
+if total > 0:
+    st.progress(progress, text=f"{int(progress*100)}% complete")
+
+# Debug signal if counters drift
+if total > 0 and (completed + failed) > total:
+    st.warning(f"Progress overflow: completed={completed}, failed={failed}, total={total} (clamped)")
+
+
+Why I like “min(total, completed+failed)”: it preserves your intended definition (“terminal jobs”) but guarantees Streamlit safety even if the DB is temporarily inconsistent.
+
+✅ Root-cause fix (DB side)
+
+Clamping is necessary, but you still want to fix the underlying drift so your UI isn’t lying.
+
+The drift is almost always one of these:
+
+retries create duplicate “failed” or “completed” rows that get counted twice
+
+total_items is computed from “planned jobs”, while completed/failed is computed from “executed job rows”
+
+counts aren’t filtered identically by batch_id/run_key
+
+So the agent’s “deduped query / unique jobs” safeguard is correct — just make sure they implement it as:
+
+compute total = count(distinct job_id) for that batch
+
+compute completed/failed from latest status per job_id (if you store multiple rows per job attempt)
+
+That’s the real fix.

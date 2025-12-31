@@ -8145,7 +8145,17 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                 total = batch['total_items'] or 0
                 completed = batch['completed_items'] or 0
                 failed = batch['failed_items'] or 0
-                progress = (completed + failed) / total if total > 0 else 0
+                
+                terminal = completed + failed
+                if total > 0:
+                    # never allow terminal > total
+                    terminal = min(total, terminal)
+                    progress = terminal / total
+                else:
+                    progress = 0.0
+                
+                # Clamp as a last line of defense (Streamlit requirement)
+                progress = max(0.0, min(1.0, progress))
                 
                 with st.expander(f"{status_emoji} **{batch['name']}** - {status.upper()} ({completed}/{total} done)", expanded=(status == 'running')):
                     col_info, col_actions = st.columns([3, 1])
@@ -8160,6 +8170,10 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         
                         if total > 0:
                             st.progress(progress, text=f"{int(progress*100)}% complete")
+                        
+                        # Debug signal if counters drift
+                        if total > 0 and (completed + failed) > total:
+                            st.warning(f"Progress overflow: completed={completed}, failed={failed}, total={total} (clamped)")
                         
                         if failed > 0:
                             st.warning(f"{failed} job(s) failed")
