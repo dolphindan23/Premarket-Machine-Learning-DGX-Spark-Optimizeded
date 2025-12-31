@@ -1,0 +1,27 @@
+FROM nvcr.io/nvidia/tensorflow:25.02-tf2-py3
+WORKDIR /workspace
+
+RUN apt-get update && apt-get install -y --no-install-recommends curl \
+ && rm -rf /var/lib/apt/lists/*
+
+COPY local_requirements.txt /tmp/local_requirements.txt
+
+# Build a requirements file that excludes tensorflow to avoid pip overwriting NGC TF
+RUN python - <<'PY'
+import re
+src = open('/tmp/local_requirements.txt','r',encoding='utf-8').read().splitlines()
+out=[]
+for line in src:
+    s=line.strip()
+    if not s or s.startswith('#'): 
+        out.append(line); continue
+    if re.match(r'^tensorflow([<=>].*)?$', s, re.I):
+        continue
+    out.append(line)
+open('/tmp/local_requirements.no_tf.txt','w',encoding='utf-8').write("\n".join(out)+"\n")
+PY
+
+RUN pip install --no-cache-dir -r /tmp/local_requirements.no_tf.txt
+
+# sanity print in build logs
+RUN python -c "import tensorflow as tf; print('TF', tf.__version__); print('GPU', tf.config.list_physical_devices('GPU'))"
