@@ -14,6 +14,22 @@ import numpy as np
 import plotly.graph_objects as go
 import plotly.express as px
 from datetime import datetime
+from zoneinfo import ZoneInfo
+
+def utc_to_local_display(utc_dt):
+    """Convert UTC datetime to local display string (America/Los_Angeles)."""
+    if utc_dt is None:
+        return "N/A"
+    try:
+        if isinstance(utc_dt, str):
+            utc_dt = datetime.fromisoformat(utc_dt.replace('Z', '+00:00').replace('+00:00', ''))
+        return (
+            utc_dt.replace(tzinfo=ZoneInfo("UTC"))
+            .astimezone(ZoneInfo("America/Los_Angeles"))
+            .strftime("%Y-%m-%d %H:%M")
+        )
+    except Exception:
+        return str(utc_dt)
 
 from utils.csv_cleaner import CSVCleaner
 from utils.data_viz import StockVisualizer
@@ -7546,11 +7562,25 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         'data_days': data_days
                     }
                     
-                    # Calculate scheduled datetime
+                    # Calculate scheduled datetime (convert local to UTC for storage)
                     scheduled_datetime = None
                     if run_timing == "scheduled" and schedule_date and schedule_time:
                         from datetime import datetime as datetime_mod
-                        scheduled_datetime = datetime_mod.combine(schedule_date, schedule_time)
+                        from zoneinfo import ZoneInfo
+                        
+                        local_dt = datetime_mod.combine(schedule_date, schedule_time).replace(
+                            tzinfo=ZoneInfo("America/Los_Angeles")
+                        )
+                        
+                        now_local = datetime_mod.now(ZoneInfo("America/Los_Angeles"))
+                        if local_dt <= now_local:
+                            st.error("Scheduled time must be in the future (local time).")
+                            st.stop()
+                        
+                        scheduled_datetime = (
+                            local_dt.astimezone(ZoneInfo("UTC"))
+                            .replace(tzinfo=None)
+                        )
                     
                     # Create the batch
                     batch_id = BatchJobRepository.create_batch(
@@ -9105,9 +9135,11 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                 if scheduled_time:
                     try:
                         if isinstance(scheduled_time, str):
-                            sched_dt = dt.fromisoformat(scheduled_time.replace('Z', '+00:00').replace('+00:00', ''))
+                            sched_dt_utc = dt.fromisoformat(scheduled_time.replace('Z', '+00:00').replace('+00:00', ''))
                         else:
-                            sched_dt = scheduled_time
+                            sched_dt_utc = scheduled_time
+                        
+                        sched_dt_local = sched_dt_utc.replace(tzinfo=ZoneInfo("UTC")).astimezone(ZoneInfo("America/Los_Angeles"))
                         
                         items = BatchJobRepository.get_batch_items(batch['id'])
                         tickers = [item['symbol'] for item in items] if items else []
@@ -9115,8 +9147,8 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         
                         timeline_data.append({
                             'Batch': batch['name'],
-                            'Start': sched_dt,
-                            'End': sched_dt + timedelta(hours=2),
+                            'Start': sched_dt_local,
+                            'End': sched_dt_local + timedelta(hours=2),
                             'ID': batch['id'],
                             'Tickers': len(tickers),
                             'Tasks': len(task_types),
@@ -9156,13 +9188,14 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                 if scheduled_time:
                     try:
                         if isinstance(scheduled_time, str):
-                            sched_dt = dt.fromisoformat(scheduled_time.replace('Z', '+00:00').replace('+00:00', ''))
+                            sched_dt_utc = dt.fromisoformat(scheduled_time.replace('Z', '+00:00').replace('+00:00', ''))
                         else:
-                            sched_dt = scheduled_time
-                        date_key = sched_dt.strftime("%Y-%m-%d")
+                            sched_dt_utc = scheduled_time
+                        sched_dt_local = sched_dt_utc.replace(tzinfo=ZoneInfo("UTC")).astimezone(ZoneInfo("America/Los_Angeles"))
+                        date_key = sched_dt_local.strftime("%Y-%m-%d")
                         if date_key not in batches_by_date:
                             batches_by_date[date_key] = []
-                        batches_by_date[date_key].append((batch, sched_dt))
+                        batches_by_date[date_key].append((batch, sched_dt_local))
                     except:
                         pass
             
