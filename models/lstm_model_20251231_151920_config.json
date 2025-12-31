@@ -1,0 +1,9 @@
+{
+  "model_type": "gru",
+  "lstm_units_1": 128,
+  "lstm_units_2": 64,
+  "dropout_rate": 0.2,
+  "epochs": 50,
+  "batch_size": 128,
+  "lookback": 60
+}
