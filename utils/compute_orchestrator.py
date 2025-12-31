@@ -189,37 +189,47 @@ class ComputeOrchestrator:
         if DGX_ONLY:
             logger.info("DGX-only mode enabled: forcing dgx_local environment")
             return "dgx_local"
-        
+
         gpu_name = None
-        
+
+        def _norm(x):
+            # Ensure we always end up with a lowercase Python str
+            if x is None:
+                return None
+            if isinstance(x, (bytes, bytearray)):
+                x = x.decode("utf-8", errors="ignore")
+            return str(x).strip().lower()
+
+        # Try torch first
         try:
             import torch
             if torch.cuda.is_available():
-                gpu_name = torch.cuda.get_device_name(0).lower()
+                gpu_name = _norm(torch.cuda.get_device_name(0))
         except ImportError:
             pass
         except Exception as e:
             logger.debug(f"PyTorch GPU detection failed: {e}")
-        
+
+        # Fallback to pynvml
         if not gpu_name:
             try:
                 import pynvml
                 pynvml.nvmlInit()
                 handle = pynvml.nvmlDeviceGetHandleByIndex(0)
-                gpu_name = pynvml.nvmlDeviceGetName(handle).lower()
+                gpu_name = _norm(pynvml.nvmlDeviceGetName(handle))
                 pynvml.nvmlShutdown()
             except ImportError:
                 pass
             except Exception as e:
                 logger.debug(f"pynvml GPU detection failed: {e}")
-        
+
         if gpu_name:
-            if "grace" in gpu_name or "blackwell" in gpu_name or "gb10" in gpu_name:
+            if ("grace" in gpu_name) or ("blackwell" in gpu_name) or ("gb10" in gpu_name):
                 logger.info(f"Detected DGX Spark environment: {gpu_name}")
                 return "dgx_local"
             logger.info(f"Detected local GPU: {gpu_name}")
             return "local_gpu"
-        
+
         if os.environ.get("REPL_ID") or os.environ.get("REPLIT_DEV_DOMAIN"):
             logger.info("Detected Replit environment")
             return "replit"
@@ -270,6 +280,8 @@ class ComputeOrchestrator:
             pynvml.nvmlInit()
             handle = pynvml.nvmlDeviceGetHandleByIndex(0)
             info["gpu_name"] = pynvml.nvmlDeviceGetName(handle)
+            if isinstance(info["gpu_name"], (bytes, bytearray)):
+                info["gpu_name"] = info["gpu_name"].decode("utf-8", errors="ignore")
             driver = pynvml.nvmlSystemGetDriverVersion()
             info["driver_version"] = driver
             pynvml.nvmlShutdown()
