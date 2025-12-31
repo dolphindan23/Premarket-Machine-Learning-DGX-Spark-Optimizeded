@@ -1181,8 +1181,12 @@ with st.sidebar:
         professionals before trading.
         """)
 
-st.title("🤖 AI Stock Market Prediction Dashboard")
-st.markdown("*Powered by LSTM Neural Networks with Monte Carlo Dropout*")
+header_col1, header_col2 = st.columns([2, 1])
+with header_col1:
+    st.title("🤖 AI Stock Market Prediction Dashboard")
+    st.markdown("*Powered by LSTM Neural Networks with Monte Carlo Dropout*")
+with header_col2:
+    st.image("attached_assets/THE-premarketml-cover_photo_1767200824805.png", use_container_width=True)
 
 if DGX_ONLY:
     st.info("⚡ **DGX-Only Mode** — All compute runs locally on DGX Spark. Remote backends are disabled.")
