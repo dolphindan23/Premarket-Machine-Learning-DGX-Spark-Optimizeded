@@ -3604,10 +3604,9 @@ elif st.session_state.active_tab == "🎯 Predictions":
                         status_text = st.empty()
                         nn_prediction_placeholder = st.empty()
                         
-                        status_text.text(f"🔄 Generating predictions with {mc_samples} Monte Carlo samples...")
-                        
                         from utils.nn_visualizer import NeuralNetworkVisualizer
                         import streamlit.components.v1 as components
+                        import time as time_module
                         
                         nn_viz = NeuralNetworkVisualizer()
                         model_config = st.session_state.get('model_config', {})
@@ -3618,21 +3617,75 @@ elif st.session_state.active_tab == "🎯 Predictions":
                             components.html(prediction_html, height=600, scrolling=False)
                         
                         predictor = get_cached_predictor()
-                        
-                        import time as time_module
                         prediction_start_time = time_module.time()
                         
                         try:
                             scaler = st.session_state.get('scaler', None)
-                            predictions = predictor.predict(
-                                st.session_state.trained_model,
-                                df_filtered,
-                                st.session_state.get('model_config', {}),
-                                scaler=scaler,
-                                days_ahead=prediction_horizon,
-                                mc_samples=mc_samples,
-                                progress_callback=lambda p: progress_bar.progress(p / 100)
-                            )
+                            
+                            if multi_run_enabled and multi_run_k > 1:
+                                from utils.seed import set_global_seed, aggregate_runs
+                                
+                                status_text.text(f"🔁 Multi-run: Training {multi_run_k} times with different seeds...")
+                                run_outputs = []
+                                trainer = get_cached_trainer()
+                                
+                                for run_i in range(multi_run_k):
+                                    seed = seed_base + run_i
+                                    set_global_seed(seed)
+                                    
+                                    status_text.text(f"🔁 Multi-run {run_i+1}/{multi_run_k}: Training with seed {seed}...")
+                                    progress_bar.progress((run_i / multi_run_k) * 0.5)
+                                    
+                                    run_result = trainer.train_model(df_filtered, model_config, None, None)
+                                    
+                                    if run_result.get('success', False):
+                                        run_model = run_result['model']
+                                        run_scaler = trainer.scaler
+                                        
+                                        status_text.text(f"🔁 Multi-run {run_i+1}/{multi_run_k}: Generating predictions...")
+                                        progress_bar.progress(((run_i + 0.5) / multi_run_k) * 0.5 + 0.5)
+                                        
+                                        run_predictions = predictor.predict(
+                                            run_model,
+                                            df_filtered,
+                                            model_config,
+                                            scaler=run_scaler,
+                                            days_ahead=prediction_horizon,
+                                            mc_samples=mc_samples,
+                                            progress_callback=None
+                                        )
+                                        
+                                        if isinstance(run_predictions, dict) and 'predictions_df' in run_predictions:
+                                            run_predictions = run_predictions['predictions_df']
+                                        
+                                        if hasattr(run_predictions, 'columns') and 'predicted_price' in run_predictions.columns:
+                                            run_outputs.append({'df': run_predictions, 'seed': seed})
+                                
+                                if run_outputs:
+                                    aggregated = aggregate_runs(run_outputs)
+                                    predictions = aggregated['predictions_df']
+                                    st.session_state.multi_run_metadata = {
+                                        'multi_run_k': multi_run_k,
+                                        'seed_base': seed_base,
+                                        'seeds_used': aggregated['seeds_used'],
+                                        'within_run_std': aggregated['within_run_std'],
+                                        'between_run_std': aggregated['between_run_std'],
+                                        'total_std': aggregated['total_std']
+                                    }
+                                else:
+                                    predictions = None
+                            else:
+                                status_text.text(f"🔄 Generating predictions with {mc_samples} Monte Carlo samples...")
+                                predictions = predictor.predict(
+                                    st.session_state.trained_model,
+                                    df_filtered,
+                                    st.session_state.get('model_config', {}),
+                                    scaler=scaler,
+                                    days_ahead=prediction_horizon,
+                                    mc_samples=mc_samples,
+                                    progress_callback=lambda p: progress_bar.progress(p / 100)
+                                )
+                                st.session_state.multi_run_metadata = None
                         finally:
                             nn_prediction_placeholder.empty()
                         
@@ -7628,7 +7681,10 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         'mc_samples': mc_samples,
                         'batch_size': batch_size,
                         'batch_autotune': batch_autotune,
-                        'data_days': data_days
+                        'data_days': data_days,
+                        'multi_run_enabled': batch_multi_run_enabled,
+                        'multi_run_k': batch_multi_run_k if batch_multi_run_enabled else 1,
+                        'seed_base': batch_seed_base
                     }
                     
                     # Calculate scheduled datetime (convert local to UTC for storage)

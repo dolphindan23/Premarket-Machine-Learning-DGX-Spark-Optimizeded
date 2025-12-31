@@ -939,25 +939,73 @@ class BatchWorker:
             'n_estimators': n_estimators
         }
         
+        multi_run_enabled = config.get('multi_run_enabled', False)
+        multi_run_k = config.get('multi_run_k', 1) if multi_run_enabled else 1
+        seed_base = config.get('seed_base', 42)
+        
         start_time = time.time()
         
-        if model_type == 'xgboost':
-            result = self.trainer.train_xgboost_model(df, train_config)
-        elif model_type == 'random_forest':
-            result = self.trainer.train_random_forest_model(df, train_config)
-        elif model_type == 'ensemble':
-            result = self.trainer.train_ensemble_model(df, train_config)
+        if multi_run_enabled and multi_run_k > 1:
+            from utils.seed import set_global_seed, aggregate_runs
+            
+            logger.info(f"MULTI_RUN_START ticker={symbol} k={multi_run_k} seed_base={seed_base}")
+            run_outputs = []
+            
+            for run_i in range(multi_run_k):
+                seed = seed_base + run_i
+                set_global_seed(seed)
+                logger.info(f"MULTI_RUN {run_i+1}/{multi_run_k} ticker={symbol} seed={seed}")
+                
+                if model_type == 'xgboost':
+                    run_result = self.trainer.train_xgboost_model(df.copy(), train_config)
+                elif model_type == 'random_forest':
+                    run_result = self.trainer.train_random_forest_model(df.copy(), train_config)
+                elif model_type == 'ensemble':
+                    run_result = self.trainer.train_ensemble_model(df.copy(), train_config)
+                else:
+                    run_result = self.trainer.train_model(df.copy(), train_config)
+                
+                if run_result.get('success', False):
+                    run_outputs.append({
+                        'result': run_result,
+                        'model': run_result['model'],
+                        'scaler': self.trainer.scaler,
+                        'seed': seed
+                    })
+            
+            if not run_outputs:
+                raise RuntimeError("All multi-run training attempts failed")
+            
+            result = run_outputs[0]['result']
+            model = run_outputs[0]['model']
+            scaler = run_outputs[0]['scaler']
+            history = result.get('history', {})
+            
+            config['_multi_run_outputs'] = run_outputs
+            config['_multi_run_metadata'] = {
+                'multi_run_k': multi_run_k,
+                'seed_base': seed_base,
+                'seeds_used': [r['seed'] for r in run_outputs]
+            }
+            logger.info(f"MULTI_RUN_DONE ticker={symbol} successful_runs={len(run_outputs)}/{multi_run_k}")
         else:
-            result = self.trainer.train_model(df, train_config)
+            if model_type == 'xgboost':
+                result = self.trainer.train_xgboost_model(df, train_config)
+            elif model_type == 'random_forest':
+                result = self.trainer.train_random_forest_model(df, train_config)
+            elif model_type == 'ensemble':
+                result = self.trainer.train_ensemble_model(df, train_config)
+            else:
+                result = self.trainer.train_model(df, train_config)
+            
+            if not result.get('success', False):
+                raise RuntimeError(f"Training failed: {result.get('error', 'Unknown error')}")
+            
+            model = result['model']
+            scaler = self.trainer.scaler
+            history = result.get('history', {})
         
         training_time = time.time() - start_time
-        
-        if not result.get('success', False):
-            raise RuntimeError(f"Training failed: {result.get('error', 'Unknown error')}")
-        
-        model = result['model']
-        scaler = self.trainer.scaler
-        history = result.get('history', {})
         
         model_id = self.trainer.save_to_registry(
             symbol=symbol,
@@ -1139,6 +1187,58 @@ class BatchWorker:
             logger.error(f"POST_TRAIN_FAILED ticker={symbol} model_type={model_type} error=No predictions generated")
             raise RuntimeError(f"No predictions generated for {symbol} with {model_type}")
         
+        multi_run_metadata = config.get('_multi_run_metadata')
+        between_run_std = None
+        
+        if multi_run_metadata and len(config.get('_multi_run_outputs', [])) > 1:
+            import numpy as np
+            run_outputs = config['_multi_run_outputs']
+            all_run_predictions = [pred_prices]
+            
+            for run_data in run_outputs[1:]:
+                run_model = run_data['model']
+                run_scaler = run_data['scaler']
+                
+                try:
+                    if model_type in ['xgboost', 'random_forest']:
+                        close_data = df['close'].values
+                        scaled_close = run_scaler.transform(close_data.reshape(-1, 1))
+                        last_seq = scaled_close[-lookback:].flatten()
+                        run_preds = []
+                        for _ in range(forecast_days):
+                            pred_scaled = run_model.predict(last_seq.reshape(1, -1))[0]
+                            pred_price = run_scaler.inverse_transform([[pred_scaled]])[0][0]
+                            run_preds.append(float(pred_price))
+                            last_seq = np.append(last_seq[1:], pred_scaled)
+                        all_run_predictions.append(run_preds)
+                    else:
+                        close_data = df['close'].values
+                        scaled_close = run_scaler.transform(close_data.reshape(-1, 1))
+                        last_window = scaled_close[-lookback:].reshape(1, lookback, 1).astype(np.float32)
+                        run_preds = []
+                        window = last_window.copy()
+                        for _ in range(forecast_days):
+                            try:
+                                pred = run_model(window, training=False).numpy()[0][0]
+                            except Exception:
+                                pred = run_model.predict(window, verbose=0)[0][0]
+                            pred_price = run_scaler.inverse_transform([[pred]])[0][0]
+                            run_preds.append(float(pred_price))
+                            window = np.concatenate([window[:, 1:, :], np.array([[[pred]]], dtype=np.float32)], axis=1)
+                        all_run_predictions.append(run_preds)
+                except Exception as e:
+                    logger.warning(f"Multi-run prediction failed for seed {run_data['seed']}: {e}")
+            
+            if len(all_run_predictions) > 1:
+                preds_array = np.array(all_run_predictions)
+                mean_preds = preds_array.mean(axis=0)
+                between_run_std = float(preds_array.std(axis=0).mean())
+                pred_prices = mean_preds.tolist()
+                
+                multi_run_metadata['between_run_std'] = between_run_std
+                multi_run_metadata['runs_aggregated'] = len(all_run_predictions)
+                logger.info(f"MULTI_RUN_AGGREGATED ticker={symbol} runs={len(all_run_predictions)} between_run_std={between_run_std:.4f}")
+        
         training_loss = None
         if history and 'loss' in history:
             training_loss = float(history['loss'][-1])
@@ -1252,6 +1352,9 @@ class BatchWorker:
             'metrics': metrics,
             'mc_samples': config.get('mc_samples', 50)
         }
+        
+        if multi_run_metadata:
+            result_payload['multi_run'] = multi_run_metadata
         
         if backtest_with_dates:
             result_payload['backtest'] = backtest_with_dates
