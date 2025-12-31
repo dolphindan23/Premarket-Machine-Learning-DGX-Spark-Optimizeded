@@ -991,6 +991,7 @@ current_user = get_current_user()
 
 
 with st.sidebar:
+    st.image("attached_assets/THE-premarketml-thumbnail_1767200383649.png", width=150)
     st.title("📈 Stock AI Predictor")
     st.markdown("---")
     
