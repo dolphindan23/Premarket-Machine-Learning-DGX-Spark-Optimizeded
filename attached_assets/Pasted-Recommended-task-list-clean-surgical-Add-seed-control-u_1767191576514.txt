@@ -1,0 +1,95 @@
+Recommended task list (clean + surgical)
+
+Add seed control utility (single place)
+
+Create utils/seed.py (or similar) with set_global_seed(seed: int):
+
+random.seed(seed)
+
+numpy.random.seed(seed)
+
+tf.random.set_seed(seed) (or torch if you’re using torch models)
+
+Purpose: every training run can be reproducible and intentionally varied.
+
+Add config fields (schema + defaults)
+
+In your config/schema file(s), add:
+
+multi_run_enabled: bool = False
+
+multi_run_k: int = 1 (cap to 3/5 in UI)
+
+seed_base: int = 42
+
+This makes it a “real” feature flag, not ad-hoc logic.
+
+Predictions tab: multi-run inference pipeline (single job)
+
+If multi_run_enabled:
+
+loop i in range(k):
+
+seed = seed_base + i
+
+call the existing “train → predict” path (or “predict only” if you support that)
+
+aggregate outputs:
+
+mean prediction
+
+between-run std (new)
+
+optionally combine with existing MC/ensemble std into total_std
+
+If disabled: unchanged behavior.
+
+Batch worker: multi-run per ticker/job (repeatable + deterministic)
+
+When a batch job runs, if multi-run enabled:
+
+run K cycles with distinct seeds
+
+aggregate outputs the same way as in the Predictions tab
+
+Important: keep storage format backward-compatible:
+
+still write the usual predictions.json
+
+optionally write predictions_multirun.json (or add extra fields) so old UI doesn’t break.
+
+Combine results function (shared)
+
+Add a shared helper: aggregate_runs(run_outputs) -> final_output
+
+ensures Predictions tab and Batch use identical math.
+
+Store run metadata in output
+
+Store:
+
+multi_run_k, seed_base, seeds_used
+
+between_run_std
+
+within_run_std (your existing uncertainty)
+
+total_std (if you choose to combine)
+
+This is huge for debugging and user trust.
+
+Two tiny but important additions to your list
+
+A) Decide what “multi-run” means per model type
+
+For deep learning models (LSTM/GRU/Transformer): multi-run is meaningful.
+
+For tree models (RandomForest/XGBoost): seed affects training too, but variance may be smaller.
+
+Recommendation: enable for all, but allow an “advanced” note.
+
+B) Cap K and expose cost
+
+Default K=3 or 5.
+
+Show a warning: “Multi-run multiplies compute time by K.”
