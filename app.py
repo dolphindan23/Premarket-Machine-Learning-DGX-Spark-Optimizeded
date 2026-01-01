@@ -2934,7 +2934,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                     "Bidirectional LSTM",
                     "Transformer",
                     "Ensemble (LSTM + XGBoost)",
-                    "XGBoost (Coming Soon)"
+                    "XGBoost"
                 ],
                 index=0,
                 help="Choose the machine learning algorithm for stock prediction.",
@@ -2947,23 +2947,21 @@ elif st.session_state.active_tab == "🎯 Predictions":
                 "Bidirectional LSTM": "bidirectional_lstm",
                 "Transformer": "transformer",
                 "Ensemble (LSTM + XGBoost)": "ensemble",
-                "XGBoost (Coming Soon)": "xgboost"
+                "XGBoost": "xgboost"
             }
             
             selected_model_type = model_type_mapping[ml_method]
             
-            if ml_method in ["XGBoost (Coming Soon)"]:
-                st.info("🚧 This ML method is not yet implemented. Currently LSTM, GRU, Bidirectional LSTM, Transformer, and Ensemble are available.")
-            else:
-                model_descriptions = {
-                    "LSTM (Long Short-Term Memory)": "📘 LSTM excels at learning long-term dependencies in time series data. Uses memory cells to remember important patterns over time.",
-                    "GRU (Gated Recurrent Unit)": "⚡ GRU is similar to LSTM but simpler and faster to train. Great for when you need quick results with good accuracy.",
-                    "Bidirectional LSTM": "🔄 Bi-LSTM processes data in both forward and backward directions, capturing context from past and future. Best for complex patterns.",
-                    "Transformer": "🤖 Transformer uses multi-head self-attention to learn complex temporal patterns. Excellent for capturing long-range dependencies in market data.",
-                    "Ensemble (LSTM + XGBoost)": "🎯 Ensemble combines LSTM neural networks with XGBoost gradient boosting for robust predictions. Averages both models to reduce individual model bias."
-                }
-                if ml_method in model_descriptions:
-                    st.info(model_descriptions[ml_method])
+            model_descriptions = {
+                "LSTM (Long Short-Term Memory)": "📘 LSTM excels at learning long-term dependencies in time series data. Uses memory cells to remember important patterns over time.",
+                "GRU (Gated Recurrent Unit)": "⚡ GRU is similar to LSTM but simpler and faster to train. Great for when you need quick results with good accuracy.",
+                "Bidirectional LSTM": "🔄 Bi-LSTM processes data in both forward and backward directions, capturing context from past and future. Best for complex patterns.",
+                "Transformer": "🤖 Transformer uses multi-head self-attention to learn complex temporal patterns. Excellent for capturing long-range dependencies in market data.",
+                "Ensemble (LSTM + XGBoost)": "🎯 Ensemble combines LSTM neural networks with XGBoost gradient boosting for robust predictions. Averages both models to reduce individual model bias.",
+                "XGBoost": "🌳 XGBoost is a powerful gradient boosting algorithm that excels at tabular data. Fast training, handles missing values well, and provides feature importance."
+            }
+            if ml_method in model_descriptions:
+                st.info(model_descriptions[ml_method])
             
             st.markdown("---")
             
@@ -3005,6 +3003,23 @@ elif st.session_state.active_tab == "🎯 Predictions":
                     )
                     lstm_units_1 = 128
                     lstm_units_2 = 64
+                elif selected_model_type == 'xgboost':
+                    st.subheader("XGBoost Hyperparameters")
+                    n_estimators = st.slider(
+                        "Number of Trees", 50, 500, 100, 50, key='xgb_n_estimators_solo',
+                        help="Number of boosting trees to build. More trees = better accuracy but slower training."
+                    )
+                    max_depth = st.slider(
+                        "Max Depth", 3, 15, 6, 1, key='xgb_max_depth_solo',
+                        help="Maximum depth of each tree. Deeper = more complex patterns but risk of overfitting."
+                    )
+                    learning_rate = st.slider(
+                        "Learning Rate", 0.01, 0.3, 0.1, 0.01, key='xgb_learning_rate_solo',
+                        help="How much each tree contributes. Lower = slower learning but more robust."
+                    )
+                    lstm_units_1 = 128
+                    lstm_units_2 = 64
+                    dropout_rate = 0.2
                 else:
                     lstm_units_1 = 128
                     lstm_units_2 = 64
