@@ -1,0 +1,361 @@
+```text
+IMPLEMENTATION REQUEST (fresh start, no prior TF-container changes assumed)
+
+Goal
+- Add a simple, optimized Docker/NGC wrapper so PreMarketML runs on DGX Spark using NVIDIA NGC PyTorch base image.
+- Keep TensorFlow installed via pip (CPU is fine) because the app’s deep learning paths are TF/Keras-based.
+- Keep remote backend support (Thor + GPU server) via .env (do NOT force DGX_ONLY unless user wants local-only).
+
+Hard requirements
+- Base image MUST be: nvcr.io/nvidia/pytorch:25.12-py3
+- Must create these files in repo root:
+  1) Dockerfile.ngc
+  2) requirements.container.txt  (single source of truth for container deps)
+  3) docker-compose.yml          (web + batch_worker + prediction_worker)
+  4) start_all.sh
+  5) stop_all.sh
+  6) .env.example               (template)
+- docker-compose must load env from .env in repo root.
+- Optimized DGX settings: gpus: all, ipc: host, shm_size: 8g, memlock unlimited, stack 64MB.
+- Avoid conflicts with existing containers/ports by removing known container names inside start/stop scripts.
+
+============================================================
+1) Create requirements.container.txt (container dependency list)
+============================================================
+
+Create file: requirements.container.txt
+
+Contents:
+
+bcrypt>=5.0.0
+curl-cffi==0.13.0
+fastapi>=0.121.2
+httpx>=0.27.0
+kaggle>=1.8.2
+kagglehub>=0.3.13
+kaleido>=1.2.0
+markdown>=3.10
+numpy>=2.3.4
+openai>=2.8.0
+openpyxl>=3.1.5
+pandas>=2.3.3
+pillow>=12.0.0
+plotly>=6.4.0
+psycopg2-binary>=2.9.11
+pydantic>=2.12.4
+pyjwt>=2.10.1
+python-dotenv>=1.2.1
+python-multipart>=0.0.20
+scikit-learn>=1.7.2
+streamlit>=1.51.0
+stripe>=14.0.1
+ta>=0.11.0
+tensorflow>=2.20.0
+uvicorn>=0.38.0
+weasyprint>=67.0
+xgboost>=3.1.1
+yfinance>=0.2.66
+
+Notes:
+- Do NOT add torch/torchvision here (NGC PyTorch already includes them).
+- Do NOT use nvcr.io/nvidia/tensorflow base image.
+
+============================================================
+2) Create Dockerfile.ngc (NGC PyTorch base + install deps)
+============================================================
+
+Create/replace file: Dockerfile.ngc
+
+Contents:
+
+FROM nvcr.io/nvidia/pytorch:25.12-py3
+
+WORKDIR /workspace
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
+# Install all app deps (includes TensorFlow via pip)
+COPY requirements.container.txt /tmp/requirements.container.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.container.txt
+
+# Build sanity check (prints only; warnings OK)
+RUN python - <<'PY'
+import sys
+print("python", sys.version)
+import torch
+print("torch", torch.__version__, "cuda_available", torch.cuda.is_available(), "gpu_count", torch.cuda.device_count())
+import tensorflow as tf
+print("tf", tf.__version__)
+PY
+
+CMD ["bash", "-lc", "streamlit run app.py --server.address 0.0.0.0 --server.port 8501"]
+
+============================================================
+3) Create docker-compose.yml (web + workers, DGX-optimized)
+============================================================
+
+Create/replace file: docker-compose.yml
+
+Contents:
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.ngc
+    image: premarketml-ngc:25.12
+    container_name: premarketml_web
+    working_dir: /workspace
+    volumes:
+      - ./:/workspace
+    env_file:
+      - .env
+    ports:
+      - "8501:8501"
+    gpus: all
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      STREAMLIT_SERVER_ADDRESS: 0.0.0.0
+      STREAMLIT_SERVER_PORT: "8501"
+      TZ: ${TZ:-America/Los_Angeles}
+    ipc: host
+    shm_size: "8g"
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    command: >
+      bash -lc "streamlit run app.py --server.address 0.0.0.0 --server.port 8501"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health').read()\""]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  batch_worker:
+    image: premarketml-ngc:25.12
+    container_name: premarketml_batch_worker
+    working_dir: /workspace
+    volumes:
+      - ./:/workspace
+    env_file:
+      - .env
+    gpus: all
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      TZ: ${TZ:-America/Los_Angeles}
+    ipc: host
+    shm_size: "8g"
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    depends_on:
+      web:
+        condition: service_healthy
+    command: >
+      bash -lc "python batch_worker.py"
+    restart: unless-stopped
+
+  prediction_worker:
+    image: premarketml-ngc:25.12
+    container_name: premarketml_prediction_worker
+    working_dir: /workspace
+    volumes:
+      - ./:/workspace
+    env_file:
+      - .env
+    gpus: all
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      TZ: ${TZ:-America/Los_Angeles}
+    ipc: host
+    shm_size: "8g"
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    depends_on:
+      web:
+        condition: service_healthy
+    command: >
+      bash -lc "python prediction_worker.py"
+    restart: unless-stopped
+
+============================================================
+4) Create start_all.sh (clean, build, run, health, logs)
+============================================================
+
+Create file: start_all.sh
+
+Contents:
+
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$ROOT_DIR"
+
+COMPOSE_FILE="$ROOT_DIR/docker-compose.yml"
+
+if docker compose version >/dev/null 2>&1; then
+  DC="docker compose"
+elif command -v docker-compose >/dev/null 2>&1; then
+  DC="docker-compose"
+else
+  echo "ERROR: Neither 'docker compose' nor 'docker-compose' is installed."
+  exit 1
+fi
+
+echo "[start_all] Using: $DC"
+
+# Prevent common conflicts when another folder used same container_name values
+echo "[start_all] Removing any existing containers with known names (ignore errors)..."
+docker rm -f premarketml_web premarketml_batch_worker premarketml_prediction_worker >/dev/null 2>&1 || true
+
+echo "[start_all] Building + starting containers..."
+$DC -f "$COMPOSE_FILE" up -d --build
+
+echo "[start_all] Waiting for Streamlit health..."
+for i in {1..120}; do
+  if curl -fsS "http://localhost:8501/_stcore/health" >/dev/null 2>&1; then
+    echo "[start_all] Web is healthy."
+    break
+  fi
+  sleep 2
+  if [ "$i" -eq 120 ]; then
+    echo "[start_all] Timed out waiting for web."
+    $DC -f "$COMPOSE_FILE" ps || true
+    exit 1
+  fi
+done
+
+echo "[start_all] Services:"
+$DC -f "$COMPOSE_FILE" ps
+
+echo "[start_all] Logs (Ctrl+C to stop tailing)..."
+$DC -f "$COMPOSE_FILE" logs -f web batch_worker prediction_worker
+
+============================================================
+5) Create stop_all.sh (down + remove-orphans + cleanup)
+============================================================
+
+Create file: stop_all.sh
+
+Contents:
+
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$ROOT_DIR"
+
+COMPOSE_FILE="$ROOT_DIR/docker-compose.yml"
+
+if docker compose version >/dev/null 2>&1; then
+  DC="docker compose"
+elif command -v docker-compose >/dev/null 2>&1; then
+  DC="docker-compose"
+else
+  echo "ERROR: Neither 'docker compose' nor 'docker-compose' is installed."
+  exit 1
+fi
+
+echo "[stop_all] Using: $DC"
+echo "[stop_all] Stopping + removing containers..."
+$DC -f "$COMPOSE_FILE" down --remove-orphans || true
+
+# Extra safety cleanup
+docker rm -f premarketml_web premarketml_batch_worker premarketml_prediction_worker >/dev/null 2>&1 || true
+
+echo "[stop_all] Done."
+
+============================================================
+6) Create .env.example (template with Thor + GPU server support)
+============================================================
+
+Create file: .env.example
+
+Contents:
+
+# ======================
+# Core / Timezone
+# ======================
+TZ=America/Los_Angeles
+SESSION_SECRET=change_me_to_a_long_random_value
+
+# ======================
+# Database
+# ======================
+DATABASE_URL=postgresql://premarketml_user:your_secure_password@localhost:5432/premarketml
+
+# ======================
+# Market data APIs (need at least one source configured for many flows)
+# ======================
+ALPHA_VANTAGE_API_KEY=
+ALPHAVANTAGE_API_KEY=
+KAGGLE_USERNAME=
+KAGGLE_KEY=
+
+# ======================
+# LLM / AI (optional)
+# ======================
+AI_INTEGRATIONS_OPENAI_API_KEY=
+AI_INTEGRATIONS_OPENAI_BASE_URL=https://api.openai.com/v1
+
+OLLAMA_BASE_URL=http://gpuserv.croptech.ai
+OLLAMA_MODEL=qwen3:8b
+OLLAMA_THOR_URL=https://ollama.croptech.ai
+OLLAMA_GPU_SERV_URL=https://gpuserv.croptech.ai
+OLLAMA_LOCAL_URL=http://127.0.0.1:11434
+
+# ======================
+# Remote compute (optional)
+# ======================
+REMOTE_COMPUTE_URL=https://gpuserv-compute.croptech.ai
+REMOTE_COMPUTE_TOKEN=
+
+# ======================
+# Batch defaults
+# ======================
+SCHEDULE_MODE=daily
+DATA_SOURCE=kaggle
+KAGGLE_DATASET=sp100
+LOOKBACK_DAYS=365
+FORECAST_DAYS=5
+EPOCHS=10
+MODEL_TYPE=lstm
+BATCH_POLL_INTERVAL=30
+
+# ======================
+# Environment flags
+# ======================
+# DGX_ONLY=1
+# IMPORTANT: leave DGX_ONLY commented if you want remote GPU server to be usable.
+
+============================================================
+7) Developer instructions (how to run)
+============================================================
+
+- Add to README or LOCAL_INSTALL.md:
+
+cp .env.example .env
+nano .env
+
+chmod +x start_all.sh stop_all.sh
+./start_all.sh
+
+Stop:
+./stop_all.sh
+
+If port 8501 is in use:
+docker ps --format "table {{.Names}}\t{{.Ports}}"
+docker rm -f premarketml_web premarketml_batch_worker premarketml_prediction_worker
+./start_all.sh
+
+Done.
+```

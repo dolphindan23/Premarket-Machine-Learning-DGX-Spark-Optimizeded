@@ -1,0 +1,351 @@
+Yep — that clarifies it perfectly.
+
+You want **fresh-start instructions** (assume *no Docker work exists yet*), to run your app **inside the NGC PyTorch container**, with **all dependencies installed**, including **TensorFlow CPU via pip** (because your code imports TF and needs it to operate). No TF base container. Just **one container image** built from **`nvcr.io/nvidia/pytorch:25.12-py3`**, and you run Streamlit + workers in that.
+
+Below is exactly what to hand the Replit agent.
+
+---
+
+## What to tell the Replit agent (copy/paste)
+
+**Goal:** Add a Docker/NGC “wrapper” so PreMarketML runs in the **NGC PyTorch** container with all dependencies installed (including TensorFlow CPU), using docker compose to launch `web`, `batch_worker`, `prediction_worker`.
+
+**Deliverables to create at repo root:**
+
+1. `Dockerfile.ngc`
+2. `docker-compose.yml`
+3. `start_all.sh`
+4. `stop_all.sh`
+5. `.env.example` (template) + make compose load `.env`
+6. Update `.gitignore` to ignore `.env` if not already ignored
+7. **Do not** create any TensorFlow-based container. Use **PyTorch NGC only**.
+
+**Requirements:**
+
+* Base image: `nvcr.io/nvidia/pytorch:25.12-py3`
+* Container must use GPU when available: `gpus: all`, `ipc: host`, `shm_size: 8g`, memlock/stack ulimits
+* Install python deps from `local_requirements.txt` (or from `pyproject.toml` if you prefer, but choose one and keep it consistent)
+* Additionally install **CPU TensorFlow**: `pip install tensorflow` (or `tensorflow-cpu` if it exists/recommended on this base; choose the one that works)
+* Compose must use `.env` values
+* Start script must stop/remove previous containers to avoid name conflicts
+* Stop script must bring the stack down cleanly
+
+---
+
+## Files to create (exact contents)
+
+### 1) `Dockerfile.ngc`
+
+```dockerfile
+FROM nvcr.io/nvidia/pytorch:25.12-py3
+
+WORKDIR /workspace
+
+# Basic OS utilities
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+ && rm -rf /var/lib/apt/lists/*
+
+# Install app dependencies
+# (Assumes local_requirements.txt exists and is the source of truth)
+COPY local_requirements.txt /tmp/local_requirements.txt
+RUN pip install --no-cache-dir -r /tmp/local_requirements.txt
+
+# TensorFlow CPU is required by app code paths (even when using PyTorch container)
+# Use tensorflow (CPU will be used unless GPU TF wheels match runtime)
+RUN pip install --no-cache-dir tensorflow
+
+# Quick sanity checks (won't fail build if TF prints warnings)
+RUN python -c "import torch; print('torch', torch.__version__); print('cuda', torch.cuda.is_available()); print('gpu_count', torch.cuda.device_count())" \
+ && python -c "import tensorflow as tf; print('tf', tf.__version__)"
+```
+
+> Why this works: You’re using PyTorch NGC primarily for GPU runtime + ecosystem, but still installing TF (CPU) so your TF/Keras code can import and run. If TF tries to use GPU and fails, it’ll fall back or you can force CPU later via env.
+
+---
+
+### 2) `docker-compose.yml`
+
+```yaml
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.ngc
+    image: premarketml-ngc:25.12
+    container_name: premarketml_web
+    working_dir: /workspace
+    volumes:
+      - ./:/workspace
+    env_file:
+      - .env
+    ports:
+      - "8501:8501"
+    gpus: all
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      STREAMLIT_SERVER_ADDRESS: 0.0.0.0
+      STREAMLIT_SERVER_PORT: "8501"
+      TZ: ${TZ:-America/Los_Angeles}
+    ipc: host
+    shm_size: "8g"
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    command: >
+      bash -lc "streamlit run app.py --server.address 0.0.0.0 --server.port 8501"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health').read()\""]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  batch_worker:
+    image: premarketml-ngc:25.12
+    container_name: premarketml_batch_worker
+    working_dir: /workspace
+    volumes:
+      - ./:/workspace
+    env_file:
+      - .env
+    gpus: all
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      TZ: ${TZ:-America/Los_Angeles}
+    ipc: host
+    shm_size: "8g"
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    depends_on:
+      web:
+        condition: service_healthy
+    command: >
+      bash -lc "python batch_worker.py"
+    restart: unless-stopped
+
+  prediction_worker:
+    image: premarketml-ngc:25.12
+    container_name: premarketml_prediction_worker
+    working_dir: /workspace
+    volumes:
+      - ./:/workspace
+    env_file:
+      - .env
+    gpus: all
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      TZ: ${TZ:-America/Los_Angeles}
+    ipc: host
+    shm_size: "8g"
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    depends_on:
+      web:
+        condition: service_healthy
+    command: >
+      bash -lc "python prediction_worker.py"
+    restart: unless-stopped
+```
+
+---
+
+### 3) `start_all.sh`
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$ROOT_DIR"
+
+if docker compose version >/dev/null 2>&1; then
+  DC="docker compose"
+elif command -v docker-compose >/dev/null 2>&1; then
+  DC="docker-compose"
+else
+  echo "ERROR: Neither 'docker compose' nor 'docker-compose' is installed."
+  exit 1
+fi
+
+echo "[start_all] Using: $DC"
+
+# Prevent container name conflicts if user previously ran anything
+echo "[start_all] Bringing down any existing stack..."
+$DC down --remove-orphans || true
+
+echo "[start_all] Building + starting containers..."
+$DC up -d --build
+
+echo "[start_all] Waiting for Streamlit health..."
+for i in {1..120}; do
+  if curl -fsS "http://localhost:8501/_stcore/health" >/dev/null 2>&1; then
+    echo "[start_all] Web is healthy."
+    break
+  fi
+  sleep 2
+  if [ "$i" -eq 120 ]; then
+    echo "[start_all] Timed out waiting for web."
+    $DC ps
+    exit 1
+  fi
+done
+
+echo "[start_all] Services:"
+$DC ps
+
+echo "[start_all] Logs (Ctrl+C to stop tailing)..."
+$DC logs -f web batch_worker prediction_worker
+```
+
+---
+
+### 4) `stop_all.sh`
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$ROOT_DIR"
+
+if docker compose version >/dev/null 2>&1; then
+  DC="docker compose"
+elif command -v docker-compose >/dev/null 2>&1; then
+  DC="docker-compose"
+else
+  echo "ERROR: Neither 'docker compose' nor 'docker-compose' is installed."
+  exit 1
+fi
+
+echo "[stop_all] Using: $DC"
+echo "[stop_all] Stopping containers..."
+$DC down --remove-orphans
+echo "[stop_all] Done."
+```
+
+---
+
+### 5) `.env.example` (template)
+
+Use this as the “copy me” template. You can paste your existing stuff in, but at minimum:
+
+```bash
+# =========================
+# REQUIRED
+# =========================
+DATABASE_URL=postgresql://premarketml_user:your_secure_password@localhost:5432/premarketml
+SESSION_SECRET=change_me_to_a_long_random_value
+
+# =========================
+# OPTIONAL DATA SOURCES
+# =========================
+ALPHA_VANTAGE_API_KEY=
+KAGGLE_USERNAME=
+KAGGLE_KEY=
+
+# =========================
+# OPTIONAL AI
+# =========================
+AI_INTEGRATIONS_OPENAI_API_KEY=
+AI_INTEGRATIONS_OPENAI_BASE_URL=https://api.openai.com/v1
+
+OLLAMA_BASE_URL=http://gpuserv.croptech.ai
+OLLAMA_MODEL=qwen3:8b
+OLLAMA_THOR_URL=https://ollama.croptech.ai
+OLLAMA_GPU_SERV_URL=https://gpuserv.croptech.ai
+
+# =========================
+# REMOTE COMPUTE (optional)
+# =========================
+REMOTE_COMPUTE_URL=https://gpuserv-compute.croptech.ai
+REMOTE_COMPUTE_TOKEN=
+
+# =========================
+# BATCH DEFAULTS
+# =========================
+SCHEDULE_MODE=daily
+DATA_SOURCE=kaggle
+KAGGLE_DATASET=sp100
+LOOKBACK_DAYS=365
+FORECAST_DAYS=5
+EPOCHS=10
+MODEL_TYPE=ensemble
+BATCH_POLL_INTERVAL=30
+
+# =========================
+# ENV FLAGS
+# =========================
+# DGX_ONLY=1  # leave commented if you want to allow remote compute usage
+TZ=America/Los_Angeles
+```
+
+**What you should do locally:**
+
+```bash
+cp .env.example .env
+nano .env
+```
+
+---
+
+## How you run it (your commands)
+
+From repo root:
+
+```bash
+chmod +x start_all.sh stop_all.sh
+./start_all.sh
+```
+
+Stop:
+
+```bash
+./stop_all.sh
+```
+
+If you get container name conflicts anyway (rare after these scripts):
+
+```bash
+docker rm -f premarketml_web premarketml_batch_worker premarketml_prediction_worker || true
+./start_all.sh
+```
+
+---
+
+## DGX_ONLY question (important)
+
+If you **still want to use remote GPU server sometimes**, then:
+
+✅ **Do NOT set `DGX_ONLY=1`** in `.env`
+Leave it commented out.
+
+Setting `DGX_ONLY=1` should mean: “force local only; disable remote backends.”
+
+---
+
+## One critical note about “TensorFlow CPU required”
+
+If your app imports TF at startup, but TF GPU support is flaky on GB10, you may want to **force TF to CPU** while still keeping torch+GPU for other stuff.
+
+If needed, add this to `.env` later:
+
+```bash
+CUDA_VISIBLE_DEVICES=0
+TF_CPP_MIN_LOG_LEVEL=2
+```
+
+And if TF still tries to use GPU and errors, you can force TF CPU inside the app startup (agent can implement later):
+
+* set `os.environ["CUDA_VISIBLE_DEVICES"] = "-1"` before importing tensorflow (only for the TF code path)
+
+But don’t do that unless you see TF crashing again.
+
+---
+
+If you want, paste your current `local_requirements.txt` (just the section around TF/torch) and I’ll tell you the safest minimal edits so you don’t accidentally install GPU TensorFlow wheels or conflicting CUDA libs inside the PyTorch container.
