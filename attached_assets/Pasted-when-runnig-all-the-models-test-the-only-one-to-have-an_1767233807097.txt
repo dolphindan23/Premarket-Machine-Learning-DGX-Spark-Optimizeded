@@ -1,0 +1,91 @@
+when runnig all the models test the only one to have an issue is xgboost when running a single analysis i got AttributeError: 'Sequential' object has no attribute 'save_model'
+Traceback:
+
+File "/workspace/app.py", line 3259, in <module>
+    model_id = trainer.save_to_registry(
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+File "/workspace/utils/ml_trainer.py", line 1728, in save_to_registry
+    model_id = ModelRegistry.save_model(
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+File "/workspace/utils/model_registry.py", line 161, in save_model
+    model.save_model(model_path)           here is what the logs show 
+premarketml_web                | For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+premarketml_web                | /usr/local/lib/python3.12/dist-packages/keras/src/layers/convolutional/base_conv.py:113: UserWarning:
+premarketml_web                | 
+premarketml_web                | Do not pass an `input_shape`/`input_dim` argument to a layer. When using Sequential models, prefer using an `Input(shape)` object as the first layer in the model instead.
+premarketml_web                | 
+premarketml_web                | 2025-12-31 18:02:14.721 Please replace `use_container_width` with `width`.
+premarketml_web                | 
+premarketml_web                | `use_container_width` will be removed after 2025-12-31.
+premarketml_web                | 
+premarketml_web                | For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+premarketml_web                | 2025-12-31 18:02:14.735 Please replace `use_container_width` with `width`.
+premarketml_web                | 
+premarketml_web                | `use_container_width` will be removed after 2025-12-31.
+premarketml_web                | 
+premarketml_web                | For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+premarketml_web                | ────────────────────────── Traceback (most recent call last) ───────────────────────────
+premarketml_web                |   /usr/local/lib/python3.12/dist-packages/streamlit/runtime/scriptrunner/exec_code.py:  
+premarketml_web                |   129 in exec_func_with_error_handling                                                  
+premarketml_web                |                                                                                         
+premarketml_web                |   /usr/local/lib/python3.12/dist-packages/streamlit/runtime/scriptrunner/script_runner  
+premarketml_web                |   .py:671 in code_to_exec                                                               
+premarketml_web                |                                                                                         
+premarketml_web                |   /workspace/app.py:3259 in <module>                                                    
+premarketml_web                |                                                                                         
+premarketml_web                |      3256 │   │   │   │   │   │   │   │   │   st.plotly_chart(fig_val, use_container_w  
+premarketml_web                |      3257 │   │   │   │   │   │   │   │                                                 
+premarketml_web                |      3258 │   │   │   │   │   │   │   │   symbol = st.session_state.get('ticker', 'UNK  
+premarketml_web                |   ❱  3259 │   │   │   │   │   │   │   │   model_id = trainer.save_to_registry(          
+premarketml_web                |      3260 │   │   │   │   │   │   │   │   │   symbol=symbol,                            
+premarketml_web                |      3261 │   │   │   │   │   │   │   │   │   model=result['model'],                    
+premarketml_web                |      3262 │   │   │   │   │   │   │   │   │   config=config,                            
+premarketml_web                |                                                                                         
+premarketml_web                |   /workspace/utils/ml_trainer.py:1728 in save_to_registry                               
+premarketml_web                |                                                                                         
+premarketml_web                |     1725 │   │   │   'total_epochs_run': len(history.get('loss', [])) if history.get('  
+premarketml_web                |     1726 │   │   }                                                                      
+premarketml_web                |     1727 │   │                                                                          
+premarketml_web                |   ❱ 1728 │   │   model_id = ModelRegistry.save_model(                                   
+premarketml_web                |     1729 │   │   │   symbol=symbol,                                                     
+premarketml_web                |     1730 │   │   │   model_type=model_type,                                             
+premarketml_web                |     1731 │   │   │   model=model,                                                       
+premarketml_web                |                                                                                         
+premarketml_web                |   /workspace/utils/model_registry.py:161 in save_model                                  
+premarketml_web                |                                                                                         
+premarketml_web                |     158 │   │                                                                           
+premarketml_web                |     159 │   │   if model_type == 'xgboost':                                             
+premarketml_web                |     160 │   │   │   model_path = os.path.join(models_dir, f"{model_id}_model.json")     
+premarketml_web                |   ❱ 161 │   │   │   model.save_model(model_path)                                        
+premarketml_web                |     162 │   │   elif model_type == 'random_forest':                                     
+premarketml_web                |     163 │   │   │   model_path = os.path.join(models_dir, f"{model_id}_model.pkl")      
+premarketml_web                |     164 │   │   │   with open(model_path, 'wb') as f:                                   
+premarketml_web                | ────────────────────────────────────────────────────────────────────────────────────────
+premarketml_web                | AttributeError: 'Sequential' object has no attribute 'save_model'
+premarketml_web                | 2025-12-31 18:03:39.432 Please replace `use_container_width` with `width`.
+premarketml_web                | 
+premarketml_web                | `use_container_width` will be removed after 2025-12-31.
+premarketml_web                | 
+premarketml_web                | For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+premarketml_web                | 2025-12-31 18:03:39.817 Please replace `use_container_width` with `width`.
+premarketml_web                | 
+premarketml_web                | `use_container_width` will be removed after 2025-12-31.
+premarketml_web                | 
+premarketml_web                | For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+premarketml_web                | 2025-12-31 18:03:40.575 Please replace `use_container_width` with `width`.
+premarketml_web                | 
+premarketml_web                | `use_container_width` will be removed after 2025-12-31.
+premarketml_web                | 
+premarketml_web                | For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+premarketml_web                | 2025-12-31 18:03:40.917 Please replace `use_container_width` with `width`.
+premarketml_web                | 
+premarketml_web                | `use_container_width` will be removed after 2025-12-31.
+premarketml_web                | 
+premarketml_web                | For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+premarketml_web                | 2025-12-31 18:03:45.842 Please replace `use_container_width` with `width`.
+premarketml_web                | 
+premarketml_web                | `use_container_width` will be removed after 2025-12-31.
+premarketml_web                | 
+premarketml_web                | For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+premarketml_web                | 2025-12-31 18:03:46.260 Please replace `use_container_width` with `width`.
+premarketml_web                |                       although this bug seems to be benign right now since i was able to still successfully train and predict runnning xgboost
