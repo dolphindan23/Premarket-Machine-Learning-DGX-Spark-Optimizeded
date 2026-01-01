@@ -57,5 +57,5 @@ psycopg2-binary>=2.9.9
 # GPU/DGX Spark (install manually based on your CUDA version)
 # torch>=2.4.0
 # torchvision>=0.19.0
-# ultralytics>=8.3.0
-# pynvml>=11.5.0
+ ultralytics>=8.3.0
+ pynvml>=11.5.0
