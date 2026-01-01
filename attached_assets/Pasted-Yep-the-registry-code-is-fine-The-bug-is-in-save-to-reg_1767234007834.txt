@@ -1,0 +1,109 @@
+Yep — the registry code is fine. The bug is in **`save_to_registry()` choosing `model_type` from `config` but saving the `model` argument you passed in**, which (in your failing run) is a **Keras Sequential**, while `config['model_type']` says **`xgboost`**. That exact mismatch produces:
+
+* `model_type == 'xgboost'` → registry calls `model.save_model(...)`
+* but `model` is `Sequential` → boom.
+
+You can see this clearly in your current `save_to_registry()`:
+
+* `model_type = config.get('model_type', 'lstm')`
+* `ModelRegistry.save_model(... model_type=model_type, model=model, ...)` 
+  And `ModelRegistry.save_model()` routes `xgboost` to `.save_model()` 
+
+So the **fix should be in `save_to_registry()`**: trust the **`result`** (what the training function actually returned) over the config/arg, and normalize.
+
+---
+
+## Minimal, correct patch (fixes the mismatch permanently)
+
+### Patch `utils/ml_trainer.py` → `save_to_registry()`
+
+Change it so it uses:
+
+* `result.get('model_type')` first (source of truth)
+* `result.get('model')` first (source of truth)
+* normalize model type to lowercase
+* optional: add a hard guard for future debugging
+
+```py
+def save_to_registry(...):
+    from utils.model_registry import ModelRegistry
+
+    # Source of truth should be the training result
+    result_model_type = (result.get('model_type') or config.get('model_type') or 'lstm')
+    model_type = str(result_model_type).lower().strip()
+
+    # Source of truth should be the model inside result if present
+    model_to_save = result.get('model', model)
+
+    # Optional but highly recommended safety guard
+    if model_type == 'xgboost' and not hasattr(model_to_save, 'save_model'):
+        raise TypeError(
+            f"save_to_registry mismatch: model_type='xgboost' but model is {type(model_to_save)} "
+            f"(missing save_model). Check caller: you likely passed a Keras model while saving xgboost."
+        )
+    if model_type not in ('xgboost', 'random_forest', 'ensemble') and not hasattr(model_to_save, 'save'):
+        raise TypeError(
+            f"save_to_registry mismatch: model_type='{model_type}' but model is {type(model_to_save)} "
+            f"(missing Keras .save())."
+        )
+
+    history = result.get('history', {}) or {}
+    test_score = result.get('test_score', [None, None])
+
+    ...
+    model_id = ModelRegistry.save_model(
+        symbol=symbol,
+        model_type=model_type,
+        model=model_to_save,   # IMPORTANT: save the right object
+        scaler=self.scaler,
+        config=config,
+        metrics=metrics,
+        history=history,
+        training_time=training_time,
+        gpu_used=self.gpu_available,
+        source=source,
+        batch_job_id=batch_job_id,
+        name=name
+    )
+    return model_id
+```
+
+This change alone fixes your crash because even if the caller passes the wrong `model` arg, the function will prefer `result['model']` (your XGBoost object) and `result['model_type']` (`'xgboost'`). 
+
+---
+
+## Why you hit it “only on single analysis”
+
+In your single-analysis UI path (from the stack trace), you likely do something like:
+
+* train something earlier (Keras model lives in a local variable)
+* run XGBoost which returns `result['model'] = XGBRegressor`
+* but when calling `save_to_registry`, you accidentally pass the **old** `model` variable (Sequential), while `config['model_type']` is already set to `'xgboost'`.
+
+Your multi-model test path probably passes `result['model']` correctly (or doesn’t call registry saving in the same way), so you don’t notice it.
+
+---
+
+## Optional hardening (nice to have)
+
+You *can* also harden `ModelRegistry.save_model()` with guards, but it’s better to fix the source-of-truth issue first.
+
+If you want the extra belt-and-suspenders check, add:
+
+```py
+if model_type == 'xgboost':
+    if not hasattr(model, 'save_model'):
+        raise TypeError(...)
+```
+
+right before `model.save_model(...)`. 
+
+---
+
+## TL;DR
+
+* Your registry code is correct.
+* **`save_to_registry()` is using `config` to decide how to save, but saving the wrong object.**
+* Fix by making `save_to_registry()` pull both **model_type** and **model** from `result` first.
+
+If you paste the calling snippet from `app.py` around line ~3259 where it calls `save_to_registry(...)`, I can point out the exact variable that’s being passed wrong (it’ll be obvious once we see it).
