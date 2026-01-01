@@ -1689,7 +1689,7 @@ class ModelTrainer:
         
         Args:
             symbol: Stock ticker symbol
-            model: The trained model
+            model: The trained model (fallback if not in result)
             config: Training configuration
             result: Training result dict from train_model()
             training_time: Training duration in seconds
@@ -1702,9 +1702,23 @@ class ModelTrainer:
         """
         from utils.model_registry import ModelRegistry
         
-        model_type = config.get('model_type', 'lstm')
+        result_model_type = result.get('model_type') or config.get('model_type') or 'lstm'
+        model_type = str(result_model_type).lower().strip()
         
-        history = result.get('history', {})
+        model_to_save = result.get('model', model)
+        
+        if model_type == 'xgboost' and not hasattr(model_to_save, 'save_model'):
+            raise TypeError(
+                f"save_to_registry mismatch: model_type='xgboost' but model is {type(model_to_save)} "
+                f"(missing save_model). Check caller: you likely passed a Keras model while saving xgboost."
+            )
+        if model_type not in ('xgboost', 'random_forest', 'ensemble') and not hasattr(model_to_save, 'save'):
+            raise TypeError(
+                f"save_to_registry mismatch: model_type='{model_type}' but model is {type(model_to_save)} "
+                f"(missing Keras .save())."
+            )
+        
+        history = result.get('history', {}) or {}
         test_score = result.get('test_score', [None, None])
         
         if isinstance(test_score, (list, tuple)) and len(test_score) >= 2:
@@ -1728,7 +1742,7 @@ class ModelTrainer:
         model_id = ModelRegistry.save_model(
             symbol=symbol,
             model_type=model_type,
-            model=model,
+            model=model_to_save,
             scaler=self.scaler,
             config=config,
             metrics=metrics,
