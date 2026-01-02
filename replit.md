@@ -25,6 +25,11 @@ All machine learning tasks are executed locally using TensorFlow/Keras. Data pre
 - **Remote Compute Offloading**: Supports offloading heavy ML workloads to a personal FastAPI backend server.
 - **Compute Orchestrator**: Hierarchical compute selection system routing tasks to the best available backend.
 - **Dual-GPU Batch Processing**: The batch worker supports parallel job distribution across multiple GPUs.
+- **Dual-Worker GPU Architecture**: Separate PyTorch and TensorFlow worker containers for optimal GPU utilization:
+    - `batch_worker_torch`: Uses NGC PyTorch container for XGBoost, RandomForest, Transformer, Ensemble models
+    - `batch_worker_tf`: Uses NGC TensorFlow container for LSTM, GRU, BiLSTM models
+    - Jobs are automatically routed via `backend` column based on model type
+    - Each worker asserts GPU availability at startup to catch misconfigurations
 - **Background Job System**: Implements a "Run in background" toggle for predictions, queuing jobs to SQLite and processing them with a background worker for real-time progress tracking.
 - **AI Debate Optimizations**: Features an OllamaClient wrapper, evidence pack builder, phase-parallel debate runner, and debate caching.
 - **DGX Spark Optimizations**: Includes `tf.data` pipeline, batch autotune, mixed precision, resource-aware concurrency, structured logging, and unified job specifications.
@@ -35,7 +40,8 @@ The application is 100% local-only, prioritizing data privacy and performance. T
 ## External Dependencies
 
 ### Machine Learning Frameworks
-- **TensorFlow/Keras**: LSTM model training and prediction.
+- **TensorFlow/Keras**: LSTM, GRU, BiLSTM model training (runs in NGC TF container).
+- **PyTorch**: Transformer models (runs in NGC PyTorch container).
 - **XGBoost**: Gradient boosting models.
 - **scikit-learn**: Random Forest and data normalization.
 
