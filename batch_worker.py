@@ -75,6 +75,7 @@ import httpx
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from utils.dgx_config import is_dgx_only, enforce_backend_policy, normalize_backend_name
+from utils.model_backend import validate_job_backend, backend_for_model
 DGX_ONLY = is_dgx_only()
 
 from utils.batch_jobs_db import BatchJobRepository, init_database
@@ -1768,6 +1769,15 @@ class BatchWorker:
             logger.warning(f"Could not start job {item_id} - may have been claimed")
             return (item_id, None, False)
         
+        # Fail-fast invariant check
+        is_valid, expected_backend, validation_error = validate_job_backend(item, WORKER_BACKEND)
+        if not is_valid:
+            logger.error(f"INVARIANT FAILURE job_id={item_id}: {validation_error}")
+            BatchJobRepository.update_job_backend(item_id, expected_backend)
+            BatchJobRepository.requeue_for_retry(item_id)
+            logger.info(f"Auto-corrected backend to {expected_backend} and requeued job {item_id}")
+            return (item_id, validation_error, False)
+        
         start_time = time.time()
         
         try:
@@ -1898,6 +1908,16 @@ class BatchWorker:
                     
                     if not BatchJobRepository.start_job_item(item_id):
                         logger.warning(f"Could not start job {item_id} - may have been claimed by another worker")
+                        continue
+                    
+                    # Fail-fast invariant check: validate backend matches model
+                    is_valid, expected_backend, validation_error = validate_job_backend(item, WORKER_BACKEND)
+                    if not is_valid:
+                        logger.error(f"INVARIANT FAILURE job_id={item_id}: {validation_error}")
+                        # Auto-correct the backend and requeue
+                        BatchJobRepository.update_job_backend(item_id, expected_backend)
+                        BatchJobRepository.requeue_for_retry(item_id)
+                        logger.info(f"Auto-corrected backend to {expected_backend} and requeued job {item_id}")
                         continue
                     
                     start_time = time.time()
@@ -2084,16 +2104,25 @@ def main():
         if item:
             logger.info(f"CLAIMED job_item={item['id']} model={item['task_type']} backend={item.get('backend', 'unknown')} worker={WORKER_BACKEND or 'legacy'}")
             BatchJobRepository.start_job_item(item['id'])
-            try:
-                result = worker.process_job_item(item)
-                summary = worker._generate_summary(result)
-                BatchJobRepository.complete_job_item(item['id'], result, summary)
-                print(f"Completed: {summary}")
-            except Exception as e:
-                tb_str = traceback.format_exc()
-                logger.exception(f"Job {item['id']} failed")
-                BatchJobRepository.fail_job_item(item['id'], str(e), traceback_str=tb_str)
-                print(f"Failed: {e}")
+            
+            # Fail-fast invariant check
+            is_valid, expected_backend, validation_error = validate_job_backend(item, WORKER_BACKEND)
+            if not is_valid:
+                logger.error(f"INVARIANT FAILURE job_id={item['id']}: {validation_error}")
+                BatchJobRepository.update_job_backend(item['id'], expected_backend)
+                BatchJobRepository.requeue_for_retry(item['id'])
+                print(f"Backend mismatch - auto-corrected to {expected_backend} and requeued")
+            else:
+                try:
+                    result = worker.process_job_item(item)
+                    summary = worker._generate_summary(result)
+                    BatchJobRepository.complete_job_item(item['id'], result, summary)
+                    print(f"Completed: {summary}")
+                except Exception as e:
+                    tb_str = traceback.format_exc()
+                    logger.exception(f"Job {item['id']} failed")
+                    BatchJobRepository.fail_job_item(item['id'], str(e), traceback_str=tb_str)
+                    print(f"Failed: {e}")
         else:
             print("No queued jobs")
     else:
