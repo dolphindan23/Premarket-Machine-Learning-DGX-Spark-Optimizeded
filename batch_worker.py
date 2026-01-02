@@ -167,7 +167,13 @@ class BatchWorker:
         symbol = job['symbol']
         model_type = job['model_type']
         config = json.loads(job.get('config_json', '{}') or '{}')
-        backend = enforce_backend_policy(job.get('backend', 'auto'))
+        
+        # Diagnostic: log job keys and backend fields
+        logger.info(f"[JOB] id={job_id} keys={list(job.keys())}")
+        raw_backend = config.get('ml_compute_backend') or job.get('backend') or 'auto'
+        logger.info(f"[JOB] raw backend: ml_compute_backend={config.get('ml_compute_backend')} job.backend={job.get('backend')} -> using={raw_backend}")
+        
+        backend = enforce_backend_policy(raw_backend)
         
         logger.info(f"[PredictionJob] Acquiring GPU semaphore for {job_id} (limit={TRAIN_MAX_CONCURRENCY})")
         
@@ -289,6 +295,20 @@ class BatchWorker:
                 from utils.ml_trainer import ModelTrainer
                 self.trainer = ModelTrainer()
                 logger.info("Loaded ModelTrainer")
+                
+                # Diagnostic: Log TensorFlow GPU visibility
+                try:
+                    import tensorflow as tf
+                    gpus = tf.config.list_physical_devices('GPU')
+                    logger.info(f"[GPU] TensorFlow sees GPUs: {gpus}")
+                    if gpus:
+                        for gpu in gpus:
+                            logger.info(f"[GPU] Device: {gpu.name}")
+                    else:
+                        logger.warning("[GPU] TensorFlow sees NO GPUs - will use CPU")
+                except Exception as gpu_e:
+                    logger.warning(f"[GPU] Could not check TF GPU status: {gpu_e}")
+                    
             except Exception as e:
                 logger.warning(f"Could not load ModelTrainer: {e}")
                 

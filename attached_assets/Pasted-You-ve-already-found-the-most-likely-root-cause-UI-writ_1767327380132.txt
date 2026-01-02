@@ -1,0 +1,199 @@
+You’ve already found the *most likely* root cause: **UI writes `ml_compute_backend`, worker reads `backend` → defaults to `auto`**. That’s not just UI — it can absolutely explain why batch jobs aren’t using the DGX GPU path (or are taking a fallback path).
+
+Before you change code, here are the highest-signal probes to run so you *know* what’s happening and don’t “fix the wrong layer”.
+
+---
+
+## 1) Prove what backend is actually stored per batch job
+
+Ask / check in the DB (or whatever queue storage) what fields exist on the job record.
+
+**What to ask the agent / what to look for**
+
+* “Show me the exact JSON/dict stored for a queued batch job.”
+* Specifically print: `backend`, `ml_compute_backend`, `compute_backend`, `enforced_backend`, `task_backend`, etc.
+
+**Quick probe (add one log line in batch_worker where it pulls a job):**
+
+```py
+logger.info(f"[JOB] id={job.get('id')} keys={list(job.keys())}")
+logger.info(f"[JOB] backend={job.get('backend')} ml_compute_backend={job.get('ml_compute_backend')}")
+```
+
+If `backend` is missing and `ml_compute_backend='dgx_local'`, you’ve confirmed the bug 100%.
+
+---
+
+## 2) Prove the worker is actually using that backend variable downstream
+
+Even if you fix the field name, you want to confirm it’s actually used to pick a compute route.
+
+Ask the agent to trace:
+
+* Where the backend value is read
+* Where it’s passed into orchestrator / trainer
+* Where fallback occurs
+
+**Probe log to add right before dispatch:**
+
+```py
+logger.info(f"[DISPATCH] job={job_id} requested_backend={backend} resolved_backend={resolved_backend}")
+```
+
+You want to see something like:
+
+* requested_backend=dgx_local
+* resolved_backend=dgx_local
+  If you see resolved_backend=thor_jetson or cpu, you’ve got a second problem.
+
+---
+
+## 3) Prove the job is actually training on the DGX container GPU
+
+Even if the backend says DGX, the process might not be touching the GPU due to TF config, wrong device, or concurrency throttles.
+
+Ask the agent to add a one-time GPU probe inside the worker per job:
+
+### If TensorFlow is used:
+
+```py
+import tensorflow as tf
+gpus = tf.config.list_physical_devices('GPU')
+logger.info(f"[GPU] TF sees GPUs: {gpus}")
+```
+
+### If PyTorch is used anywhere:
+
+```py
+import torch
+logger.info(f"[GPU] torch.cuda.is_available={torch.cuda.is_available()} device_count={torch.cuda.device_count()}")
+```
+
+If TF sees **0 GPUs** in batch worker but predictions tab sees GPU usage, that’s a huge clue: different container, different env, or TF not built with CUDA in that image.
+
+---
+
+## 4) Check if you’re CPU-bound in batch jobs (not a backend issue)
+
+Batch flow might be doing a lot of:
+
+* data fetching
+* feature building
+* scaling
+* saving
+* report rendering
+  …before it ever trains.
+
+Ask the agent to time each phase and log it:
+
+```py
+t0=time.time()
+# fetch
+logger.info(f"[TIMING] fetch={time.time()-t0:.2f}s")
+t0=time.time()
+# preprocess
+logger.info(f"[TIMING] preprocess={time.time()-t0:.2f}s")
+t0=time.time()
+# train
+logger.info(f"[TIMING] train={time.time()-t0:.2f}s")
+```
+
+If training is only 2 seconds and preprocess is 50 seconds, low GPU usage is expected.
+
+---
+
+## 5) Check that batch worker concurrency limits aren’t starving GPU
+
+You mentioned a GPU semaphore. That can make GPU look idle if:
+
+* it’s set to 1 and jobs are waiting
+* or it mistakenly thinks GPU is “busy” and routes CPU fallback
+
+Ask the agent:
+
+* “What’s the semaphore value and where is it enforced?”
+* “Do jobs wait or do they fallback to CPU when semaphore is held?”
+
+Probe log:
+
+```py
+logger.info(f"[SEMAPHORE] acquired={acquired} max={MAX_GPU_JOBS}")
+```
+
+---
+
+## 6) Verify the batch worker container actually has GPU access
+
+On DGX Spark, run:
+
+```bash
+docker compose exec batch_worker nvidia-smi
+docker compose exec web nvidia-smi
+docker compose exec prediction_worker nvidia-smi
+```
+
+If batch_worker can’t see the GPU, it will never use it no matter what backend says.
+
+---
+
+## 7) Confirm “auto” resolution logic isn’t wrong
+
+Even after fixing the field, `auto` might resolve to CPU if your “GPU available” check fails in the worker.
+
+Ask the agent:
+
+* “How does `auto` decide between dgx_local vs cpu?”
+* “Does it rely on TensorFlow detecting GPU? Or torch? Or environment variable?”
+
+If it relies on TF GPU detection and TF isn’t CUDA-enabled in that environment, `auto` will choose CPU every time.
+
+---
+
+# What to fix first (if probes confirm your suspicion)
+
+If your logs show:
+
+* `ml_compute_backend` is set correctly
+* worker reads `backend` and gets None → defaults to auto
+
+Then yes: **fix the mismatch** immediately. That’s a real bug.
+
+**Cleanest fix (usually):** make the worker read the stored field:
+
+```py
+backend = job.get("ml_compute_backend") or job.get("backend") or "auto"
+```
+
+That’s backward-compatible and prevents future schema mismatch.
+
+---
+
+## The Replit agent’s “PyTorch container vs TF pipeline” comment
+
+That’s *not* necessarily the reason for low GPU utilization.
+
+Your PyTorch NGC container can still run TF via pip, but TF may:
+
+* be CPU-only, or
+* not use GPU unless correctly installed, or
+* be less optimized than an NGC TF image.
+
+So: first confirm **whether TF sees GPU in batch worker**. That will tell you if the container stack is the real bottleneck.
+
+---
+
+## Exactly what to ask the agent next (copy/paste)
+
+1. “Print the job dict keys + backend fields when the batch worker pops a job.”
+2. “Log requested_backend vs resolved_backend right before training starts.”
+3. “Log TF GPU detection inside batch worker (`tf.config.list_physical_devices('GPU')`).”
+4. “Run `docker compose exec batch_worker nvidia-smi` and paste output.”
+5. “Add phase timing logs (fetch/preprocess/train/report) so we know where time is spent.”
+
+Those five will tell you **in one run** whether it’s:
+
+* a backend field bug
+* a GPU visibility / TF build issue
+* or simply CPU-heavy preprocessing
+
+If you paste the batch job record structure (or the DB schema for the job table), I can tell you the best backward-compatible field mapping to implement.
