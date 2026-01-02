@@ -13,6 +13,7 @@ TF_MODELS = {
     "bilstm",
     "keras_lstm",
     "keras_gru",
+    "conv1d_lstm_mc",
 }
 
 TORCH_MODELS = {
@@ -35,11 +36,17 @@ def backend_for_model(model_type: str) -> str:
     
     Args:
         model_type: The model type string (e.g., 'lstm', 'xgboost', 'transformer')
+                    Also handles task_type format (e.g., 'lstm_prediction' -> 'lstm')
         
     Returns:
         'tf' for TensorFlow/Keras models, 'torch' for everything else
     """
     mt = normalize_model_type(model_type)
+    
+    # Handle task_type format: 'lstm_prediction' -> 'lstm'
+    if mt.endswith('_prediction'):
+        mt = mt.replace('_prediction', '')
+    
     if mt in TF_MODELS:
         return "tf"
     return "torch"
