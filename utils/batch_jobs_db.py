@@ -630,6 +630,19 @@ class BatchJobRepository:
             return row['attempts'] if row else 0
     
     @staticmethod
+    def update_job_backend(item_id: str, backend: str) -> bool:
+        """Update the backend field for a job item (for auto-correction)."""
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                UPDATE batch_job_items 
+                SET backend = ?
+                WHERE id = ?
+            """, (backend, item_id))
+            conn.commit()
+            return cursor.rowcount > 0
+    
+    @staticmethod
     def get_batch_results(batch_id: str) -> List[Dict]:
         with get_connection() as conn:
             cursor = conn.cursor()

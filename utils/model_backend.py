@@ -60,3 +60,41 @@ def is_tf_model(model_type: str) -> bool:
 def is_torch_model(model_type: str) -> bool:
     """Check if model type requires PyTorch backend."""
     return backend_for_model(model_type) == "torch"
+
+
+def validate_job_backend(job_item: dict, worker_backend: str) -> tuple:
+    """
+    Fail-fast invariant check: validate job backend matches worker.
+    
+    Args:
+        job_item: Job item dict with config_json/model_type/backend
+        worker_backend: The backend this worker is configured for ('tf' or 'torch')
+    
+    Returns:
+        (is_valid, expected_backend, error_message)
+    """
+    import json
+    
+    # Get model_type from config if available
+    config = job_item.get('config_json')
+    if isinstance(config, str):
+        try:
+            config = json.loads(config)
+        except:
+            config = {}
+    config = config or {}
+    
+    model_type = config.get('model_type') or job_item.get('task_type', '')
+    expected_backend = backend_for_model(model_type)
+    job_backend = job_item.get('backend', 'torch')
+    
+    # Check if there's a mismatch
+    if job_backend != expected_backend:
+        return (False, expected_backend, 
+                f"Backend mismatch: job.backend={job_backend} but model_type={model_type} needs {expected_backend}")
+    
+    if worker_backend and job_backend != worker_backend:
+        return (False, expected_backend,
+                f"Worker mismatch: worker={worker_backend} but job needs backend={job_backend}")
+    
+    return (True, expected_backend, None)
