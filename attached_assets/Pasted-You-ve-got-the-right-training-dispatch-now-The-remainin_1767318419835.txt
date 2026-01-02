@@ -1,0 +1,195 @@
+You’ve got the right training dispatch now. The remaining errors are coming from **one consistent theme**:
+
+### Your UI assumes “Keras-like” artifacts exist for every model:
+
+* `result['history']['loss']` (epochs)
+* `trainer.plot_training_history(history, 'loss')`
+* “legacy backup” always named `lstm_model_...` and calling `trainer.save_model(...)` (likely Keras-only)
+
+XGBoost doesn’t have those, so you need a **single normalization + conditional render**.
+
+Below is the cleanest minimal patch to your snippet.
+
+---
+
+# 1) Normalize history right after training succeeds (local path)
+
+Replace this:
+
+```py
+st.session_state.training_history = result.get('history', {})
+```
+
+with this:
+
+```py
+# Normalize history for UI (Keras has loss/val_loss; XGBoost/RF may not)
+hist = result.get("history") or {}
+if not isinstance(hist, dict):
+    hist = {}
+
+# If it's XGBoost and has evals_result, you could map it here later.
+hist.setdefault("loss", [])
+hist.setdefault("val_loss", [])
+
+st.session_state.training_history = hist
+```
+
+This alone prevents `KeyError: history` and `KeyError: loss`.
+
+---
+
+# 2) Fix your “plot_training_history” block (currently wrong for XGBoost)
+
+You have:
+
+```py
+if not use_remote and 'history' in result:
+    ...
+    fig_loss = trainer.plot_training_history(result['history'], 'loss')
+```
+
+That will still crash if history exists but doesn’t contain `'loss'`.
+
+Change it to:
+
+```py
+if not use_remote:
+    hist = result.get("history") or {}
+    if isinstance(hist, dict) and hist.get("loss"):
+        trainer = get_cached_trainer()
+        col1, col2 = st.columns(2)
+        with col1:
+            st.subheader("Training Loss")
+            fig_loss = trainer.plot_training_history(hist, "loss")
+            st.plotly_chart(fig_loss, use_container_width=True)
+
+        with col2:
+            st.subheader("Validation Loss")
+            fig_val = trainer.plot_training_history(hist, "val_loss")
+            st.plotly_chart(fig_val, use_container_width=True)
+    else:
+        st.info("No epoch/loss curve for this model type (e.g., XGBoost).")
+```
+
+Now Keras shows charts, XGBoost shows a friendly info box.
+
+---
+
+# 3) Fix the Training Metrics table (your current KeyError source)
+
+Replace this:
+
+```py
+history = st.session_state.training_history
+metrics_df = pd.DataFrame({
+    'Epoch': range(1, len(history['loss']) + 1),
+    'Training Loss': history['loss'],
+    'Validation Loss': history.get('val_loss', [0] * len(history['loss']))
+})
+```
+
+with this safe version:
+
+```py
+history = st.session_state.training_history or {}
+loss = history.get("loss", [])
+val_loss = history.get("val_loss", [])
+
+if not loss:
+    st.info("No epoch/loss history available for this model type.")
+else:
+    metrics_df = pd.DataFrame({
+        "Epoch": range(1, len(loss) + 1),
+        "Training Loss": loss,
+        "Validation Loss": val_loss if val_loss else [0] * len(loss),
+    })
+    st.dataframe(metrics_df, use_container_width=True)
+```
+
+---
+
+# 4) Prevent “legacy backup” from running for non-Keras models
+
+Right now you always do:
+
+```py
+model_file_name = f"lstm_model_..."
+trainer.save_model(result['model'], model_file_name, config)
+```
+
+That can break for XGBoost because `trainer.save_model()` is usually built for Keras.
+
+Change to:
+
+```py
+model_file_name = f"{model_type_check}_model_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+try:
+    # Only do legacy backup for Keras-like models
+    if model_type_check not in ("xgboost", "random_forest", "ensemble"):
+        trainer.save_model(result["model"], model_file_name, config)
+        st.caption(f"Legacy backup: {model_file_name}")
+except Exception as e:
+    st.caption(f"Legacy backup skipped: {e}")
+```
+
+(Or just remove legacy backup entirely since you’re saving to registry now.)
+
+---
+
+# Why XGBoost works in Ensemble but errors here
+
+Ensemble likely uses **Keras submodels** (so it has Keras `history`), or your UI branches differently. Your errors are from the **generic UI section** that assumes Keras history for *all* models.
+
+---
+
+# Optional upgrade: make XGBoost show a real curve
+
+If you want a curve for XGBoost, add this to `train_xgboost_model()`:
+
+```py
+model.fit(
+    X_train, y_train,
+    eval_set=[(X_train, y_train), (X_test, y_test)],
+    eval_metric="rmse",
+    verbose=False
+)
+evals = model.evals_result()
+history = {
+    "loss": evals.get("validation_0", {}).get("rmse", []),
+    "val_loss": evals.get("validation_1", {}).get("rmse", []),
+}
+```
+
+and return `"history": history`.
+
+Then all your Keras-like history plotting will “just work” for XGBoost too.
+
+---
+
+## TL;DR: the three lines to stop the crash immediately
+
+If you only want the quickest fix:
+
+1. Store history as:
+
+```py
+st.session_state.training_history = result.get("history") or {"loss": [], "val_loss": []}
+```
+
+2. Replace `history['loss']` with:
+
+```py
+loss = history.get("loss", [])
+```
+
+3. If `not loss: skip plot/table`.
+
+---
+
+If you want, tell me whether you’d prefer:
+
+* **A)** “XGBoost shows no training curve” (simpler), or
+* **B)** “XGBoost shows RMSE curve per boosting round” (nicer)
+
+…and I’ll give you the exact patch for `train_xgboost_model()` + the UI so it’s consistent across all models.
