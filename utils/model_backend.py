@@ -64,14 +64,19 @@ def is_torch_model(model_type: str) -> bool:
 
 def validate_job_backend(job_item: dict, worker_backend: str) -> tuple:
     """
-    Fail-fast invariant check: validate job backend matches worker.
+    Fail-fast invariant check: validate job backend matches model and worker.
     
     Args:
         job_item: Job item dict with config_json/model_type/backend
         worker_backend: The backend this worker is configured for ('tf' or 'torch')
     
     Returns:
-        (is_valid, expected_backend, error_message)
+        (status, expected_backend, error_message)
+        
+        status values:
+        - 'valid': Job is correct and matches worker
+        - 'job_mismatch': Job backend doesn't match model_type (needs auto-correction)
+        - 'worker_mismatch': Job is correct but wrong worker claimed it (just release, no correction)
     """
     import json
     
@@ -88,13 +93,14 @@ def validate_job_backend(job_item: dict, worker_backend: str) -> tuple:
     expected_backend = backend_for_model(model_type)
     job_backend = job_item.get('backend', 'torch')
     
-    # Check if there's a mismatch
+    # Check if the job's stored backend matches what the model needs
     if job_backend != expected_backend:
-        return (False, expected_backend, 
-                f"Backend mismatch: job.backend={job_backend} but model_type={model_type} needs {expected_backend}")
+        return ('job_mismatch', expected_backend, 
+                f"Job backend mismatch: job.backend={job_backend} but model_type={model_type} needs {expected_backend}")
     
+    # Check if this worker can handle the job
     if worker_backend and job_backend != worker_backend:
-        return (False, expected_backend,
-                f"Worker mismatch: worker={worker_backend} but job needs backend={job_backend}")
+        return ('worker_mismatch', expected_backend,
+                f"Worker mismatch: worker={worker_backend} claimed job for backend={job_backend}")
     
-    return (True, expected_backend, None)
+    return ('valid', expected_backend, None)

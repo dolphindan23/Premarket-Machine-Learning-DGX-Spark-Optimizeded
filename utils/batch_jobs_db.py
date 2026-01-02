@@ -446,7 +446,70 @@ class BatchJobRepository:
             return False
     
     @staticmethod
+    def claim_job_item(item_id: str, worker_id: str = None) -> bool:
+        """
+        Phase 1 of job start: Claim the job with a lease.
+        Does NOT increment attempts - that happens in confirm_job_start after validation.
+        
+        This allows backend validation to occur before counting as an attempt.
+        """
+        if worker_id is None:
+            worker_id = get_worker_id()
+        
+        lease_expires = (datetime.utcnow() + timedelta(seconds=LEASE_TIMEOUT_SECONDS)).isoformat()
+        now = datetime.utcnow().isoformat()
+        
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                UPDATE batch_job_items 
+                SET status = 'running', 
+                    worker_id = ?,
+                    lease_expires_at = ?,
+                    last_heartbeat_at = ?,
+                    last_stage = 'claimed'
+                WHERE id = ? AND status = 'queued'
+            """, (worker_id, lease_expires, now, item_id))
+            
+            if cursor.rowcount > 0:
+                cursor.execute("""
+                    SELECT batch_id FROM batch_job_items WHERE id = ?
+                """, (item_id,))
+                row = cursor.fetchone()
+                if row:
+                    cursor.execute("""
+                        UPDATE batch_jobs 
+                        SET status = 'running', started_at = COALESCE(started_at, CURRENT_TIMESTAMP)
+                        WHERE id = ?
+                    """, (row['batch_id'],))
+            
+            conn.commit()
+            return cursor.rowcount > 0
+    
+    @staticmethod
+    def confirm_job_start(item_id: str) -> bool:
+        """
+        Phase 2 of job start: Confirm the job and increment attempts.
+        Call this AFTER backend validation passes.
+        """
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                UPDATE batch_job_items 
+                SET attempts = attempts + 1,
+                    started_at = CURRENT_TIMESTAMP,
+                    last_stage = 'starting'
+                WHERE id = ? AND status = 'running'
+            """, (item_id,))
+            conn.commit()
+            return cursor.rowcount > 0
+    
+    @staticmethod
     def start_job_item(item_id: str, worker_id: str = None) -> bool:
+        """
+        Legacy single-phase job start (for backward compatibility).
+        Combines claim + confirm in one call.
+        """
         if worker_id is None:
             worker_id = get_worker_id()
         
@@ -639,6 +702,60 @@ class BatchJobRepository:
                 SET backend = ?
                 WHERE id = ?
             """, (backend, item_id))
+            conn.commit()
+            return cursor.rowcount > 0
+    
+    @staticmethod
+    def release_job_without_retry(item_id: str) -> bool:
+        """
+        Release a correctly-configured job back to queued after wrong worker claimed it.
+        
+        Since we use the two-phase claim/confirm API, attempts are NOT incremented
+        until confirm_job_start is called. So we just release the job - no attempt
+        decrement needed.
+        
+        The job will be picked up by the correct worker on the next poll.
+        """
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                UPDATE batch_job_items 
+                SET status = 'queued', 
+                    started_at = NULL,
+                    worker_id = NULL, 
+                    lease_expires_at = NULL, 
+                    last_heartbeat_at = NULL,
+                    last_stage = 'released_worker_mismatch'
+                WHERE id = ?
+            """, (item_id,))
+            conn.commit()
+            return cursor.rowcount > 0
+    
+    @staticmethod
+    def correct_backend_and_requeue(item_id: str, new_backend: str) -> bool:
+        """
+        Atomically correct a misconfigured job's backend and requeue it.
+        
+        The attempt count is NOT decremented. This is intentional - the job
+        was misconfigured and each correction attempt counts toward MAX_ATTEMPTS.
+        This prevents infinite correction loops for persistently bad data.
+        
+        After correction, the job will be picked up by the correct worker.
+        If corrections keep failing, the job will eventually fail with MAX_ATTEMPTS.
+        """
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                UPDATE batch_job_items 
+                SET status = 'queued',
+                    backend = ?,
+                    started_at = NULL,
+                    worker_id = NULL, 
+                    lease_expires_at = NULL, 
+                    last_heartbeat_at = NULL,
+                    last_stage = 'backend_corrected'
+                WHERE id = ?
+            """, (new_backend, item_id))
             conn.commit()
             return cursor.rowcount > 0
     

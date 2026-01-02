@@ -37,11 +37,11 @@ def migrate_job_backends(dry_run: bool = False):
     with get_connection() as conn:
         cursor = conn.cursor()
         
-        # Get all queued/pending jobs
+        # Get all jobs that need backend correction (including running/stuck jobs)
         cursor.execute("""
-            SELECT id, batch_id, symbol, task_type, config_json, backend
+            SELECT id, batch_id, symbol, task_type, config_json, backend, status
             FROM batch_job_items
-            WHERE status IN ('queued', 'pending')
+            WHERE status IN ('queued', 'pending', 'running')
         """)
         
         items = cursor.fetchall()
@@ -51,7 +51,7 @@ def migrate_job_backends(dry_run: bool = False):
             try:
                 item_id = item['id']
                 task_type = item['task_type']
-                current_backend = item['backend'] or 'torch'
+                current_backend = item['backend']  # Can be NULL
                 config_json = item['config_json']
                 
                 # Parse config to get model_type
@@ -64,29 +64,49 @@ def migrate_job_backends(dry_run: bool = False):
                 
                 model_type = config.get('model_type', '')
                 
-                # Derive correct backend
+                # Derive correct backend based on model_type or task_type
                 if model_type:
                     correct_backend = backend_for_model(model_type)
                 else:
                     correct_backend = backend_for_model(task_type)
                 
-                if current_backend == correct_backend:
+                # Determine if update is needed:
+                # - NULL backend always needs update
+                # - Mismatched backend needs update
+                needs_update = (current_backend is None) or (current_backend != correct_backend)
+                old_backend_display = current_backend if current_backend else 'NULL'
+                
+                if not needs_update:
                     stats['already_correct'] += 1
                 else:
                     stats['updates'].append({
                         'id': item_id,
                         'symbol': item['symbol'],
                         'model_type': model_type or task_type,
-                        'old_backend': current_backend,
+                        'old_backend': old_backend_display,
                         'new_backend': correct_backend
                     })
                     
                     if not dry_run:
-                        cursor.execute("""
-                            UPDATE batch_job_items
-                            SET backend = ?
-                            WHERE id = ?
-                        """, (correct_backend, item_id))
+                        # For running jobs, also reset status/lease/worker so they can be reclaimed
+                        if item['status'] == 'running':
+                            cursor.execute("""
+                                UPDATE batch_job_items
+                                SET backend = ?,
+                                    status = 'queued',
+                                    started_at = NULL,
+                                    worker_id = NULL,
+                                    lease_expires_at = NULL,
+                                    last_heartbeat_at = NULL,
+                                    last_stage = 'migrated_backend'
+                                WHERE id = ?
+                            """, (correct_backend, item_id))
+                        else:
+                            cursor.execute("""
+                                UPDATE batch_job_items
+                                SET backend = ?
+                                WHERE id = ?
+                            """, (correct_backend, item_id))
                         stats['updated'] += 1
                     else:
                         stats['updated'] += 1
