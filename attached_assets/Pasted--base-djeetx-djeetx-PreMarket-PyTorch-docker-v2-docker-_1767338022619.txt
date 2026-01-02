@@ -1,0 +1,115 @@
+(base) djeetx@djeetx:~/PreMarket-PyTorch-docker-v2$ docker compose exec batch_worker python - <<'PY'
+import tensorflow as tf
+print("TF version:", tf.__version__)
+print("Built with CUDA:", tf.test.is_built_with_cuda())
+print("GPUs:", tf.config.list_physical_devices('GPU'))
+print("Build info:", tf.sysconfig.get_build_info())
+PY
+the input device is not a TTY
+(base) djeetx@djeetx:~/PreMarket-PyTorch-docker-v2$ docker compose exec batch_worker pip show tensorflow | sed -n '1,120p'
+Name: tensorflow
+Version: 2.20.0
+Summary: TensorFlow is an open source machine learning framework for everyone.
+Home-page: https://www.tensorflow.org/
+Author: Google Inc.
+Author-email: packages@tensorflow.org
+License: Apache 2.0
+Location: /usr/local/lib/python3.12/dist-packages
+Requires: absl-py, astunparse, flatbuffers, gast, google_pasta, grpcio, h5py, keras, libclang, ml_dtypes, numpy, opt_einsum, packaging, protobuf, requests, setuptools, six, tensorboard, termcolor, typing_extensions, wrapt
+Required-by: 
+(base) djeetx@djeetx:~/PreMarket-PyTorch-docker-v2$ docker compose exec -T batch_worker python -c "import tensorflow as tf; print('TF version:', tf.__version__); print('Built with CUDA:', tf.test.is_built_with_cuda()); print('GPUs:', tf.config.list_physical_devices('GPU')); print('Build info:', tf.sysconfig.get_build_info())"
+/usr/local/lib/python3.12/dist-packages/keras/src/export/tf2onnx_lib.py:8: FutureWarning: In the future `np.object` will be defined as the corresponding NumPy scalar.
+  if not hasattr(np, "object"):
+TF version: 2.20.0
+Built with CUDA: False
+GPUs: []
+Build info: OrderedDict({'is_cuda_build': False, 'is_rocm_build': False, 'is_tensorrt_build': False})
+(base) djeetx@djeetx:~/PreMarket-PyTorch-docker-v2$ docker compose exec -T batch_worker python -c "import tensorflow as tf; print(tf.test.is_built_with_cuda()); print(tf.test.is_built_with_gpu_support());"
+/usr/local/lib/python3.12/dist-packages/keras/src/export/tf2onnx_lib.py:8: FutureWarning: In the future `np.object` will be defined as the corresponding NumPy scalar.
+  if not hasattr(np, "object"):
+False
+False
+(base) djeetx@djeetx:~/PreMarket-PyTorch-docker-v2$ docker compose exec -T batch_worker bash -lc "python -c \"import tensorflow as tf; print('GPUs:', tf.config.list_physical_devices('GPU'))\" && ldconfig -p | egrep 'cudnn|cublas|cudart|cufft|curand|cusolver|cusparse' || true"
+/usr/local/lib/python3.12/dist-packages/keras/src/export/tf2onnx_lib.py:8: FutureWarning: In the future `np.object` will be defined as the corresponding NumPy scalar.
+  if not hasattr(np, "object"):
+GPUs: []
+	libcusparseLt.so.0 (libc6,AArch64) => /usr/local/cuda/targets/sbsa-linux/lib/libcusparseLt.so.0
+	libcusparseLt.so (libc6,AArch64) => /usr/local/cuda/targets/sbsa-linux/lib/libcusparseLt.so
+	libcusparse.so.12 (libc6,AArch64) => /usr/local/cuda/targets/sbsa-linux/lib/libcusparse.so.12
+	libcusparse.so (libc6,AArch64) => /usr/local/cuda/targets/sbsa-linux/lib/libcusparse.so
+	libcusolverMg.so.12 (libc6,AArch64) => /usr/local/cuda/targets/sbsa-linux/lib/libcusolverMg.so.12
+	libcusolverMg.so (libc6,AArch64) => /usr/local/cuda/targets/sbsa-linux/lib/libcusolverMg.so
+	libcusolver.so.12 (libc6,AArch64) => /usr/local/cuda/targets/sbsa-linux/lib/libcusolver.so.12
+	libcusolver.so (libc6,AArch64) => /usr/local/cuda/targets/sbsa-linux/lib/libcusolver.so
+	libcurand.so.10 (libc6,AArch64) => /usr/local/cuda/targets/sbsa-linux/lib/libcurand.so.10
+	libcurand.so (libc6,AArch64) => /usr/local/cuda/targets/sbsa-linux/lib/libcurand.so
+	libcufftw.so.12 (libc6,AArch64) => /usr/local/cuda/targets/sbsa-linux/lib/libcufftw.so.12
+	libcufftw.so (libc6,AArch64) => /usr/local/cuda/targets/sbsa-linux/lib/libcufftw.so
+	libcufft.so.12 (libc6,AArch64) => /usr/local/cuda/targets/sbsa-linux/lib/libcufft.so.12
+	libcufft.so (libc6,AArch64) => /usr/local/cuda/targets/sbsa-linux/lib/libcufft.so
+	libcudnn_ops.so.9 (libc6,AArch64) => /usr/lib/aarch64-linux-gnu/libcudnn_ops.so.9
+	libcudnn_ops.so (libc6,AArch64) => /usr/lib/aarch64-linux-gnu/libcudnn_ops.so
+	libcudnn_heuristic.so.9 (libc6,AArch64) => /usr/lib/aarch64-linux-gnu/libcudnn_heuristic.so.9
+	libcudnn_heuristic.so (libc6,AArch64) => /usr/lib/aarch64-linux-gnu/libcudnn_heuristic.so
+	libcudnn_graph.so.9 (libc6,AArch64) => /usr/lib/aarch64-linux-gnu/libcudnn_graph.so.9
+	libcudnn_graph.so (libc6,AArch64) => /usr/lib/aarch64-linux-gnu/libcudnn_graph.so
+	libcudnn_engines_runtime_compiled.so.9 (libc6,AArch64) => /usr/lib/aarch64-linux-gnu/libcudnn_engines_runtime_compiled.so.9
+	libcudnn_engines_runtime_compiled.so (libc6,AArch64) => /usr/lib/aarch64-linux-gnu/libcudnn_engines_runtime_compiled.so
+	libcudnn_engines_precompiled.so.9 (libc6,AArch64) => /usr/lib/aarch64-linux-gnu/libcudnn_engines_precompiled.so.9
+	libcudnn_engines_precompiled.so (libc6,AArch64) => /usr/lib/aarch64-linux-gnu/libcudnn_engines_precompiled.so
+	libcudnn_cnn.so.9 (libc6,AArch64) => /usr/lib/aarch64-linux-gnu/libcudnn_cnn.so.9
+	libcudnn_cnn.so (libc6,AArch64) => /usr/lib/aarch64-linux-gnu/libcudnn_cnn.so
+	libcudnn_adv.so.9 (libc6,AArch64) => /usr/lib/aarch64-linux-gnu/libcudnn_adv.so.9
+	libcudnn_adv.so (libc6,AArch64) => /usr/lib/aarch64-linux-gnu/libcudnn_adv.so
+	libcudnn.so.9 (libc6,AArch64) => /usr/lib/aarch64-linux-gnu/libcudnn.so.9
+	libcudnn.so (libc6,AArch64) => /usr/lib/aarch64-linux-gnu/libcudnn.so
+	libcudart.so.13 (libc6,AArch64) => /usr/local/cuda/targets/sbsa-linux/lib/libcudart.so.13
+	libcudart.so (libc6,AArch64) => /usr/local/cuda/targets/sbsa-linux/lib/libcudart.so
+	libcublasmp.so.0 (libc6,AArch64) => /usr/lib/aarch64-linux-gnu/libcublasmp.so.0
+	libcublasmp.so (libc6,AArch64) => /usr/lib/aarch64-linux-gnu/libcublasmp.so
+	libcublasLt.so.13 (libc6,AArch64) => /usr/local/cuda/targets/sbsa-linux/lib/libcublasLt.so.13
+	libcublasLt.so (libc6,AArch64) => /usr/local/cuda/targets/sbsa-linux/lib/libcublasLt.so
+	libcublas.so.13 (libc6,AArch64) => /usr/local/cuda/targets/sbsa-linux/lib/libcublas.so.13
+	libcublas.so (libc6,AArch64) => /usr/local/cuda/targets/sbsa-linux/lib/libcublas.so
+(base) djeetx@djeetx:~/PreMarket-PyTorch-docker-v2$ nvidia-smi
+docker info | grep -i nvidia || true
+Thu Jan  1 23:10:35 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 580.95.05              Driver Version: 580.95.05      CUDA Version: 13.0     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+]|   0  NVIDIA GB10                    On  |   0000000F:01:00.0  On |                  N/A |
+| N/A   53C    P0             11W /  N/A  | Not Supported          |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|    0   N/A  N/A            5710      G   /usr/lib/xorg/Xorg                      338MiB |
+|    0   N/A  N/A            5864      G   /usr/bin/gnome-shell                    218MiB |
+|    0   N/A  N/A            6673      G   ...exec/xdg-desktop-portal-gnome         25MiB |
+|    0   N/A  N/A            7733      G   .../7563/usr/lib/firefox/firefox       1274MiB |
+|    0   N/A  N/A          144917      G   /usr/bin/nautilus                        48MiB |
+|    0   N/A  N/A          215914      C   /usr/bin/python                         170MiB |
+|    0   N/A  N/A          216397      C   python                                  456MiB |
++-----------------------------------------------------------------------------------------+
+  cdi: nvidia.com/gpu=0
+  cdi: nvidia.com/gpu=GPU-2f10dfd9-a4da-c4c9-03ab-b55472774483
+  cdi: nvidia.com/gpu=all
+ Runtimes: io.containerd.runc.v2 nvidia runc
+ Kernel Version: 6.14.0-1015-nvidia
+(base) djeetx@djeetx:~/PreMarket-PyTorch-docker-v2$ docker run --rm -it --gpus all nvcr.io/nvidia/tensorflow:25.02-tf2-py3 \
+python - <<'PY'
+import tensorflow as tf
+print("TF version:", tf.__version__)
+print("Built with CUDA:", tf.test.is_built_with_cuda())
+print("GPUs:", tf.config.list_physical_devices("GPU"))
+PY
+the input device is not a TTY
+(base) djeetx@djeetx:~/PreMarket-PyTorch-docker-v2$ 

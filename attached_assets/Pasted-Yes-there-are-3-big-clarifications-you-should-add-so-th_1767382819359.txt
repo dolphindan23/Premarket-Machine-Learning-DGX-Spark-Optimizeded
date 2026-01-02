@@ -1,0 +1,118 @@
+Yes — there are **3 big clarifications** you should add so the agent can’t misinterpret what “dual-worker” really means (and so you don’t end up with TF CPU wheels again).
+
+Copy/paste this to the agent:
+
+---
+
+### Non-negotiables (this is what’s currently broken)
+
+1. **The batch worker container is installing `tensorflow==2.20.0` from pip**, which is **CPU-only** on your platform. Your proof:
+
+* `Built with CUDA: False`
+* `GPUs: []`
+
+So: **Stop pip-installing TensorFlow in the PyTorch worker.**
+And for the TF worker: **do not `pip install tensorflow` either** — the NGC TF image already includes the correct GPU-enabled TF build.
+
+2. **Two workers means two separate containers and two separate compose services.**
+   Not “one container with both frameworks.”
+   Not “switching inside one container.”
+   They must be isolated.
+
+3. **Backend routing is required.**
+   If jobs aren’t labeled with `backend=tf|torch`, then both workers will fight over the same queue and/or the torch worker will accidentally run TF jobs (and fall back to CPU).
+
+---
+
+### Exact behavior to implement (no ambiguity)
+
+#### A) Add `backend` to every job at creation time
+
+Rules:
+
+* LSTM / GRU / BiLSTM → `backend="tf"`
+* Everything else → `backend="torch"`
+
+This must be stored in the DB/job payload so workers can filter.
+
+#### B) Workers MUST only claim jobs for their backend
+
+Each worker has env var:
+
+* `WORKER_BACKEND=torch`
+* `WORKER_BACKEND=tf`
+
+When fetching jobs:
+
+* only `SELECT ... WHERE status='queued' AND backend=$WORKER_BACKEND`
+* **Never claim mismatched jobs. Never claim then requeue.**
+
+#### C) Hard fail if the wrong GPU state
+
+On startup:
+
+* torch worker: `assert torch.cuda.is_available()`
+* tf worker: `assert tf.config.list_physical_devices("GPU")`
+
+If these fail, the container should exit so it can’t silently run CPU batches.
+
+#### D) TF imports must be lazy and isolated
+
+There must be **no top-level `import tensorflow as tf`** in shared modules used by the torch worker.
+TF should only exist inside `tf_trainer.py` (or inside the TF code path).
+
+---
+
+### Compose / images: what to change so it actually works
+
+#### Torch worker image
+
+* Base: NGC PyTorch image (what you already use)
+* Requirements: `requirements.torch.txt` **must NOT include** tensorflow/keras.
+* Must run with GPU device requests.
+
+#### TF worker image
+
+* Base: `nvcr.io/nvidia/tensorflow:25.02-tf2-py3`
+* Requirements: only extras (pandas, sklearn, etc.)
+* **Do not install tensorflow from pip.**
+* Must run with GPU device requests + `ipc: host` + `shm_size`.
+
+---
+
+### Quick smoke tests (agent must run these)
+
+```bash
+docker compose exec -T batch_worker_torch python -c "import torch; print(torch.cuda.is_available()); print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'no gpu')"
+
+docker compose exec -T batch_worker_tf python -c "import tensorflow as tf; print(tf.__version__); print(tf.config.list_physical_devices('GPU'))"
+```
+
+Expected:
+
+* torch worker prints `True` and GPU name
+* tf worker prints GPU devices list (not empty)
+
+Then enqueue 1 TF job (LSTM) and confirm `nvidia-smi` shows utilization during training.
+
+---
+
+### The one mistake to avoid (this is what caused your current mess)
+
+If the agent leaves `tensorflow==...` in the torch worker requirements, or installs TF via pip in TF worker, you will **again** get:
+
+* TF built without CUDA
+* `GPUs: []`
+* CPU-only batches forever
+
+So: **remove TF from pip installs entirely, and rely on NGC TF container for TF GPU.**
+
+---
+
+If you paste that, the agent should “snap into place” because it states:
+
+* what’s broken,
+* what must be true,
+* what commands prove it.
+
+If you want, paste your current `docker-compose.yml` services section for the worker(s) and I’ll rewrite it into the exact two-service version (torch + tf) with the correct GPU device_requests + shm/ipc/ulimits.

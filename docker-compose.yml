@@ -33,9 +33,13 @@ services:
       retries: 30
     restart: unless-stopped
 
-  batch_worker:
-    image: premarketml-ngc:25.12
-    container_name: premarketml_batch_worker
+  # PyTorch worker for XGBoost, RandomForest, Transformer, Ensemble models
+  batch_worker_torch:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.worker.torch
+    image: premarketml-worker-torch:latest
+    container_name: premarketml_batch_worker_torch
     working_dir: /workspace
     volumes:
       - ./:/workspace
@@ -45,6 +49,39 @@ services:
     environment:
       NVIDIA_VISIBLE_DEVICES: all
       NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      WORKER_BACKEND: torch
+      CUDA_VISIBLE_DEVICES: "0"
+      TZ: ${TZ:-America/Los_Angeles}
+    ipc: host
+    shm_size: "8g"
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    depends_on:
+      web:
+        condition: service_healthy
+    command: >
+      bash -lc "python batch_worker.py"
+    restart: unless-stopped
+
+  # TensorFlow worker for LSTM, GRU, BiLSTM models
+  batch_worker_tf:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.worker.tf
+    image: premarketml-worker-tf:latest
+    container_name: premarketml_batch_worker_tf
+    working_dir: /workspace
+    volumes:
+      - ./:/workspace
+    env_file:
+      - .env
+    gpus: all
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      WORKER_BACKEND: tf
+      CUDA_VISIBLE_DEVICES: "0"
       TZ: ${TZ:-America/Los_Angeles}
     ipc: host
     shm_size: "8g"

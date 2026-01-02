@@ -1,0 +1,102 @@
+Send the agent **exactly these files / snippets** (copy-paste is fine). With just this set, they can implement the dual-worker routing correctly in one pass.
+
+## 1) Batch worker entry + job-claim logic (most important)
+
+* `batch_worker.py` (or whatever file runs the worker loop)
+
+  * specifically: the code that **fetches/claims** queued jobs
+  * the code that **marks in-progress / completed / failed**
+  * any function like `get_next_job()`, `claim_job()`, `dequeue_job()`, `process_job_item()`
+
+✅ If it’s large, paste the relevant sections:
+
+* job fetch/claim query
+* job processing switch/router
+* job status update
+
+## 2) DB layer for batch jobs
+
+* `utils/batch_jobs_db.py` (or similar)
+
+  * schema or create/insert for a job/batch item
+  * queue/claim functions (SQL/ORM)
+  * any “scheduled” logic if it exists
+
+What we need to see: where a job’s payload fields live, so we can add `backend`.
+
+## 3) Job creation points (where jobs are enqueued)
+
+Wherever the system creates jobs for the batch lab, e.g.:
+
+* API route that creates a batch run (often `server/routes.ts`, `api.py`, etc.)
+* “Start batch” UI handler if it directly writes jobs
+* Any function like `create_batch()`, `enqueue_job()`, `create_job_items()`
+
+We need to tag each job with `backend=tf|torch` **at creation time**.
+
+## 4) Model routing layer
+
+* `utils/ml_trainer.py` (and anything it imports)
+* any files containing model names / dispatch:
+
+  * `ModelTrainer`
+  * `train_lstm`, `train_gru`, `train_bilstm`
+  * transformer/xgboost/rf code paths
+
+We need to ensure TF imports are **not** at module import time for the torch worker.
+
+## 5) Dependency + container definitions
+
+* `docker-compose.yml`
+* `Dockerfile` used for the current worker container(s)
+* `requirements.txt` (or `requirements.torch.txt` / `requirements.tf.txt` if you already split them)
+* any startup script entrypoints (`entrypoint.sh`, `start_worker.sh`, etc.)
+
+This is how we prevent “pip CPU TF wheel” from sneaking back in.
+
+## 6) Environment/config loader
+
+* `.env.example` or wherever env vars are defined/loaded
+* any config module like `config.py`, `server/config.ts`, etc.
+
+We need `WORKER_BACKEND=torch|tf` and possibly `REQUIRE_GPU=1`.
+
+---
+
+# If you want the “one pass” version, also send these 2 extra things
+
+### 7) A sample job payload (actual JSON)
+
+Paste one queued job record (or the structure) including:
+
+* `model_type`
+* `task_type`
+* any existing metadata fields
+
+This makes backend tagging deterministic and avoids guessing.
+
+### 8) The exact list of “model types” you use
+
+Whatever strings appear in jobs, e.g.:
+
+* `lstm`, `gru`, `bidirectional_lstm`, `transformer`, `xgboost`, `random_forest`, `ensemble`
+
+Even a screenshot of the JSON keys is fine.
+
+---
+
+## Minimal “single paste” checklist you can send the agent
+
+If you want to give the agent a super clean bundle request, paste this exactly:
+
+* batch_worker.py: job claim + router + status update sections
+* utils/batch_jobs_db.py: create/queue/claim SQL
+* API route that enqueues batch items (server/routes.* or equivalent)
+* utils/ml_trainer.py (and anything that imports tensorflow at top-level)
+* docker-compose.yml + worker Dockerfile(s) + requirements*
+* one sample queued job payload JSON
+* list of model_type strings used in jobs
+
+---
+
+If you paste those, I can then write the **exact** file-by-file patch plan (including what lines to change, what new files to add, and the compose services for `batch_worker_torch` + `batch_worker_tf`) with no ambiguity.
