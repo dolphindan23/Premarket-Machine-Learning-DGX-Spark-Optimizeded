@@ -3644,7 +3644,13 @@ elif st.session_state.active_tab == "🎯 Predictions":
             </div>
             """, unsafe_allow_html=True)
             
-            if st.button("🔮 Generate Predictions", type="primary", use_container_width=True, key='generate_predictions_btn', disabled=custom_days_insufficient):
+            current_model_type = (st.session_state.get('model_config', {}) or {}).get('model_type', '').lower()
+            xgboost_blocked = current_model_type == 'xgboost'
+            
+            if xgboost_blocked:
+                st.warning("XGBoost is currently supported for Ensemble and Batch Lab only. The Monte Carlo uncertainty pipeline is optimized for neural models (LSTM/GRU/BiLSTM).")
+            
+            if st.button("🔮 Generate Predictions", type="primary", use_container_width=True, key='generate_predictions_btn', disabled=custom_days_insufficient or xgboost_blocked):
                 if custom_days_insufficient:
                     st.error("❌ Cannot generate predictions - insufficient data for the selected custom range.")
                 elif 'trained_model' not in st.session_state:

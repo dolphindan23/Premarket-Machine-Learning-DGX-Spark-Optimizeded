@@ -208,6 +208,9 @@ class StockPredictor:
     def _predict_local(self, model, df, config, scaler=None, days_ahead=1, mc_samples=30, progress_callback=None):
         """Enhanced local predictor with Ensemble support and Consensus scoring."""
         try:
+            if hasattr(model, 'get_booster'):
+                raise RuntimeError("XGBoost direct predictions are disabled (use Ensemble or Batch Lab).")
+            
             lookback = config.get('lookback', 60)
             
             data = df[['close']].values

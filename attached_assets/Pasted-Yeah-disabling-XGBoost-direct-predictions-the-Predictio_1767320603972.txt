@@ -1,0 +1,66 @@
+Yeah — **disabling XGBoost “direct predictions”** (the Predictions tab) and keeping it **only inside Ensemble** is the simplest path *right now*, and it won’t break anything as long as you do it cleanly.
+
+Because your prediction pipeline is built around **Keras + MC-dropout + `training=True`**, XGBoost will keep fighting you until you build a parallel inference path. If you don’t want that work yet, gate it off.
+
+## Do this (minimal, low-risk)
+
+### 1) Hide/disable XGBoost in the “Make Predictions” model selector
+
+Where you choose the prediction model type / model choice, remove xgboost from the options (or grey it out):
+
+* If you have a `model_type` dropdown for predictions: remove `"xgboost"`.
+* If you’re using “Current Session Model”, add a guard:
+
+```py
+model_type = (st.session_state.get("model_config", {}) or {}).get("model_type", "")
+if (model_type or "").lower() == "xgboost":
+    st.warning("XGBoost is currently supported for Ensemble training only (prediction UI is optimized for neural models).")
+    st.stop()
+```
+
+### 2) Keep XGBoost available in the Train tab (optional)
+
+If you still want it trained/saved for Ensemble use, leave training enabled.
+
+### 3) Ensure Ensemble is the only place that calls XGBoost predict
+
+Your Ensemble code likely already does `model.predict(X)` without MC-dropout. That’s why it “works”.
+
+### 4) Put a user-facing note (so future-you remembers why)
+
+In the Predictions tab:
+
+> “Monte Carlo uncertainty + multi-horizon forecasting currently supported for neural models (LSTM/GRU/BiLSTM). XGBoost is enabled inside Ensemble runs.”
+
+That prevents confusion when you revisit later.
+
+---
+
+## Tiny extra safety (prevents silent crashes)
+
+In the predictor code, add one guard so even if something slips through, it fails gracefully:
+
+```py
+if hasattr(model, "get_booster"):  # xgboost
+    raise RuntimeError("XGBoost direct predictions are disabled (use Ensemble).")
+```
+
+---
+
+## When you’re ready later (easy roadmap)
+
+To support XGBoost predictions properly you’d need just two changes:
+
+* Disable MC-dropout for XGB (`mc_samples=1`)
+* Don’t pass `verbose` and don’t call `model(..., training=True)`
+* Add recursive horizon input shape `(1, lookback)`
+
+But you can absolutely defer that.
+
+---
+
+### Recommendation
+
+**Yes: disable XGBoost direct predictions now.** Keep it for ensembles where it adds value without messing with your MC-dropout pipeline.
+
+If you tell me where the prediction model selector is (file + function name or line area), I’ll give you an exact copy-paste patch so it’s “greyed out + message” instead of removed entirely.
