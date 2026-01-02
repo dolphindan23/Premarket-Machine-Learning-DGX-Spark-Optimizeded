@@ -3209,7 +3209,8 @@ elif st.session_state.active_tab == "🎯 Predictions":
                                     with nn_animation_placeholder.container():
                                         components.html(training_html, height=600, scrolling=False)
                                     
-                                    if config.get('model_type') == 'xgboost':
+                                    model_type = (config.get('model_type') or '').strip().lower()
+                                    if model_type == 'xgboost':
                                         result = trainer.train_xgboost_model(df, config, progress_bar, status_text)
                                     else:
                                         result = trainer.train_model(df, config, progress_bar, status_text)
@@ -3275,10 +3276,16 @@ elif st.session_state.active_tab == "🎯 Predictions":
                                 
                                 symbol = st.session_state.get('ticker', 'UNKNOWN')
                                 
-                                if config.get('model_type') == 'xgboost':
-                                    if not hasattr(result.get('model'), 'save_model'):
-                                        st.error(f"XGBoost selected but result model is {type(result.get('model')).__name__}")
-                                        st.stop()
+                                if not result or not result.get('success', True):
+                                    st.error(result.get('error', 'Training failed'))
+                                    st.stop()
+                                
+                                model_type_check = (config.get('model_type') or '').strip().lower()
+                                if model_type_check == 'xgboost' and not hasattr(result.get('model'), 'save_model'):
+                                    st.error(f"XGBoost selected but result model is {type(result.get('model')).__name__}")
+                                    st.stop()
+                                
+                                config['model_type'] = result.get('model_type', config.get('model_type'))
                                 
                                 model_id = trainer.save_to_registry(
                                     symbol=symbol,
