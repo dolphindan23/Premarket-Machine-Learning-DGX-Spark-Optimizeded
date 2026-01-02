@@ -158,7 +158,10 @@ class ModelRegistry:
         
         if model_type == 'xgboost':
             model_path = os.path.join(models_dir, f"{model_id}_model.json")
-            model.save_model(model_path)
+            if hasattr(model, 'get_booster'):
+                model.get_booster().save_model(model_path)
+            else:
+                model.save_model(model_path)
         elif model_type == 'random_forest':
             model_path = os.path.join(models_dir, f"{model_id}_model.pkl")
             with open(model_path, 'wb') as f:
