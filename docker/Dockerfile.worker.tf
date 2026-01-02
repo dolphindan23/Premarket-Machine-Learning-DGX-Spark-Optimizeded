@@ -11,6 +11,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 
+# CRITICAL: Pre-install NumPy 1.x before any other packages to prevent NumPy 2.x from being pulled
+# NGC TF 25.02 is compiled against NumPy 1.x and will fail if NumPy 2.x is installed
+RUN pip install --no-cache-dir "numpy<2" "ml-dtypes<0.5"
+
 # Install TF worker dependencies (no tensorflow pin!)
 COPY requirements/requirements.tf.txt /tmp/requirements.tf.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.tf.txt
