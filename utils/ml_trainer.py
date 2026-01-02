@@ -13,16 +13,46 @@ MIXED_PRECISION = os.environ.get('MIXED_PRECISION', 'auto')
 PROFILE_MODE = os.environ.get('PROFILE_MODE', '0') == '1'
 USE_CUDF = os.environ.get('USE_CUDF', '0') == '1'
 
-try:
-    import tensorflow as tf
-    from tensorflow import keras
-    from tensorflow.keras import layers
-    TF_AVAILABLE = True
-except ImportError:
-    tf = None
-    keras = None
-    layers = None
-    TF_AVAILABLE = False
+
+_tf_module = None
+_keras_module = None
+_layers_module = None
+
+
+def _ensure_tf():
+    """
+    Lazy-load TensorFlow. Only imports when actually needed.
+    This allows the module to be imported in PyTorch-only containers.
+    """
+    global _tf_module, _keras_module, _layers_module
+    if _tf_module is not None:
+        return _tf_module, _keras_module, _layers_module
+    
+    try:
+        import tensorflow as tf
+        from tensorflow import keras
+        from tensorflow.keras import layers
+        _tf_module = tf
+        _keras_module = keras
+        _layers_module = layers
+        return tf, keras, layers
+    except ImportError:
+        raise ImportError(
+            "TensorFlow is required for LSTM/GRU/BiLSTM models. "
+            "This code should only run in the TF worker container."
+        )
+
+
+def is_tf_available():
+    """Check if TensorFlow can be imported without actually loading it."""
+    try:
+        import importlib.util
+        return importlib.util.find_spec("tensorflow") is not None
+    except Exception:
+        return False
+
+
+TF_AVAILABLE = is_tf_available()
 
 from utils.compute_orchestrator import (
     get_orchestrator, TaskType, should_use_remote
@@ -215,14 +245,29 @@ def _generate_backtest_plot_html(predictions, actuals, dates=None, model_type=No
         return ''
 
 
-# MC Dropout for uncertainty quantification
-if TF_AVAILABLE and layers is not None:
+# MC Dropout for uncertainty quantification - lazy loaded
+_MCDropout_class = None
+
+
+def get_mc_dropout_class():
+    """Lazy-load MCDropout class, only importing TF when needed."""
+    global _MCDropout_class
+    if _MCDropout_class is not None:
+        return _MCDropout_class
+    
+    tf, keras, layers = _ensure_tf()
+    
     class MCDropout(layers.Dropout):
         """Monte Carlo Dropout - keeps dropout active during inference for uncertainty estimation"""
         def call(self, inputs, training=None):
             return super().call(inputs, training=True)
-else:
-    MCDropout = None
+    
+    _MCDropout_class = MCDropout
+    return _MCDropout_class
+
+
+# Backward compatibility alias
+MCDropout = None
 
 def mc_dropout_predict(model, X, n_samples=50):
     """
@@ -440,7 +485,7 @@ class ModelTrainer:
         - fp16: force float16 mixed precision  
         - off: disable mixed precision (float32)
         """
-        if not TF_AVAILABLE or tf is None:
+        if not TF_AVAILABLE:
             logger.warning("TensorFlow not available - ML training disabled")
             self.gpu_available = False
             self.mixed_precision_enabled = False
@@ -448,6 +493,7 @@ class ModelTrainer:
             return
             
         try:
+            tf, keras, layers = _ensure_tf()
             gpus = tf.config.list_physical_devices('GPU')
             
             tf_version = getattr(tf, '__version__', 'unknown')
@@ -592,6 +638,8 @@ class ModelTrainer:
         if not TF_AVAILABLE:
             raise RuntimeError("TensorFlow not available for tf.data pipeline")
         
+        tf, keras, layers = _ensure_tf()
+        
         self.used_total_return = False
         
         if use_total_return and ticker:
@@ -659,6 +707,7 @@ class ModelTrainer:
         return train_ds, val_ds, X_test_np, y_test_np, steps_per_epoch, validation_steps
     
     def build_model(self, config, input_shape):
+        tf, keras, layers = _ensure_tf()
         model_type = config.get('model_type', 'lstm')
         
         if model_type == 'conv1d_lstm_mc':
@@ -747,13 +796,18 @@ class ModelTrainer:
         Returns:
             Compiled Keras model
         """
+        tf, keras, layers = _ensure_tf()
+        
         dropout_rate = config.get('dropout_rate', 0.2)
         lstm_units_1 = config.get('lstm_units_1', 128)
         lstm_units_2 = config.get('lstm_units_2', 64)
         learning_rate = config.get('learning_rate', 0.001)
         
         # Use MCDropout if available, otherwise fall back to regular Dropout
-        DropoutLayer = MCDropout if MCDropout is not None else layers.Dropout
+        try:
+            DropoutLayer = get_mc_dropout_class()
+        except Exception:
+            DropoutLayer = layers.Dropout
         
         model = keras.Sequential([
             # Conv1D feature extraction
@@ -802,6 +856,8 @@ class ModelTrainer:
         Returns:
             Compiled Keras model with model_type='transformer'
         """
+        tf, keras, layers = _ensure_tf()
+        
         seq_len = input_shape[0]
         n_features = input_shape[1] if len(input_shape) > 1 else 1
         
