@@ -1,0 +1,97 @@
+You are validating in Replit. That is NOT relevant. This issue is specifically DGX Spark GPU usage in Docker. “Legacy mode” is unacceptable.
+
+Hard requirement
+
+All acceptance criteria must be validated on DGX Spark, inside the actual containers, with GPU, not “code looks correct.”
+
+Fix legacy mode immediately
+
+Both worker services MUST set WORKER_BACKEND explicitly in docker-compose.yml and MUST run as two separate services.
+
+docker-compose.yml must include:
+
+batch_worker_torch with WORKER_BACKEND=torch
+
+batch_worker_tf with WORKER_BACKEND=tf
+
+Both MUST have GPU access enabled (NVIDIA runtime / device requests)
+
+If WORKER_BACKEND is missing anywhere, that’s a blocking bug.
+
+DGX Spark validation commands (must run + paste output)
+0) Confirm docker GPU wiring
+docker info | grep -i runtime
+docker run --rm --gpus all nvidia/cuda:12.4.1-base-ubuntu22.04 nvidia-smi
+
+1) Start only workers
+docker compose up -d --build batch_worker_torch batch_worker_tf
+docker compose ps
+
+2) Criterion 1: TF worker must see GPU
+docker compose exec -T batch_worker_tf python - <<'PY'
+import tensorflow as tf
+print("TF:", tf.__version__)
+print("Built with CUDA:", tf.test.is_built_with_cuda())
+print("GPUs:", tf.config.list_physical_devices("GPU"))
+PY
+
+
+Expected: Built with CUDA = True AND GPUs list is non-empty.
+
+If it’s False/empty, compose GPU wiring OR TF image selection is wrong.
+
+3) Criterion 2: Torch worker must not import TF
+docker compose exec -T batch_worker_torch python - <<'PY'
+import sys
+import utils.ml_trainer
+print("tensorflow" in sys.modules)
+print([m for m in sys.modules.keys() if "tensorflow" in m][:20])
+PY
+
+
+Expected: False and empty list.
+
+If TF appears, there is still a top-level import somewhere (or a dependency pulling it in).
+
+4) Criterion 4: Mixed batch routing must prove separation
+
+Create one batch with at least:
+
+1 LSTM/GRU/BiLSTM item (backend=tf)
+
+1 XGBoost/RF/Transformer item (backend=torch)
+
+Then run these while the batch runs:
+
+watch -n 1 nvidia-smi
+docker logs -f batch_worker_tf
+docker logs -f batch_worker_torch
+
+
+Expected:
+
+TF worker logs show it is claiming ONLY backend=tf items
+
+Torch worker logs show it is claiming ONLY backend=torch items
+
+GPU utilization rises during each model’s training/prediction
+
+Additional non-negotiable logging
+
+Add a single log line when a job item is claimed:
+
+job_item_id
+
+model_type
+
+backend
+
+worker backend
+
+Example log format:
+CLAIMED job_item=123 model=lstm backend=tf worker=tf
+
+Finally
+
+Do not respond with “code correct” or “requires DGX.”
+Run the commands above on DGX Spark and paste outputs. That is the verification.
