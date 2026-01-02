@@ -1,0 +1,67 @@
+It *might* still error on your DGX Spark **if that container/env doesn’t have a working `scikit-learn` install** (or if versions are mismatched). The failure isn’t “Replit-specific”; it’s **environment-specific**.
+
+### Why
+
+That traceback is coming from `xgboost/sklearn.py` (`XGBRegressor.save_model()`), which tries to attach sklearn-style metadata and expects `_estimator_type`. If sklearn isn’t properly available/compatible, you can see the same error anywhere (Replit, DGX, Docker, bare metal).
+
+---
+
+## The fastest way to know on DGX (2 commands)
+
+Run these **on the DGX Spark inside the same container you run PreMarketML**:
+
+```bash
+python -c "import xgboost as xgb; 
+m=xgb.XGBRegressor(); 
+print('xgboost', xgb.__version__); 
+try:
+ import sklearn
+ print('sklearn', sklearn.__version__)
+except Exception as e:
+ print('sklearn missing/broken', e)
+print('has _estimator_type', hasattr(m,'_estimator_type'))"
+```
+
+**Interpretation**
+
+* If it prints `sklearn missing/broken …` or `has _estimator_type False` → you’re likely to hit the same error when saving on DGX.
+* If sklearn imports fine and `_estimator_type True` → DGX likely won’t hit that error.
+
+---
+
+## Best fix so it NEVER happens anywhere (recommended)
+
+Change your registry save for xgboost to save the **Booster** instead of the sklearn wrapper.
+
+In `ModelRegistry.save_model()`:
+
+```py
+if model_type == 'xgboost':
+    model_path = os.path.join(models_dir, f"{model_id}_model.json")
+    # Save raw Booster to avoid sklearn metadata issues
+    if hasattr(model, "get_booster"):
+        model.get_booster().save_model(model_path)
+    else:
+        model.save_model(model_path)
+```
+
+This works on Replit *and* DGX regardless of sklearn presence.
+
+---
+
+## Alternative fix (works, but more fragile)
+
+Ensure sklearn is installed everywhere you run:
+
+* Replit requirements: add `scikit-learn`
+* DGX container: add `scikit-learn` to `requirements.container.txt` and rebuild
+
+This usually fixes it, but I still prefer saving the booster because it’s less brittle across environments.
+
+---
+
+### One more thing to watch
+
+If you switch to saving the Booster, your **load path** needs to match. If you show me your `ModelRegistry.load_model()` (or wherever you load models for predictions), I’ll give you the matching code so XGBoost loads cleanly.
+
+If you want the quickest win: implement the `get_booster().save_model()` change. That’s the most “no surprises” fix.

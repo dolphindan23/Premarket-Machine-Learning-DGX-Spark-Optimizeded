@@ -1,0 +1,126 @@
+That error is **not** your history/UI stuff — it’s a **packaging / API mismatch** around the XGBoost *scikit-learn wrapper*.
+
+### What it means
+
+You’re calling:
+
+```py
+model.save_model(model_path)
+```
+
+on an object from `xgboost.sklearn` (`XGBRegressor`). In newer XGBoost versions, `save_model()` on the sklearn wrapper tries to write sklearn metadata and calls `_get_type()`, which expects the estimator to have `_estimator_type` (normally provided by sklearn mixins like `RegressorMixin`). Your environment is missing that linkage, so XGBoost can’t determine “regressor vs classifier” and throws:
+
+> `_estimator_type` undefined. Please use appropriate mixin to define estimator type.
+
+### Why this happens in practice
+
+Almost always one of these is true:
+
+1. **scikit-learn isn’t installed** (or is not importable in that environment)
+   → XGBoost’s sklearn wrapper ends up without the proper sklearn base/mixins.
+
+2. **Version incompatibility** between `xgboost` and `scikit-learn`
+   → rare, but it happens.
+
+---
+
+# Fix options (pick one)
+
+## Option A (best/cleanest): Install scikit-learn
+
+If you want to keep saving the sklearn wrapper directly, make sure `scikit-learn` is installed.
+
+### Replit:
+
+```bash
+pip install -U scikit-learn
+```
+
+(or add to requirements)
+
+### Docker container:
+
+Add to `requirements.container.txt`:
+
+```
+scikit-learn
+```
+
+Then rebuild (only needed if you’re not bind-mounting deps):
+
+```bash
+docker compose build --no-cache
+docker compose up -d
+```
+
+✅ After this, `XGBRegressor` should have `_estimator_type` and `model.save_model()` should work.
+
+---
+
+## Option B (most robust): Save the Booster instead of the sklearn wrapper
+
+This avoids sklearn metadata entirely and works even if sklearn is missing.
+
+### Patch `ModelRegistry.save_model()` for xgboost
+
+Replace:
+
+```py
+model.save_model(model_path)
+```
+
+with:
+
+```py
+# Save raw Booster to avoid sklearn metadata issues
+if hasattr(model, "get_booster"):
+    model.get_booster().save_model(model_path)
+else:
+    model.save_model(model_path)
+```
+
+✅ This fixes your crash immediately.
+
+**Important:** When loading later, you should load via `Booster` (or rebuild an `XGBRegressor` and attach a booster). If you already have a “load_model” function, tell me where it is and I’ll give you the exact symmetric load code.
+
+---
+
+## Option C (belt + suspenders): Do both
+
+* Install scikit-learn **and**
+* Save using `get_booster()` anyway
+
+This makes your registry resilient across environments.
+
+---
+
+# Quick diagnostic (confirms the root cause in 10 seconds)
+
+Run this in the same environment where it crashes:
+
+```py
+import xgboost as xgb
+try:
+    import sklearn
+    print("sklearn OK", sklearn.__version__)
+except Exception as e:
+    print("sklearn missing/broken:", e)
+
+m = xgb.XGBRegressor()
+print("has _estimator_type?", hasattr(m, "_estimator_type"))
+print("class:", type(m))
+```
+
+If `sklearn missing/broken` or `has _estimator_type? False` → that explains the crash.
+
+---
+
+# What I recommend for PreMarketML
+
+For your model registry, I’d do **Option B** (save booster) because:
+
+* it’s stable across containers and Replit
+* no dependency on sklearn mixins
+* it’s the canonical XGBoost serialization path
+
+If you paste your `ModelRegistry.load_model()` (or wherever models are loaded back), I’ll give you the matching load logic so XGBoost models restore cleanly and predict the same way.
