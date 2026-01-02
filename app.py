@@ -3219,7 +3219,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                                 
                                 if result.get('success', False):
                                     st.session_state.trained_model = result['model']
-                                    st.session_state.training_history = result['history']
+                                    st.session_state.training_history = result.get('history', {})
                                     st.session_state.model_config = config
                                     st.session_state.scaler = trainer.scaler
                                     st.session_state.training_backend = 'local'

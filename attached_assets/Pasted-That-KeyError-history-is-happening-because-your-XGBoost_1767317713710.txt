@@ -1,0 +1,91 @@
+That `KeyError: 'history'` is happening because **your XGBoost result dict doesn’t include a `history` key**, but your UI code is still doing:
+
+```py
+st.session_state.training_history = result['history']
+```
+
+Keras training returns `history`; XGBoost doesn’t (unless you add one). So you need to make the UI tolerant.
+
+## Fix in `app.py` (one-line safe change)
+
+Replace:
+
+```py
+st.session_state.training_history = result['history']
+```
+
+with:
+
+```py
+st.session_state.training_history = result.get('history', {})
+```
+
+That fixes the crash immediately.
+
+---
+
+## Better fix (keeps UI consistent across models)
+
+Right after training (after `result = ...`), normalize keys so the rest of the UI can assume they exist:
+
+```py
+# Normalize result payload so UI doesn't branch everywhere
+result.setdefault("history", {})         # XGBoost / RF won't have this
+result.setdefault("test_score", [None, None])
+result.setdefault("metrics", {})
+result.setdefault("backtest", None)
+```
+
+Then your existing UI code can safely do:
+
+```py
+st.session_state.training_history = result["history"]
+```
+
+because it will always exist.
+
+---
+
+## Optional: add a lightweight “history” to XGBoost result
+
+If you *want* something meaningful to plot, you can capture evals during XGBoost training:
+
+In `train_xgboost_model`, use `eval_set` plus `eval_metric`, and store `model.evals_result()`:
+
+```py
+model.fit(
+    X_train, y_train,
+    eval_set=[(X_test, y_test)],
+    eval_metric="rmse",
+    verbose=False
+)
+
+history = model.evals_result()  # dict like {"validation_0": {"rmse": [...]}}
+```
+
+Then return:
+
+```py
+return {
+    ...
+    "history": history,
+    "test_score": [mse, mae],
+    ...
+}
+```
+
+But you don’t *need* this to fix the crash — it’s just nice for charts.
+
+---
+
+## Quick sanity rule for your UI
+
+Anywhere you access model-specific keys, switch to `.get()` unless you normalized them:
+
+* `result['history']` → `result.get('history', {})`
+* `result['backtest']` → `result.get('backtest')`
+* `result['metrics']` → `result.get('metrics', {})`
+
+---
+
+If you paste the small block in `app.py` around line ~3215–3230, I can show you exactly where to normalize `result` once so you don’t have to pepper `.get()` everywhere.
