@@ -1,0 +1,104 @@
+Yes — that plan is correct, and it’s the **right kind of fix** (surgical + defensive) for a mixed-model UI.
+
+It won’t cause more problems **as long as you do one extra thing**: make sure you’re not *faking* Keras history in a way that misleads later code (i.e., don’t create dummy `loss=[0,0,0]` unless you really mean it). Using **empty lists** and skipping plots/tables when empty is safe.
+
+Here’s how to implement it so it’s robust:
+
+---
+
+## ✅ Fix 1: Normalize history when storing (safe)
+
+**Good:**
+
+* Set `loss`/`val_loss` to `[]` if missing.
+* Don’t force numeric filler values.
+
+```py
+hist = result.get("history") or {}
+if not isinstance(hist, dict):
+    hist = {}
+hist.setdefault("loss", [])
+hist.setdefault("val_loss", [])
+st.session_state.training_history = hist
+```
+
+This prevents `KeyError` without lying to the UI.
+
+---
+
+## ✅ Fix 2: plot_training_history block (must gate on non-empty loss)
+
+You should not only check `'history' in result`, but that `loss` exists and is non-empty:
+
+```py
+hist = result.get("history") or {}
+if isinstance(hist, dict) and hist.get("loss"):
+    # plot
+else:
+    st.info("No epoch/loss curve for this model type (e.g., XGBoost).")
+```
+
+This avoids your current `history['loss']` assumptions.
+
+---
+
+## ✅ Fix 3: Training Metrics table (use .get and skip if empty)
+
+This is the correct approach:
+
+```py
+history = st.session_state.training_history or {}
+loss = history.get("loss", [])
+val_loss = history.get("val_loss", [])
+
+if not loss:
+    st.info("No epoch/loss history available for this model type.")
+else:
+    metrics_df = pd.DataFrame({
+        "Epoch": range(1, len(loss) + 1),
+        "Training Loss": loss,
+        "Validation Loss": val_loss if val_loss else [0] * len(loss),
+    })
+```
+
+Even better: if `val_loss` is empty, you can set it to `[None]*len(loss)` instead of zeros so it doesn’t look like real data.
+
+---
+
+## ✅ Fix 4: Legacy backup (skip non-Keras)
+
+Correct. Otherwise you’ll get errors or misleading “lstm_model_…” names.
+
+```py
+if model_type_check not in ("xgboost", "random_forest", "ensemble"):
+    trainer.save_model(...)
+```
+
+*(And rename `model_file_name` to use `model_type_check` so it’s not “lstm_model_…”)*
+
+---
+
+## One more “gotcha” that could still bite you
+
+You currently do:
+
+```py
+if not use_remote and 'history' in result:
+    ...
+```
+
+If XGBoost ever returns a `history` dict (like evals), it might not be in Keras format. So in **every place** you plot, you should rely on:
+
+* `hist.get("loss")` **exists and is a list and non-empty**
+
+That’s the key.
+
+---
+
+## Bottom line
+
+Your plan is solid and **should reduce problems**, not create them.
+
+If you want the “nice” version later, you can also give XGBoost a real curve by mapping `model.evals_result()` into `{"loss": [...], "val_loss": [...]}`, but that’s optional.
+
+If you paste the final patched snippets for those four spots, I’ll scan them quickly to make sure none of the branches still do `history['loss']` anywhere.

@@ -1,0 +1,109 @@
+You’re *super* close. The crash is happening because this block **always** assumes a Keras-style history:
+
+```py
+history = st.session_state.training_history
+len(history['loss'])
+```
+
+For XGBoost, `training_history` is either `{}` or a non-Keras dict, so `history['loss']` blows up.
+
+### Fix it in one place (don’t pepper conditionals everywhere)
+
+Right after training succeeds (before you save), **normalize** the `training_history` you store in session state so it always has `loss` and `val_loss` lists (even if empty). Then your plotting code becomes safe.
+
+#### 1) When training finishes, set `training_history` like this
+
+Right after you have `result` (and after your sanity check), add:
+
+```py
+# Store history in a safe, normalized format for UI
+hist = result.get("history") or {}
+if not isinstance(hist, dict):
+    hist = {}
+
+# Keras models: history already has 'loss'
+# XGBoost / RF: make it empty lists so UI won't KeyError
+hist.setdefault("loss", [])
+hist.setdefault("val_loss", [])
+
+st.session_state.training_history = hist
+```
+
+That prevents `KeyError: 'loss'`.
+
+#### 2) Make the metrics table skip when there’s nothing to show
+
+Replace your metrics section with:
+
+```py
+if 'training_history' in st.session_state:
+    st.markdown("---")
+    st.subheader("📈 Training Metrics")
+
+    history = st.session_state.training_history or {}
+    loss = history.get("loss", [])
+    val_loss = history.get("val_loss", [])
+
+    if not loss:
+        st.info("No epoch/loss history for this model type (e.g., XGBoost).")
+    else:
+        metrics_df = pd.DataFrame({
+            "Epoch": range(1, len(loss) + 1),
+            "Training Loss": loss,
+            "Validation Loss": val_loss if val_loss else [0] * len(loss),
+        })
+        st.dataframe(metrics_df, use_container_width=True)
+```
+
+---
+
+## Why XGBoost “works” with Ensemble but errors here
+
+Because **this chart block is Keras-specific**. Ensemble likely includes a Keras model history (or you don’t hit this block the same way), so `loss` exists. XGBoost has no epochs/loss unless you manufacture them.
+
+---
+
+## Optional: show a real curve for XGBoost (nice UX)
+
+If you want XGBoost to have a meaningful curve:
+
+### In `train_xgboost_model()` change fit to include evals
+
+```py
+model.fit(
+    X_train, y_train,
+    eval_set=[(X_train, y_train), (X_test, y_test)],
+    eval_metric="rmse",
+    verbose=False
+)
+evals = model.evals_result()
+history = {
+    "loss": evals.get("validation_0", {}).get("rmse", []),
+    "val_loss": evals.get("validation_1", {}).get("rmse", []),
+}
+```
+
+Then include `"history": history` in the return dict. Now your chart will show RMSE vs boosting rounds.
+
+---
+
+## One more small bug in your snippet
+
+You hardcode:
+
+```py
+model_file_name = f"lstm_model_..."
+trainer.save_model(result['model'], model_file_name, config)
+```
+
+If you train XGBoost, that filename is misleading. Change to:
+
+```py
+model_file_name = f"{model_type_check}_model_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+```
+
+(And make sure `trainer.save_model()` supports xgboost; if not, wrap that legacy backup in `if model_type_check != "xgboost":`.)
+
+---
+
+If you want, paste the few lines right after training returns `result` (where you currently set `st.session_state.training_history = result.get('history', {})`), and I’ll show you exactly where to insert the normalization so it fixes both `history` and `loss` in one shot.

@@ -3219,7 +3219,12 @@ elif st.session_state.active_tab == "🎯 Predictions":
                                 
                                 if result.get('success', False):
                                     st.session_state.trained_model = result['model']
-                                    st.session_state.training_history = result.get('history', {})
+                                    hist = result.get('history') or {}
+                                    if not isinstance(hist, dict):
+                                        hist = {}
+                                    hist.setdefault('loss', [])
+                                    hist.setdefault('val_loss', [])
+                                    st.session_state.training_history = hist
                                     st.session_state.model_config = config
                                     st.session_state.scaler = trainer.scaler
                                     st.session_state.training_backend = 'local'
@@ -3261,18 +3266,22 @@ elif st.session_state.active_tab == "🎯 Predictions":
                                 
                                 st.info("💡 **Consensus Mode**: Models with lower error get higher voting weight. When all 4 models agree on direction, confidence is highest.")
                             
-                            if not use_remote and 'history' in result:
-                                trainer = get_cached_trainer()
-                                col1, col2 = st.columns(2)
-                                with col1:
-                                    st.subheader("Training Loss")
-                                    fig_loss = trainer.plot_training_history(result['history'], 'loss')
-                                    st.plotly_chart(fig_loss, use_container_width=True)
-                                
-                                with col2:
-                                    st.subheader("Validation Loss")
-                                    fig_val = trainer.plot_training_history(result['history'], 'val_loss')
-                                    st.plotly_chart(fig_val, use_container_width=True)
+                            if not use_remote:
+                                hist = result.get('history') or {}
+                                if isinstance(hist, dict) and hist.get('loss'):
+                                    trainer = get_cached_trainer()
+                                    col1, col2 = st.columns(2)
+                                    with col1:
+                                        st.subheader("Training Loss")
+                                        fig_loss = trainer.plot_training_history(hist, 'loss')
+                                        st.plotly_chart(fig_loss, use_container_width=True)
+                                    
+                                    with col2:
+                                        st.subheader("Validation Loss")
+                                        fig_val = trainer.plot_training_history(hist, 'val_loss')
+                                        st.plotly_chart(fig_val, use_container_width=True)
+                                else:
+                                    st.info("No epoch/loss curve for this model type (e.g., XGBoost).")
                                 
                                 symbol = st.session_state.get('ticker', 'UNKNOWN')
                                 
@@ -3301,9 +3310,13 @@ elif st.session_state.active_tab == "🎯 Predictions":
                                 
                                 st.info(f"✅ Model saved to registry (ID: {model_id})")
                                 
-                                model_file_name = f"lstm_model_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
-                                trainer.save_model(result['model'], model_file_name, config)
-                                st.caption(f"Legacy backup: {model_file_name}")
+                                if model_type_check not in ('xgboost', 'random_forest', 'ensemble'):
+                                    model_file_name = f"{model_type_check}_model_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+                                    try:
+                                        trainer.save_model(result['model'], model_file_name, config)
+                                        st.caption(f"Legacy backup: {model_file_name}")
+                                    except Exception as e:
+                                        st.caption(f"Legacy backup skipped: {e}")
                         else:
                             st.error(f"Training failed: {result.get('error', 'Unknown error')}")
             
@@ -3311,13 +3324,19 @@ elif st.session_state.active_tab == "🎯 Predictions":
                 st.markdown("---")
                 st.subheader("📈 Training Metrics")
                 
-                history = st.session_state.training_history
-                metrics_df = pd.DataFrame({
-                    'Epoch': range(1, len(history['loss']) + 1),
-                    'Training Loss': history['loss'],
-                    'Validation Loss': history.get('val_loss', [0] * len(history['loss']))
-                })
-                st.dataframe(metrics_df, use_container_width=True)
+                history = st.session_state.training_history or {}
+                loss = history.get('loss', [])
+                val_loss = history.get('val_loss', [])
+                
+                if not loss:
+                    st.info("No epoch/loss history available for this model type.")
+                else:
+                    metrics_df = pd.DataFrame({
+                        'Epoch': range(1, len(loss) + 1),
+                        'Training Loss': loss,
+                        'Validation Loss': val_loss if val_loss else [0] * len(loss)
+                    })
+                    st.dataframe(metrics_df, use_container_width=True)
             
             st.markdown("---")
             
