@@ -1,0 +1,144 @@
+Yep — this is **totally fixable** and the error is **100% clear**:
+
+### What happened
+
+Your **TF base image is fine**, but during `pip install -r requirements/requirements.tf.txt` you pulled in **NumPy 2.4.0** (or something that forced it).
+**TensorFlow in `nvcr.io/nvidia/tensorflow:25.02-tf2-py3` is compiled against NumPy 1.x**, so importing TF explodes with:
+
+> “A module that was compiled using NumPy 1.x cannot be run in NumPy 2.4.0…”
+
+So the build fails, and therefore **neither worker container starts**.
+
+---
+
+# Fix (do exactly this)
+
+## A) Pin NumPy < 2 in TF requirements
+
+Open `requirements/requirements.tf.txt` and add this **near the top**:
+
+```txt
+numpy<2
+```
+
+**Also** pin `ml-dtypes` to something compatible (TF is picky). Add:
+
+```txt
+ml-dtypes<0.5
+```
+
+So the top of `requirements/requirements.tf.txt` should look like:
+
+```txt
+numpy<2
+ml-dtypes<0.5
+
+# rest of your deps...
+```
+
+That alone usually fixes it.
+
+---
+
+## B) Make the TF Dockerfile enforce it (optional but strong)
+
+In `Dockerfile.worker.tf`, right before you install requirements, add a hard pin so nothing can override it:
+
+```dockerfile
+RUN pip install --no-cache-dir "numpy<2" "ml-dtypes<0.5"
+```
+
+Then keep your normal:
+
+```dockerfile
+RUN pip install --no-cache-dir -r /tmp/requirements.tf.txt
+```
+
+This prevents some dependency from re-upgrading NumPy to 2.x.
+
+---
+
+## C) Rebuild only TF worker (no cache), then bring up both
+
+Run:
+
+```bash
+docker compose build --no-cache batch_worker_tf
+docker compose up -d batch_worker_torch batch_worker_tf
+```
+
+---
+
+# IMPORTANT: why you saw “pull access denied … premarketml-worker-tf”
+
+That warning happens because compose tried to start services **even though the build failed**, and it couldn’t find the built image locally, so it attempted a pull.
+
+Once TF worker builds successfully, that warning goes away.
+
+---
+
+# After it starts: the exact validation commands
+
+### Torch worker checks
+
+```bash
+docker compose exec -T batch_worker_torch python - <<'PY'
+import importlib.util
+import torch
+print("torch cuda:", torch.cuda.is_available())
+print("tensorflow spec:", importlib.util.find_spec("tensorflow"))
+PY
+```
+
+Expected:
+
+* `torch cuda: True`
+* `tensorflow spec: None`
+
+### TF worker checks
+
+```bash
+docker compose exec -T batch_worker_tf python - <<'PY'
+import tensorflow as tf
+print("TF:", tf.__version__)
+print("Built with CUDA:", tf.test.is_built_with_cuda())
+print("GPUs:", tf.config.list_physical_devices("GPU"))
+PY
+```
+
+Expected:
+
+* `Built with CUDA: True`
+* GPUs not empty
+
+---
+
+# If you want the “one-pass” bulletproof version (recommended)
+
+Also add this to **TF requirements** to avoid accidental upgrades that tend to drag NumPy 2.x:
+
+```txt
+protobuf<5
+tensorboard<2.17
+```
+
+(Only if your requirements file includes packages that try to jump versions aggressively.)
+
+---
+
+## Send this to your Replit agent (copy/paste)
+
+Tell them:
+
+1. TF worker build is failing because `requirements.tf.txt` allows NumPy 2.x.
+2. TensorFlow inside `nvcr.io/nvidia/tensorflow:25.02-tf2-py3` is compiled against NumPy 1.x, so TF import fails at build time.
+3. Fix by pinning:
+
+* `numpy<2`
+* `ml-dtypes<0.5`
+
+and optionally enforce in Dockerfile before installing requirements.
+
+---
+
+If you paste your current `requirements/requirements.tf.txt` here (just that file), I can tell you **which line is pulling NumPy 2.4.0** so you can lock it down perfectly.

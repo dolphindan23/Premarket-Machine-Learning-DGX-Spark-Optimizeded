@@ -998,8 +998,8 @@ class ModelTrainer:
             
             logger.info(f"Remote training successful: {result.get('metrics', {})}")
             
-            from tensorflow.keras.models import model_from_json
-            model = model_from_json(result['model_config_json'])
+            tf, keras, layers = _ensure_tf()
+            model = keras.models.model_from_json(result['model_config_json'])
             
             weights = result.get('model_weights', [])
             if weights:
@@ -1098,6 +1098,7 @@ class ModelTrainer:
         Args:
             extra_callbacks: Optional list of additional Keras callbacks (e.g., job control)
         """
+        tf, keras, layers = _ensure_tf()
         try:
             lookback = config.get('lookback', 60)
             epochs = config.get('epochs', 50)
@@ -1719,6 +1720,7 @@ class ModelTrainer:
         return model_path
     
     def load_model(self, name):
+        tf, keras, layers = _ensure_tf()
         model_path = os.path.join('models', f'{name}.h5')
         config_path = os.path.join('models', f'{name}_config.json')
         
