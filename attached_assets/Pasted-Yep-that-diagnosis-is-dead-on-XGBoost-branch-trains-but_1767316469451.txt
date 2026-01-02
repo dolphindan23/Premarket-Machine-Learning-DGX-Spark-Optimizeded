@@ -1,0 +1,131 @@
+Yep — that diagnosis is dead-on: **XGBoost branch trains, but doesn’t overwrite `result`**, so the “save” step still sees the previous Keras `Sequential` result. The guard is just exposing it.
+
+Here are the best fixes (from “minimal patch” to “make it impossible to regress”).
+
+---
+
+## 1) Minimal patch in `app.py` (most direct)
+
+Find the section that looks like:
+
+```py
+if model_type == "xgboost":
+    trainer.train_xgboost_model(df, config, ...)
+else:
+    result = trainer.train_model(df, config, ...)
+```
+
+and change it to:
+
+```py
+if model_type == "xgboost":
+    result = trainer.train_xgboost_model(df, config, progress_bar=..., status_text=...)
+else:
+    result = trainer.train_model(df, config, progress_bar=..., status_text=...)
+```
+
+Then **always** use `result['model']` for saving:
+
+```py
+model_id = trainer.save_to_registry(
+    symbol=symbol,
+    model=result.get("model"),
+    config=config,
+    result=result,
+    training_time=training_time,
+)
+```
+
+That alone resolves the mismatch.
+
+---
+
+## 2) Make it harder to break again (recommended)
+
+Right after training, add a “result sanity” check in `app.py` before saving:
+
+```py
+if not isinstance(result, dict) or not result.get("success"):
+    st.error(f"Training failed: {result.get('error', 'Unknown error')}")
+    st.stop()
+
+if config.get("model_type") == "xgboost":
+    if not hasattr(result.get("model"), "save_model"):
+        st.error(f"XGBoost selected but result model is {type(result.get('model'))}")
+        st.stop()
+```
+
+This prevents weird partial state from continuing.
+
+---
+
+## 3) Best architectural fix: **one training entry point**
+
+Right now you have 2 different APIs:
+
+* `train_model(...)` (NN, etc.)
+* `train_xgboost_model(...)`
+
+That’s how branches drift and “result isn’t assigned” happens.
+
+Create one dispatcher in `ml_trainer.py`:
+
+```py
+def train_dispatch(self, df, config, progress_bar=None, status_text=None):
+    mt = (config.get("model_type") or "lstm").lower()
+    if mt == "xgboost":
+        return self.train_xgboost_model(df, config, progress_bar, status_text)
+    elif mt == "random_forest":
+        return self.train_random_forest_model(df, config, progress_bar, status_text)
+    ...
+    else:
+        return self.train_model(df, config, progress_bar, status_text)
+```
+
+Then in `app.py` you do:
+
+```py
+result = trainer.train_dispatch(df, config, progress_bar, status_text)
+```
+
+Now there is **no special-case branch** to forget to assign.
+
+---
+
+## 4) Reduce reliance on `config['model_type']` (small improvement)
+
+Even after you fix `result` assignment, you can still get mismatches if `config['model_type']` changes mid-flow.
+
+So when saving, make the model type come from the result:
+
+```py
+config["model_type"] = result.get("model_type", config.get("model_type"))
+```
+
+…or better, let `save_to_registry()` use `result['model_type']` (which you already did).
+
+---
+
+## 5) Quick debug print that tells you instantly what’s wrong
+
+Right before saving:
+
+```py
+st.write("selected:", config.get("model_type"))
+st.write("result model_type:", result.get("model_type"))
+st.write("result model class:", type(result.get("model")).__name__)
+```
+
+Expected for XGBoost: `XGBRegressor` + `result model_type = xgboost`
+
+If you see `Sequential`, you still have an overwrite/assignment issue.
+
+---
+
+## What I would do (fastest + safest)
+
+1. Apply the **minimal app.py patch**: `result = trainer.train_xgboost_model(...)`.
+2. Add the **sanity check** before saving.
+3. (Optional) later refactor into `train_dispatch()` to prevent regressions.
+
+If you paste the exact `app.py` block around line ~3260–3280 (the model selection + training + save section), I’ll rewrite it in-place so it’s correct and consistent for *all* model types (LSTM/GRU/BiLSTM/XGBoost/RF/Ensemble).

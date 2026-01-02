@@ -3209,7 +3209,10 @@ elif st.session_state.active_tab == "🎯 Predictions":
                                     with nn_animation_placeholder.container():
                                         components.html(training_html, height=600, scrolling=False)
                                     
-                                    result = trainer.train_model(df, config, progress_bar, status_text)
+                                    if config.get('model_type') == 'xgboost':
+                                        result = trainer.train_xgboost_model(df, config, progress_bar, status_text)
+                                    else:
+                                        result = trainer.train_model(df, config, progress_bar, status_text)
                                 finally:
                                     nn_animation_placeholder.empty()
                                 
@@ -3271,6 +3274,12 @@ elif st.session_state.active_tab == "🎯 Predictions":
                                     st.plotly_chart(fig_val, use_container_width=True)
                                 
                                 symbol = st.session_state.get('ticker', 'UNKNOWN')
+                                
+                                if config.get('model_type') == 'xgboost':
+                                    if not hasattr(result.get('model'), 'save_model'):
+                                        st.error(f"XGBoost selected but result model is {type(result.get('model')).__name__}")
+                                        st.stop()
+                                
                                 model_id = trainer.save_to_registry(
                                     symbol=symbol,
                                     model=result['model'],
