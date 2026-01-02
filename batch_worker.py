@@ -1750,6 +1750,7 @@ class BatchWorker:
         for _ in range(max_items):
             item = BatchJobRepository.get_next_queued_item(backend=backend_filter)
             if item:
+                logger.info(f"CLAIMED job_item={item['id']} model={item['task_type']} backend={item.get('backend', 'unknown')} worker={WORKER_BACKEND or 'legacy'}")
                 items.append(item)
             else:
                 break
@@ -2079,6 +2080,7 @@ def main():
     if args.once:
         item = BatchJobRepository.get_next_queued_item(backend=WORKER_BACKEND if WORKER_BACKEND else None)
         if item:
+            logger.info(f"CLAIMED job_item={item['id']} model={item['task_type']} backend={item.get('backend', 'unknown')} worker={WORKER_BACKEND or 'legacy'}")
             BatchJobRepository.start_job_item(item['id'])
             try:
                 result = worker.process_job_item(item)
