@@ -94,7 +94,8 @@ def init_database():
             ("lease_expires_at", "TIMESTAMP"),
             ("last_heartbeat_at", "TIMESTAMP"),
             ("last_stage", "TEXT"),
-            ("backend", "TEXT DEFAULT 'torch'")
+            ("backend", "TEXT DEFAULT 'torch'"),
+            ("last_traceback", "TEXT")
         ]:
             try:
                 cursor.execute(f"ALTER TABLE batch_job_items ADD COLUMN {col_def[0]} {col_def[1]}")
@@ -187,7 +188,13 @@ class BatchJobRepository:
         
         item_id = str(uuid.uuid4())[:8]
         if backend is None:
-            backend = backend_for_model(task_type)
+            # Prefer model_type from config over task_type for backend routing
+            # This handles cases like task_type='lstm_prediction' with model_type='ensemble'
+            model_type = (config or {}).get('model_type')
+            if model_type:
+                backend = backend_for_model(model_type)
+            else:
+                backend = backend_for_model(task_type)
         
         with get_connection() as conn:
             cursor = conn.cursor()
@@ -519,7 +526,7 @@ class BatchJobRepository:
             return True
     
     @staticmethod
-    def fail_job_item(item_id: str, error_message: str) -> bool:
+    def fail_job_item(item_id: str, error_message: str, traceback_str: str = None) -> bool:
         with get_connection() as conn:
             cursor = conn.cursor()
             
@@ -531,9 +538,10 @@ class BatchJobRepository:
             cursor.execute("""
                 UPDATE batch_job_items 
                 SET status = 'failed', completed_at = CURRENT_TIMESTAMP, error_message = ?,
-                    worker_id = NULL, lease_expires_at = NULL, last_stage = 'failed'
+                    worker_id = NULL, lease_expires_at = NULL, last_stage = 'failed',
+                    last_traceback = ?
                 WHERE id = ?
-            """, (error_message, item_id))
+            """, (error_message, traceback_str, item_id))
             
             cursor.execute("""
                 UPDATE batch_jobs SET failed_items = (
