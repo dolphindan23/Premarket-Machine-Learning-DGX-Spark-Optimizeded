@@ -1798,8 +1798,9 @@ class BatchWorker:
         except Exception as e:
             processing_time = time.time() - start_time
             error_msg = f"{type(e).__name__}: {str(e)}"
-            logger.error(f"Job {item_id} failed: {error_msg}")
-            BatchJobRepository.fail_job_item(item_id, error_msg)
+            tb_str = traceback.format_exc()
+            logger.exception(f"Job {item_id} failed: {error_msg}")
+            BatchJobRepository.fail_job_item(item_id, error_msg, traceback_str=tb_str)
             
             self._write_report_artifact(
                 item=item,
@@ -1979,9 +1980,10 @@ class BatchWorker:
                                 job_completed = True
                                 logger.info(f"JOB_END job_id={item_id} ticker={symbol} status=requeued duration={processing_time:.2f}s")
                             else:
+                                tb_str = traceback.format_exc()
                                 logger.error(f"Job {item_id} failed after {current_attempts} attempts: {error_msg}")
-                                logger.error(traceback.format_exc())
-                                BatchJobRepository.fail_job_item(item_id, error_msg)
+                                logger.error(tb_str)
+                                BatchJobRepository.fail_job_item(item_id, error_msg, traceback_str=tb_str)
                                 job_completed = True
                                 
                                 self._write_report_artifact(
@@ -2002,7 +2004,7 @@ class BatchWorker:
                         logger.error(safe_tb)
                         
                         try:
-                            BatchJobRepository.fail_job_item(item_id, error_msg)
+                            BatchJobRepository.fail_job_item(item_id, error_msg, traceback_str=safe_tb)
                             job_completed = True
                             logger.info(f"JOB_END job_id={item_id} ticker={symbol} status=failed duration={processing_time:.2f}s")
                         except Exception as db_error:
@@ -2088,7 +2090,9 @@ def main():
                 BatchJobRepository.complete_job_item(item['id'], result, summary)
                 print(f"Completed: {summary}")
             except Exception as e:
-                BatchJobRepository.fail_job_item(item['id'], str(e))
+                tb_str = traceback.format_exc()
+                logger.exception(f"Job {item['id']} failed")
+                BatchJobRepository.fail_job_item(item['id'], str(e), traceback_str=tb_str)
                 print(f"Failed: {e}")
         else:
             print("No queued jobs")
