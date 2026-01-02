@@ -1765,18 +1765,26 @@ class BatchWorker:
         
         logger.info(f"JOB_START job_id={item_id} ticker={symbol} type={task_type} gpu={gpu_index}")
         
-        if not BatchJobRepository.start_job_item(item_id):
-            logger.warning(f"Could not start job {item_id} - may have been claimed")
+        # Phase 1: Claim job (does NOT increment attempts)
+        if not BatchJobRepository.claim_job_item(item_id):
+            logger.warning(f"Could not claim job {item_id} - may have been claimed")
             return (item_id, None, False)
         
         # Fail-fast invariant check
-        is_valid, expected_backend, validation_error = validate_job_backend(item, WORKER_BACKEND)
-        if not is_valid:
-            logger.error(f"INVARIANT FAILURE job_id={item_id}: {validation_error}")
-            BatchJobRepository.update_job_backend(item_id, expected_backend)
-            BatchJobRepository.requeue_for_retry(item_id)
-            logger.info(f"Auto-corrected backend to {expected_backend} and requeued job {item_id}")
+        status, expected_backend, validation_error = validate_job_backend(item, WORKER_BACKEND)
+        if status == 'job_mismatch':
+            logger.error(f"JOB_MISMATCH job_id={item_id}: {validation_error}")
+            BatchJobRepository.correct_backend_and_requeue(item_id, expected_backend)
+            logger.info(f"Corrected backend to {expected_backend} and requeued job {item_id}")
             return (item_id, validation_error, False)
+        elif status == 'worker_mismatch':
+            logger.warning(f"WORKER_MISMATCH job_id={item_id}: {validation_error}")
+            BatchJobRepository.release_job_without_retry(item_id)
+            logger.info(f"Released job {item_id} back to queue (attempt not counted)")
+            return (item_id, validation_error, False)
+        
+        # Phase 2: Validation passed - confirm start and increment attempts
+        BatchJobRepository.confirm_job_start(item_id)
         
         start_time = time.time()
         
@@ -1906,19 +1914,28 @@ class BatchWorker:
                     
                     logger.info(f"JOB_START job_id={item_id} ticker={symbol} type={task_type}")
                     
-                    if not BatchJobRepository.start_job_item(item_id):
-                        logger.warning(f"Could not start job {item_id} - may have been claimed by another worker")
+                    # Phase 1: Claim job (does NOT increment attempts)
+                    if not BatchJobRepository.claim_job_item(item_id):
+                        logger.warning(f"Could not claim job {item_id} - may have been claimed by another worker")
                         continue
                     
                     # Fail-fast invariant check: validate backend matches model
-                    is_valid, expected_backend, validation_error = validate_job_backend(item, WORKER_BACKEND)
-                    if not is_valid:
-                        logger.error(f"INVARIANT FAILURE job_id={item_id}: {validation_error}")
-                        # Auto-correct the backend and requeue
-                        BatchJobRepository.update_job_backend(item_id, expected_backend)
-                        BatchJobRepository.requeue_for_retry(item_id)
-                        logger.info(f"Auto-corrected backend to {expected_backend} and requeued job {item_id}")
+                    status, expected_backend, validation_error = validate_job_backend(item, WORKER_BACKEND)
+                    if status == 'job_mismatch':
+                        # Job has wrong backend value - correct it atomically (counts as attempt)
+                        logger.error(f"JOB_MISMATCH job_id={item_id}: {validation_error}")
+                        BatchJobRepository.correct_backend_and_requeue(item_id, expected_backend)
+                        logger.info(f"Corrected backend to {expected_backend} and requeued job {item_id}")
                         continue
+                    elif status == 'worker_mismatch':
+                        # Wrong worker claimed job - release without counting as attempt
+                        logger.warning(f"WORKER_MISMATCH job_id={item_id}: {validation_error}")
+                        BatchJobRepository.release_job_without_retry(item_id)
+                        logger.info(f"Released job {item_id} back to queue (attempt not counted)")
+                        continue
+                    
+                    # Phase 2: Validation passed - confirm start and increment attempts
+                    BatchJobRepository.confirm_job_start(item_id)
                     
                     start_time = time.time()
                     job_completed = False
@@ -2103,16 +2120,23 @@ def main():
         item = BatchJobRepository.get_next_queued_item(backend=WORKER_BACKEND if WORKER_BACKEND else None)
         if item:
             logger.info(f"CLAIMED job_item={item['id']} model={item['task_type']} backend={item.get('backend', 'unknown')} worker={WORKER_BACKEND or 'legacy'}")
-            BatchJobRepository.start_job_item(item['id'])
+            
+            # Phase 1: Claim job (does NOT increment attempts)
+            BatchJobRepository.claim_job_item(item['id'])
             
             # Fail-fast invariant check
-            is_valid, expected_backend, validation_error = validate_job_backend(item, WORKER_BACKEND)
-            if not is_valid:
-                logger.error(f"INVARIANT FAILURE job_id={item['id']}: {validation_error}")
-                BatchJobRepository.update_job_backend(item['id'], expected_backend)
-                BatchJobRepository.requeue_for_retry(item['id'])
-                print(f"Backend mismatch - auto-corrected to {expected_backend} and requeued")
+            status, expected_backend, validation_error = validate_job_backend(item, WORKER_BACKEND)
+            if status == 'job_mismatch':
+                logger.error(f"JOB_MISMATCH job_id={item['id']}: {validation_error}")
+                BatchJobRepository.correct_backend_and_requeue(item['id'], expected_backend)
+                print(f"Job backend mismatch - corrected to {expected_backend} and requeued")
+            elif status == 'worker_mismatch':
+                logger.warning(f"WORKER_MISMATCH job_id={item['id']}: {validation_error}")
+                BatchJobRepository.release_job_without_retry(item['id'])
+                print(f"Worker mismatch - released job back to queue")
             else:
+                # Phase 2: Validation passed - confirm start and increment attempts
+                BatchJobRepository.confirm_job_start(item['id'])
                 try:
                     result = worker.process_job_item(item)
                     summary = worker._generate_summary(result)

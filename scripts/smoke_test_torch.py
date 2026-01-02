@@ -44,10 +44,10 @@ def check_no_tensorflow():
     print("[2/4] Verifying TensorFlow is NOT installed...")
     try:
         import tensorflow
-        print(f"  WARNING: TensorFlow IS installed: {tensorflow.__version__}")
-        print("  This may cause confusion with the TF worker")
-        print("  WARN (non-critical)")
-        return True
+        print(f"  FAIL: TensorFlow IS installed: {tensorflow.__version__}")
+        print("  This torch worker container should NOT have TensorFlow!")
+        print("  This can cause job misrouting and import conflicts.")
+        return False
     except ImportError:
         print("  TensorFlow not found (as expected)")
         print("  PASS")
