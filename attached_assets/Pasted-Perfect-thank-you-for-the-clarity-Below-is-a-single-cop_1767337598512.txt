@@ -1,0 +1,225 @@
+Perfect — thank you for the clarity. Below is a **single, copy-paste-ready message** you can send to the Replit agent.
+It is **explicit, non-ambiguous, Linux-only, DGX Spark–only**, and it **does not assume any prior knowledge of TensorFlow containers**.
+
+It clearly presents **two acceptable paths**, but strongly prioritizes **PyTorch-only GPU parity**, since you already confirmed that **solo PyTorch runs use the GPU correctly**.
+
+---
+
+# 📌 MESSAGE TO SEND TO THE REPLIT AGENT (COPY / PASTE AS-IS)
+
+---
+
+## Context (read carefully – this is critical)
+
+This project is running **locally on an NVIDIA DGX Spark (Linux)**.
+**Windows, WSL, Docker Desktop, and CPU-only paths are NOT relevant.**
+
+### What already works
+
+* Running **one-off predictions inside a PyTorch container** successfully:
+
+  * GPU **IS detected**
+  * GPU **IS used** for training and inference
+* This proves:
+
+  * CUDA
+  * NVIDIA container runtime
+  * PyTorch GPU stack
+    are all **correctly installed and functional** on DGX Spark.
+
+### What is broken
+
+* When running the **Batch Worker / Batch Lab**, GPU is **NOT used**
+* Batch jobs fall back to **CPU only**
+* The batch scheduler currently routes models through **TensorFlow / Keras**
+* This breaks GPU usage because:
+
+  * The batch worker is running inside a **PyTorch container**
+  * The Replit agent introduced TF/Keras logic without GPU wiring
+  * Result: **DGX Spark CPU only**, no GPU acceleration
+
+---
+
+## Hard requirements (non-negotiable)
+
+1. **Batch Worker MUST use GPU on DGX Spark**
+2. **Batch Worker MUST match solo-run behavior**
+3. **NO Windows assumptions**
+4. **NO CPU fallbacks unless explicitly configured**
+5. **NO silent framework switching**
+6. **NO TensorFlow/Keras usage unless explicitly isolated**
+
+---
+
+## You must choose ONE of the following paths
+
+### ✅ PATH A (STRONGLY PREFERRED): PyTorch-only batch execution
+
+This is the **correct path**, because:
+
+* Solo predictions already work with PyTorch + GPU
+* PyTorch GPU stack is already verified
+* This avoids unnecessary TensorFlow complexity
+
+#### Required changes (do ALL of these)
+
+##### 1. Batch scheduler MUST use PyTorch models only
+
+* Remove / bypass **ALL TensorFlow / Keras code paths** in batch execution
+* Batch jobs must call the **same PyTorch model code** used in solo runs
+* No `tf`, no `keras`, no `Sequential`, no `model.fit()` from TF
+
+##### 2. Batch worker must explicitly select GPU
+
+Inside the batch worker startup code, **force GPU selection**:
+
+```python
+import torch
+
+assert torch.cuda.is_available(), "GPU not available in batch worker"
+
+device = torch.device("cuda")
+torch.set_default_device(device)
+```
+
+Log this at startup:
+
+```python
+logger.info(f"Batch worker using device: {torch.cuda.get_device_name(0)}")
+```
+
+If this assertion fails, the container is misconfigured.
+
+##### 3. Docker Compose / container config MUST expose GPU
+
+The batch worker container must include **explicit GPU access**:
+
+```yaml
+deploy:
+  resources:
+    reservations:
+      devices:
+        - driver: nvidia
+          count: all
+          capabilities: [gpu]
+```
+
+And runtime must be NVIDIA:
+
+```yaml
+runtime: nvidia
+```
+
+##### 4. Remove TensorFlow imports from batch worker entirely
+
+If **any** of the following appear in the batch worker:
+
+* `import tensorflow`
+* `import keras`
+* `from tensorflow.keras ...`
+
+They must be **removed or gated behind a disabled flag**.
+
+##### 5. Batch execution path must match solo execution path
+
+The batch worker must call the **same function / class** that solo predictions use.
+
+Example requirement:
+
+```python
+# This MUST be shared between solo + batch
+predict_with_pytorch_model(...)
+```
+
+No duplication.
+No re-implementation.
+No framework switching.
+
+---
+
+### ⚠️ PATH B (ONLY IF ABSOLUTELY NECESSARY): TensorFlow batch worker (separate container)
+
+This path is **only allowed if Path A is impossible**.
+
+If used, TensorFlow **MUST** be isolated in its own container.
+
+#### Required container (EXACT BASE IMAGE)
+
+```bash
+nvcr.io/nvidia/tensorflow:25.02-tf2-py3
+```
+
+#### Required runtime flags
+
+The container **MUST** be equivalent to:
+
+```bash
+docker run \
+  --gpus all \
+  --ipc=host \
+  --shm-size=1g \
+  --ulimit memlock=-1 \
+  --ulimit stack=67108864 \
+  nvcr.io/nvidia/tensorflow:25.02-tf2-py3
+```
+
+#### Required TF GPU verification (MANDATORY)
+
+At batch worker startup:
+
+```python
+import tensorflow as tf
+
+gpus = tf.config.list_physical_devices("GPU")
+assert gpus, "TensorFlow batch worker does not see GPU"
+
+for gpu in gpus:
+    tf.config.experimental.set_memory_growth(gpu, True)
+
+print("TensorFlow GPU devices:", gpus)
+```
+
+If this does not print a GPU, the configuration is invalid.
+
+---
+
+## Explicit tasks you must complete
+
+1. **Identify where the batch scheduler switches to TensorFlow**
+2. **Remove TensorFlow/Keras from batch execution OR isolate it**
+3. **Force GPU device selection inside batch worker**
+4. **Ensure batch worker container has NVIDIA runtime**
+5. **Add startup logs proving GPU is used**
+6. **Confirm batch GPU utilization with `nvidia-smi` during training**
+7. **Ensure solo + batch use identical model code paths**
+
+---
+
+## Success criteria (nothing else is acceptable)
+
+* `nvidia-smi` shows **active GPU usage** during batch jobs
+* Batch training speed matches or exceeds solo runs
+* No TensorFlow usage in PyTorch path
+* No CPU fallback unless explicitly configured
+* DGX Spark GPU is fully utilized during batch lab execution
+
+---
+
+## Final note
+
+The system **already works** in PyTorch for solo runs.
+If batch jobs do not use GPU, that is a **routing / framework selection bug**, not a hardware issue.
+
+Fix the routing.
+Do NOT downgrade to CPU.
+Do NOT silently switch frameworks.
+
+---
+
+If you want, next I can:
+
+* Help you **locate the exact file/function** where the batch worker switches to TF
+* Draft a **one-paragraph escalation message** if the agent still ignores GPU parity
+* Help you refactor the batch scheduler so **framework selection is explicit and enforced**
+
+Just say the word.

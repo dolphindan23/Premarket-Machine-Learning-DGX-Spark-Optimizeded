@@ -1,0 +1,299 @@
+Perfect — your logs prove the *exact* root cause and also show the host + Docker GPU runtime are fine:
+
+* Inside **your current `batch_worker` container**, TensorFlow is **CPU-only**:
+  `Built with CUDA: False` and `GPUs: []`
+  So **any Keras/LSTM work inside that container will *always* be CPU**, no matter how good your GPU wiring is.
+
+* On the host, Docker has `nvidia` runtime + CDI entries — good.
+
+* Your `docker run ... -it` failed only because you’re running in a non-TTY context. Use `-T` (or drop `-it`) and it’ll work.
+
+Below is a **non-ambiguous, copy/paste** message for the Replit agent with concrete tasks + exact compose + commands.
+
+---
+
+## ✅ COPY/PASTE TO REPLIT AGENT (DGX SPARK / LINUX / DOCKER COMPOSE)
+
+### What the logs prove (no debate)
+
+Inside the current `batch_worker` container:
+
+* `tf.test.is_built_with_cuda() == False`
+* `tf.config.list_physical_devices("GPU") == []`
+
+So **TensorFlow in that container is CPU-only**. This is why Batch Lab never uses the GPU for the Keras models, even though solo PyTorch runs do.
+
+This is NOT a “compose GPU flag” issue right now — it’s that the worker image contains a **CPU-only TensorFlow wheel** (`tensorflow==2.20.0` in `/usr/local/lib/python3.12/...`) and therefore cannot see or use GPU.
+
+### Immediate success path (fastest): run TF/Keras jobs in NGC TF GPU image
+
+We must run **two workers**:
+
+* `batch_worker_torch` for torch / xgboost / rf / ensemble (already works on GPU)
+* `batch_worker_tf` for keras models (LSTM/GRU/BiLSTM/etc.) using **nvcr.io/nvidia/tensorflow:25.02-tf2-py3**
+
+And the scheduler must label each job with `backend: "torch"` or `backend: "tf"` so the right worker claims it.
+
+---
+
+# Phase 0 — confirm NGC TF container sees GPU (non-TTY safe)
+
+Run this EXACT command on the DGX host:
+
+```bash
+docker run --rm --gpus all nvcr.io/nvidia/tensorflow:25.02-tf2-py3 \
+python - <<'PY'
+import tensorflow as tf
+print("TF version:", tf.__version__)
+print("Built with CUDA:", tf.test.is_built_with_cuda())
+print("GPUs:", tf.config.list_physical_devices("GPU"))
+PY
+```
+
+(Do NOT use `-it` on this machine/session; it prints “not a TTY”.)
+
+Expected: `Built with CUDA: True` and `GPUs: [PhysicalDevice(name='/physical_device:GPU:0', ...)]`
+
+If that passes, GPU TF is available and we proceed.
+
+---
+
+# Phase 1 — Code changes (mandatory)
+
+## 1) Add explicit backend routing (no TF import inside torch worker)
+
+Create:
+
+### `utils/model_backend.py`
+
+```python
+TF_MODELS = {"lstm", "gru", "bidirectional_lstm"}  # add any other keras models here
+def backend_for_model(model_type: str) -> str:
+    mt = (model_type or "").lower()
+    return "tf" if mt in TF_MODELS else "torch"
+```
+
+### Change `utils/ml_trainer.py` to lazy import
+
+`utils/ml_trainer.py` must NOT import tensorflow at module import time.
+
+```python
+def get_trainer(model_type: str, backend: str):
+    backend = backend.lower()
+    if backend == "torch":
+        from utils.trainers.torch_trainer import TorchTrainer
+        return TorchTrainer(model_type=model_type)
+    elif backend == "tf":
+        from utils.trainers.tf_trainer import TFTrainer
+        return TFTrainer(model_type=model_type)
+    else:
+        raise ValueError(f"Unknown backend: {backend}")
+```
+
+## 2) Scheduler/job creation must set backend per job
+
+Where jobs are created/enqueued, set:
+
+```python
+backend = backend_for_model(model_type)
+job["backend"] = backend
+```
+
+If DB schema exists, add a backend column; if not, store in payload JSON.
+
+## 3) Workers must only claim jobs matching their backend
+
+* Torch worker claims only jobs with `backend == "torch"`
+* TF worker claims only jobs with `backend == "tf"`
+
+No fallback. If backend missing: mark job failed with clear error.
+
+---
+
+# Phase 2 — docker-compose.yml (exact)
+
+**Important:** This is docker compose (NOT Swarm). Do NOT rely on `deploy:`. Use `device_requests`.
+
+```yaml
+services:
+  batch_worker_torch:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.worker.torch
+    environment:
+      - WORKER_BACKEND=torch
+      - CUDA_VISIBLE_DEVICES=0
+    device_requests:
+      - driver: nvidia
+        count: all
+        capabilities: [gpu]
+    shm_size: "2gb"
+    ipc: host
+    ulimits:
+      memlock: -1
+      stack: 67108864
+
+  batch_worker_tf:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.worker.tf
+    environment:
+      - WORKER_BACKEND=tf
+      - CUDA_VISIBLE_DEVICES=0
+    device_requests:
+      - driver: nvidia
+        count: all
+        capabilities: [gpu]
+    shm_size: "2gb"
+    ipc: host
+    ulimits:
+      memlock: -1
+      stack: 67108864
+```
+
+(Keep your other services/db/redis as-is.)
+
+---
+
+# Phase 3 — Dockerfiles (exact)
+
+## `docker/Dockerfile.worker.torch`
+
+Use the existing working PyTorch base image you already use for solo GPU:
+
+```dockerfile
+FROM nvcr.io/nvidia/pytorch:24.12-py3
+WORKDIR /app
+ENV PYTHONUNBUFFERED=1
+
+COPY requirements/requirements.torch.txt /app/requirements.torch.txt
+RUN pip install --no-cache-dir -r /app/requirements.torch.txt
+
+COPY . /app
+CMD ["python", "-m", "batch_worker"]
+```
+
+## `docker/Dockerfile.worker.tf`
+
+Use the TF GPU NGC base:
+
+```dockerfile
+FROM nvcr.io/nvidia/tensorflow:25.02-tf2-py3
+WORKDIR /app
+ENV PYTHONUNBUFFERED=1
+
+COPY requirements/requirements.tf.txt /app/requirements.tf.txt
+RUN pip install --no-cache-dir -r /app/requirements.tf.txt
+
+COPY . /app
+CMD ["python", "-m", "batch_worker"]
+```
+
+---
+
+# Phase 4 — Requirements (enforce “no wrong TF”)
+
+## `requirements/requirements.torch.txt`
+
+**DO NOT install tensorflow here.** That’s what caused CPU TF in the torch worker.
+
+Example:
+
+```
+numpy
+pandas
+scikit-learn
+joblib
+tqdm
+python-dotenv
+psycopg2-binary
+redis
+xgboost
+```
+
+## `requirements/requirements.tf.txt`
+
+Do NOT pin tensorflow here (it is already in the NGC TF image as GPU TF). Only add extras:
+
+```
+numpy
+pandas
+scikit-learn
+joblib
+tqdm
+python-dotenv
+psycopg2-binary
+redis
+tensorflow-addons
+```
+
+---
+
+# Phase 5 — Hard GPU assertions (must fail loudly)
+
+At worker startup:
+
+### Torch worker:
+
+```python
+import torch
+assert torch.cuda.is_available(), "Torch worker: GPU not available"
+print("Torch GPU:", torch.cuda.get_device_name(0))
+```
+
+### TF worker:
+
+```python
+import tensorflow as tf
+gpus = tf.config.list_physical_devices("GPU")
+assert gpus, "TF worker: GPU not visible"
+print("TF GPUs:", gpus)
+```
+
+---
+
+# Phase 6 — Verification commands (non-TTY safe)
+
+After `docker compose up -d --build`, run:
+
+```bash
+docker compose exec -T batch_worker_tf python - <<'PY'
+import tensorflow as tf
+print("CUDA build:", tf.test.is_built_with_cuda())
+print("GPUs:", tf.config.list_physical_devices("GPU"))
+PY
+```
+
+And watch GPU usage during a TF batch job:
+
+```bash
+watch -n 0.5 nvidia-smi
+```
+
+---
+
+## Important: Fix your local test command (TTY issue)
+
+Your error `the input device is not a TTY` is because you used `-it`. Use this instead:
+
+```bash
+docker run --rm --gpus all nvcr.io/nvidia/tensorflow:25.02-tf2-py3 python - <<'PY'
+import tensorflow as tf
+print(tf.__version__)
+print(tf.test.is_built_with_cuda())
+print(tf.config.list_physical_devices("GPU"))
+PY
+```
+
+---
+
+### Why this is the simplest path
+
+* **No PyTorch rewrites needed today**
+* Batch GPU starts working immediately for TF/Keras models
+* Removes the dangerous state you currently have: **CPU TensorFlow installed in torch worker**
+* Later, if desired, we can rewrite keras models to PyTorch and delete the TF worker entirely.
+
+---
+
+If you want, paste me your current `docker-compose.yml` service definition for `batch_worker` and the current worker Dockerfile, and I’ll tell you exactly where TF got installed (it’s almost certainly a `pip install tensorflow` or a requirements.txt that includes it).

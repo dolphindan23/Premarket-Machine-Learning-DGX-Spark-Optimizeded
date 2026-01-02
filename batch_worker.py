@@ -26,7 +26,48 @@ TRAIN_MAX_CONCURRENCY = int(os.environ.get('TRAIN_MAX_CONCURRENCY', '1'))
 PREDICT_MAX_CONCURRENCY = int(os.environ.get('PREDICT_MAX_CONCURRENCY', '4'))
 AGENT_MAX_CONCURRENCY = int(os.environ.get('AGENT_MAX_CONCURRENCY', '4'))
 
+WORKER_BACKEND = (os.environ.get('WORKER_BACKEND') or '').strip().lower()
+
 gpu_training_semaphore = threading.Semaphore(TRAIN_MAX_CONCURRENCY)
+
+
+def assert_gpu_available():
+    """
+    Hard GPU assertion at worker startup.
+    Raises RuntimeError if GPU not available for the configured backend.
+    """
+    if not WORKER_BACKEND:
+        logging.info("WORKER_BACKEND not set, skipping GPU assertion (legacy mode)")
+        return
+    
+    if WORKER_BACKEND == 'torch':
+        import torch
+        if not torch.cuda.is_available():
+            raise RuntimeError(
+                "FATAL: Torch worker started without CUDA. "
+                "Check: torch.cuda.is_available() returns False. "
+                "Container must have --gpus all and NVIDIA runtime."
+            )
+        gpu_name = torch.cuda.get_device_name(0)
+        logging.info(f"[GPU OK] Torch worker: {gpu_name}")
+        
+    elif WORKER_BACKEND == 'tf':
+        import tensorflow as tf
+        gpus = tf.config.list_physical_devices("GPU")
+        if not gpus:
+            raise RuntimeError(
+                "FATAL: TF worker started without GPUs. "
+                "Check: tf.config.list_physical_devices('GPU') returns []. "
+                "Must use NGC TF container (nvcr.io/nvidia/tensorflow:25.02-tf2-py3)."
+            )
+        logging.info(f"[GPU OK] TF worker: {gpus}")
+        for gpu in gpus:
+            try:
+                tf.config.experimental.set_memory_growth(gpu, True)
+            except RuntimeError:
+                pass
+    else:
+        raise RuntimeError(f"FATAL: WORKER_BACKEND must be 'torch' or 'tf', got '{WORKER_BACKEND}'")
 
 import pandas as pd
 import httpx
@@ -1703,10 +1744,11 @@ class BatchWorker:
             raise ValueError(f"Unknown task type: {task_type}")
     
     def _get_queued_batch_items(self, max_items: int = 10) -> List[dict]:
-        """Get multiple queued items for parallel processing."""
+        """Get multiple queued items for parallel processing, filtered by WORKER_BACKEND."""
         items = []
+        backend_filter = WORKER_BACKEND if WORKER_BACKEND else None
         for _ in range(max_items):
-            item = BatchJobRepository.get_next_queued_item()
+            item = BatchJobRepository.get_next_queued_item(backend=backend_filter)
             if item:
                 items.append(item)
             else:
@@ -2028,10 +2070,14 @@ def main():
     
     args = parser.parse_args()
     
+    logger.info(f"Batch worker starting. WORKER_BACKEND={WORKER_BACKEND or 'not set (legacy)'}")
+    
+    assert_gpu_available()
+    
     worker = BatchWorker(poll_interval=args.poll_interval, max_attempts=args.max_attempts)
     
     if args.once:
-        item = BatchJobRepository.get_next_queued_item()
+        item = BatchJobRepository.get_next_queued_item(backend=WORKER_BACKEND if WORKER_BACKEND else None)
         if item:
             BatchJobRepository.start_job_item(item['id'])
             try:

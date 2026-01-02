@@ -93,7 +93,8 @@ def init_database():
             ("worker_id", "TEXT"),
             ("lease_expires_at", "TIMESTAMP"),
             ("last_heartbeat_at", "TIMESTAMP"),
-            ("last_stage", "TEXT")
+            ("last_stage", "TEXT"),
+            ("backend", "TEXT DEFAULT 'torch'")
         ]:
             try:
                 cursor.execute(f"ALTER TABLE batch_job_items ADD COLUMN {col_def[0]} {col_def[1]}")
@@ -121,6 +122,7 @@ def init_database():
         cursor.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_batch_jobs_name_unique ON batch_jobs(name)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_job_items_batch ON batch_job_items(batch_id)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_job_items_status ON batch_job_items(status)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_job_items_status_backend ON batch_job_items(status, backend)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_results_batch ON batch_results(batch_id)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_results_symbol ON batch_results(symbol)")
         
@@ -180,14 +182,19 @@ class BatchJobRepository:
                 return None
     
     @staticmethod
-    def add_job_item(batch_id: str, symbol: str, task_type: str, config: Dict = None, priority: int = 0) -> str:
+    def add_job_item(batch_id: str, symbol: str, task_type: str, config: Dict = None, priority: int = 0, backend: str = None) -> str:
+        from utils.model_backend import backend_for_model
+        
         item_id = str(uuid.uuid4())[:8]
+        if backend is None:
+            backend = backend_for_model(task_type)
+        
         with get_connection() as conn:
             cursor = conn.cursor()
             cursor.execute("""
-                INSERT INTO batch_job_items (id, batch_id, symbol, task_type, config_json, priority)
-                VALUES (?, ?, ?, ?, ?, ?)
-            """, (item_id, batch_id, symbol.upper(), task_type, json.dumps(config or {}), priority))
+                INSERT INTO batch_job_items (id, batch_id, symbol, task_type, config_json, priority, backend)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (item_id, batch_id, symbol.upper(), task_type, json.dumps(config or {}), priority, backend))
             
             cursor.execute("""
                 UPDATE batch_jobs SET total_items = (
@@ -339,23 +346,45 @@ class BatchJobRepository:
             return True
     
     @staticmethod
-    def get_next_queued_item() -> Optional[Dict]:
+    def get_next_queued_item(backend: str = None) -> Optional[Dict]:
+        """
+        Get next queued job item, optionally filtered by backend.
+        
+        Args:
+            backend: If provided, only return items matching this backend ('tf' or 'torch').
+                     If None, returns any queued item (legacy behavior).
+        """
         with get_connection() as conn:
             cursor = conn.cursor()
             now = datetime.utcnow().isoformat()
             
-            cursor.execute("""
-                SELECT ji.*, bj.name as batch_name, bj.config_json as batch_config
-                FROM batch_job_items ji
-                JOIN batch_jobs bj ON ji.batch_id = bj.id
-                WHERE bj.status NOT IN ('paused', 'cancelled', 'completed_early')
-                AND (
-                    ji.status = 'queued' 
-                    OR (ji.status = 'running' AND ji.lease_expires_at < ?)
-                )
-                ORDER BY ji.priority DESC, ji.created_at ASC
-                LIMIT 1
-            """, (now,))
+            if backend:
+                cursor.execute("""
+                    SELECT ji.*, bj.name as batch_name, bj.config_json as batch_config
+                    FROM batch_job_items ji
+                    JOIN batch_jobs bj ON ji.batch_id = bj.id
+                    WHERE bj.status NOT IN ('paused', 'cancelled', 'completed_early')
+                    AND (ji.backend = ? OR ji.backend IS NULL)
+                    AND (
+                        ji.status = 'queued' 
+                        OR (ji.status = 'running' AND ji.lease_expires_at < ?)
+                    )
+                    ORDER BY ji.priority DESC, ji.created_at ASC
+                    LIMIT 1
+                """, (backend, now,))
+            else:
+                cursor.execute("""
+                    SELECT ji.*, bj.name as batch_name, bj.config_json as batch_config
+                    FROM batch_job_items ji
+                    JOIN batch_jobs bj ON ji.batch_id = bj.id
+                    WHERE bj.status NOT IN ('paused', 'cancelled', 'completed_early')
+                    AND (
+                        ji.status = 'queued' 
+                        OR (ji.status = 'running' AND ji.lease_expires_at < ?)
+                    )
+                    ORDER BY ji.priority DESC, ji.created_at ASC
+                    LIMIT 1
+                """, (now,))
             row = cursor.fetchone()
             if row:
                 result = dict(row)
@@ -368,7 +397,7 @@ class BatchJobRepository:
                             WHERE id = ?
                         """, (result['id'],))
                         conn.commit()
-                        return BatchJobRepository.get_next_queued_item()
+                        return BatchJobRepository.get_next_queued_item(backend=backend)
                     else:
                         cursor.execute("""
                             UPDATE batch_job_items 

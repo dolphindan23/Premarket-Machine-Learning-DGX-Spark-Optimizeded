@@ -1,0 +1,247 @@
+Yes — **let the agent implement now**, but only after you paste a **non-ambiguous “do exactly this” instruction** so they don’t drift or “half split” it.
+
+Below is a **copy-paste prompt** you can send to the Replit agent. It’s written to leave *zero* room for interpretation and forces the dual-worker fix (no rewrites, no guessing).
+
+---
+
+## Copy-paste to the Replit agent (DGX Spark / Linux, not Windows)
+
+You are implementing a **dual-worker GPU architecture**. Do not rewrite models. Do not keep TensorFlow in the PyTorch worker. Do not leave TF imports at top-level in modules used by the torch worker.
+
+### Goal
+
+* **Torch worker container** runs XGBoost / RandomForest / Ensemble / Transformer (PyTorch) and uses GPU normally.
+* **TF worker container** runs LSTM / GRU / BiLSTM using **NVIDIA NGC TensorFlow container** and uses GPU.
+* Batch jobs are **tagged** with `backend = "torch"` or `backend = "tf"`.
+* Each worker **only claims jobs matching its backend**.
+* Worker startup must **hard-fail** if it cannot see GPU.
+
+---
+
+# A) Database schema change (mandatory)
+
+### 1) Add a backend column to batch_job_items
+
+Add a column to `batch_job_items`:
+
+* name: `backend`
+* type: TEXT (or VARCHAR)
+* NOT NULL
+* default: `"torch"` (safe default)
+
+Also add an index:
+
+* `(status, backend, scheduled_at)` or at least `(status, backend)`
+
+Migration must be included.
+
+---
+
+# B) Job creation: tag backend at creation time (mandatory)
+
+### 2) Add a model→backend mapping helper
+
+Create helper (new file ok): `utils/model_backend.py`
+
+Mapping rules (EXACT):
+
+* `lstm`, `gru`, `bidirectional_lstm` => `"tf"`
+* everything else => `"torch"`
+  (including xgboost, random_forest, transformer, ensemble)
+
+Expose:
+
+```py
+def backend_for_model(model_type: str) -> str:
+    ...
+```
+
+### 3) When creating batch job items, set backend
+
+Wherever job items are inserted into `batch_job_items`, set:
+
+* `backend = backend_for_model(model_type)`
+
+No jobs should be created without backend.
+
+---
+
+# C) Worker claim logic: filter by backend (mandatory)
+
+### 4) Worker must be pinned to one backend via env var
+
+Each worker container has:
+
+* `WORKER_BACKEND=torch` or `WORKER_BACKEND=tf`
+
+### 5) Update the DB claim query
+
+Update `get_next_queued_item()` (or equivalent) to accept backend and only claim matching jobs:
+
+* Claim only items where:
+
+  * `status IN ('queued','scheduled')`
+  * scheduled logic still respected
+  * `backend = :worker_backend`
+
+This ensures the torch worker never touches TF jobs.
+
+---
+
+# D) Remove TensorFlow from torch environment (mandatory)
+
+### 6) Split requirements into two files
+
+Create:
+
+* `requirements.torch.txt` (NO tensorflow, NO keras)
+* `requirements.tf.txt` (TF-related + whatever else TF models need)
+
+Torch requirements must NOT contain:
+
+* tensorflow
+* keras
+* tf-keras
+* keras-nightly
+
+TF requirements may contain TF extras, but since we’re using NGC TF base, keep it minimal.
+
+---
+
+# E) Fix top-level TensorFlow imports (mandatory)
+
+### 7) Make TensorFlow a lazy import
+
+In `utils/ml_trainer.py` (and any modules imported by the torch worker):
+
+* Remove top-level `import tensorflow as tf` / `from tensorflow ...` at module import time.
+* Put TF imports **inside** TF-only functions/classes.
+
+EXACT requirement:
+
+* Torch worker must be able to import the whole codebase without importing TF.
+
+If there are shared utilities used by both, split them:
+
+* `utils/ml_trainer_torch.py`
+* `utils/ml_trainer_tf.py`
+
+Torch worker imports only `_torch` file. TF worker imports only `_tf` file.
+
+---
+
+# F) Two worker images + docker-compose update (mandatory)
+
+### 8) Create two Dockerfiles
+
+1. `Dockerfile.worker.torch`
+
+* FROM your existing PyTorch NGC base (the one that works for solo runs)
+* install `requirements.torch.txt`
+* run batch worker with `WORKER_BACKEND=torch`
+
+2. `Dockerfile.worker.tf`
+
+* FROM `nvcr.io/nvidia/tensorflow:25.02-tf2-py3`
+* install `requirements.tf.txt` (if needed)
+* run batch worker with `WORKER_BACKEND=tf`
+
+### 9) docker-compose.yml must define two worker services
+
+Services:
+
+* `batch_worker_torch`
+* `batch_worker_tf`
+
+Both must have GPU enabled (compose syntax you already use on DGX Spark):
+
+* `gpus: all` OR device requests / nvidia runtime equivalent for your setup
+
+Also ensure:
+
+* `ipc: host`
+* `shm_size: "1g"` (or more)
+* `ulimits: memlock=-1, stack=67108864` if currently used
+
+---
+
+# G) Hard GPU assertions at worker startup (mandatory)
+
+### 10) Torch worker startup check
+
+At worker start, before claiming jobs:
+
+```py
+import torch
+assert torch.cuda.is_available(), "Torch worker started without CUDA"
+print(torch.cuda.get_device_name(0))
+```
+
+### 11) TF worker startup check
+
+At worker start, before claiming jobs:
+
+```py
+import tensorflow as tf
+gpus = tf.config.list_physical_devices("GPU")
+assert gpus, "TF worker started without GPUs"
+print(gpus)
+```
+
+If the assertion fails, exit with nonzero code so compose restarts and we notice.
+
+---
+
+# H) Verification steps (mandatory)
+
+After implementation, run:
+
+1. Build and start:
+
+* `docker compose build --no-cache batch_worker_torch batch_worker_tf`
+* `docker compose up -d`
+
+2. Confirm both workers see GPU:
+
+* `docker compose exec -T batch_worker_torch python -c "import torch; print(torch.cuda.is_available()); print(torch.cuda.get_device_name(0))"`
+* `docker compose exec -T batch_worker_tf python -c "import tensorflow as tf; print(tf.test.is_built_with_cuda()); print(tf.config.list_physical_devices('GPU'))"`
+
+3. Enqueue a batch that includes LSTM and XGBoost and confirm:
+
+* LSTM job is claimed only by TF worker
+* XGBoost job is claimed only by torch worker
+* During processing, `nvidia-smi` shows GPU utilization for both kinds of jobs
+
+---
+
+## Non-negotiables
+
+* Do NOT install `tensorflow>=2.20.0` via pip into the torch image (CPU wheel problem).
+* Do NOT import tensorflow at module import time in anything used by torch worker.
+* Do NOT attempt a model rewrite; implement dual workers + backend routing only.
+
+Deliverables are:
+
+* migrations + schema update
+* helper mapping file
+* updated job creation tagging
+* updated claim query filtering
+* split requirements files
+* two worker Dockerfiles
+* docker-compose with two worker services
+* GPU assertion checks
+* verification command outputs
+
+---
+
+### Why this is the right “simple path”
+
+Your logs already prove: TF in the torch container is **CPU-only** (`Built with CUDA: False`, GPUs `[]`). Dual-worker routing fixes that immediately with minimal code churn.
+
+---
+
+If you paste that, the agent has enough to execute cleanly.
+
+**One last note:** the `docker compose exec ... the input device is not a TTY` message is harmless — they should use `-T` (you already did) for non-interactive commands.
+
+If you want, after the agent’s patch lands, paste the updated `docker-compose.yml` and the new Dockerfiles here and I’ll sanity-check them for any gotchas (GPU runtime flags, env var leakage, accidental TF import paths, etc.).

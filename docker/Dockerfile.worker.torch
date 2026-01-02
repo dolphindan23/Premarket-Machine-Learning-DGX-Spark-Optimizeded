@@ -1,0 +1,38 @@
+# Dockerfile.worker.torch
+# PyTorch worker for XGBoost, RandomForest, Transformer, Ensemble models
+# DO NOT install tensorflow here - it pulls CPU-only wheel
+
+FROM nvcr.io/nvidia/pytorch:25.12-py3
+
+WORKDIR /workspace
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
+# Install torch worker dependencies (NO tensorflow!)
+COPY requirements/requirements.torch.txt /tmp/requirements.torch.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.torch.txt
+
+# Sanity check - must have CUDA, must NOT have TF
+RUN python - <<'PY'
+import sys
+print("python", sys.version)
+import torch
+print("torch", torch.__version__, "cuda_available", torch.cuda.is_available(), "gpu_count", torch.cuda.device_count())
+# Verify TF is NOT installed
+try:
+    import tensorflow
+    print("ERROR: tensorflow should NOT be installed in torch worker!")
+    sys.exit(1)
+except ImportError:
+    print("OK: tensorflow not installed (as expected)")
+PY
+
+ENV WORKER_BACKEND=torch
+ENV PYTHONUNBUFFERED=1
+
+COPY . /workspace
+
+CMD ["python", "-m", "batch_worker"]
