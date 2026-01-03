@@ -7,10 +7,13 @@ import sqlite3
 import json
 import os
 import socket
+import logging
 from datetime import datetime, timedelta
 from typing import Optional, List, Dict
 from contextlib import contextmanager
 import uuid
+
+logger = logging.getLogger(__name__)
 
 LEASE_TIMEOUT_SECONDS = 600
 MAX_ATTEMPTS = 3
@@ -188,13 +191,19 @@ class BatchJobRepository:
         
         item_id = str(uuid.uuid4())[:8]
         if backend is None:
-            # Prefer model_type from config over task_type for backend routing
-            # This handles cases like task_type='lstm_prediction' with model_type='ensemble'
             model_type = (config or {}).get('model_type')
             if model_type:
                 backend = backend_for_model(model_type)
             else:
                 backend = backend_for_model(task_type)
+        
+        if backend is None:
+            effective_model = (config or {}).get('model_type') or task_type
+            logger.error(
+                "BACKEND_NULL_REJECTED symbol=%s task_type=%s model_type=%s - cannot determine backend",
+                symbol, task_type, (config or {}).get('model_type')
+            )
+            raise ValueError(f"Cannot determine backend for model_type={effective_model}, task_type={task_type}")
         
         with get_connection() as conn:
             cursor = conn.cursor()
@@ -567,7 +576,13 @@ class BatchJobRepository:
                         WHERE id = ?
                     """, (row['batch_id'],))
                     conn.commit()
-                    return dict(row)
+                    result = dict(row)
+                    logger.info(
+                        "CLAIM_OK job_id=%s ticker=%s task_type=%s job_backend=%s worker_id=%s",
+                        result.get('id'), result.get('symbol'), result.get('task_type'),
+                        result.get('backend'), worker_id
+                    )
+                    return result
             
             conn.commit()
             return None
