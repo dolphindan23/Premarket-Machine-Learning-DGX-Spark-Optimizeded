@@ -1754,7 +1754,14 @@ class BatchWorker:
         for _ in range(max_items):
             item = BatchJobRepository.claim_next_queued_item_atomic(backend=backend_filter)
             if item:
-                logger.info(f"ATOMIC_CLAIMED job_item={item['id']} model={item['task_type']} backend={item.get('backend', 'unknown')} worker={WORKER_BACKEND or 'legacy'}")
+                # Enhanced diagnostic: show model_type vs task_type and expected backend
+                _config = json.loads(item.get('config_json', '{}') or '{}')
+                _model_type = _config.get('model_type') or item.get('task_type', '')
+                _expected = backend_for_model(_model_type)
+                logger.info(
+                    "ATOMIC_CLAIMED id=%s task_type=%s db_backend=%s model_type=%s expected_backend=%s worker_backend=%s",
+                    item.get('id'), item.get('task_type'), item.get('backend'), _model_type, _expected, WORKER_BACKEND or 'legacy'
+                )
                 items.append(item)
             else:
                 break
@@ -2118,7 +2125,14 @@ def main():
         backend_filter = WORKER_BACKEND if WORKER_BACKEND else None
         item = BatchJobRepository.claim_next_queued_item_atomic(backend=backend_filter)
         if item:
-            logger.info(f"ATOMIC_CLAIMED job_item={item['id']} model={item['task_type']} backend={item.get('backend', 'unknown')} worker={WORKER_BACKEND or 'legacy'}")
+            # Enhanced diagnostic: show model_type vs task_type and expected backend
+            _config = json.loads(item.get('config_json', '{}') or '{}')
+            _model_type = _config.get('model_type') or item.get('task_type', '')
+            _expected = backend_for_model(_model_type)
+            logger.info(
+                "ATOMIC_CLAIMED id=%s task_type=%s db_backend=%s model_type=%s expected_backend=%s worker_backend=%s",
+                item.get('id'), item.get('task_type'), item.get('backend'), _model_type, _expected, WORKER_BACKEND or 'legacy'
+            )
             
             # Fail-fast invariant check (job already claimed atomically)
             status, expected_backend, validation_error = validate_job_backend(item, WORKER_BACKEND)

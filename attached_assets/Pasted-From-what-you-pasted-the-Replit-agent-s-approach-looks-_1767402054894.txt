@@ -1,0 +1,114 @@
+From what you pasted, the Replit agent’s approach **looks right and matches the surgical patch plan** — and it directly addresses the exact failure you saw in your logs (Torch worker picking up an `ensemble` job and then dying because TF is required).
+
+That said, there are **two things I would verify immediately**, because they’re the only realistic ways this “looks correct” but still doesn’t fully fix your batch lab:
+
+---
+
+## What looks correct ✅
+
+### 1) Ensemble routing fix
+
+Moving `ensemble` from `TORCH_MODELS` → `TF_MODELS` is the key fix.
+Your error was literally: *“TensorFlow is required… should only run in TF worker container.”*
+So this change should stop Torch from ever treating `ensemble` as its own domain.
+
+### 2) Atomic claim fix (race window)
+
+Adding `claim_next_queued_item_atomic()` and using it in the worker loop is also correct.
+Your logs show **duplicate CLAIMED lines**, which is exactly what happens when there’s a fetch-then-claim race.
+
+### 3) Updating all claim sites
+
+They said they updated:
+
+* `_get_queued_batch_items()`
+* main run loop
+* `--once` mode
+  That’s exactly what you want, because if *any one* of those paths still uses the old fetch-then-claim, the race can still happen.
+
+---
+
+## The 2 things I would verify (high confidence gotchas) ⚠️
+
+### A) “Backend mismatch auto-correction preserved”
+
+This is crucial. The routing fix alone helps, but you also want **self-healing** when something ends up with the wrong `backend` in DB.
+
+**Sanity check:** In the worker, when it claims a job item, does it run a backend validation like:
+
+* extract model_type from config JSON (prefer config)
+* compute expected backend
+* if mismatch → correct backend + requeue
+
+If they preserved that logic and didn’t accidentally validate against `task_type` only, you’re good.
+
+**Why this matters:** your earlier logs show items with `task_type=lstm_prediction` but `model_type=ensemble`. If model_type isn’t used, you can still misroute.
+
+### B) SQL atomic claim correctness for SQLite
+
+They described it as “UPDATE with subquery SELECT in a single DB operation.” That’s the right idea.
+
+But SQLite has two common gotchas:
+
+* `UPDATE ... RETURNING *` requires SQLite **3.35+** (most modern installs have it, but worth confirming).
+* If your DB connection isn’t in a transaction mode that prevents concurrent readers/writers, you might still see edge behavior (less likely if you’re using a single file DB and standard locking).
+
+If your environment is modern (likely), this should be fine.
+
+---
+
+## The quickest “does it actually work?” validation (no code changes)
+
+Run one batch that includes ensemble, and watch logs:
+
+### Expected healthy behavior
+
+* **TF worker logs:** `ATOMIC_CLAIMED ... model=... ensemble` then runs it
+* **Torch worker logs:** does **not** claim ensemble items anymore
+
+### If something is still wrong, you’ll see one of these patterns:
+
+1. Torch still claims ensemble items
+   → ensemble still in TORCH_MODELS somewhere OR backend filter/claim isn’t actually filtering by backend.
+
+2. TF worker never claims anything even though jobs exist
+   → jobs still being enqueued with backend=torch OR the TF worker is filtering on backend=tf but DB items aren’t set to tf.
+
+3. You see “backend mismatch, requeue” repeatedly in a loop
+   → expected backend calculation is wrong, or config JSON parsing/model_type extraction isn’t consistent.
+
+---
+
+## One improvement I’d ask the Replit agent to add (still “surgical”)
+
+Add one log line on claim that prints:
+
+* item_id
+* task_type
+* backend (DB)
+* extracted model_type
+* expected_backend
+
+This makes it obvious if routing is correct.
+
+Example:
+
+`ATOMIC_CLAIMED id=... task_type=... backend=torch model_type=ensemble expected=tf`
+
+Even if you don’t keep it forever, it’s gold while validating.
+
+---
+
+## My verdict
+
+**It looks correct.**
+If they truly:
+
+* moved ensemble → TF,
+* implemented atomic claim,
+* replaced *all* old get-then-claim paths,
+* preserved backend mismatch correction using config.model_type,
+
+…then the exact failure in your log should stop happening.
+
+If you paste **the diff** (or just the new `claim_next_queued_item_atomic()` function + the modified claim call sites in `batch_worker.py`), I can do a fast “spot the hidden bug” review and tell you if anything subtle is off.
