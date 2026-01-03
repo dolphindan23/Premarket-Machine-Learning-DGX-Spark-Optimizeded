@@ -711,23 +711,50 @@ class ModelTrainer:
         Create an RNN layer (LSTM/GRU) with optional cuDNN disabled for GB10 compatibility.
         
         On GB10 hardware with cuDNN 9 + TF 2.17, fused cuDNN RNN kernels can fail
-        mid-training, producing empty metrics. This helper forces non-cuDNN path
-        when DISABLE_CUDNN_RNN=1 is set, keeping GPU acceleration for other operations.
+        mid-training with "Sequence lengths for RNN are required from CUDNN 9.0+".
         
-        Falls back to standard layer if use_cudnn parameter is not supported.
+        Uses a 3-level fallback strategy when DISABLE_CUDNN_RNN=1:
+        1. Try use_cudnn=False (best when supported by Keras build)
+        2. Force non-cuDNN via reset_after=False (GRU) + unroll=True
+        3. Last resort: recurrent_dropout=1e-6 blocks cuDNN in many builds
         
         Set DISABLE_CUDNN_RNN=1 for GB10/cuDNN 9 environments.
         """
         import os
         disable_cudnn = os.environ.get('DISABLE_CUDNN_RNN', '0') == '1'
+        name = getattr(layer_cls, '__name__', str(layer_cls))
         
-        if disable_cudnn:
-            try:
-                return layer_cls(units, use_cudnn=False, **kwargs)
-            except TypeError:
-                return layer_cls(units, **kwargs)
-        else:
+        if not disable_cudnn:
             return layer_cls(units, **kwargs)
+        
+        # Level 1: Prefer explicit use_cudnn=False if supported
+        try:
+            return layer_cls(units, use_cudnn=False, **kwargs)
+        except TypeError:
+            pass
+        
+        # Level 2: Force non-cuDNN via known incompatibilities
+        forced = dict(kwargs)
+        
+        # GRU: reset_after=False tends to avoid cuDNN GRU kernel
+        if 'GRU' in name and 'reset_after' not in forced:
+            forced['reset_after'] = False
+        
+        # unroll=True forces a non-fused path (slower, but reliable)
+        forced.setdefault('unroll', True)
+        
+        try:
+            layer = layer_cls(units, **forced)
+            logger.info(f"RNN: DISABLE_CUDNN_RNN=1 -> using non-cuDNN path via unroll=True for {name}")
+            return layer
+        except TypeError:
+            pass
+        
+        # Level 3: Last resort - recurrent_dropout blocks cuDNN in many builds
+        forced.pop('unroll', None)
+        forced.setdefault('recurrent_dropout', 1e-6)
+        logger.info(f"RNN: DISABLE_CUDNN_RNN=1 -> using non-cuDNN path via recurrent_dropout for {name}")
+        return layer_cls(units, **forced)
     
     def build_model(self, config, input_shape):
         tf, keras, layers = _ensure_tf()
