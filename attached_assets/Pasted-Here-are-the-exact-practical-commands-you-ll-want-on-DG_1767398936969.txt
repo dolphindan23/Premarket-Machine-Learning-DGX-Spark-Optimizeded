@@ -1,0 +1,141 @@
+Here are the **exact, practical commands** you’ll want on DGX to monitor *everything* cleanly.
+
+---
+
+## 🔎 1. See **all container logs live**
+
+```bash
+docker compose logs -f
+```
+
+👉 Best “big picture” view. Shows **web + torch worker + tf worker** together.
+
+---
+
+## 🎯 2. Follow **only the Torch worker**
+
+```bash
+docker compose logs -f batch_worker_torch
+```
+
+Or with timestamps:
+
+```bash
+docker compose logs -f --timestamps batch_worker_torch
+```
+
+---
+
+## 🧠 3. Follow **only the TensorFlow worker**
+
+```bash
+docker compose logs -f batch_worker_tf
+```
+
+With timestamps:
+
+```bash
+docker compose logs -f --timestamps batch_worker_tf
+```
+
+---
+
+## 🌐 4. Web / UI container logs
+
+```bash
+docker compose logs -f web
+```
+
+---
+
+## 🚦 5. Show **only new logs** (ignore history)
+
+```bash
+docker compose logs -f --since=10s
+```
+
+Or:
+
+```bash
+docker compose logs -f --tail=0
+```
+
+---
+
+## 🔥 6. Filter logs for **errors only**
+
+```bash
+docker compose logs -f | grep -iE "error|exception|traceback|failed"
+```
+
+For TF worker specifically:
+
+```bash
+docker compose logs -f batch_worker_tf | grep -iE "keras|error|index|exception"
+```
+
+---
+
+## 🎛️ 7. Watch logs + GPU usage together (recommended)
+
+**Terminal 1**
+
+```bash
+docker compose logs -f batch_worker_tf
+```
+
+**Terminal 2**
+
+```bash
+watch -n 1 nvidia-smi
+```
+
+---
+
+## 🧪 8. Exec into a container (live debugging)
+
+```bash
+docker compose exec batch_worker_tf bash
+```
+
+Torch worker:
+
+```bash
+docker compose exec batch_worker_torch bash
+```
+
+---
+
+## 🧼 9. Restart + immediately watch logs
+
+```bash
+docker compose restart batch_worker_tf
+docker compose logs -f batch_worker_tf
+```
+
+---
+
+## 🧠 Pro tip (very useful right now)
+
+Because your jobs retry automatically, **run this during fixes**:
+
+```bash
+docker compose logs -f batch_worker_tf | grep -E "JOB_START|TRAIN_DONE|POST_TRAIN|ERROR"
+```
+
+That lets you see:
+
+* routing
+* training success
+* post-train failures
+* retries
+
+---
+
+If you want, next we can:
+
+* add **structured job IDs** to log lines for easier filtering
+* or wire logs into a single `logs/job_<id>.log` file per run
+* or add a `/health/worker` endpoint to confirm GPU + backend correctness
+
+Just say the word.
