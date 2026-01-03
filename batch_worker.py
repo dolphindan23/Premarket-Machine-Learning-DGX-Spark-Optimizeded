@@ -251,10 +251,14 @@ def run_self_test(args) -> int:
         for f in failures:
             print(f"  - {f}")
         print("\nSELF-TEST: FAILED")
+        print(f"READY_TO_RUN: no")
+        print(f"EXIT_CODE: 1")
         print("=" * 60)
         return 1
     
     print("SELF-TEST: PASSED")
+    print(f"READY_TO_RUN: yes")
+    print(f"EXIT_CODE: 0")
     print("=" * 60)
     return 0
 
