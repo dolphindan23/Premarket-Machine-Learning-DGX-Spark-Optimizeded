@@ -2129,6 +2129,14 @@ def main():
     
     assert_gpu_available()
     
+    # One-time migration: fix any legacy NULL backend jobs before strict claiming
+    try:
+        migration_results = BatchJobRepository.fix_null_backends()
+        if migration_results['fixed'] > 0 or migration_results['failed'] > 0:
+            logger.info(f"NULL_BACKEND_MIGRATION completed: {migration_results}")
+    except Exception as e:
+        logger.warning(f"NULL_BACKEND_MIGRATION skipped: {e}")
+    
     worker = BatchWorker(poll_interval=args.poll_interval, max_attempts=args.max_attempts)
     
     if args.once:
