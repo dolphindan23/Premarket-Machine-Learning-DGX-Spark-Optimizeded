@@ -1745,32 +1745,34 @@ class BatchWorker:
             raise ValueError(f"Unknown task type: {task_type}")
     
     def _get_queued_batch_items(self, max_items: int = 10) -> List[dict]:
-        """Get multiple queued items for parallel processing, filtered by WORKER_BACKEND."""
+        """Get multiple queued items for parallel processing, filtered by WORKER_BACKEND.
+        
+        Uses atomic claim to prevent race conditions between workers.
+        """
         items = []
         backend_filter = WORKER_BACKEND if WORKER_BACKEND else None
         for _ in range(max_items):
-            item = BatchJobRepository.get_next_queued_item(backend=backend_filter)
+            item = BatchJobRepository.claim_next_queued_item_atomic(backend=backend_filter)
             if item:
-                logger.info(f"CLAIMED job_item={item['id']} model={item['task_type']} backend={item.get('backend', 'unknown')} worker={WORKER_BACKEND or 'legacy'}")
+                logger.info(f"ATOMIC_CLAIMED job_item={item['id']} model={item['task_type']} backend={item.get('backend', 'unknown')} worker={WORKER_BACKEND or 'legacy'}")
                 items.append(item)
             else:
                 break
         return items
     
     def _process_single_job(self, item: dict, gpu_index: int) -> tuple:
-        """Process a single job and return (item_id, result/error, success)."""
+        """Process a single job and return (item_id, result/error, success).
+        
+        Note: Job is already atomically claimed by _get_queued_batch_items().
+        This method validates backend and processes the job.
+        """
         item_id = item['id']
         symbol = item['symbol']
         task_type = item['task_type']
         
         logger.info(f"JOB_START job_id={item_id} ticker={symbol} type={task_type} gpu={gpu_index}")
         
-        # Phase 1: Claim job (does NOT increment attempts)
-        if not BatchJobRepository.claim_job_item(item_id):
-            logger.warning(f"Could not claim job {item_id} - may have been claimed")
-            return (item_id, None, False)
-        
-        # Fail-fast invariant check
+        # Fail-fast invariant check (job already claimed atomically)
         status, expected_backend, validation_error = validate_job_backend(item, WORKER_BACKEND)
         if status == 'job_mismatch':
             logger.error(f"JOB_MISMATCH job_id={item_id}: {validation_error}")
@@ -1783,7 +1785,7 @@ class BatchWorker:
             logger.info(f"Released job {item_id} back to queue (attempt not counted)")
             return (item_id, validation_error, False)
         
-        # Phase 2: Validation passed - confirm start and increment attempts
+        # Validation passed - confirm start and increment attempts
         BatchJobRepository.confirm_job_start(item_id)
         
         start_time = time.time()
@@ -1914,11 +1916,7 @@ class BatchWorker:
                     
                     logger.info(f"JOB_START job_id={item_id} ticker={symbol} type={task_type}")
                     
-                    # Phase 1: Claim job (does NOT increment attempts)
-                    if not BatchJobRepository.claim_job_item(item_id):
-                        logger.warning(f"Could not claim job {item_id} - may have been claimed by another worker")
-                        continue
-                    
+                    # Job already atomically claimed by _get_queued_batch_items()
                     # Fail-fast invariant check: validate backend matches model
                     status, expected_backend, validation_error = validate_job_backend(item, WORKER_BACKEND)
                     if status == 'job_mismatch':
@@ -1934,7 +1932,7 @@ class BatchWorker:
                         logger.info(f"Released job {item_id} back to queue (attempt not counted)")
                         continue
                     
-                    # Phase 2: Validation passed - confirm start and increment attempts
+                    # Validation passed - confirm start and increment attempts
                     BatchJobRepository.confirm_job_start(item_id)
                     
                     start_time = time.time()
@@ -2117,14 +2115,12 @@ def main():
     worker = BatchWorker(poll_interval=args.poll_interval, max_attempts=args.max_attempts)
     
     if args.once:
-        item = BatchJobRepository.get_next_queued_item(backend=WORKER_BACKEND if WORKER_BACKEND else None)
+        backend_filter = WORKER_BACKEND if WORKER_BACKEND else None
+        item = BatchJobRepository.claim_next_queued_item_atomic(backend=backend_filter)
         if item:
-            logger.info(f"CLAIMED job_item={item['id']} model={item['task_type']} backend={item.get('backend', 'unknown')} worker={WORKER_BACKEND or 'legacy'}")
+            logger.info(f"ATOMIC_CLAIMED job_item={item['id']} model={item['task_type']} backend={item.get('backend', 'unknown')} worker={WORKER_BACKEND or 'legacy'}")
             
-            # Phase 1: Claim job (does NOT increment attempts)
-            BatchJobRepository.claim_job_item(item['id'])
-            
-            # Fail-fast invariant check
+            # Fail-fast invariant check (job already claimed atomically)
             status, expected_backend, validation_error = validate_job_backend(item, WORKER_BACKEND)
             if status == 'job_mismatch':
                 logger.error(f"JOB_MISMATCH job_id={item['id']}: {validation_error}")
@@ -2135,7 +2131,7 @@ def main():
                 BatchJobRepository.release_job_without_retry(item['id'])
                 print(f"Worker mismatch - released job back to queue")
             else:
-                # Phase 2: Validation passed - confirm start and increment attempts
+                # Validation passed - confirm start and increment attempts
                 BatchJobRepository.confirm_job_start(item['id'])
                 try:
                     result = worker.process_job_item(item)
