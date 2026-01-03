@@ -1,0 +1,144 @@
+Absolutely — here’s a clean “current problem + solution approach” summary you can paste to the Replit agent. It’s written to be actionable and focuses on the 3 real root causes your logs show.
+
+---
+
+## Summary for Replit agent: Batch Lab two-worker instability (torch + tf)
+
+### What’s happening (from logs)
+
+We run two workers:
+
+* `batch_worker_torch` (WORKER_BACKEND=torch)
+* `batch_worker_tf` (WORKER_BACKEND=tf)
+
+In Batch Lab, jobs are being created/queued with a `db_backend` value that often starts as `torch` even when the **model_type requires TF** (ex: `ensemble` expects `tf`). This causes:
+
+1. **Wrong worker claims the job (thrash)**
+
+   * Torch worker claims jobs that have `expected_backend=tf`, logs `JOB_MISMATCH`, “corrects backend to tf”, and requeues.
+   * This is wasted cycles and can cause retries/queue churn.
+
+2. **TF RNN models fail on GPU due to cuDNN behavior**
+
+   * In TF worker logs for ensemble: LSTM/GRU fail with:
+
+     * `Sequence lengths for RNN are required from CUDNN 9.0+`
+     * `Failed to call DoRnnForward ... [[CudnnRNN]]`
+   * So ensemble proceeds with XGBoost + RandomForest only (those succeed).
+
+3. **Ensemble post-train crashes with `IndexError: list index out of range`**
+
+   * After `TRAIN_DONE` and `POST_TRAIN_START`, job fails with `IndexError: list index out of range`
+   * This suggests post-train/bundle writing assumes arrays/artifacts exist (e.g., LSTM backtest/preds) even when those models were excluded due to failure.
+
+Result: jobs retry and then fail after max attempts, even though xgb/rf portion trained successfully.
+
+---
+
+## Goals
+
+Keep two workers (torch + tf), but make Batch Lab stable by enforcing:
+
+1. correct backend assignment at job creation/claim
+2. TF RNN compatibility OR safe fallback
+3. robust post-train packaging when ensemble is partial
+
+---
+
+## Solution approach (priority order)
+
+### 1) Stop wrong-worker claims (backend-strict atomic claim)
+
+**Fix the DB “claim” query** so a worker only claims jobs it can run.
+
+* When worker is `tf`, only claim jobs with `db_backend = 'tf'`
+* When worker is `torch`, only claim jobs with `db_backend = 'torch'`
+
+Do **not** allow “claim then mismatch then requeue” as normal behavior.
+
+Implementation options:
+
+* Add `WHERE db_backend = WORKER_BACKEND` into the atomic claim SQL.
+* Or split queues per backend.
+
+Also ensure `expected_backend` is set deterministically from `model_type` at job creation time (and stored in DB), not inferred later.
+
+**Why:** This removes the thrash you can see in logs (`JOB_MISMATCH` / “Corrected backend to tf and requeued”).
+
+---
+
+### 2) Fix TF LSTM/GRU failure under cuDNN 9
+
+Current error: `Sequence lengths for RNN are required from CUDNN 9.0+`
+
+Pick one of these approaches (in order of preference):
+
+**Option A (fastest stability): force non-cuDNN RNN path**
+
+* Use `tf.keras.layers.LSTM(..., use_cudnn=False)` if available in your TF build OR
+* Use settings that force the non-fused kernel (varies by TF version).
+* Alternatively disable cuDNN RNN usage via environment/config if supported.
+
+**Option B: provide explicit sequence lengths**
+
+* If using lower-level CudnnRNN ops / sequences, ensure sequence lengths are passed.
+* (Most Keras LSTM pipelines don’t explicitly pass this; the error implies a fused cuDNN path expecting it.)
+
+**Option C: treat deep models as “optional” inside ensemble**
+
+* If LSTM/GRU fail, ensemble should still complete with tree models and mark deep models excluded (which you’re already doing)
+* But this must not break post-train output generation.
+
+**Why:** Right now deep models fail every run on this container stack, so ensemble is always partial.
+
+---
+
+### 3) Fix post-train / bundle generation for partial ensemble (prevents IndexError)
+
+When ensemble excludes LSTM/GRU, post-train must not assume their outputs exist.
+
+Where to patch:
+
+* The code right after `POST_TRAIN_START` / artifact writing
+* Any code that does something like `backtests[0]`, `preds[0]`, or indexes into lists that may be empty when some models fail.
+
+Required behavior:
+
+* If `models_used` does NOT include `lstm`/`gru`, do not read/write their artifacts
+* Build report JSON only from `models_used`
+* Always write a stable summary, e.g.:
+
+  * `models_used`, `models_excluded`, `excluded_reasons`
+  * weights only for used models
+  * backtest alignment only across used models
+
+Also, if the system expects a unified `chart_data.json`, ensure it’s created from the final ensemble output even when deep models are missing.
+
+**Why:** Your logs show:
+
+* “Ensemble complete” with models_used=[xgboost, random_forest]
+* then `IndexError` in post-train, causing total job failure
+
+---
+
+## Acceptance checks (how we know it’s fixed)
+
+1. Torch worker logs no longer show jobs with `expected_backend=tf`
+2. TF worker:
+
+   * either LSTM/GRU run successfully, OR
+   * they fail but ensemble completes cleanly without crashing post-train
+3. No repeated retries ending in `IndexError`
+4. Completed jobs always produce report artifacts even when ensemble is partial
+
+---
+
+If you want to add one line to help debugging:
+
+* Add a debug JSON saved per job with:
+
+  * `expected_backend`, `db_backend`, `worker_backend`, `model_type`, `models_used`, `models_excluded`, `artifact_files_written`
+
+---
+
+If you paste this to the agent and they ask “where exactly is IndexError coming from,” tell them: **search for list indexing in post-train for ensemble** right after `POST_TRAIN_START`, especially anywhere that assumes LSTM/GRU artifacts exist.

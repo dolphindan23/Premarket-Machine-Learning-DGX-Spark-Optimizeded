@@ -1,0 +1,150 @@
+Below is a **non-ambiguous, copy/paste-ready** summary you can hand to the Replit agent, plus the **exact code-level changes** I recommend based on the files you uploaded.
+
+---
+
+## What’s the real problem (in one paragraph)
+
+Batch Lab is *supposed* to work like solo predictions: the system decides whether a job needs **TensorFlow** or **PyTorch** and runs it in the correct container/backend. Solo predictions work because the request is executed immediately in the right environment. Batch Lab runs asynchronously, so **workers must claim jobs from the DB**—and right now the DB “atomic claim” logic can still hand a TF job to a Torch worker (or vice versa) due to permissive SQL conditions (backend match **OR NULL**), which causes “backend mismatch” thrash/requeues and occasional downstream errors. Fixing backend-strict job claiming makes Batch Lab behave like solo predictions—just queued. 
+
+---
+
+## Why Batch Lab uses two workers (and why that’s OK)
+
+Batch Lab isn’t “worse,” it’s just more strict about runtime environments:
+
+* **TF worker**: runs LSTM/GRU/BiLSTM/etc (TensorFlow/Keras stack).
+* **Torch worker**: runs PyTorch-based models.
+* They’re separate to avoid dependency conflicts and GPU runtime differences (and because you already confirmed **each container works fine solo**).
+
+So this is absolutely solvable—Batch Lab just needs the same “right backend for the job” guarantee that solo mode implicitly gets.
+
+---
+
+## The correct fix order (and why)
+
+### ✅ Step 1 — Backend-strict atomic claim (Priority 1)
+
+This removes the root cause: wrong worker claiming wrong jobs. Do this first.
+
+### ✅ Step 2 — Remove/soft-disable “corrected backend + requeue” thrash paths
+
+Once Step 1 is in, these branches should never trigger except for legacy rows; keeping them as a “rare safety net” is fine, but they shouldn’t be part of normal flow.
+
+### ✅ Step 3 — cuDNN RNN safety (Priority 2, not 3)
+
+This is independent, but it prevents GPU/driver-specific fused-kernel issues for TF LSTM/GRU in certain environments. It’s quick and safe if implemented defensively.
+
+### “Post-train IndexError”
+
+From what I can see in your `ml_trainer.py`, the more likely crash risks are from **model-specific artifact assumptions**, but the agent’s identified `run_outputs[0]` concern is *already covered* by a guard pattern in most sane implementations. If you still see an IndexError, log the exact stack trace line—because it may not be that `run_outputs[0]` location.
+
+---
+
+# Exact changes to make
+
+## 1) `utils/batch_jobs_db.py` — make atomic claim backend-strict
+
+### Current problem
+
+Your atomic claim allows claiming jobs where `ji.backend IS NULL`, which defeats backend separation and causes mismatch thrash. 
+
+### What to change
+
+In `claim_next_queued_item_atomic(...)`, change the backend filter from:
+
+* **OLD** (permissive):
+  `... AND (ji.backend = ? OR ji.backend IS NULL) ...`
+
+to:
+
+* **NEW** (strict):
+  `... AND ji.backend = ? ...`
+
+Also: your non-atomic `get_next_queued_item(...)` has the same permissive pattern and should be updated for consistency.
+
+### Minimal patch shape (what the agent should implement)
+
+* If `backend_filter` is provided:
+
+  * require `ji.backend = backend_filter`
+* If `backend_filter` is NOT provided:
+
+  * either refuse to claim, or fall back to “any backend” (but Batch Lab should always pass a backend)
+
+**Important note:** if you have historical rows with `backend=NULL`, they will stop being processed. That’s good (they’re ambiguous), but you may want a one-time migration or ensure job creation always sets backend.
+
+---
+
+## 2) `batch_worker.py` — stop normalizing mismatch by requeueing (or make it a rare safety net)
+
+Once backend-strict claim is implemented, the “worker claimed wrong backend job” branches should not occur in normal operation. The agent listed “Corrected backend and requeued” logic at a few locations—those can be:
+
+* removed, OR
+* downgraded to:
+
+  * log error
+  * mark job `failed` with reason `"backend_mismatch_should_not_happen"`
+  * (optional) requeue only if backend is NULL/empty (legacy rows)
+
+This prevents infinite loops where workers keep touching jobs they can’t run.
+
+*(I can’t cite this portion because the snippet wasn’t included in the extracted chunks, but the change is conceptually straightforward and matches your agent’s current plan.)*
+
+---
+
+## 3) `utils/ml_trainer.py` — add a **defensive** cuDNN disable for GRU/LSTM
+
+You have multiple LSTM/GRU instantiations in `build_model()` and `_build_conv1d_lstm_mc_model()` that currently call `layers.GRU(...)` / `layers.LSTM(...)` directly. 
+
+### Why defensive matters
+
+Some TF versions accept `use_cudnn=False`; others don’t. So implement this safely:
+
+**Approach:** create a helper that only passes `use_cudnn=False` if supported.
+
+Pseudo-implementation the agent should follow:
+
+* define helper `make_rnn(layer_cls, *args, **kwargs)`:
+
+  * try: `return layer_cls(*args, use_cudnn=False, **kwargs)`
+  * except TypeError: `return layer_cls(*args, **kwargs)`
+
+Then replace:
+
+* `layers.LSTM(...)` → `make_rnn(layers.LSTM, ...)`
+* `layers.GRU(...)` → `make_rnn(layers.GRU, ...)`
+* `layers.Bidirectional(layers.LSTM(...))` → `layers.Bidirectional(make_rnn(layers.LSTM, ...))`
+
+This avoids breaking older TF while still forcing non-fused behavior where supported.
+
+---
+
+## What to tell the agent (short message you can paste)
+
+> Solo predictions already work in both TensorFlow and PyTorch containers, so Batch Lab should be fully doable. The root issue is DB job claiming: `claim_next_queued_item_atomic()` still allows `ji.backend IS NULL` and can hand TF jobs to Torch workers (and vice versa), causing mismatch thrash/requeues. Fix by making atomic claim backend-strict (`ji.backend = :worker_backend` when a backend filter is provided) and update `get_next_queued_item()` similarly. After that, remove or downgrade “corrected backend and requeued” branches so mismatches don’t loop. Finally, add a defensive cuDNN disable for LSTM/GRU in `ml_trainer.py` using a helper that only passes `use_cudnn=False` if TF supports it.
+
+(And include the two citations from your codebase if they want proof: claim function and `get_next_queued_item()`.)
+
+---
+
+## What else you can provide to finish this “for good” (highest value)
+
+If you want this wrapped up permanently with no surprises, the most useful things to share next are:
+
+1. **One failing job’s DB row JSON**
+
+   * `batch_job_items.backend`
+   * `task_type` / `config_json.model_type`
+   * `status`, `attempts`, `last_error`
+
+2. **A single worker log excerpt** showing:
+
+   * which backend the worker is
+   * the claimed job’s backend/model_type
+   * the exact exception stack trace (if any IndexError remains)
+
+3. Confirm whether **any job rows currently have `backend NULL`**
+
+   * If yes, we either migrate them or treat them as invalid.
+
+If you paste those, I can tell you exactly whether there’s *anything left* beyond the 3 fixes above.
