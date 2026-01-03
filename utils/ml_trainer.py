@@ -708,17 +708,25 @@ class ModelTrainer:
     
     def _make_rnn(self, layer_cls, units, **kwargs):
         """
-        Create an RNN layer (LSTM/GRU) with cuDNN disabled for GB10 compatibility.
+        Create an RNN layer (LSTM/GRU) with optional cuDNN disabled for GB10 compatibility.
         
         On GB10 hardware with cuDNN 9 + TF 2.17, fused cuDNN RNN kernels can fail
         mid-training, producing empty metrics. This helper forces non-cuDNN path
-        while keeping GPU acceleration for other operations.
+        when DISABLE_CUDNN_RNN=1 is set, keeping GPU acceleration for other operations.
         
         Falls back to standard layer if use_cudnn parameter is not supported.
+        
+        Set DISABLE_CUDNN_RNN=1 for GB10/cuDNN 9 environments.
         """
-        try:
-            return layer_cls(units, use_cudnn=False, **kwargs)
-        except TypeError:
+        import os
+        disable_cudnn = os.environ.get('DISABLE_CUDNN_RNN', '0') == '1'
+        
+        if disable_cudnn:
+            try:
+                return layer_cls(units, use_cudnn=False, **kwargs)
+            except TypeError:
+                return layer_cls(units, **kwargs)
+        else:
             return layer_cls(units, **kwargs)
     
     def build_model(self, config, input_shape):
