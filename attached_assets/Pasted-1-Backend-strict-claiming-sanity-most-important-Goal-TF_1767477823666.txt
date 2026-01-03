@@ -1,0 +1,101 @@
+1) Backend-strict claiming sanity (most important)
+
+Goal: TF worker never claims Torch jobs, and Torch worker never claims TF jobs.
+
+Start both workers with very explicit identities in logs/env (e.g. WORKER_BACKEND=tensorflow and WORKER_BACKEND=pytorch).
+
+Queue 4 jobs:
+
+2 with backend="tensorflow"
+
+2 with backend="pytorch"
+
+Watch logs:
+
+TF worker should log CLAIM_OK only for TF jobs
+
+Torch worker should log CLAIM_OK only for Torch jobs
+
+Confirm zero JOB_MISMATCH for new jobs.
+
+If you still see mismatch, it means some code path is still creating NULL/incorrect backend or the claim SQL isn’t consistently used everywhere.
+
+2) Legacy NULL backend / migration behavior
+
+Goal: no more “mystery jobs” that can be claimed by the wrong worker.
+
+Create (or manually insert) one legacy-style job with backend=NULL (only if you can safely do so).
+
+Restart workers and confirm:
+
+The one-time migration runs and updates/fails it as designed
+
+After migration, SELECT COUNT(*) WHERE backend IS NULL returns 0
+
+If you can’t/don’t want to touch DB manually: just confirm in logs that the migration runs and reports 0 NULL jobs.
+
+3) cuDNN workaround proof (GB10-specific)
+
+Goal: you can guarantee the non-cuDNN path is used when you want it.
+
+On GB10 (TF worker container):
+
+Set DISABLE_CUDNN_RNN=1
+
+Run one tiny GRU job and one tiny LSTM job (small epochs, small window).
+
+Verify logs show the fallback message at least once (whatever you implemented).
+
+Verify there’s no CudnnRNN in any stack trace if the job errors for unrelated reasons.
+
+Then do the opposite:
+
+Unset DISABLE_CUDNN_RNN (or set to 0)
+
+Run the same tiny jobs and confirm performance is normal (and you’re not accidentally forcing unroll mode always).
+
+4) End-to-end “realistic batch” run
+
+Goal: batch lab completes a full run and writes a complete bundle you can publish.
+
+Queue one batch with a mix like:
+
+TF: LSTM + GRU
+
+Torch: whatever your torch models are (or skip if not required)
+
+Ensemble that can run partially (xgb/rf only), if that’s a supported scenario
+
+Then confirm:
+
+Batch status progresses cleanly: queued → running → completed (or completed_with_warnings)
+
+Bundle contains expected files for each model that ran
+
+UI can load charts without 404s (especially the chart JSON allowlist / object storage path)
+
+5) Failure-mode test (proves robustness)
+
+Goal: one model failing doesn’t corrupt the whole batch or soft-lock it.
+
+Intentionally cause one model to fail (e.g., invalid config for a single model type) and confirm:
+
+The job fails with a clear reason
+
+The rest of the batch still completes (if designed to continue)
+
+Worker doesn’t get stuck re-claiming the same item forever
+
+Bundle still renders “partial” safely (no IndexError / missing-file crash)
+
+6) “Install confidence” checks
+
+Just before you deploy:
+
+Confirm the exact env vars you’ll use in production are set in the worker containers:
+
+WORKER_BACKEND=...
+
+DISABLE_CUDNN_RNN=1 (GB10 TF worker only)
+
+Confirm both workers are using the new code (version stamp or git commit logged at startup).
