@@ -1,0 +1,79 @@
+Yep — this is the exact section, and the approach is *good*, but there’s one big gotcha:
+
+### The gotcha: `use_cudnn` may not exist (and your fallback might still use cuDNN)
+
+On some TF/Keras builds, `layers.LSTM/GRU(..., use_cudnn=False)` is supported (often in newer Keras), but in others it’s not — and **your `except TypeError: return layer_cls(units, **kwargs)` will silently fall back to the default**, which can still pick the fused cuDNN kernel and crash again on GB10.
+
+So: **if `use_cudnn` isn’t supported, you need a second “force fallback” mechanism** that *guarantees* non-cuDNN.
+
+## What to change (make `_make_rnn` truly enforce non-cuDNN)
+
+Use a 3-level strategy:
+
+1. Try `use_cudnn=False` (best when supported)
+2. If not supported, force non-cuDNN by using layer args that prevent cuDNN fusion:
+
+   * For **GRU**: `reset_after=False` often forces the non-cuDNN path
+   * For **LSTM/GRU**: set `unroll=True` (forces a different implementation; slower but reliable)
+   * Optional “last resort”: set `recurrent_dropout` to a tiny non-zero (e.g. `1e-6`) to block cuDNN (more intrusive)
+
+Here’s a robust pattern the agent can drop in:
+
+```python
+def _make_rnn(self, layer_cls, units, **kwargs):
+    import os
+    disable = os.environ.get("DISABLE_CUDNN_RNN", "0") == "1"
+    name = getattr(layer_cls, "__name__", str(layer_cls))
+
+    if not disable:
+        return layer_cls(units, **kwargs)
+
+    # 1) Prefer explicit flag if supported
+    try:
+        return layer_cls(units, use_cudnn=False, **kwargs)
+    except TypeError:
+        pass
+
+    # 2) Force non-cuDNN via known incompatibilities
+    forced = dict(kwargs)
+
+    # GRU: reset_after=False tends to avoid cuDNN GRU kernel
+    if "GRU" in name and "reset_after" not in forced:
+        forced["reset_after"] = False
+
+    # unroll=True forces a non-fused path (slower, but reliable)
+    forced.setdefault("unroll", True)
+
+    try:
+        return layer_cls(units, **forced)
+    except TypeError:
+        # 3) Last resort: recurrent_dropout blocks cuDNN in many builds
+        forced.pop("unroll", None)
+        forced.setdefault("recurrent_dropout", 1e-6)
+        return layer_cls(units, **forced)
+```
+
+### Why this matters for your logs
+
+Your failure is: **“Sequence lengths for RNN are required from CUDNN 9.0+”** + `CudnnRNN` node errors. That’s a cuDNN-fused path behavior. If the fallback branch still uses cuDNN, you’ll keep seeing it.
+
+## Also: your GRU config keys are mislabeled (not fatal, but confusing)
+
+You’re doing:
+
+```python
+self._make_rnn(layers.GRU, config.get('lstm_units_1', 128), ...)
+```
+
+It’s fine technically, but it’s confusing. If the agent is in there anyway, suggest renaming to `rnn_units_1/2` or `gru_units_1/2` (optional).
+
+## Quick “done” verification for the agent
+
+After patching, have them confirm in logs when `DISABLE_CUDNN_RNN=1`:
+
+* Print one line when the fallback is active (once at startup or once per model build), e.g.
+
+  * `RNN: DISABLE_CUDNN_RNN=1 -> using non-cuDNN path via unroll/reset_after`
+* Ensure **no `CudnnRNN` node** appears in stack traces when failures happen.
+
+If you paste the current `_build_*` sections for LSTM + GRU (or tell me whether you’re on pure `tf.keras` vs Keras 3), I can tell you which of the fallback knobs is most reliable in *your* exact stack.
