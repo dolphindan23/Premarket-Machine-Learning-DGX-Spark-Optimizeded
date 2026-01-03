@@ -1,0 +1,154 @@
+Yep — that’s the exact kind of bug that shows up when a model “returns” something shaped like a result object but the metrics payload is missing/short because training bailed early.
+
+### What to change (recommended behavior)
+
+For ensemble weighting, **only include models that:**
+
+1. have `success == True`, **and**
+2. have a valid MAE value you can safely extract
+
+Everything else should be **skipped** (best option), or assigned a **very high MAE** (fallback option) so it effectively gets ~0 weight.
+
+Skipping is cleaner because it guarantees your ensemble can still complete with **only XGBoost / RandomForest** when LSTM/GRU crash on GB10.
+
+---
+
+## Patch: safe MAE extraction + skip bad models
+
+In `utils/ml_trainer.py` inside `train_ensemble_model` (near your line ~1544), replace the unsafe line:
+
+```py
+maes[m_type] = res['test_score'][1]
+```
+
+with something like this:
+
+```py
+def _safe_get_mae(res: dict):
+    """
+    Return MAE float if present, else None.
+    Supports both list/tuple 'test_score' and dict-shaped metrics.
+    """
+    if not isinstance(res, dict):
+        return None
+
+    # If training explicitly failed, don’t use it.
+    if res.get("success") is False:
+        return None
+
+    ts = res.get("test_score")
+
+    # Common case in your codebase: test_score is a list like [loss, mae] or similar
+    if isinstance(ts, (list, tuple)):
+        if len(ts) >= 2 and ts[1] is not None:
+            try:
+                return float(ts[1])
+            except (TypeError, ValueError):
+                return None
+        return None
+
+    # Some trainers return a dict metrics object
+    if isinstance(ts, dict):
+        for k in ("mae", "MAE", "val_mae", "test_mae"):
+            if k in ts and ts[k] is not None:
+                try:
+                    return float(ts[k])
+                except (TypeError, ValueError):
+                    return None
+
+    # Some trainers may store metrics elsewhere
+    metrics = res.get("metrics")
+    if isinstance(metrics, dict):
+        for k in ("mae", "test_mae", "val_mae"):
+            if k in metrics and metrics[k] is not None:
+                try:
+                    return float(metrics[k])
+                except (TypeError, ValueError):
+                    return None
+
+    return None
+
+
+maes = {}
+valid_results = {}
+
+for m_type, res in model_results.items():  # or whatever your loop var is
+    mae = _safe_get_mae(res)
+    if mae is None:
+        # Skip deep models that “half-failed” and returned empty test_score
+        continue
+
+    maes[m_type] = mae
+    valid_results[m_type] = res
+
+# If nothing valid, fail cleanly
+if not maes:
+    return {
+        "success": False,
+        "error": "No valid models available for ensemble weighting (all missing MAE).",
+        "model_results": model_results,
+    }
+
+# From here on, use valid_results (not model_results) to build weighted ensemble
+```
+
+**Key detail:** After filtering, you should build the ensemble from `valid_results` only, so you never try to access predictions/metrics for LSTM/GRU if they were skipped.
+
+---
+
+## Ensure ensemble still works with only tree models
+
+Some ensemble code assumes a minimum number of models. If you have logic like “need at least 2 models”, loosen it:
+
+* If you have **2+ models**, do weighted blending.
+* If you have **1 model**, the “ensemble” should just return that model’s predictions (and mark `ensemble_mode="single_model_fallback"`).
+
+Example:
+
+```py
+if len(valid_results) == 1:
+    only_model = next(iter(valid_results.keys()))
+    # return that model’s preds as the ensemble output
+```
+
+---
+
+## Optional: “high MAE” fallback instead of skipping
+
+If you prefer not to skip, you can do:
+
+```py
+mae = _safe_get_mae(res)
+if mae is None:
+    mae = 1e6  # effectively zero weight
+maes[m_type] = mae
+```
+
+But **skipping is safer** because it also avoids later steps that may assume predictions arrays exist.
+
+---
+
+## One more important guard (prevents a second crash)
+
+Even if MAE is valid, sometimes the result object can still be missing predictions. Anywhere you assemble `weighted_preds`, add:
+
+```py
+preds = res.get("preds") or res.get("predictions")
+if preds is None or len(preds) == 0:
+    continue
+```
+
+That ensures you don’t weight “empty prediction” models.
+
+---
+
+## What this fixes on GB10
+
+* LSTM/GRU can hit cuDNN RNN compatibility errors
+* your trainer may catch the exception and still emit `success: True` (or omit `success`) but with `test_score=[]`
+* ensemble weighting no longer assumes `test_score[1]` exists
+* ensemble completes using XGBoost / RandomForest only
+
+---
+
+If you paste the surrounding ~40 lines of `train_ensemble_model` around that MAE loop + where it builds `weighted_preds`, I can rewrite the whole block in the exact style your file already uses (variable names + result schema) so you can drop it in without any drift.
