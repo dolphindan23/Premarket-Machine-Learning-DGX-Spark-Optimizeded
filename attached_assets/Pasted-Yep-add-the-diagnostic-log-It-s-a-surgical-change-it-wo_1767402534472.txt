@@ -1,0 +1,90 @@
+Yep — add the diagnostic log. It’s a “surgical” change, it won’t affect behavior, and it’ll save you hours if anything still routes wrong.
+
+Here’s the **exact code edit** I’d send to the Replit agent (copy/paste), written to be minimal and not touch anything else.
+
+---
+
+## Patch: Add ATOMIC_CLAIMED diagnostic log (surgical)
+
+### 1) Add a helper to compute “expected backend” (only if you don’t already have one)
+
+If `utils/model_backend.py` already exposes something like `get_backend_for_model(model_type)` or `resolve_backend(model_type)`, use that. If not, add a tiny function in the same file where `validate_job_backend()` lives (or reuse `validate_job_backend()` itself).
+
+**Goal:** derive `expected_backend` using the exact same logic used for validation/reroute.
+
+Example (adjust names to match your codebase):
+
+```python
+def expected_backend_for_job(job_item: dict) -> str:
+    config = job_item.get("config") or {}
+    model_type = config.get("model_type") or job_item.get("task_type", "")
+    return get_backend_for_model(model_type)  # or whatever your function is called
+```
+
+If you *already* compute it inside `validate_job_backend()`, don’t add this—just reuse that logic locally.
+
+---
+
+### 2) In the worker where you log `ATOMIC_CLAIMED`, log all fields
+
+Find the spot where it currently logs something like:
+
+```python
+logger.info(f"ATOMIC_CLAIMED job_item={job_item['id']} model={job_item['task_type']} backend={worker_backend} worker={worker_name}")
+```
+
+Replace/extend it to include:
+
+* `id`
+* `task_type`
+* `db_backend` (the job row value)
+* `model_type` (from config preferred)
+* `expected_backend`
+
+**Drop-in snippet:**
+
+```python
+config = job_item.get("config") or {}
+model_type = config.get("model_type") or job_item.get("task_type", "")
+db_backend = job_item.get("backend")
+
+try:
+    expected = get_backend_for_model(model_type)  # <- use your existing resolver
+except Exception:
+    expected = "unknown"
+
+logger.info(
+    "ATOMIC_CLAIMED id=%s task_type=%s db_backend=%s model_type=%s expected_backend=%s worker_backend=%s",
+    job_item.get("id"),
+    job_item.get("task_type"),
+    db_backend,
+    model_type,
+    expected,
+    worker_backend,
+)
+```
+
+**Notes (important for “don’t change anything else”):**
+
+* This is logging only. No control flow changes.
+* Uses safe `.get()` everywhere.
+* Uses the same model_type preference rule you cited.
+
+---
+
+### 3) (Optional but useful) Log only when something is “interesting”
+
+If you want to keep logs clean, you can log the verbose version only when `db_backend != expected` or when `model_type != task_type`. But since you’re debugging, I’d log it unconditionally for now.
+
+---
+
+## What you should see when it’s fixed
+
+When an ensemble job is claimed:
+
+* TF worker: `model_type=ensemble expected_backend=tf worker_backend=tf`
+* Torch worker: should **never** show `model_type=ensemble expected_backend=tf` (if it does, filter/reroute still wrong somewhere)
+
+---
+
+If you paste the exact existing log line / function name where `ATOMIC_CLAIMED` happens, I can tailor the snippet to match your imports + function names exactly (so it’s literally copy/paste clean).
