@@ -1,0 +1,91 @@
+It actually **confirms** what I mentioned — and makes the diagnosis *more certain*.
+
+### Why single runs work but batch runs fail
+
+When you run a single train/prediction manually, you’re probably:
+
+* running it inside the **correct container** (TF worker for TF models), or
+* running it in the **web container** with the right deps loaded, or
+* forcing a specific backend/model path.
+
+In **batch mode**, the system is doing two extra things that single-run doesn’t:
+
+1. **Job claiming + routing** (which worker grabs the job)
+2. **Model-type / task-type mapping** (how the job is interpreted once claimed)
+
+Your logs show batch mode is messing up both:
+
+* Torch worker claims a job labeled `lstm_prediction` but the job’s config says `model_type: ensemble`
+* Then Torch worker tries to run ensemble → fails because no TF in that container
+* It also claims the same job twice (duplicate claim)
+
+So: **single-run success doesn’t invalidate anything** — it just means *your training code is fine*, and the bug is *in the batch orchestration*.
+
+---
+
+## What this changes in priorities
+
+Because single runs succeed, focus almost entirely on:
+
+### 1) Batch job “who should run this?” logic
+
+You need a reliable way to enforce:
+
+* TF-only jobs **can only be claimed by** TF worker
+* Torch jobs **can only be claimed by** Torch worker
+
+Right now, batch mode is letting Torch grab TF-required jobs.
+
+### 2) Batch job labeling (“what is this job?”)
+
+Right now you have jobs labeled `type=lstm_prediction` even when they’re ensemble.
+That makes the claim filter and post-train logic brittle.
+
+---
+
+## The quickest proof you can do right now
+
+Queue an **XGBoost-only** batch (or technical_analysis only).
+If that batch completes fine, while **ensemble/LSTM** batches fail, that’s definitive proof that:
+
+* the batch system is routing TF-required jobs into the wrong worker.
+
+---
+
+## One more thing your logs reveal (important)
+
+You saw:
+
+`CLAIMED job_item=0a132aff ...` twice at the same timestamp.
+
+Even if you fix TF vs Torch routing, you may still get:
+
+* duplicated work
+* inconsistent status updates
+* race-condition “IndexError / empty list” crashes
+
+So batch reliability still requires an **atomic claim** (DB lock / update-returning pattern).
+
+---
+
+## Bottom line
+
+Single-run working is great — it means:
+
+* GPU setup is OK
+* model code is OK
+* containers can train
+
+Batch failing means:
+
+* **job claiming**
+* **task/model naming**
+* **backend routing**
+  are the real bugs.
+
+If you want, paste just the function(s) that do:
+
+* “get next queued job”
+* “mark claimed / running”
+* “choose backend / route”
+  and I’ll point to the exact line(s) that let Torch claim TF jobs + how to fix it in the smallest patch.
