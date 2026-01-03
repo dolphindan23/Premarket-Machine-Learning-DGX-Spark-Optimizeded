@@ -6250,7 +6250,55 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                                 "risk_level": summary_data.get("risk_level", "medium"),
                                 "analyses": analyses
                             }
+                            
+                            if result.final_decision:
+                                fd = result.final_decision
+                                action = str(fd.action if hasattr(fd, 'action') else 'HOLD').upper()
+                                bias_map = {'BUY': 'BULLISH', 'SELL': 'BEARISH', 'HOLD': 'NEUTRAL'}
+                                rationale = fd.rationale if hasattr(fd, 'rationale') else ''
+                                key_takeaway = (rationale[:300].strip() if rationale else summary_data.get("summary", "Analysis complete"))
+                                
+                                report_data["ai_summary"] = {
+                                    "key_takeaway": key_takeaway,
+                                    "overall_bias": bias_map.get(action, 'NEUTRAL'),
+                                    "confidence": fd.confidence if hasattr(fd, 'confidence') else 0.5,
+                                    "action": action,
+                                    "risk_approved": result.risk_report.metrics.get('approved', False) if result.risk_report and hasattr(result.risk_report, 'metrics') else False,
+                                    "risk_notes": result.risk_report.analysis[:200] if result.risk_report and hasattr(result.risk_report, 'analysis') else ''
+                                }
+                            
                             zf.writestr(f"{result.symbol}/report.json", json.dumps(report_data, indent=2, default=str))
+                            
+                            chart_data = {"ticker": result.symbol}
+                            
+                            lstm_analysis = analyses.get("lstm_prediction", {})
+                            if lstm_analysis:
+                                forecast_prices = lstm_analysis.get("predictions", [])
+                                if forecast_prices:
+                                    from datetime import timedelta
+                                    forecast_arr = []
+                                    base_date = dt_bundle.now()
+                                    for i, pred in enumerate(forecast_prices):
+                                        forecast_date = base_date + timedelta(days=i+1)
+                                        while forecast_date.weekday() >= 5:
+                                            forecast_date += timedelta(days=1)
+                                        forecast_arr.append({
+                                            "date": forecast_date.strftime('%Y-%m-%d'),
+                                            "predicted": round(float(pred), 2)
+                                        })
+                                    if forecast_arr:
+                                        chart_data["forecast"] = forecast_arr
+                                
+                                current_price = lstm_analysis.get("current_price")
+                                if current_price and forecast_prices:
+                                    chart_data["metrics"] = {
+                                        "current_price": round(float(current_price), 2),
+                                        "predicted_price": round(float(forecast_prices[-1]), 2) if forecast_prices else None,
+                                        "price_change_pct": lstm_analysis.get("price_change_pct")
+                                    }
+                            
+                            if chart_data.get("forecast") or chart_data.get("metrics"):
+                                zf.writestr(f"{result.symbol}/chart_data.json", json.dumps(chart_data, indent=2, default=str))
                         
                         from utils.batch_jobs_db import BundleHistoryRepository
                         BundleHistoryRepository.save_bundle(
