@@ -1537,13 +1537,50 @@ class ModelTrainer:
 
             # --- CALCULATE PERFORMANCE-BASED WEIGHTS ---
             # We use Inverse MAE weighting: Better models get higher weights.
+            # Safe MAE extraction to handle models that failed mid-training with empty test_score
+            def _safe_get_mae(res: dict):
+                """Return MAE float if present, else None. Handles various result shapes."""
+                if not isinstance(res, dict):
+                    return None
+                if res.get("success") is False:
+                    return None
+                ts = res.get("test_score")
+                if isinstance(ts, (list, tuple)) and len(ts) >= 2 and ts[1] is not None:
+                    try:
+                        return float(ts[1])
+                    except (TypeError, ValueError):
+                        pass
+                if 'mae' in res and res['mae'] is not None:
+                    try:
+                        return float(res['mae'])
+                    except (TypeError, ValueError):
+                        pass
+                metrics = res.get("metrics")
+                if isinstance(metrics, dict):
+                    for k in ("mae", "test_mae", "val_mae"):
+                        if k in metrics and metrics[k] is not None:
+                            try:
+                                return float(metrics[k])
+                            except (TypeError, ValueError):
+                                pass
+                return None
+            
             maes = {}
+            valid_results = {}
             for m_type, res in results.items():
-                # LSTM/GRU store MAE at index 1 of test_score; Others use 'mae' key
-                if m_type in ['lstm', 'gru']:
-                    maes[m_type] = res['test_score'][1]
-                else:
-                    maes[m_type] = res.get('mae', res.get('test_score', [0, 1])[1])
+                mae = _safe_get_mae(res)
+                if mae is None:
+                    logger.warning(f"Ensemble: {m_type.upper()} has no valid MAE, excluding from weighted ensemble")
+                    continue
+                maes[m_type] = mae
+                valid_results[m_type] = res
+            
+            if not maes:
+                return {'success': False, 'error': "No valid models available for ensemble weighting (all missing MAE)."}
+            
+            if len(valid_results) == 1:
+                only_model = next(iter(valid_results.keys()))
+                logger.info(f"Ensemble: Only {only_model.upper()} succeeded, using single-model fallback")
             
             epsilon = 1e-10  # Prevent division by zero
             inv_maes = {m: 1.0 / (mae + epsilon) for m, mae in maes.items()}
@@ -1555,17 +1592,17 @@ class ModelTrainer:
                 
             logger.info(f"Ensemble weights calculated: {weights}")
 
-            # Prepare the ensemble structure for the predictor
+            # Prepare the ensemble structure for the predictor (use valid_results only)
             ensemble_payload = {
-                'sub_models': {m: results[m]['model'] for m in results},
+                'sub_models': {m: valid_results[m]['model'] for m in valid_results},
                 'weights': weights,
                 'model_type': 'ensemble'
             }
             
-            # Aggregate average metrics for UI display
+            # Aggregate average metrics for UI display (use valid_results only)
             mse_values = []
             mae_values = []
-            for res in results.values():
+            for res in valid_results.values():
                 if 'mse' in res:
                     mse_values.append(res['mse'])
                 elif 'test_score' in res and len(res['test_score']) >= 1:
@@ -1579,19 +1616,19 @@ class ModelTrainer:
             avg_mae = np.mean(mae_values) if mae_values else 0.0
             avg_rmse = float(np.sqrt(avg_mse))
             
-            # Extract history from LSTM/GRU for UI display (use first available)
+            # Extract history from LSTM/GRU for UI display (use first available from valid_results)
             ensemble_history = {'loss': [], 'val_loss': []}
             for m_type in ['lstm', 'gru']:
-                if m_type in results and 'history' in results[m_type]:
-                    ensemble_history = results[m_type]['history']
+                if m_type in valid_results and 'history' in valid_results[m_type]:
+                    ensemble_history = valid_results[m_type]['history']
                     break
             
             # Combine backtest data from all models using weighted average
-            # First, collect all backtest data - FILTER OUT EMPTY SERIES
+            # First, collect all backtest data - FILTER OUT EMPTY SERIES (use valid_results only)
             backtest_data = {}
             for m_type in ['lstm', 'gru', 'xgboost', 'random_forest']:
-                if m_type in results and 'backtest' in results[m_type]:
-                    bt = results[m_type]['backtest']
+                if m_type in valid_results and 'backtest' in valid_results[m_type]:
+                    bt = valid_results[m_type]['backtest']
                     if bt and bt.get('count', 0) > 0 and bt.get('predictions') and bt.get('actuals'):
                         backtest_data[m_type] = {
                             'predictions': np.array(bt['predictions']),

@@ -1,0 +1,208 @@
+You’ve actually got **two separate problems** mixed together here:
+
+1. a **TTY / interactive shell** issue (the “input device is not a TTY” message)
+2. a **real ML pipeline failure** in the TF worker: **cuDNN RNN blows up**, then your **ensemble post-train code crashes with `IndexError: list index out of range`** because the LSTM/GRU parts failed and you’re indexing empty lists.
+
+Below is the fastest way to get you unblocked **today**, plus the “correct” code-level fixes.
+
+---
+
+## 1) “the input device is not a TTY” — what it means + fixes
+
+That message almost always happens when **something is trying to allocate an interactive TTY** (like `-t` / `-it`) but your current environment **isn’t an interactive terminal** (common over some SSH setups, scripts, CI, or when piping output).
+
+### Quick fixes
+
+* If you’re using **ssh**, connect with a TTY:
+
+```bash
+ssh -t djeetx@<host>
+```
+
+* If you’re using **docker exec** anywhere, avoid `-it`:
+
+```bash
+docker compose exec batch_worker_tf bash
+# instead of: docker compose exec -it batch_worker_tf bash
+```
+
+* If you MUST exec but want it non-interactive:
+
+```bash
+docker compose exec -T batch_worker_tf bash -lc 'python -V'
+```
+
+> `docker compose logs -f` itself doesn’t need a TTY, so the culprit is usually an `exec` command you ran before/after, an alias, or an interactive flag in a script.
+
+---
+
+## 2) TF worker: cuDNN RNN failure on GB10 + `IndexError` cascade
+
+### What your logs say
+
+You have:
+
+* **GB10 GPU (CC 12.1)** detected ✅
+* XLA trying to compile and complaining about **ptxas too old** (falls back to driver compilation; slow but not fatal) ⚠️
+* Then the real blocker:
+
+  * **`Sequence lengths for RNN are required from CUDNN 9.0+`**
+  * followed by `CudnnRNN` internal failure on **LSTM** and **GRU**
+* Ensemble continues (XGBoost + RandomForest succeed ✅)
+* Then **POST_TRAIN_START** runs and crashes with:
+
+  * `IndexError: list index out of range`
+
+So the ensemble pipeline is basically:
+
+1. try LSTM/GRU → hard-fail on this stack
+2. do trees → succeed
+3. post-train assumes there’s at least one deep-model backtest/prediction array → **indexes into an empty list** → `IndexError`
+
+---
+
+# Fastest “get it working now” approach (no code edits)
+
+### Option A: Temporarily disable TF deep RNN models (recommended for GB10 right now)
+
+If your PyTorch worker is happy, you can:
+
+* **run deep models in torch**
+* **skip TF LSTM/GRU** until the TF container stack catches up for GB10.
+
+Practical ways to do this quickly:
+
+* **Stop TF worker** so it doesn’t claim ML jobs:
+
+```bash
+docker compose stop batch_worker_tf
+```
+
+* If your scheduler/DB routes some jobs specifically to TF, then set those tasks’ expected backend to torch (wherever you enqueue jobs). If you have an env toggle already, use it.
+
+### Option B: Force TF to run LSTM/GRU on CPU (slower, but avoids cuDNN RNN)
+
+Set in your TF worker container env:
+
+* `CUDA_VISIBLE_DEVICES=""` (disables GPU for TF worker only)
+
+In `docker-compose.yml` for `batch_worker_tf`:
+
+```yaml
+environment:
+  - CUDA_VISIBLE_DEVICES=
+```
+
+Then:
+
+```bash
+docker compose up -d batch_worker_tf
+```
+
+This avoids cuDNN entirely, so the RNN won’t trip that cuDNN 9 “sequence lengths” path.
+
+---
+
+# Correct fix #1 (code): Make ensemble NOT crash when LSTM/GRU fail
+
+You need to treat LSTM/GRU as **optional contributors** to the ensemble. When they fail, you already log warnings and continue—great. But your post-train step still assumes their outputs exist.
+
+### What to change (pattern)
+
+Wherever you do something like:
+
+* `deep_results[0]`
+
+* `predictions[-1]`
+
+* `backtests[0]`
+
+* `models[0]`
+  …wrap it:
+
+* If **no deep model outputs exist**, build the ensemble result using only `{xgboost, random_forest}` (which you already trained successfully).
+
+Pseudo-fix pattern:
+
+```python
+if not deep_backtests and not deep_predictions:
+    # proceed with tree-only ensemble outputs
+    use_models = ["xgboost", "random_forest"]
+else:
+    use_models = ["lstm", "gru", "xgboost", "random_forest"]  # whichever succeeded
+```
+
+And specifically: before any indexing, guard with:
+
+```python
+if len(some_list) == 0:
+    # fallback path
+```
+
+That will eliminate the `IndexError: list index out of range` and allow jobs to complete even when the TF RNN kernels are broken.
+
+---
+
+# Correct fix #2 (stack): cuDNN RNN “sequence lengths required” on TF 2.17 + cuDNN 9
+
+This is the deeper issue.
+
+### Practical mitigations (pick one)
+
+1. **Force non-cuDNN Keras RNN kernels** (keeps GPU but avoids fused cuDNN path):
+
+   * In Keras, certain settings disable the fused cuDNN kernel automatically, e.g.:
+
+     * `recurrent_dropout > 0`
+     * `unroll=True`
+     * some masking/variable-length paths
+   * Example:
+
+     ```python
+     tf.keras.layers.LSTM(units, recurrent_dropout=0.1)
+     ```
+
+   This is usually the least invasive “GPU still works” workaround.
+
+2. **Disable cuDNN RNN usage via env/config** (if your code supports it)
+
+   * Many projects add an env like `DISABLE_CUDNN_RNN=1` or similar. If you have one, use it.
+   * If not, adding one is straightforward: if set, build LSTM/GRU with settings that force the non-cuDNN implementation.
+
+3. **Run TF worker CPU-only** (already described)
+
+4. **Upgrade to a container/toolchain that fully supports CC 12.1 + updated ptxas/cuDNN behavior**
+
+   * Your TF container is `25.02-tf2`. It’s warning “GB10 may not yet be supported”.
+   * The PyTorch container is `25.12` and looks happier on GB10.
+   * So another valid choice is: **use torch for deep models** on this hardware for now.
+
+---
+
+## One more: “ComputeOrchestrator bytes-like object required, not 'str'”
+
+This is separate, but it’s telling you some config value that should be bytes (often an SSH key or something read as bytes) is being passed as a Python string.
+
+If you want this clean:
+
+* Find where ComputeOrchestrator loads keys/credentials.
+* If it does something like:
+
+  * `some_lib.load_privatekey(private_key_str)` but expects bytes
+* Fix by encoding:
+
+  * `private_key_str.encode("utf-8")`
+
+Not critical for your immediate run if you’re doing local compute, but it’s noise you can eliminate.
+
+---
+
+## What I’d do on your DGX Spark/GB10 right now
+
+1. **Implement the ensemble “no deep outputs” guard** so `IndexError` stops forever.
+2. Route deep learning to **PyTorch worker** on GB10 for now, or run TF RNN CPU-only.
+3. Later, revisit TF RNN GPU once the TF container stack is confirmed good for GB10.
+
+---
+
+If you paste me **the function that runs `POST_TRAIN_START` for ensemble** (or the file/line around where it builds ensemble backtests/predictions), I’ll tell you exactly which list is empty and the exact guard/fallback to add so it completes cleanly.
