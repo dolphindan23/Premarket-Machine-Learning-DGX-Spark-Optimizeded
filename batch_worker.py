@@ -93,115 +93,170 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
-def run_self_test():
+def run_self_test(args) -> int:
     """
-    Self-test mode: print effective env vars, import status, _make_rnn() choice, and exit.
-    Used for deployment verification before running actual jobs.
+    Self-test mode with proper exit codes for CI/scripting.
+    
+    Returns:
+        0 if all critical checks pass
+        1 if any critical check fails
+    
+    Fatal conditions (exit 1):
+        - WORKER_BACKEND missing/invalid (unless --legacy)
+        - DB unreachable
+        - TensorFlow import fails (when backend=tensorflow)
+        - Torch import fails (when backend=pytorch)
+    
+    Warn-only (exit 0):
+        - xgboost/sklearn missing
+        - GPU not available
+        - _make_rnn() fallback detection issues
     """
+    failures = []
+    warnings = []
+    
+    def fail(msg):
+        failures.append(msg)
+        print(f"[SELF-TEST][FAIL] {msg}")
+    
+    def warn(msg):
+        warnings.append(msg)
+        print(f"[SELF-TEST][WARN] {msg}")
+    
+    def ok(msg):
+        print(f"[SELF-TEST][OK] {msg}")
+    
     print("=" * 60)
     print("BATCH WORKER SELF-TEST")
     print("=" * 60)
     
-    # 1. Environment variables
+    # 1. Environment variables display
     print("\n[ENV VARS]")
-    print(f"  WORKER_BACKEND         = {os.environ.get('WORKER_BACKEND', '(not set)')}")
+    backend = os.environ.get('WORKER_BACKEND', '')
+    print(f"  WORKER_BACKEND         = {backend or '(not set)'}")
     print(f"  DISABLE_CUDNN_RNN      = {os.environ.get('DISABLE_CUDNN_RNN', '0')}")
     print(f"  TRAIN_MAX_CONCURRENCY  = {TRAIN_MAX_CONCURRENCY}")
     print(f"  PREDICT_MAX_CONCURRENCY= {PREDICT_MAX_CONCURRENCY}")
     print(f"  AGENT_MAX_CONCURRENCY  = {AGENT_MAX_CONCURRENCY}")
     
-    # 2. Import checks
-    print("\n[IMPORTS]")
-    import_status = {}
+    # 2. Backend validation (fatal unless --legacy)
+    print("\n[BACKEND VALIDATION]")
+    legacy_mode = getattr(args, 'legacy', False)
+    if legacy_mode:
+        ok("Legacy mode enabled (--legacy), skipping backend validation")
+    else:
+        normalized_backend = backend.strip().lower()
+        if normalized_backend not in ('tensorflow', 'pytorch'):
+            fail(f"WORKER_BACKEND must be tensorflow|pytorch (got {backend!r}). Use --legacy to bypass.")
+        else:
+            ok(f"WORKER_BACKEND={normalized_backend}")
     
+    # 3. Import checks
+    print("\n[IMPORTS]")
+    tf_ok = False
+    torch_ok = False
+    
+    # TensorFlow (fatal if backend=tensorflow)
     try:
         import tensorflow as tf
         gpus = tf.config.list_physical_devices("GPU")
-        import_status['tensorflow'] = f"OK (v{tf.__version__}, GPUs: {len(gpus)})"
+        tf_ok = True
+        ok(f"tensorflow (v{tf.__version__}, GPUs: {len(gpus)})")
+        if len(gpus) == 0:
+            warn("No GPUs detected for TensorFlow")
     except Exception as e:
-        import_status['tensorflow'] = f"FAILED: {e}"
+        if not legacy_mode and backend.strip().lower() == 'tensorflow':
+            fail(f"tensorflow import failed: {e!r}")
+        else:
+            warn(f"tensorflow import failed (optional): {e!r}")
     
+    # Torch (fatal if backend=pytorch)
     try:
         import torch
         cuda_ok = torch.cuda.is_available()
-        import_status['torch'] = f"OK (v{torch.__version__}, CUDA: {cuda_ok})"
+        torch_ok = True
+        ok(f"torch (v{torch.__version__}, CUDA: {cuda_ok})")
+        if not cuda_ok:
+            warn("CUDA not available for PyTorch")
     except Exception as e:
-        import_status['torch'] = f"FAILED: {e}"
+        if not legacy_mode and backend.strip().lower() == 'pytorch':
+            fail(f"torch import failed: {e!r}")
+        else:
+            warn(f"torch import failed (optional): {e!r}")
     
+    # xgboost (warn-only)
     try:
         import xgboost
-        import_status['xgboost'] = f"OK (v{xgboost.__version__})"
+        ok(f"xgboost (v{xgboost.__version__})")
     except Exception as e:
-        import_status['xgboost'] = f"FAILED: {e}"
+        warn(f"xgboost import failed (optional): {e!r}")
     
+    # sklearn (warn-only)
     try:
-        from sklearn.ensemble import RandomForestRegressor
         import sklearn
-        import_status['sklearn'] = f"OK (v{sklearn.__version__})"
+        ok(f"sklearn (v{sklearn.__version__})")
     except Exception as e:
-        import_status['sklearn'] = f"FAILED: {e}"
+        warn(f"sklearn import failed (optional): {e!r}")
     
-    for lib, status in import_status.items():
-        print(f"  {lib:20} = {status}")
-    
-    # 3. _make_rnn() fallback detection
+    # 4. _make_rnn() fallback detection (warn-only)
     print("\n[_make_rnn() FALLBACK]")
     disable_cudnn = os.environ.get('DISABLE_CUDNN_RNN', '0') == '1'
     if not disable_cudnn:
-        print("  Mode: STANDARD (cuDNN enabled, DISABLE_CUDNN_RNN not set)")
+        ok("Mode: STANDARD (cuDNN enabled)")
     else:
-        print("  Mode: NON-CUDNN (DISABLE_CUDNN_RNN=1)")
-        print("  Fallback strategy: use_cudnn=False -> unroll=True -> recurrent_dropout=1e-6")
+        ok("Mode: NON-CUDNN (DISABLE_CUDNN_RNN=1)")
+        print("    Fallback strategy: use_cudnn=False -> unroll=True -> recurrent_dropout=1e-6")
         
-        # Test actual fallback level
-        if 'tensorflow' in import_status and 'OK' in import_status['tensorflow']:
+        if tf_ok:
             try:
-                from utils.ml_trainer import StockPriceTrainer
-                trainer = StockPriceTrainer()
-                tf_module, keras, layers = None, None, None
-                try:
-                    import tensorflow as tf_module
-                    keras = tf_module.keras
-                    layers = keras.layers
-                except:
-                    pass
+                import tensorflow as tf_module
+                layers = tf_module.keras.layers
+                fallback_level = "unknown"
                 
-                if layers:
-                    # Test which level works
-                    test_layer = None
-                    fallback_level = "unknown"
-                    
+                try:
+                    _ = layers.LSTM(32, use_cudnn=False)
+                    fallback_level = "Level 1: use_cudnn=False"
+                except TypeError:
                     try:
-                        test_layer = layers.LSTM(32, use_cudnn=False)
-                        fallback_level = "Level 1: use_cudnn=False"
+                        _ = layers.LSTM(32, unroll=True)
+                        fallback_level = "Level 2: unroll=True"
                     except TypeError:
-                        try:
-                            test_layer = layers.LSTM(32, unroll=True)
-                            fallback_level = "Level 2: unroll=True"
-                        except TypeError:
-                            test_layer = layers.LSTM(32, recurrent_dropout=1e-6)
-                            fallback_level = "Level 3: recurrent_dropout=1e-6"
-                    
-                    print(f"  Active fallback: {fallback_level}")
+                        _ = layers.LSTM(32, recurrent_dropout=1e-6)
+                        fallback_level = "Level 3: recurrent_dropout=1e-6"
+                
+                ok(f"Active fallback: {fallback_level}")
             except Exception as e:
-                print(f"  Fallback test error: {e}")
+                warn(f"Fallback test failed: {e!r}")
     
-    # 4. Database connectivity
+    # 5. Database connectivity (fatal)
     print("\n[DATABASE]")
     try:
         from utils.batch_jobs_db import get_connection
         with get_connection() as conn:
             cursor = conn.cursor()
+            cursor.execute("SELECT 1")
+            cursor.fetchone()
             cursor.execute("SELECT COUNT(*) FROM batch_job_items WHERE status = 'queued'")
             queued_count = cursor.fetchone()[0]
-            print(f"  Connection: OK")
-            print(f"  Queued jobs: {queued_count}")
+            ok(f"Connection OK, queued jobs: {queued_count}")
     except Exception as e:
-        print(f"  Connection: FAILED - {e}")
+        fail(f"DB connectivity failed: {e!r}")
     
+    # Summary
     print("\n" + "=" * 60)
-    print("SELF-TEST COMPLETE")
+    print(f"[SELF-TEST] warnings={len(warnings)} failures={len(failures)}")
+    
+    if failures:
+        print("\nFailed checks:")
+        for f in failures:
+            print(f"  - {f}")
+        print("\nSELF-TEST: FAILED")
+        print("=" * 60)
+        return 1
+    
+    print("SELF-TEST: PASSED")
     print("=" * 60)
+    return 0
 
 
 def is_garbage_output(text: str) -> bool:
@@ -2240,10 +2295,10 @@ def main():
     
     args = parser.parse_args()
     
-    # Self-test mode: print diagnostics and exit
+    # Self-test mode: print diagnostics and exit with appropriate code
     if args.self_test:
-        run_self_test()
-        sys.exit(0)
+        rc = run_self_test(args)
+        sys.exit(rc)
     
     # Fail-fast: require valid WORKER_BACKEND unless --legacy flag is set
     if not args.legacy and not WORKER_BACKEND:
