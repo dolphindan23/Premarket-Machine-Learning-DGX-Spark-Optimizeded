@@ -1567,20 +1567,29 @@ class ModelTrainer:
             
             maes = {}
             valid_results = {}
+            models_excluded = []
             for m_type, res in results.items():
                 mae = _safe_get_mae(res)
                 if mae is None:
                     logger.warning(f"Ensemble: {m_type.upper()} has no valid MAE, excluding from weighted ensemble")
+                    models_excluded.append({'model': m_type, 'reason': 'missing/invalid MAE'})
                     continue
                 maes[m_type] = mae
                 valid_results[m_type] = res
             
+            models_used = list(valid_results.keys())
+            
             if not maes:
-                return {'success': False, 'error': "No valid models available for ensemble weighting (all missing MAE)."}
+                ensemble_mode = 'no_valid_models'
+                logger.warning(f"Ensemble complete: ensemble_mode={ensemble_mode} models_used=[] models_excluded={[e['model'] for e in models_excluded]}")
+                return {'success': False, 'error': "No valid models available for ensemble weighting (all missing MAE).", 'ensemble_mode': ensemble_mode, 'models_used': [], 'models_excluded': models_excluded}
             
             if len(valid_results) == 1:
+                ensemble_mode = 'single_model_fallback'
                 only_model = next(iter(valid_results.keys()))
                 logger.info(f"Ensemble: Only {only_model.upper()} succeeded, using single-model fallback")
+            else:
+                ensemble_mode = 'full'
             
             epsilon = 1e-10  # Prevent division by zero
             inv_maes = {m: 1.0 / (mae + epsilon) for m, mae in maes.items()}
@@ -1693,10 +1702,15 @@ class ModelTrainer:
                         status='complete'
                     )
 
+            logger.info(f"Ensemble complete: ensemble_mode={ensemble_mode} models_used={models_used} models_excluded={[e['model'] for e in models_excluded]}")
+            
             return {
                 'success': True,
                 'model': ensemble_payload,
                 'model_type': 'ensemble',
+                'ensemble_mode': ensemble_mode,
+                'models_used': models_used,
+                'models_excluded': models_excluded,
                 'individual_results': results,
                 'weights': weights,
                 'maes': maes,
