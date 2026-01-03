@@ -578,9 +578,9 @@ class BatchJobRepository:
                     conn.commit()
                     result = dict(row)
                     logger.info(
-                        "CLAIM_OK job_id=%s ticker=%s task_type=%s job_backend=%s worker_id=%s",
+                        "CLAIM_OK job_id=%s ticker=%s task_type=%s job_backend=%s worker_backend=%s worker_id=%s",
                         result.get('id'), result.get('symbol'), result.get('task_type'),
-                        result.get('backend'), worker_id
+                        result.get('backend'), backend, worker_id
                     )
                     return result
             
