@@ -1038,6 +1038,9 @@ class BatchWorker:
             if not run_outputs:
                 raise RuntimeError("All multi-run training attempts failed")
             
+            if len(run_outputs) == 0:
+                raise RuntimeError("No successful training runs in multi-run batch")
+            
             result = run_outputs[0]['result']
             model = run_outputs[0]['model']
             scaler = run_outputs[0]['scaler']
@@ -1782,9 +1785,13 @@ class BatchWorker:
         # Fail-fast invariant check (job already claimed atomically)
         status, expected_backend, validation_error = validate_job_backend(item, WORKER_BACKEND)
         if status == 'job_mismatch':
-            logger.error(f"JOB_MISMATCH job_id={item_id}: {validation_error}")
-            BatchJobRepository.correct_backend_and_requeue(item_id, expected_backend)
-            logger.info(f"Corrected backend to {expected_backend} and requeued job {item_id}")
+            config = json.loads(item.get('config_json', '{}') or '{}')
+            model_type = config.get('model_type') or task_type
+            logger.error(
+                "JOB_MISMATCH job_id=%s ticker=%s task_type=%s model_type=%s job_backend=%s expected_backend=%s worker_backend=%s reason=%s",
+                item_id, symbol, task_type, model_type, item.get('backend'), expected_backend, WORKER_BACKEND, validation_error
+            )
+            BatchJobRepository.fail_job_item(item_id, f"Backend mismatch: {validation_error}")
             return (item_id, validation_error, False)
         elif status == 'worker_mismatch':
             logger.warning(f"WORKER_MISMATCH job_id={item_id}: {validation_error}")
@@ -1927,10 +1934,13 @@ class BatchWorker:
                     # Fail-fast invariant check: validate backend matches model
                     status, expected_backend, validation_error = validate_job_backend(item, WORKER_BACKEND)
                     if status == 'job_mismatch':
-                        # Job has wrong backend value - correct it atomically (counts as attempt)
-                        logger.error(f"JOB_MISMATCH job_id={item_id}: {validation_error}")
-                        BatchJobRepository.correct_backend_and_requeue(item_id, expected_backend)
-                        logger.info(f"Corrected backend to {expected_backend} and requeued job {item_id}")
+                        job_config = json.loads(item.get('config_json', '{}') or '{}')
+                        model_type = job_config.get('model_type') or task_type
+                        logger.error(
+                            "JOB_MISMATCH job_id=%s ticker=%s task_type=%s model_type=%s job_backend=%s expected_backend=%s worker_backend=%s reason=%s",
+                            item_id, symbol, task_type, model_type, item.get('backend'), expected_backend, WORKER_BACKEND, validation_error
+                        )
+                        BatchJobRepository.fail_job_item(item_id, f"Backend mismatch: {validation_error}")
                         continue
                     elif status == 'worker_mismatch':
                         # Wrong worker claimed job - release without counting as attempt
@@ -2137,9 +2147,15 @@ def main():
             # Fail-fast invariant check (job already claimed atomically)
             status, expected_backend, validation_error = validate_job_backend(item, WORKER_BACKEND)
             if status == 'job_mismatch':
-                logger.error(f"JOB_MISMATCH job_id={item['id']}: {validation_error}")
-                BatchJobRepository.correct_backend_and_requeue(item['id'], expected_backend)
-                print(f"Job backend mismatch - corrected to {expected_backend} and requeued")
+                once_config = json.loads(item.get('config_json', '{}') or '{}')
+                once_model_type = once_config.get('model_type') or item.get('task_type', '')
+                logger.error(
+                    "JOB_MISMATCH job_id=%s ticker=%s task_type=%s model_type=%s job_backend=%s expected_backend=%s worker_backend=%s reason=%s",
+                    item['id'], item.get('symbol'), item.get('task_type'), once_model_type,
+                    item.get('backend'), expected_backend, WORKER_BACKEND, validation_error
+                )
+                BatchJobRepository.fail_job_item(item['id'], f"Backend mismatch: {validation_error}")
+                print(f"Job backend mismatch - failed with reason: {validation_error}")
             elif status == 'worker_mismatch':
                 logger.warning(f"WORKER_MISMATCH job_id={item['id']}: {validation_error}")
                 BatchJobRepository.release_job_without_retry(item['id'])

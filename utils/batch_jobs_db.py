@@ -861,6 +861,77 @@ class BatchJobRepository:
             return cursor.rowcount > 0
     
     @staticmethod
+    def fix_null_backends() -> dict:
+        """
+        One-time migration: fix existing queued jobs with backend=NULL.
+        
+        For each NULL backend job:
+        - Try to infer backend from config_json.model_type or task_type
+        - If successful, update the backend
+        - If cannot determine, mark as failed with reason
+        
+        Returns dict with counts: {'fixed': N, 'failed': N, 'skipped': N}
+        """
+        from utils.model_backend import backend_for_model
+        
+        results = {'fixed': 0, 'failed': 0, 'skipped': 0}
+        
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT id, symbol, task_type, config_json, status
+                FROM batch_job_items
+                WHERE backend IS NULL AND status IN ('queued', 'pending')
+            """)
+            rows = cursor.fetchall()
+            
+            for row in rows:
+                item_id = row['id']
+                symbol = row['symbol']
+                task_type = row['task_type']
+                config_json = row['config_json']
+                
+                try:
+                    config = json.loads(config_json or '{}')
+                except json.JSONDecodeError:
+                    config = {}
+                
+                model_type = config.get('model_type') or task_type
+                inferred_backend = backend_for_model(model_type)
+                
+                if inferred_backend:
+                    cursor.execute("""
+                        UPDATE batch_job_items
+                        SET backend = ?
+                        WHERE id = ?
+                    """, (inferred_backend, item_id))
+                    results['fixed'] += 1
+                    logger.info(
+                        "BACKEND_MIGRATED job_id=%s symbol=%s model_type=%s inferred_backend=%s",
+                        item_id, symbol, model_type, inferred_backend
+                    )
+                else:
+                    cursor.execute("""
+                        UPDATE batch_job_items
+                        SET status = 'failed',
+                            error_message = 'Migration failed: cannot determine backend for NULL backend job'
+                        WHERE id = ?
+                    """, (item_id,))
+                    results['failed'] += 1
+                    logger.warning(
+                        "BACKEND_MIGRATION_FAILED job_id=%s symbol=%s model_type=%s - cannot infer backend",
+                        item_id, symbol, model_type
+                    )
+            
+            conn.commit()
+        
+        logger.info(
+            "NULL_BACKEND_MIGRATION_DONE fixed=%d failed=%d skipped=%d",
+            results['fixed'], results['failed'], results['skipped']
+        )
+        return results
+    
+    @staticmethod
     def get_batch_results(batch_id: str) -> List[Dict]:
         with get_connection() as conn:
             cursor = conn.cursor()

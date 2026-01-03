@@ -706,6 +706,21 @@ class ModelTrainer:
         
         return train_ds, val_ds, X_test_np, y_test_np, steps_per_epoch, validation_steps
     
+    def _make_rnn(self, layer_cls, units, **kwargs):
+        """
+        Create an RNN layer (LSTM/GRU) with cuDNN disabled for GB10 compatibility.
+        
+        On GB10 hardware with cuDNN 9 + TF 2.17, fused cuDNN RNN kernels can fail
+        mid-training, producing empty metrics. This helper forces non-cuDNN path
+        while keeping GPU acceleration for other operations.
+        
+        Falls back to standard layer if use_cudnn parameter is not supported.
+        """
+        try:
+            return layer_cls(units, use_cudnn=False, **kwargs)
+        except TypeError:
+            return layer_cls(units, **kwargs)
+    
     def build_model(self, config, input_shape):
         tf, keras, layers = _ensure_tf()
         model_type = config.get('model_type', 'lstm')
@@ -723,10 +738,10 @@ class ModelTrainer:
                 layers.Conv1D(filters=64, kernel_size=3, activation='relu', input_shape=input_shape),
                 layers.MaxPooling1D(pool_size=2),
                 
-                layers.GRU(config.get('lstm_units_1', 128), return_sequences=True),
+                self._make_rnn(layers.GRU, config.get('lstm_units_1', 128), return_sequences=True),
                 layers.Dropout(config.get('dropout_rate', 0.2)),
                 
-                layers.GRU(config.get('lstm_units_2', 64), return_sequences=False),
+                self._make_rnn(layers.GRU, config.get('lstm_units_2', 64), return_sequences=False),
                 layers.Dropout(config.get('dropout_rate', 0.2)),
                 
                 layers.Dense(32, activation='relu'),
@@ -740,10 +755,10 @@ class ModelTrainer:
                 layers.Conv1D(filters=64, kernel_size=3, activation='relu', input_shape=input_shape),
                 layers.MaxPooling1D(pool_size=2),
                 
-                layers.Bidirectional(layers.LSTM(config.get('lstm_units_1', 128), return_sequences=True)),
+                layers.Bidirectional(self._make_rnn(layers.LSTM, config.get('lstm_units_1', 128), return_sequences=True)),
                 layers.Dropout(config.get('dropout_rate', 0.2)),
                 
-                layers.Bidirectional(layers.LSTM(config.get('lstm_units_2', 64), return_sequences=False)),
+                layers.Bidirectional(self._make_rnn(layers.LSTM, config.get('lstm_units_2', 64), return_sequences=False)),
                 layers.Dropout(config.get('dropout_rate', 0.2)),
                 
                 layers.Dense(32, activation='relu'),
@@ -757,10 +772,10 @@ class ModelTrainer:
                 layers.Conv1D(filters=64, kernel_size=3, activation='relu', input_shape=input_shape),
                 layers.MaxPooling1D(pool_size=2),
                 
-                layers.LSTM(config.get('lstm_units_1', 128), return_sequences=True),
+                self._make_rnn(layers.LSTM, config.get('lstm_units_1', 128), return_sequences=True),
                 layers.Dropout(config.get('dropout_rate', 0.2)),
                 
-                layers.LSTM(config.get('lstm_units_2', 64), return_sequences=False),
+                self._make_rnn(layers.LSTM, config.get('lstm_units_2', 64), return_sequences=False),
                 layers.Dropout(config.get('dropout_rate', 0.2)),
                 
                 layers.Dense(32, activation='relu'),
@@ -816,12 +831,12 @@ class ModelTrainer:
             DropoutLayer(dropout_rate),
             
             # First LSTM layer
-            layers.LSTM(lstm_units_1, return_sequences=True),
+            self._make_rnn(layers.LSTM, lstm_units_1, return_sequences=True),
             layers.BatchNormalization(),
             DropoutLayer(dropout_rate),
             
             # Second LSTM layer
-            layers.LSTM(lstm_units_2),
+            self._make_rnn(layers.LSTM, lstm_units_2),
             layers.BatchNormalization(),
             DropoutLayer(dropout_rate),
             
