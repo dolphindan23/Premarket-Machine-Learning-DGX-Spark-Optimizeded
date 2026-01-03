@@ -371,7 +371,7 @@ class BatchJobRepository:
                     FROM batch_job_items ji
                     JOIN batch_jobs bj ON ji.batch_id = bj.id
                     WHERE bj.status NOT IN ('paused', 'cancelled', 'completed_early')
-                    AND (ji.backend = ? OR ji.backend IS NULL)
+                    AND ji.backend = ?
                     AND (
                         ji.status = 'queued' 
                         OR (ji.status = 'running' AND ji.lease_expires_at < ?)
@@ -517,7 +517,7 @@ class BatchJobRepository:
                         FROM batch_job_items ji
                         JOIN batch_jobs bj ON ji.batch_id = bj.id
                         WHERE bj.status NOT IN ('paused', 'cancelled', 'completed_early')
-                        AND (ji.backend = ? OR ji.backend IS NULL)
+                        AND ji.backend = ?
                         AND (
                             ji.status = 'queued'
                             OR (ji.status = 'running' AND ji.lease_expires_at < ?)

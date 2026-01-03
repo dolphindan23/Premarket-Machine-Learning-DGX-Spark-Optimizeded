@@ -1,0 +1,179 @@
+Absolutely — here is a **clean, unambiguous, copy-paste-ready summary** you can send to the Replit agent, followed by exactly **what extra info (if any) would still help**, and why this *is* fully solvable.
+
+---
+
+## 📌 **Batch Lab Status & Final Fix Plan (Authoritative Summary)**
+
+### 🔎 Core Observation (Important Context)
+
+**Single (solo) training & prediction works correctly** using:
+
+* TensorFlow GPU container for LSTM / GRU
+* PyTorch GPU container for XGBoost / RandomForest / Transformer
+
+This proves:
+
+* GPU setup is correct
+* Model code paths are valid
+* TensorFlow + PyTorch coexistence is not the problem
+
+**Therefore, Batch Lab failures are architectural / orchestration issues — not model feasibility issues.**
+
+---
+
+## ✅ **What Is Already Correctly Fixed**
+
+These items are DONE and verified:
+
+1. **Model Routing**
+
+   * `ensemble` correctly moved from `TORCH_MODELS` → `TF_MODELS`
+   * Ensemble now runs on TF worker as intended
+
+2. **Atomic Job Claiming**
+
+   * `claim_next_queued_item_atomic()` added
+   * Eliminates race conditions where two workers grab the same job
+
+3. **Safe Ensemble Weighting**
+
+   * `_safe_get_mae()` added
+   * Ensemble no longer crashes if LSTM/GRU return empty metrics
+
+4. **Partial Ensemble Support**
+
+   * Ensemble can complete using only XGBoost / RF if deep models fail
+   * No more `IndexError: list index out of range`
+
+5. **Ensemble Output Metadata**
+
+   * `ensemble_mode`
+   * `models_used`
+   * `models_excluded`
+   * Logs + JSON now accurately reflect fallback behavior
+
+---
+
+## ❌ **Remaining Problems (Root Causes)**
+
+These are the **only remaining blockers**:
+
+### **1️⃣ Backend-Strict Job Claiming (Priority #1)**
+
+Current behavior:
+
+* Worker claims *any* job, then validates backend afterward
+* Causes job thrash and misclaims
+
+**Required fix:**
+
+* Modify `claim_next_queued_item_atomic()` to include:
+
+```sql
+WHERE backend = :worker_backend
+```
+
+Result:
+
+* TF worker only claims TF jobs
+* Torch worker only claims Torch jobs
+* Remove backend “correction + requeue” logic entirely
+
+---
+
+### **2️⃣ Post-Train Artifact Assumptions (Priority #2)**
+
+Problem:
+
+* Post-train code still assumes LSTM/GRU artifacts exist
+* Crashes when only tree models succeed
+
+**Required fix:**
+
+* Every post-train loop must iterate over `models_used`
+* Never index arrays by hard-coded model order
+* Skip missing artifacts cleanly
+
+This is **not training failure**, it’s **artifact indexing failure**.
+
+---
+
+### **3️⃣ cuDNN RNN Compatibility on GB10 (Priority #3)**
+
+Issue:
+
+* cuDNN RNN kernels fail on GB10 for some LSTM/GRU configs
+* Returns `success=True` but empty metrics
+
+**Correct fix (NOT disabling GPU):**
+
+* Force **non-cuDNN RNN path**, not CPU
+
+  * `use_cudnn=False`
+  * or safe Keras config that disables fused kernels
+* Keep GPU acceleration for everything else
+
+---
+
+## 🧠 **Why Two Workers Are Required (And Correct)**
+
+This is important and **intentional**:
+
+* TensorFlow pip wheels are CPU-only
+* PyTorch NGC containers are CUDA-enabled
+* Mixing TF + Torch in one container causes:
+
+  * Wrong CUDA libs
+  * Silent CPU fallback
+  * Broken GPU utilization
+
+**Solo mode works because it runs in isolation.**
+Batch Lab requires separation to maintain correctness at scale.
+
+➡️ This architecture is **correct and stable** once strict job claiming is enforced.
+
+---
+
+## 🎯 **What Success Looks Like**
+
+When fixed, Batch Lab will:
+
+* Route jobs correctly on first claim
+* Allow partial ensembles without crashing
+* Complete batches deterministically
+* Produce valid reports even when deep models fail
+* Match solo-run behavior at scale
+
+---
+
+## 🧩 **Optional (Nice-to-Have, Not Blocking)**
+
+Only after the above are done:
+
+* Add bundle validation before `JOB_COMPLETE`
+* Add retry backoff (30s → 2m → fail)
+* Add `PREMARKETML_GPU_CAP=gb10_safe` profile
+* Disable TF XLA on GB10 for stability
+
+---
+
+## 🧾 **What Extra Info Could Still Help?**
+
+If you want a *final sanity sweep*, you can provide **one** of the following (optional):
+
+1. The **exact post-train stack trace** after `POST_TRAIN_START`
+2. The function that writes bundle artifacts (loop that writes JSONs)
+3. The job enqueue code (where `db_backend` is first set)
+
+But none of these are strictly required — the remaining issues are already clearly identified.
+
+---
+
+## ✅ Bottom Line
+
+This **is solvable**.
+You are **very close**.
+Solo success proves batch success is achievable.
+The remaining fixes are **surgical, not architectural**.
+
+Once backend-strict claiming + post-train guards land, you should be able to stop debugging infrastructure and focus fully on publishing reports 🚀
