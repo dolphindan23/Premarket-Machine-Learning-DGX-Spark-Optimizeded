@@ -1581,7 +1581,7 @@ class ModelTrainer:
             
             if not maes:
                 ensemble_mode = 'no_valid_models'
-                logger.warning(f"Ensemble complete: ensemble_mode={ensemble_mode} models_used=[] models_excluded={[e['model'] for e in models_excluded]}")
+                logger.warning(f"Ensemble complete: ensemble_mode={ensemble_mode} valid_count=0 excluded_count={len(models_excluded)} models_used=[] models_excluded_names={[e['model'] for e in models_excluded]}")
                 return {'success': False, 'error': "No valid models available for ensemble weighting (all missing MAE).", 'ensemble_mode': ensemble_mode, 'models_used': [], 'models_excluded': models_excluded}
             
             if len(valid_results) == 1:
@@ -1702,7 +1702,7 @@ class ModelTrainer:
                         status='complete'
                     )
 
-            logger.info(f"Ensemble complete: ensemble_mode={ensemble_mode} models_used={models_used} models_excluded={[e['model'] for e in models_excluded]}")
+            logger.info(f"Ensemble complete: ensemble_mode={ensemble_mode} valid_count={len(models_used)} excluded_count={len(models_excluded)} models_used={models_used} models_excluded_names={[e['model'] for e in models_excluded]}")
             
             return {
                 'success': True,
