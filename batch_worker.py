@@ -93,6 +93,117 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
+def run_self_test():
+    """
+    Self-test mode: print effective env vars, import status, _make_rnn() choice, and exit.
+    Used for deployment verification before running actual jobs.
+    """
+    print("=" * 60)
+    print("BATCH WORKER SELF-TEST")
+    print("=" * 60)
+    
+    # 1. Environment variables
+    print("\n[ENV VARS]")
+    print(f"  WORKER_BACKEND         = {os.environ.get('WORKER_BACKEND', '(not set)')}")
+    print(f"  DISABLE_CUDNN_RNN      = {os.environ.get('DISABLE_CUDNN_RNN', '0')}")
+    print(f"  TRAIN_MAX_CONCURRENCY  = {TRAIN_MAX_CONCURRENCY}")
+    print(f"  PREDICT_MAX_CONCURRENCY= {PREDICT_MAX_CONCURRENCY}")
+    print(f"  AGENT_MAX_CONCURRENCY  = {AGENT_MAX_CONCURRENCY}")
+    
+    # 2. Import checks
+    print("\n[IMPORTS]")
+    import_status = {}
+    
+    try:
+        import tensorflow as tf
+        gpus = tf.config.list_physical_devices("GPU")
+        import_status['tensorflow'] = f"OK (v{tf.__version__}, GPUs: {len(gpus)})"
+    except Exception as e:
+        import_status['tensorflow'] = f"FAILED: {e}"
+    
+    try:
+        import torch
+        cuda_ok = torch.cuda.is_available()
+        import_status['torch'] = f"OK (v{torch.__version__}, CUDA: {cuda_ok})"
+    except Exception as e:
+        import_status['torch'] = f"FAILED: {e}"
+    
+    try:
+        import xgboost
+        import_status['xgboost'] = f"OK (v{xgboost.__version__})"
+    except Exception as e:
+        import_status['xgboost'] = f"FAILED: {e}"
+    
+    try:
+        from sklearn.ensemble import RandomForestRegressor
+        import sklearn
+        import_status['sklearn'] = f"OK (v{sklearn.__version__})"
+    except Exception as e:
+        import_status['sklearn'] = f"FAILED: {e}"
+    
+    for lib, status in import_status.items():
+        print(f"  {lib:20} = {status}")
+    
+    # 3. _make_rnn() fallback detection
+    print("\n[_make_rnn() FALLBACK]")
+    disable_cudnn = os.environ.get('DISABLE_CUDNN_RNN', '0') == '1'
+    if not disable_cudnn:
+        print("  Mode: STANDARD (cuDNN enabled, DISABLE_CUDNN_RNN not set)")
+    else:
+        print("  Mode: NON-CUDNN (DISABLE_CUDNN_RNN=1)")
+        print("  Fallback strategy: use_cudnn=False -> unroll=True -> recurrent_dropout=1e-6")
+        
+        # Test actual fallback level
+        if 'tensorflow' in import_status and 'OK' in import_status['tensorflow']:
+            try:
+                from utils.ml_trainer import StockPriceTrainer
+                trainer = StockPriceTrainer()
+                tf_module, keras, layers = None, None, None
+                try:
+                    import tensorflow as tf_module
+                    keras = tf_module.keras
+                    layers = keras.layers
+                except:
+                    pass
+                
+                if layers:
+                    # Test which level works
+                    test_layer = None
+                    fallback_level = "unknown"
+                    
+                    try:
+                        test_layer = layers.LSTM(32, use_cudnn=False)
+                        fallback_level = "Level 1: use_cudnn=False"
+                    except TypeError:
+                        try:
+                            test_layer = layers.LSTM(32, unroll=True)
+                            fallback_level = "Level 2: unroll=True"
+                        except TypeError:
+                            test_layer = layers.LSTM(32, recurrent_dropout=1e-6)
+                            fallback_level = "Level 3: recurrent_dropout=1e-6"
+                    
+                    print(f"  Active fallback: {fallback_level}")
+            except Exception as e:
+                print(f"  Fallback test error: {e}")
+    
+    # 4. Database connectivity
+    print("\n[DATABASE]")
+    try:
+        from utils.batch_jobs_db import get_connection
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT COUNT(*) FROM batch_job_items WHERE status = 'queued'")
+            queued_count = cursor.fetchone()[0]
+            print(f"  Connection: OK")
+            print(f"  Queued jobs: {queued_count}")
+    except Exception as e:
+        print(f"  Connection: FAILED - {e}")
+    
+    print("\n" + "=" * 60)
+    print("SELF-TEST COMPLETE")
+    print("=" * 60)
+
+
 def is_garbage_output(text: str) -> bool:
     """Detect corrupted/junk output from LLM models (e.g., phi4-mini).
     
@@ -2122,8 +2233,26 @@ def main():
                         help='Max retry attempts before marking job as failed (default: 3)')
     parser.add_argument('--once', action='store_true',
                         help='Process one job and exit (for testing)')
+    parser.add_argument('--self-test', action='store_true',
+                        help='Print effective env, imports, _make_rnn() choice, and exit')
+    parser.add_argument('--legacy', action='store_true',
+                        help='Allow running without WORKER_BACKEND (legacy mode)')
     
     args = parser.parse_args()
+    
+    # Self-test mode: print diagnostics and exit
+    if args.self_test:
+        run_self_test()
+        sys.exit(0)
+    
+    # Fail-fast: require valid WORKER_BACKEND unless --legacy flag is set
+    if not args.legacy and not WORKER_BACKEND:
+        logger.error("FATAL: WORKER_BACKEND env var is required. Set to 'tensorflow' or 'pytorch', or use --legacy flag.")
+        sys.exit(1)
+    
+    if WORKER_BACKEND and WORKER_BACKEND not in ('tensorflow', 'tf', 'pytorch', 'torch'):
+        logger.error(f"FATAL: WORKER_BACKEND must be 'tensorflow' or 'pytorch', got '{WORKER_BACKEND}'")
+        sys.exit(1)
     
     logger.info(f"Batch worker starting. WORKER_BACKEND={WORKER_BACKEND or 'not set (legacy)'}")
     
