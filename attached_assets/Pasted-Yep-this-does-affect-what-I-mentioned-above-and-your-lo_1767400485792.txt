@@ -1,0 +1,240 @@
+Yep — this **does affect what I mentioned above**, and your logs basically prove the core problem:
+
+* **Single-run works** because you’re explicitly picking one model/backend path (ex: XGBoost in the Torch worker).
+* **Batch fails** when a batch item’s `config.model_type` (ex: `ensemble`) doesn’t match the **DB `backend` routing**, so the **Torch worker grabs an ensemble job**, and ensemble tries to run TF-only models → boom:
+
+> `Ensemble training failed: TensorFlow is required for LSTM/GRU/BiLSTM models. This code should only run in the TF worker container.`
+
+So the fix is: **(1) route ensemble to TF**, **(2) make backend routing always prefer config.model_type**, **(3) claim jobs atomically**, so two workers don’t “see” the same job.
+
+Below is a **drop-in message** you can paste to your Replit agent, with exact edits to apply to the three files you uploaded.
+
+---
+
+## ✅ Paste this to the Replit agent (code edits)
+
+### 1) `utils/model_backend.py` — route `ensemble` to TF (not Torch)
+
+**Change your model sets so `ensemble` is not in `TORCH_MODELS`.**
+(It internally requires TF models like LSTM/GRU/BiLSTM.)
+
+```py
+# utils/model_backend.py
+
+TF_MODELS = {
+    "lstm",
+    "gru",
+    "bidirectional_lstm",
+    "transformer",
+    "ensemble",  # <-- ADD THIS
+}
+
+TORCH_MODELS = {
+    "xgboost",
+    "random_forest",
+    "technical_analysis",
+    "agent_debate",
+    # "ensemble",  # <-- REMOVE THIS
+}
+```
+
+Also update `validate_job_backend()` so it **always prefers config.model_type**, and only falls back to task_type inference if config is missing:
+
+```py
+# utils/model_backend.py
+
+import json
+
+def _extract_model_type(task_type: str, config_json: str | None) -> str:
+    # 1) Prefer config.model_type
+    if config_json:
+        try:
+            cfg = json.loads(config_json)
+            mt = cfg.get("model_type") or cfg.get("model") or cfg.get("model_name")
+            if isinstance(mt, str) and mt.strip():
+                return mt.strip().lower()
+        except Exception:
+            pass
+
+    # 2) Fallback: infer from task_type naming
+    if not task_type:
+        return ""
+    t = task_type.lower().strip()
+
+    # common pattern: "lstm_prediction" => "lstm"
+    if t.endswith("_prediction"):
+        return t.replace("_prediction", "").strip()
+
+    return t
+
+
+def validate_job_backend(task_type: str, backend: str, config_json: str | None) -> dict:
+    """
+    Returns:
+      { "ok": True } OR
+      { "ok": False, "reason": "job_mismatch", "expected_backend": "tf"|"torch" }
+    """
+    model_type = _extract_model_type(task_type, config_json)
+    expected = backend_for_model(model_type) if model_type else backend
+
+    if expected != backend:
+        return {"ok": False, "reason": "job_mismatch", "expected_backend": expected, "model_type": model_type}
+
+    return {"ok": True, "model_type": model_type}
+```
+
+---
+
+### 2) `utils/batch_jobs_db.py` — make job claiming atomic (fix double-claim race)
+
+Right now you have a race window like:
+
+* `get_next_queued_item()` fetches an item (and logs CLAIMED)
+* then `claim_job_item()` actually claims later
+
+**Fix:** add one atomic “claim next queued item” method using a single SQL statement (CTE + UPDATE + RETURNING). This prevents two workers from both “seeing” the same job.
+
+Add this method to `BatchJobRepository`:
+
+```py
+# utils/batch_jobs_db.py
+from datetime import datetime, timedelta
+
+class BatchJobRepository:
+    ...
+
+    @staticmethod
+    def claim_next_queued_item_atomic(worker_id: str, backend: str | None, lease_seconds: int = 90) -> dict | None:
+        """
+        Atomically pick + claim the next queued job item (single DB round trip).
+        Returns the full row as a dict, or None if nothing available.
+        """
+        lease_until = (datetime.utcnow() + timedelta(seconds=lease_seconds)).isoformat(timespec="seconds")
+
+        with get_connection() as conn:
+            conn.row_factory = sqlite3.Row
+            cursor = conn.cursor()
+
+            cursor.execute(
+                """
+                WITH candidate AS (
+                    SELECT id
+                    FROM batch_job_items
+                    WHERE status = 'queued'
+                      AND (? IS NULL OR backend = ?)
+                      AND (lease_expires_at IS NULL OR lease_expires_at <= CURRENT_TIMESTAMP)
+                    ORDER BY priority DESC, created_at ASC
+                    LIMIT 1
+                )
+                UPDATE batch_job_items
+                SET status = 'running',
+                    worker_id = ?,
+                    lease_expires_at = ?,
+                    started_at = COALESCE(started_at, CURRENT_TIMESTAMP),
+                    last_heartbeat_at = CURRENT_TIMESTAMP,
+                    last_stage = 'claimed',
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id IN (SELECT id FROM candidate)
+                RETURNING *;
+                """,
+                (backend, backend, worker_id, lease_until),
+            )
+
+            row = cursor.fetchone()
+            conn.commit()
+            return dict(row) if row else None
+```
+
+**Also remove or downgrade the misleading “CLAIMED” log** in `get_next_queued_item()` (because with the atomic approach, claiming only happens in `claim_next_queued_item_atomic()`).
+
+---
+
+### 3) `batch_worker.py` — use atomic claim + auto-correct backend mismatch
+
+In your worker loop, replace:
+
+* `get_next_queued_item(...)` then `claim_job_item(...)`
+
+with:
+
+* `claim_next_queued_item_atomic(...)`
+
+And if the job is misrouted, use your existing helper:
+`BatchJobRepository.correct_backend_and_requeue(item_id, expected_backend)`
+
+**Patch idea (drop-in structure):**
+
+```py
+# batch_worker.py
+
+from utils.model_backend import validate_job_backend
+from utils.batch_jobs_db import BatchJobRepository
+
+...
+
+backend_filter = os.getenv("WORKER_BACKEND")  # "torch" or "tf"
+worker_id = os.getenv("WORKER_ID", backend_filter or "worker")
+
+...
+
+item = BatchJobRepository.claim_next_queued_item_atomic(
+    worker_id=worker_id,
+    backend=backend_filter,
+    lease_seconds=90
+)
+
+if not item:
+    time.sleep(POLL_INTERVAL)
+    continue
+
+# IMPORTANT: validate job backend against config.model_type
+check = validate_job_backend(
+    task_type=item.get("task_type"),
+    backend=item.get("backend"),
+    config_json=item.get("config_json")
+)
+
+if not check.get("ok"):
+    if check.get("reason") == "job_mismatch":
+        expected = check["expected_backend"]
+        logger.warning(
+            f"Job backend mismatch. item_id={item['id']} backend={item['backend']} expected={expected} model_type={check.get('model_type')}. Requeuing."
+        )
+        BatchJobRepository.correct_backend_and_requeue(item["id"], expected)
+        continue
+
+# now proceed normally using item
+process_job_item(item)
+```
+
+This guarantees:
+
+* **Torch worker never runs TF-only ensemble**
+* Misrouted jobs self-heal and get requeued to the right worker
+* No duplicate “CLAIMED” race artifacts
+
+---
+
+## What your logs confirm (so you can sanity-check after patch)
+
+After these changes, for an ensemble batch item you should see:
+
+* Torch worker: **does not claim it**
+* TF worker: claims it and runs it
+
+If the DB backend is wrong for some reason, you’ll see:
+
+* `Job backend mismatch... Requeuing.`
+  followed by the TF worker picking it up next poll.
+
+---
+
+## Tiny side notes (not the root cause)
+
+* The Streamlit `use_container_width` warnings are harmless (just future deprecation).
+* Your TF container warnings about duplicate cuFFT/cuDNN/cuBLAS registration are usually benign (common in some builds).
+* The `ComputeOrchestrator: bytes-like object is required, not 'str'` is separate — worth fixing later, but it’s not what’s breaking ensemble routing.
+
+---
+
+If you want, paste back **one full failing batch job JSON row** (the `batch_job_items.config_json` + `task_type` + `backend`) and I’ll tell you exactly why it was misrouted and whether your enqueue layer is still dropping `model_type`.

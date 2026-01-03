@@ -487,6 +487,92 @@ class BatchJobRepository:
             return cursor.rowcount > 0
     
     @staticmethod
+    def claim_next_queued_item_atomic(worker_id: str = None, backend: str = None, lease_seconds: int = 90) -> Optional[Dict]:
+        """
+        Atomically pick + claim the next queued job item (single DB round trip).
+        Returns the full row as a dict, or None if nothing available.
+        
+        This eliminates the race window between get_next_queued_item() and claim_job_item().
+        """
+        if worker_id is None:
+            worker_id = get_worker_id()
+        
+        lease_until = (datetime.utcnow() + timedelta(seconds=lease_seconds)).isoformat()
+        now = datetime.utcnow().isoformat()
+        
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            
+            if backend:
+                cursor.execute("""
+                    UPDATE batch_job_items
+                    SET status = 'running',
+                        worker_id = ?,
+                        lease_expires_at = ?,
+                        started_at = COALESCE(started_at, CURRENT_TIMESTAMP),
+                        last_heartbeat_at = ?,
+                        last_stage = 'claimed'
+                    WHERE id = (
+                        SELECT ji.id
+                        FROM batch_job_items ji
+                        JOIN batch_jobs bj ON ji.batch_id = bj.id
+                        WHERE bj.status NOT IN ('paused', 'cancelled', 'completed_early')
+                        AND (ji.backend = ? OR ji.backend IS NULL)
+                        AND (
+                            ji.status = 'queued'
+                            OR (ji.status = 'running' AND ji.lease_expires_at < ?)
+                        )
+                        ORDER BY ji.priority DESC, ji.created_at ASC
+                        LIMIT 1
+                    )
+                """, (worker_id, lease_until, now, backend, now))
+            else:
+                cursor.execute("""
+                    UPDATE batch_job_items
+                    SET status = 'running',
+                        worker_id = ?,
+                        lease_expires_at = ?,
+                        started_at = COALESCE(started_at, CURRENT_TIMESTAMP),
+                        last_heartbeat_at = ?,
+                        last_stage = 'claimed'
+                    WHERE id = (
+                        SELECT ji.id
+                        FROM batch_job_items ji
+                        JOIN batch_jobs bj ON ji.batch_id = bj.id
+                        WHERE bj.status NOT IN ('paused', 'cancelled', 'completed_early')
+                        AND (
+                            ji.status = 'queued'
+                            OR (ji.status = 'running' AND ji.lease_expires_at < ?)
+                        )
+                        ORDER BY ji.priority DESC, ji.created_at ASC
+                        LIMIT 1
+                    )
+                """, (worker_id, lease_until, now, now))
+            
+            if cursor.rowcount > 0:
+                cursor.execute("""
+                    SELECT ji.*, bj.name as batch_name, bj.config_json as batch_config
+                    FROM batch_job_items ji
+                    JOIN batch_jobs bj ON ji.batch_id = bj.id
+                    WHERE ji.worker_id = ? AND ji.status = 'running' AND ji.last_stage = 'claimed'
+                    ORDER BY ji.last_heartbeat_at DESC
+                    LIMIT 1
+                """, (worker_id,))
+                row = cursor.fetchone()
+                
+                if row:
+                    cursor.execute("""
+                        UPDATE batch_jobs 
+                        SET status = 'running', started_at = COALESCE(started_at, CURRENT_TIMESTAMP)
+                        WHERE id = ?
+                    """, (row['batch_id'],))
+                    conn.commit()
+                    return dict(row)
+            
+            conn.commit()
+            return None
+    
+    @staticmethod
     def confirm_job_start(item_id: str) -> bool:
         """
         Phase 2 of job start: Confirm the job and increment attempts.
