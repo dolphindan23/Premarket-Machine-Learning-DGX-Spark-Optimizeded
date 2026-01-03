@@ -1,0 +1,147 @@
+Yep — this log is **the smoking gun**, and it *does* affect what I mentioned above (it narrows it down to two very specific bugs).
+
+### What your “XGBoost-only” run proves
+
+* The batch system **can** run a batch successfully.
+* The Torch worker **can** train/predict XGBoost fine (fast, completes).
+* **Your GPU + basic batch loop is fine.**
+
+So the batch problems you hit are **not** “batching in general.” They’re **routing + labeling + claiming** problems that only show up when the batch includes TF-dependent models (ensemble / LSTM / GRU / BiLSTM), or when the system thinks it’s running `lstm_prediction` but the config says something else.
+
+---
+
+## Two concrete issues shown in your logs
+
+### 1) Wrong task/type label (critical)
+
+Even though you said “XGBoost-only,” the worker logs show:
+
+* `CLAIMED ... model=lstm_prediction`
+* `JOB_START ... type=lstm_prediction`
+* then later: `route: ml_prediction, model_type: xgboost`
+
+That means your job is being **enqueued as lstm_prediction**, even when it’s XGBoost.
+
+✅ It still works for XGBoost because the code path eventually uses `model_type: xgboost`.
+
+❌ But it becomes deadly for **ensemble**, because “ensemble” internally tries to run TF models, and you’re running it inside the **torch worker**.
+
+That matches your failing logs perfectly:
+
+> `Ensemble training failed: TensorFlow is required... This code should only run in the TF worker container.`
+
+So fix #1 is: **stop calling everything `lstm_prediction`**. Use a generic task type like `ml_prediction` (or `train_predict`) and store the real `model_type` separately.
+
+---
+
+### 2) Double-claim / non-atomic claiming (also critical)
+
+You have this constantly:
+
+`CLAIMED job_item=...` (printed twice, same timestamp)
+
+That means the claim operation is not atomic, or the code logs claim twice, or it’s doing “claim” + “confirm claim” but both log as CLAIMED.
+
+If two workers ever run at once, this becomes:
+
+* duplicate runs
+* weird requeues
+* “cancelled during processing” style issues
+* inconsistent final state
+
+Even with only one torch worker, this is still a bug worth fixing now because it will bite you the second you scale.
+
+---
+
+## Why the TF worker is idle
+
+Your TF worker is healthy:
+
+`[GPU OK] TF worker: [PhysicalDevice(... GPU:0)]`
+
+…but it’s not claiming jobs because your jobs are being labeled/filtered as:
+
+`backend=torch worker=torch`
+and `model=lstm_prediction`
+
+So the TF worker likely never sees a job matching its claim filter (`WORKER_BACKEND=tf`).
+
+---
+
+# What to change (minimal, high-impact)
+
+## A) Make task_type generic, and use model_type for the model
+
+**When enqueuing** jobs:
+
+* `task_type = "ml_prediction"` (or `"train_predict"`)
+* `model_type = "xgboost" | "lstm" | "ensemble" ...`
+* `required_backend = "torch" | "tf"` (derived from model_type)
+
+Then the workers claim by `required_backend`, not by `task_type`.
+
+### Backend mapping (simple)
+
+* torch: `xgboost`, `random_forest`, maybe `lightgbm` etc.
+* tf: `lstm`, `gru`, `bidirectional_lstm`, and **ensemble** (because it includes TF submodels)
+
+So: `ensemble -> tf` always.
+
+---
+
+## B) Hard-block TF-required models from running in torch worker
+
+Even if routing breaks, add a guardrail:
+
+If `WORKER_BACKEND == "torch"` and `model_type in {"lstm","gru","bidirectional_lstm","ensemble"}`:
+
+* immediately mark job “failed: wrong worker” or requeue with required_backend=tf
+
+This prevents wasting retries and hammering Alpha Vantage / Kaggle fetches.
+
+---
+
+## C) Fix atomic claim
+
+Whatever function is doing “claim next queued job” should be a **single DB update that returns the row**.
+
+Pattern:
+
+* `UPDATE ... SET status='running', worker_id=?, claimed_at=NOW()`
+* `WHERE id = (SELECT id FROM jobs WHERE status='queued' AND required_backend=? ORDER BY created_at LIMIT 1)`
+* `RETURNING *`
+
+That eliminates double-claim by design.
+
+---
+
+# One extra thing you’ll want to fix (not the root cause, but it’s costing you time)
+
+You’re hitting Alpha Vantage “outputsize=full is premium” and then falling back to cache/Kaggle.
+
+That’s fine, but in batches it becomes noisy and slow. Two quick tweaks:
+
+* don’t request `outputsize=full` on free keys (use `compact`)
+* only try Alpha Vantage once per ticker per batch run (cache the failure)
+
+---
+
+## What I need from you to point to exact lines
+
+You don’t need to paste the whole repo — just these functions/files:
+
+1. **Where batch jobs are created / queued**
+
+   * `create_batch()` / `queue_batch()` or wherever `task_type` is set
+2. **Where workers claim jobs**
+
+   * the function that queries “next queued job” + marks claimed
+3. **Where the worker routes based on task_type/model_type**
+
+   * the section that prints: `Using explicitly selected backend 'dgx_local' for lstm_prediction`
+
+If you paste those snippets, I’ll tell you exactly what to rename and what condition to change so:
+
+* XGBoost-only stays fast
+* ensemble/lstm correctly go to TF worker
+* no more triple retry spam in torch worker

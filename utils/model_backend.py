@@ -14,6 +14,7 @@ TF_MODELS = {
     "keras_lstm",
     "keras_gru",
     "conv1d_lstm_mc",
+    "ensemble",
 }
 
 TORCH_MODELS = {
@@ -21,7 +22,6 @@ TORCH_MODELS = {
     "torch_transformer",
     "xgboost",
     "random_forest",
-    "ensemble",
 }
 
 
