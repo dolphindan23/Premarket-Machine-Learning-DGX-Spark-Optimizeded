@@ -1,0 +1,76 @@
+To solve the issues with your containerized batch workers on the **NVIDIA GB10 (Blackwell)** GPU, we need to address the three failure points identified in your logs: the **cuDNN 9 RNN incompatibility**, the **ptxas/XLA compiler noise**, and the **Ensemble IndexError**.
+
+### 1. Fix the cuDNN 9 "Sequence Lengths" Crash
+
+The logs show that despite having a `DISABLE_CUDNN_RNN` path in your code, the worker is still hitting the fused cuDNN kernels (). This happens because TensorFlow 2.17 on Blackwell requires explicit non-cuDNN configurations that aren't being fully activated in your current environment.
+
+**The Fix:**
+Ensure the environment variable is explicitly passed to the container in your `docker-compose.yml`.
+
+```yaml
+services:
+  batch_worker_tf:
+    # ... other config ...
+    environment:
+      - WORKER_BACKEND=tf
+      - DISABLE_CUDNN_RNN=1  # This MUST be 1
+      - TF_CUDNN_RESET_AFTER_BACKEND=0 # Forces GRU stability
+
+```
+
+**Verify activation:** Run this command while the container is running to confirm the variable is live:
+`docker exec premarketml_batch_worker_tf env | grep DISABLE`
+
+### 2. Solve the Ensemble `IndexError`
+
+The `IndexError: list index out of range` occurs during `POST_TRAIN_START` for the **NVDA** ensemble job. This is likely because the LSTM/GRU components failed, leaving their result lists empty. When the ensemble logic tries to access the first prediction (e.g., `pred_prices[0]`), it crashes.
+
+**The Fix:**
+Update the ensemble logic in `ml_trainer.py` to handle missing model results gracefully.
+
+* **Check result validity:** Before calculating weighted averages, verify that the `backtest_data` for each model is not empty.
+* **Guard Index Access:** Use safe access for the first price point.
+```python
+# Change this:
+pred_price = result_prices[0]
+# To this:
+pred_price = result_prices[0] if result_prices else last_known_price
+
+```
+
+
+
+### 3. Silence the `ptxas` / XLA Fallback Noise
+
+Your logs show `ptxas too old` and `+ptx85 is not a recognized feature`. This is because the NVIDIA Blackwell (GB10) architecture uses a newer instruction set than the JIT compiler in the 25.02-tf2 container currently supports.
+
+**The Fix:**
+While this isn't causing the crash, it slows down execution. You can bypass the failing XLA compiler by disabling it in your environment variables:
+
+```yaml
+environment:
+  - TF_XLA_FLAGS=--tf_xla_auto_jit=0
+  - TF_CPP_MIN_LOG_LEVEL=2 # Hides warning noise
+
+```
+
+---
+
+### Why Batch Fails While Solo Works
+
+The reason your "Solo Training" works while "Batch" fails is usually **resource isolation**:
+
+1. **Memory Contention:** Batch workers often attempt to process multiple jobs at once. If `TRAIN_MAX_CONCURRENCY` is higher than 1, the GPU memory (VRAM) might be fragmented, causing cuDNN handle creation to fail.
+2. **Context Switching:** In solo mode, the GPU context is clean. In batch mode, the worker cycles through different model types (LSTM vs. XGBoost). Ensure your `batch_worker.py` is calling `tf.keras.backend.clear_session()` between jobs to prevent memory leaks.
+
+### Recommended Troubleshooting Steps
+
+1. **Recreate the TF Worker:**
+`docker compose up -d --force-recreate batch_worker_tf`
+2. **Check Self-Test Results:**
+`docker exec -it premarketml_batch_worker_tf python batch_worker.py --self-test`
+*Look for the line: `Mode: NON-CUDNN (DISABLE_CUDNN_RNN=1)`.*
+3. **Monitor VRAM:**
+Run `nvidia-smi` on the host during a batch run. If VRAM usage spikes to 100%, reduce your `batch_size` in the job configuration.
+
+**Would you like me to provide a full updated `docker-compose.yml` snippet for your worker services?**

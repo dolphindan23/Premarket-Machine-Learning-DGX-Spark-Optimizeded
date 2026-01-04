@@ -1,0 +1,164 @@
+Yep — those are *exactly* the two real landmines in what you pasted:
+
+1. **IndexError** is from `run_outputs[0]` when `run_outputs == []`
+2. `utils/model_warmup.py` is sneaking in a raw `tf.keras.layers.LSTM()` which will absolutely try to use cuDNN on GB10 unless you force a non-cuDNN config
+
+And you’re right: adding `clear_session()` / `gc.collect()` between jobs will help stability (and memory fragmentation).
+
+Here’s the clean “do this now” patch plan, with drop-in code.
+
+---
+
+## 1) Fix the IndexError (empty run_outputs) — fail cleanly and record why
+
+### What to change (batch_worker.py around that block)
+
+Replace:
+
+```python
+result = run_outputs[0]['result']
+model = run_outputs[0]['model']
+scaler = run_outputs[0]['scaler']
+```
+
+with a guard:
+
+```python
+if not run_outputs:
+    # Collect error context if you have it
+    last_err = None
+    if isinstance(run_errors, list) and run_errors:
+        last_err = run_errors[-1]
+    raise RuntimeError(f"All backends failed; no outputs produced. last_error={last_err}")
+
+result = run_outputs[0]["result"]
+model  = run_outputs[0]["model"]
+scaler = run_outputs[0]["scaler"]
+```
+
+If you don’t have `run_errors`, then just do:
+
+```python
+if not run_outputs:
+    raise RuntimeError("All backends failed; no outputs produced (run_outputs empty).")
+```
+
+**Why this matters:** it turns a dumb IndexError into a meaningful failure that your retry/requeue logic can handle correctly.
+
+---
+
+## 2) Fix `utils/model_warmup.py` to *never* call raw LSTM/GRU
+
+You found:
+
+* `utils/model_warmup.py:80` uses direct `tf.keras.layers.LSTM()`
+
+That’s enough to trip cuDNN and crash (even if your main training path is correct), because warmup runs inside the same process / context.
+
+### Option A (best): call your `_make_rnn()` helper from warmup
+
+If `_make_rnn()` lives in a shared place (trainer/utils), import it and use it:
+
+```python
+# model_warmup.py
+from your_module_that_defines_make_rnn import _make_rnn
+
+# then
+rnn = _make_rnn("lstm", units=128, return_sequences=False, input_shape=(seq_len, n_features))
+```
+
+### Option B (simple + explicit): make warmup CPU-only
+
+Warmup doesn’t need GPU at all. Force CPU so it can’t hit cuDNN:
+
+```python
+import tensorflow as tf
+
+with tf.device("/CPU:0"):
+    # build and run warmup model here
+```
+
+That’s often the lowest-risk move on brand new GPU architectures.
+
+---
+
+## 3) Add memory cleanup between jobs (TF + PyTorch safe)
+
+In `batch_worker.py`, after each job completes **or** fails (best in a `finally:`), add:
+
+```python
+def _cleanup_after_job(worker_backend: str):
+    # Always do Python GC
+    import gc
+    gc.collect()
+
+    if worker_backend in ("tf", "tensorflow"):
+        try:
+            import tensorflow as tf
+            tf.keras.backend.clear_session()
+        except Exception:
+            pass
+
+    if worker_backend in ("torch", "pytorch"):
+        try:
+            import torch
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+        except Exception:
+            pass
+```
+
+Then wrap your per-job run like:
+
+```python
+try:
+    ... run job ...
+finally:
+    _cleanup_after_job(WORKER_BACKEND)
+```
+
+This is especially important in your setup because your worker is mixing model types and doing retries.
+
+---
+
+## 4) “Check list before using it” — quick defensive pattern
+
+Anywhere you do `xs[0]`, replace with:
+
+```python
+if not xs:
+    raise RuntimeError("Expected at least one item in xs but got empty list")
+first = xs[0]
+```
+
+I’d specifically grep for `\[0\]` on variable names like `outputs`, `results`, `preds`, `backtest`, `run_outputs`, `models`:
+
+```bash
+grep -R --line-number "run_outputs\[0\]\|results\[0\]\|preds\[0\]\|backtest\[0\]" .
+```
+
+---
+
+## 5) Verify env var is actually active inside TF container (your last task)
+
+Run:
+
+```bash
+docker exec -it premarketml_batch_worker_tf bash -lc 'env | grep -E "DISABLE_CUDNN_RNN|WORKER_BACKEND|TF_XLA_FLAGS|TF_CPP_MIN_LOG_LEVEL"'
+```
+
+If `DISABLE_CUDNN_RNN` is missing inside the container, the compose file isn’t passing it, or you need a recreate:
+
+```bash
+docker compose up -d --force-recreate batch_worker_tf
+```
+
+---
+
+## The minimum “do these 3 things first” order
+
+1. **Guard `run_outputs`** (stops IndexError immediately)
+2. **Fix model_warmup** (stops stealth cuDNN crash path)
+3. **Add cleanup in finally** (stability + fewer weird retries)
+
+If you paste the `model_warmup.py` warmup function (just that file or the relevant chunk), I can rewrite it to use your `_make_rnn()` style in one shot.
