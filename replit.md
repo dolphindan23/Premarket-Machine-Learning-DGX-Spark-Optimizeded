@@ -97,8 +97,20 @@ python batch_worker.py --self-test
 - Exit code 0 = ready
 - Exit code 1 = fix configuration/import/DB issues first
 
-### Smoke Test Sequence
-Before running batch jobs:
-1. Run a single `technical_analysis` job first (no RNN, quick validation)
-2. Then run a single `lstm_prediction` job (tests cuDNN fallback)
-3. Confirm completion before enabling multiple tickers
+### Smoke Test Checklist (recommended after deploy)
+
+1. Verify worker config:
+```bash
+WORKER_BACKEND=tf DISABLE_CUDNN_RNN=1 python batch_worker.py --self-test
+```
+
+2. Confirm queue health:
+```bash
+python scripts/queue_status.py
+```
+(Expect NULL backend count = 0)
+
+3. Run a minimal batch:
+- Run 1 ticker with `technical_analysis` only (fast, no RNN)
+- Then run 1 ticker with `lstm_prediction` (validates RNN path)
+- Only after those succeed, run multi-ticker / overnight batches
