@@ -73,26 +73,28 @@ def warmup_tensorflow(
         
         import tensorflow as tf
         
-        tf.constant([1.0])
+        with tf.device("/CPU:0"):
+            tf.constant([1.0])
+            
+            model = tf.keras.Sequential([
+                tf.keras.layers.Input(shape=(sequence_length, features)),
+                tf.keras.layers.LSTM(lstm_units),
+                tf.keras.layers.Dense(1)
+            ])
+            model.compile(optimizer='adam', loss='mse')
+            
+            import numpy as np
+            x_dummy = np.random.randn(4, sequence_length, features).astype(np.float32)
+            y_dummy = np.random.randn(4, 1).astype(np.float32)
+            
+            model.fit(x_dummy, y_dummy, epochs=1, verbose=0)
+            
+            del model
         
-        model = tf.keras.Sequential([
-            tf.keras.layers.Input(shape=(sequence_length, features)),
-            tf.keras.layers.LSTM(lstm_units),
-            tf.keras.layers.Dense(1)
-        ])
-        model.compile(optimizer='adam', loss='mse')
-        
-        import numpy as np
-        x_dummy = np.random.randn(4, sequence_length, features).astype(np.float32)
-        y_dummy = np.random.randn(4, 1).astype(np.float32)
-        
-        model.fit(x_dummy, y_dummy, epochs=1, verbose=0)
-        
-        del model
         tf.keras.backend.clear_session()
         
         elapsed = time.time() - start
-        logger.info(f"TensorFlow warmed up in {elapsed:.1f}s")
+        logger.info(f"TensorFlow warmed up in {elapsed:.1f}s (CPU-only to avoid cuDNN)")
         return True
         
     except Exception as e:

@@ -31,6 +31,38 @@ WORKER_BACKEND = (os.environ.get('WORKER_BACKEND') or '').strip().lower()
 gpu_training_semaphore = threading.Semaphore(TRAIN_MAX_CONCURRENCY)
 
 
+def _cleanup_after_job(worker_backend: str):
+    """
+    Memory cleanup between jobs to prevent GPU fragmentation.
+    Call this in finally block after each job completes or fails.
+    
+    - For TF: clear_session() releases Keras state
+    - For PyTorch: empty_cache() releases cached allocations
+    - Always: gc.collect() for Python objects
+    """
+    import gc
+    gc.collect()
+    
+    backend = worker_backend.lower() if worker_backend else ''
+    
+    if backend in ('tf', 'tensorflow'):
+        try:
+            import tensorflow as tf
+            tf.keras.backend.clear_session()
+            logger.debug("TF clear_session() completed")
+        except Exception as e:
+            logger.debug(f"TF clear_session() skipped: {e}")
+    
+    if backend in ('torch', 'pytorch'):
+        try:
+            import torch
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+                logger.debug("Torch cuda.empty_cache() completed")
+        except Exception as e:
+            logger.debug(f"Torch empty_cache() skipped: {e}")
+
+
 def assert_gpu_available():
     """
     Hard GPU assertion at worker startup.
@@ -206,6 +238,15 @@ def run_self_test(args) -> int:
     else:
         ok("Mode: NON-CUDNN (DISABLE_CUDNN_RNN=1)")
         print("    Fallback strategy: use_cudnn=False -> unroll=True -> recurrent_dropout=1e-6")
+    
+    # 4b. XLA auto-jit check for GB10/Blackwell compatibility
+    xla_flags = os.environ.get('TF_XLA_FLAGS', '')
+    if '--tf_xla_auto_jit=0' in xla_flags:
+        ok(f"TF_XLA_FLAGS: XLA auto-jit disabled (GB10 compatible)")
+    elif xla_flags:
+        warn(f"TF_XLA_FLAGS={xla_flags} (consider --tf_xla_auto_jit=0 for GB10)")
+    else:
+        print("    TF_XLA_FLAGS: not set (default XLA behavior)")
         
         if tf_ok:
             try:
@@ -1206,10 +1247,11 @@ class BatchWorker:
                     })
             
             if not run_outputs:
-                raise RuntimeError("All multi-run training attempts failed")
-            
-            if len(run_outputs) == 0:
-                raise RuntimeError("No successful training runs in multi-run batch")
+                failed_count = multi_run_k - len(run_outputs)
+                raise RuntimeError(
+                    f"All {multi_run_k} multi-run training attempts failed for {symbol}. "
+                    f"Check DISABLE_CUDNN_RNN=1 if on GB10/Blackwell GPU."
+                )
             
             result = run_outputs[0]['result']
             model = run_outputs[0]['model']
@@ -2239,6 +2281,8 @@ class BatchWorker:
                                 BatchJobRepository.fail_job_item(item_id, "Job did not complete - status forced to failed")
                             except Exception as final_error:
                                 logger.critical(f"Failed to force-fail job {item_id}: {final_error}")
+                        
+                        _cleanup_after_job(WORKER_BACKEND)
                     
                     time.sleep(1)
                 else:
