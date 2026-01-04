@@ -69,3 +69,36 @@ The application is 100% local-only, prioritizing data privacy and performance. T
 ### Data Sources
 - **Kaggle**: S&P 500, MAANNG, and NASDAQ datasets.
 - **CSV file uploads**: Manual data import.
+
+## GB10 / Blackwell GPU Compatibility (TensorFlow Workers)
+
+If running on NVIDIA GB10 (Blackwell), TensorFlow RNN layers may crash with cuDNN fused kernels.
+Use these environment variables for the TF batch worker:
+
+### Required (GB10)
+- `DISABLE_CUDNN_RNN=1` — forces fallback RNN implementation
+
+### Recommended (GB10)
+- `TF_XLA_FLAGS=--tf_xla_auto_jit=0` — avoids XLA/PTX compilation issues on newer GPUs
+- `TF_FORCE_GPU_ALLOW_GROWTH=true` — reduces OOM risk from pre-allocation
+
+### Optional
+- `TF_CPP_MIN_LOG_LEVEL=2` — reduces TensorFlow log noise
+
+### Worker Backend Configuration
+- `WORKER_BACKEND=tf` — TensorFlow worker (LSTM, GRU, BiLSTM models)
+- `WORKER_BACKEND=torch` — PyTorch worker (XGBoost, RandomForest, Transformer, Ensemble models)
+
+### Validation
+Run self-test before starting workers:
+```bash
+python batch_worker.py --self-test
+```
+- Exit code 0 = ready
+- Exit code 1 = fix configuration/import/DB issues first
+
+### Smoke Test Sequence
+Before running batch jobs:
+1. Run a single `technical_analysis` job first (no RNN, quick validation)
+2. Then run a single `lstm_prediction` job (tests cuDNN fallback)
+3. Confirm completion before enabling multiple tickers
