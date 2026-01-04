@@ -1,0 +1,183 @@
+Yep — that write-up is on the right track. I’ll tighten it into **exact, copy/paste commands + compose snippets** that will actually stop the crash on GB10, plus the two code guards that will prevent the ensemble IndexError.
+
+I’m going to assume you’re in your new folder:
+`~/PreMarketML-tf-pt-Containerized+++v2`
+
+---
+
+## A) Nuke the old containers + rebuild from the new folder
+
+### 1) Stop + remove the current stack
+
+From the **new folder** (so you’re operating on the right compose project):
+
+```bash
+cd ~/PreMarketML-tf-pt-Containerized+++v2
+
+# Stop the compose stack
+docker compose down --remove-orphans
+```
+
+### 2) Remove old containers by name (safe even if already gone)
+
+```bash
+docker rm -f \
+  premarketml_web \
+  premarketml_prediction_worker \
+  premarketml_batch_worker_tf \
+  premarketml_batch_worker_torch 2>/dev/null || true
+```
+
+### 3) Optional but recommended: remove old images so you *really* rebuild
+
+(Only do this if you want a clean rebuild and don’t mind re-pulling base images.)
+
+```bash
+docker image rm -f \
+  premarketml-ngc:25.12 \
+  premarketml-worker-tf:latest \
+  premarketml-worker-torch:latest 2>/dev/null || true
+```
+
+### 4) Build + start fresh
+
+```bash
+docker compose build --no-cache
+docker compose up -d
+docker compose ps
+```
+
+---
+
+## B) Fix 1 — Force NON-cuDNN RNN so TF stops crashing
+
+In your `docker-compose.yml`, in the `batch_worker_tf` service, add (or ensure) these:
+
+```yaml
+services:
+  batch_worker_tf:
+    environment:
+      - WORKER_BACKEND=tf
+      - DISABLE_CUDNN_RNN=1
+      - TF_FORCE_GPU_ALLOW_GROWTH=true
+      - TF_XLA_FLAGS=--tf_xla_auto_jit=0
+      - TF_CPP_MIN_LOG_LEVEL=2
+```
+
+Now recreate just TF worker:
+
+```bash
+docker compose up -d --force-recreate batch_worker_tf
+```
+
+### Verify the env var is actually inside the container
+
+```bash
+docker exec -it premarketml_batch_worker_tf bash -lc 'env | egrep "WORKER_BACKEND|DISABLE_CUDNN_RNN|TF_XLA_FLAGS|TF_CPP_MIN_LOG_LEVEL"'
+```
+
+### Run your self-test *inside* the TF worker
+
+```bash
+docker exec -it premarketml_batch_worker_tf bash -lc 'python batch_worker.py --self-test; echo EXIT:$?'
+```
+
+**If you still see `[[{{node CudnnRNN}}]]` after this:** your LSTM builder is bypassing `_make_rnn()` somewhere and needs a code fix (I’ll show the exact grep below).
+
+---
+
+## C) Fix 2 — Make sure your code path actually uses `_make_rnn()` for LSTM/GRU
+
+On the host (repo folder), run:
+
+```bash
+grep -R --line-number "layers\.LSTM\|keras\.layers\.LSTM\|layers\.GRU\|keras\.layers\.GRU" .
+```
+
+Any place you see `layers.LSTM(` or `layers.GRU(` must be routed through your `_make_rnn()` helper (or whatever wrapper you added). Otherwise TF will keep selecting cuDNN kernels and you’ll crash.
+
+---
+
+## D) Fix 3 — Ensemble `IndexError` after `POST_TRAIN_START`
+
+Your logs show:
+
+* LSTM fails
+* GRU fails
+* XGBoost + RF succeed
+* then **IndexError** during post-train packaging
+
+That screams: post-train assumes at least one deep model output list exists.
+
+Two simple guards usually fix this:
+
+### 1) Don’t index into empty lists
+
+Wherever you do something like:
+
+```python
+pred_price = result_prices[0]
+```
+
+Replace with:
+
+```python
+pred_price = result_prices[0] if result_prices else last_known_price
+```
+
+### 2) Don’t build backtest arrays from missing models
+
+Before merging/aligning, filter to models that have data:
+
+```python
+valid = {k:v for k,v in model_results.items() if v and v.get("backtest") and len(v["backtest"]) > 0}
+if not valid:
+    raise RuntimeError("Ensemble had no valid model outputs")
+```
+
+This prevents “post-train” from trying to package empty structures.
+
+---
+
+## E) Quick reality check: Why you’re seeing ptxas/XLA warnings
+
+This line is expected on GB10 with that container build:
+
+> `ptxas does not support CC 12.1 ... Falling back to compilation by driver`
+
+It’s not what’s killing you. The killer is:
+
+> `Sequence lengths for RNN are required from CUDNN 9.0+` + `CudnnRNN`
+
+So prioritize **non-cuDNN RNN** first.
+
+---
+
+## F) One more “make it stable” knob: ensure TF worker only runs one job at a time
+
+If you have any concurrency settings, set it to 1 for TF:
+
+```yaml
+environment:
+  - TRAIN_MAX_CONCURRENCY=1
+```
+
+And in code between jobs, make sure you do:
+
+* `tf.keras.backend.clear_session()`
+* `gc.collect()`
+
+(Those are stability helpers; not required if you already run one job at a time.)
+
+---
+
+## The fastest next step for you
+
+Run these two commands and paste the outputs:
+
+```bash
+docker exec -it premarketml_batch_worker_tf bash -lc 'echo DISABLE_CUDNN_RNN=$DISABLE_CUDNN_RNN; echo WORKER_BACKEND=$WORKER_BACKEND'
+docker exec -it premarketml_batch_worker_tf bash -lc 'python batch_worker.py --self-test; echo EXIT:$?'
+```
+
+If `DISABLE_CUDNN_RNN=1` is present **and** self-test passes, but logs still show `CudnnRNN`, then it’s 100% a **code path** issue (direct `layers.LSTM` somewhere).
