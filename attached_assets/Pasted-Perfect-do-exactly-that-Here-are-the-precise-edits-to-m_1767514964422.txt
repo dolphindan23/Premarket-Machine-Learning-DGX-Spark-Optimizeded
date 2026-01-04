@@ -1,0 +1,100 @@
+Perfect — do **exactly** that. Here are the **precise edits** to make so everything matches the short-form reality (`tf|torch`) and stays future-proof.
+
+## 1) Fix the misleading self-test error message
+
+Search for the self-test failure text that says `tensorflow|pytorch` and change it to `tf|torch`.
+
+Example change:
+
+```diff
+- FAIL: WORKER_BACKEND must be one of: tensorflow|pytorch (or use --legacy)
++ FAIL: WORKER_BACKEND must be one of: tf|torch (or use --legacy)
+```
+
+Also fix any “help/usage” output in `--self-test` and/or CLI arg parsing that mentions the long form.
+
+**Bonus (optional but nice):** print the actual value found:
+
+```diff
+- FAIL: WORKER_BACKEND must be one of: tf|torch (or use --legacy)
++ FAIL: WORKER_BACKEND must be one of: tf|torch (or use --legacy). Got: {WORKER_BACKEND}
+```
+
+## 2) Update `replit.md` GB10 section (short form)
+
+Paste this in as-is:
+
+```md
+## GB10 / Blackwell GPU compatibility (TensorFlow worker)
+
+On NVIDIA GB10 (Blackwell), TensorFlow RNN layers may crash when using cuDNN fused kernels.
+Use these environment variables for the TF batch worker.
+
+Required (GB10):
+- WORKER_BACKEND=tf
+- DISABLE_CUDNN_RNN=1
+
+Recommended (GB10):
+- TF_XLA_FLAGS=--tf_xla_auto_jit=0   # avoid XLA/PTX compilation issues on newer GPUs
+- TF_FORCE_GPU_ALLOW_GROWTH=true     # reduces OOM risk from pre-allocation
+- TF_CPP_MIN_LOG_LEVEL=2             # reduce log noise
+
+Validation:
+- python batch_worker.py --self-test
+Exit codes:
+- 0 = ready
+- 1 = fix configuration/import/DB issues first
+```
+
+## 3) Add smoke test guidance (so you don’t burn time on full batches)
+
+Add this right below the GB10 section:
+
+```md
+## Smoke test checklist (recommended after deploy)
+
+1) Verify worker config:
+- WORKER_BACKEND=tf DISABLE_CUDNN_RNN=1 python batch_worker.py --self-test
+
+2) Confirm queue health:
+- python scripts/queue_status.py
+(Expect NULL backend count = 0)
+
+3) Run a minimal batch:
+- Run 1 ticker with technical_analysis only (fast, no RNN)
+- Then run 1 ticker with lstm_prediction (validates RNN path)
+Only after those succeed, run multi-ticker / overnight batches.
+```
+
+## 4) Make docker-compose consistent (your TF container **must** pass GB10 vars)
+
+For your TF worker service:
+
+```yaml
+environment:
+  - WORKER_BACKEND=tf
+  - DISABLE_CUDNN_RNN=1
+  - TF_XLA_FLAGS=--tf_xla_auto_jit=0
+  - TF_CPP_MIN_LOG_LEVEL=2
+  - TF_FORCE_GPU_ALLOW_GROWTH=true
+```
+
+Torch worker:
+
+```yaml
+environment:
+  - WORKER_BACKEND=torch
+```
+
+## 5) Quick verification commands (copy/paste)
+
+```bash
+docker compose up -d --force-recreate batch_worker_tf batch_worker_torch
+docker exec -it premarketml_batch_worker_tf bash -lc 'python batch_worker.py --self-test; echo EXIT:$?'
+docker exec -it premarketml_batch_worker_torch bash -lc 'python batch_worker.py --self-test; echo EXIT:$?'
+python scripts/queue_status.py
+```
+
+If `--self-test` returns 0 and your LSTM jobs stop hitting `CudnnRNN` crashes, you’re in the clear.
+
+If you want, paste the exact self-test error string (the current line) and I’ll give you the *exact* corrected text + any neighboring output that should be updated to match.
