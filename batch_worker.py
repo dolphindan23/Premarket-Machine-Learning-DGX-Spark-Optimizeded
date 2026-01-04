@@ -178,8 +178,8 @@ def run_self_test(args) -> int:
         ok("Legacy mode enabled (--legacy), skipping backend validation")
     else:
         normalized_backend = backend.strip().lower()
-        if normalized_backend not in ('tensorflow', 'pytorch'):
-            fail(f"WORKER_BACKEND must be tensorflow|pytorch (got {backend!r}). Use --legacy to bypass.")
+        if normalized_backend not in ('tf', 'torch'):
+            fail(f"WORKER_BACKEND must be tf|torch (got {backend!r}). Use --legacy to bypass.")
         else:
             ok(f"WORKER_BACKEND={normalized_backend}")
     
@@ -188,7 +188,7 @@ def run_self_test(args) -> int:
     tf_ok = False
     torch_ok = False
     
-    # TensorFlow (fatal if backend=tensorflow)
+    # TensorFlow (fatal if backend=tf)
     try:
         import tensorflow as tf
         gpus = tf.config.list_physical_devices("GPU")
@@ -197,12 +197,12 @@ def run_self_test(args) -> int:
         if len(gpus) == 0:
             warn("No GPUs detected for TensorFlow")
     except Exception as e:
-        if not legacy_mode and backend.strip().lower() == 'tensorflow':
+        if not legacy_mode and backend.strip().lower() == 'tf':
             fail(f"tensorflow import failed: {e!r}")
         else:
             warn(f"tensorflow import failed (optional): {e!r}")
     
-    # Torch (fatal if backend=pytorch)
+    # Torch (fatal if backend=torch)
     try:
         import torch
         cuda_ok = torch.cuda.is_available()
@@ -211,7 +211,7 @@ def run_self_test(args) -> int:
         if not cuda_ok:
             warn("CUDA not available for PyTorch")
     except Exception as e:
-        if not legacy_mode and backend.strip().lower() == 'pytorch':
+        if not legacy_mode and backend.strip().lower() == 'torch':
             fail(f"torch import failed: {e!r}")
         else:
             warn(f"torch import failed (optional): {e!r}")
