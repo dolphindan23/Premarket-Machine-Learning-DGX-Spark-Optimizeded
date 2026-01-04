@@ -1,0 +1,68 @@
+Nice — that’s the right set of fixes, and the summary is coherent.
+
+### Yes: update `replit.md` (and also your *docker* docs), but add 2 key clarifications
+
+#### 1) Be explicit about *when* to use the GB10 flags
+
+In `replit.md`, document a “GB10/Blackwell” section that says:
+
+* **Required on GB10 for TF RNN training:** `DISABLE_CUDNN_RNN=1`
+* **Recommended on GB10 to reduce XLA/PTX pain:** `TF_XLA_FLAGS=--tf_xla_auto_jit=0`
+* **Optional noise reduction:** `TF_CPP_MIN_LOG_LEVEL=2`
+
+This prevents someone from blindly applying GB10 settings on other GPUs where cuDNN is fine.
+
+#### 2) Put the env var name consistency in writing
+
+Earlier you mentioned `WORKER_BACKEND` should be `tensorflow|pytorch` (or legacy).
+But your compose snippet uses `WORKER_BACKEND=tf`.
+
+Make `replit.md` match your actual validator:
+
+* If validator expects `tensorflow|pytorch`, then docker-compose should set:
+
+  * `WORKER_BACKEND=tensorflow` (not `tf`)
+* If you updated validator to accept aliases (`tf`, `torch`), document that clearly.
+
+This is the #1 “it worked yesterday” footgun.
+
+---
+
+## Drop-in `replit.md` section you can paste
+
+```md
+## GB10 / Blackwell GPU compatibility (TensorFlow workers)
+
+If you are running on NVIDIA GB10 (Blackwell), TensorFlow RNN layers may crash when using cuDNN fused kernels.
+Use these environment variables for the TF batch worker:
+
+Required (GB10):
+- DISABLE_CUDNN_RNN=1
+
+Recommended (GB10):
+- TF_XLA_FLAGS=--tf_xla_auto_jit=0   # avoid XLA/PTX compilation issues on newer GPUs
+- TF_FORCE_GPU_ALLOW_GROWTH=true     # reduces OOM risk from pre-allocation
+
+Optional:
+- TF_CPP_MIN_LOG_LEVEL=2             # reduce TF log noise
+
+Validation:
+- python batch_worker.py --self-test
+Exit code:
+- 0 = ready
+- 1 = fix configuration/import/DB issues first
+```
+
+---
+
+## One more practical improvement (worth adding)
+
+Add a “smoke test job” note:
+
+* Run a single `technical_analysis` job first (no RNN)
+* Then run a single `lstm_prediction` job
+* Confirm it completes before turning on multiple tickers
+
+---
+
+If you tell me which your code currently enforces (`WORKER_BACKEND=tf` vs `WORKER_BACKEND=tensorflow`), I’ll tailor the exact `docker-compose.yml` env block + the `replit.md` snippet so they’re perfectly consistent.
