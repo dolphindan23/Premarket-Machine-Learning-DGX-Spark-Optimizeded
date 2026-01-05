@@ -81,7 +81,8 @@ def get_lr_schedule_config(model_type: str = 'lstm') -> LRScheduleConfig:
 
 def create_lr_scheduler(config: LRScheduleConfig, total_epochs: int):
     try:
-        import tensorflow as tf
+        from utils.tf_cpu_guard import force_tf_cpu
+        tf = force_tf_cpu()
     except ImportError:
         logger.warning("TensorFlow not available for LR scheduling")
         return None
@@ -154,7 +155,8 @@ def create_grad_accum_optimizer(base_optimizer, accum_steps: int):
         return base_optimizer
     
     try:
-        import tensorflow as tf
+        from utils.tf_cpu_guard import force_tf_cpu
+        tf = force_tf_cpu()
     except ImportError:
         logger.warning("TensorFlow not available for gradient accumulation")
         return base_optimizer
@@ -238,7 +240,8 @@ def create_checkpoint_callbacks(config: CheckpointConfig) -> List:
         return []
     
     try:
-        import tensorflow as tf
+        from utils.tf_cpu_guard import force_tf_cpu
+        tf = force_tf_cpu()
     except ImportError:
         logger.warning("TensorFlow not available for checkpointing")
         return []
@@ -278,7 +281,8 @@ def load_checkpoint_if_exists(model, config: CheckpointConfig) -> int:
         return 0
     
     try:
-        import tensorflow as tf
+        from utils.tf_cpu_guard import force_tf_cpu
+        tf = force_tf_cpu()
         model.load_weights(checkpoint_path)
         logger.info(f"Resumed from checkpoint: {checkpoint_path}")
         

@@ -12,7 +12,7 @@ Preferred communication style: Simple, everyday language.
 The application uses Streamlit for its reactive web interface, supporting dark and light themes. It is organized into 10 main workspaces with sub-tabs and interactive Plotly visualizations. `st.session_state` is used for managing application state.
 
 ### Technical Implementations
-All machine learning tasks are executed locally using TensorFlow/Keras. Data preprocessing uses `StandardScaler` or `MinMaxScaler` with a sliding window approach. Multi-agent market analysis is facilitated by local Ollama LLMs through an OpenAI-compatible API. Key LSTM improvements include MCDropout, Conv1D+LSTM+MC Architecture, time-weighted training, and automatic batch optimization.
+All machine learning tasks are executed locally. PyTorch uses GPU for XGBoost/RandomForest/Transformer/Ensemble models. TensorFlow uses CPU-only for LSTM/GRU/BiLSTM models (via tensorflow-cpu package + tf_cpu_guard). Data preprocessing uses `StandardScaler` or `MinMaxScaler` with a sliding window approach. Multi-agent market analysis is facilitated by local Ollama LLMs through an OpenAI-compatible API. Key LSTM improvements include MCDropout, Conv1D+LSTM+MC Architecture, time-weighted training, and automatic batch optimization.
 
 ### Feature Specifications
 - **Data Management**: Live market data from Alpha Vantage and Kaggle datasets, with CSV upload support, auto-refresh, and smart caching. Prediction history is stored in SQLite.
@@ -24,12 +24,6 @@ All machine learning tasks are executed locally using TensorFlow/Keras. Data pre
 - **Model Registry System**: SQLite-based storage for trained model metadata and versioning.
 - **Remote Compute Offloading**: Supports offloading heavy ML workloads to a personal FastAPI backend server.
 - **Compute Orchestrator**: Hierarchical compute selection system routing tasks to the best available backend.
-- **Dual-GPU Batch Processing**: The batch worker supports parallel job distribution across multiple GPUs.
-- **Dual-Worker GPU Architecture**: Separate PyTorch and TensorFlow worker containers for optimal GPU utilization:
-    - `batch_worker_torch`: Uses NGC PyTorch container for XGBoost, RandomForest, Transformer, Ensemble models
-    - `batch_worker_tf`: Uses NGC TensorFlow container for LSTM, GRU, BiLSTM models
-    - Jobs are automatically routed via `backend` column based on model type
-    - Each worker asserts GPU availability at startup to catch misconfigurations
 - **Background Job System**: Implements a "Run in background" toggle for predictions, queuing jobs to SQLite and processing them with a background worker for real-time progress tracking.
 - **AI Debate Optimizations**: Features an OllamaClient wrapper, evidence pack builder, phase-parallel debate runner, and debate caching.
 - **DGX Spark Optimizations**: Includes `tf.data` pipeline, batch autotune, mixed precision, resource-aware concurrency, structured logging, and unified job specifications.
@@ -40,9 +34,9 @@ The application is 100% local-only, prioritizing data privacy and performance. T
 ## External Dependencies
 
 ### Machine Learning Frameworks
-- **TensorFlow/Keras**: LSTM, GRU, BiLSTM model training (runs in NGC TF container).
-- **PyTorch**: Transformer models (runs in NGC PyTorch container).
-- **XGBoost**: Gradient boosting models.
+- **TensorFlow-CPU**: LSTM, GRU, BiLSTM model training (CPU-only via tensorflow-cpu package).
+- **PyTorch**: Transformer models, GPU-accelerated (runs in NGC PyTorch container).
+- **XGBoost**: Gradient boosting models, GPU-accelerated via PyTorch container.
 - **scikit-learn**: Random Forest and data normalization.
 
 ### Data Processing
@@ -70,35 +64,54 @@ The application is 100% local-only, prioritizing data privacy and performance. T
 - **Kaggle**: S&P 500, MAANNG, and NASDAQ datasets.
 - **CSV file uploads**: Manual data import.
 
-## Single-Container GPU Architecture
+## 3-Container GPU Architecture
 
-The batch worker runs in a single PyTorch NGC container with:
+All 3 containers use the same PyTorch NGC image (`premarketml-ngc:25.12`):
+- **web**: Streamlit frontend
+- **batch_worker**: Background ML/AI analysis jobs
+- **prediction_worker**: Background prediction training jobs
+
+### GPU/CPU Split
 - **PyTorch**: GPU-accelerated (XGBoost, RandomForest, Transformer, Ensemble models)
 - **TensorFlow**: CPU-only (LSTM, GRU, BiLSTM models)
 
-TensorFlow is forced to CPU via `tf.config.set_visible_devices([], 'GPU')` after TF import in `utils/ml_trainer.py`.
-This hides GPUs from TensorFlow without affecting PyTorch's CUDA access, avoiding cuDNN conflicts on GB10/Blackwell.
+TensorFlow is forced to CPU via:
+1. **tensorflow-cpu package** in requirements.container.txt (cannot use GPU even if present)
+2. **utils/tf_cpu_guard.py** module that calls `tf.config.set_visible_devices([], 'GPU')` after import
+
+This avoids cuDNN/GPU conflicts on GB10/Blackwell while keeping PyTorch GPU-accelerated.
 
 ### Docker Compose Configuration
 ```yaml
-batch_worker:
-  image: premarketml-ngc:25.12
-  gpus: all
-  environment:
-    NVIDIA_VISIBLE_DEVICES: all
-    NVIDIA_DRIVER_CAPABILITIES: compute,utility
-  command: bash -lc "python batch_worker.py"
+services:
+  web:
+    image: premarketml-ngc:25.12
+    gpus: all
+    command: bash -lc "streamlit run app.py --server.address 0.0.0.0 --server.port 8501"
+
+  batch_worker:
+    image: premarketml-ngc:25.12
+    gpus: all
+    command: bash -lc "python batch_worker.py"
+
+  prediction_worker:
+    image: premarketml-ngc:25.12
+    gpus: all
+    command: bash -lc "python prediction_worker.py"
 ```
 
-No `WORKER_BACKEND` environment variable needed - single worker handles all job types.
+No `WORKER_BACKEND` environment variable needed - single image handles all model types.
 
 ### Validation
 Run self-test before starting:
 ```bash
 python batch_worker.py --self-test
 ```
+
+Expected output:
+- `torch.cuda.is_available() = True` (PyTorch GPU enabled)
+- `tf.config.list_physical_devices('GPU') = []` (TF CPU-only)
 - Exit code 0 = ready
-- Exit code 1 = fix configuration/import/DB issues first
 
 ### Smoke Test Checklist (recommended after deploy)
 

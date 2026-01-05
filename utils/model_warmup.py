@@ -71,7 +71,8 @@ def warmup_tensorflow(
         logger.info("Warming up TensorFlow...")
         start = time.time()
         
-        import tensorflow as tf
+        from utils.tf_cpu_guard import force_tf_cpu
+        tf = force_tf_cpu()
         
         with tf.device("/CPU:0"):
             tf.constant([1.0])

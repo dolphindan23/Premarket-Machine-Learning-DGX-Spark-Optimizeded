@@ -26,6 +26,8 @@ TRAIN_MAX_CONCURRENCY = int(os.environ.get('TRAIN_MAX_CONCURRENCY', '1'))
 PREDICT_MAX_CONCURRENCY = int(os.environ.get('PREDICT_MAX_CONCURRENCY', '4'))
 AGENT_MAX_CONCURRENCY = int(os.environ.get('AGENT_MAX_CONCURRENCY', '4'))
 
+# WORKER_BACKEND is deprecated - single worker handles all job types
+# Kept for backwards compatibility logging only
 WORKER_BACKEND = (os.environ.get('WORKER_BACKEND') or '').strip().lower()
 
 gpu_training_semaphore = threading.Semaphore(TRAIN_MAX_CONCURRENCY)
@@ -67,11 +69,11 @@ def assert_gpu_available():
     """
     GPU assertion at worker startup.
     
-    Single-container mode (recommended):
+    Single-container mode (3 containers, same image):
     - PyTorch uses GPU for XGBoost/RandomForest/Transformer/Ensemble
-    - TensorFlow uses CPU for LSTM/GRU/BiLSTM (forced via CUDA_VISIBLE_DEVICES=-1 in ml_trainer)
+    - TensorFlow uses CPU for LSTM/GRU/BiLSTM (forced via tf_cpu_guard)
     
-    Only checks PyTorch GPU availability since TF is CPU-only.
+    Only checks PyTorch GPU availability since TF is CPU-only by design.
     """
     import torch
     if torch.cuda.is_available():
@@ -158,56 +160,59 @@ def run_self_test(args) -> int:
     
     # 2. Container mode info
     print("\n[CONTAINER MODE]")
-    ok("Single-container mode: PyTorch GPU + TensorFlow CPU")
+    ok("3 containers (web, batch_worker, prediction_worker), same PyTorch NGC image")
     print("    PyTorch: GPU-accelerated (XGBoost, RandomForest, Transformer, Ensemble)")
-    print("    TensorFlow: CPU-only (LSTM, GRU, BiLSTM) - forced via CUDA_VISIBLE_DEVICES=-1")
+    print("    TensorFlow: CPU-only (LSTM, GRU, BiLSTM) - uses tensorflow-cpu + tf_cpu_guard")
     
-    # 3. Import checks
-    print("\n[IMPORTS]")
-    tf_ok = False
+    # 3. PyTorch GPU check (REQUIRED)
+    print("\n[PYTORCH GPU]")
     torch_ok = False
-    
-    # PyTorch (required)
     try:
         import torch
-        cuda_ok = torch.cuda.is_available()
         torch_ok = True
-        if cuda_ok:
+        print(f"  torch.cuda.is_available() = {torch.cuda.is_available()}")
+        if torch.cuda.is_available():
+            torch.backends.cudnn.benchmark = True
             gpu_name = torch.cuda.get_device_name(0)
-            ok(f"torch (v{torch.__version__}, GPU: {gpu_name})")
+            gpu_count = torch.cuda.device_count()
+            ok(f"PyTorch GPU enabled: {gpu_name} (count: {gpu_count})")
         else:
-            ok(f"torch (v{torch.__version__}, CPU-only)")
             warn("PyTorch CUDA not available - GPU models will run on CPU")
     except Exception as e:
-        fail(f"torch import failed: {e!r}")
+        fail(f"PyTorch import failed: {e!r}")
     
-    # TensorFlow (optional, CPU-only)
+    # 4. TensorFlow CPU check (should show NO GPUs)
+    print("\n[TENSORFLOW CPU]")
+    tf_ok = False
     try:
-        import tensorflow as tf
+        from utils.tf_cpu_guard import force_tf_cpu, get_tf_device_info
+        tf = force_tf_cpu()
         tf_ok = True
-        ok(f"tensorflow (v{tf.__version__}, CPU-only mode)")
-        print("    Note: TF GPU check skipped (CPU-only by design)")
+        
+        tf_info = get_tf_device_info()
+        print(f"  tf.config.list_physical_devices('GPU') = {tf_info['gpus']}")
+        print(f"  tf.config.list_physical_devices('CPU') = {tf_info['cpus']}")
+        
+        if tf_info['cpu_only_mode']:
+            ok(f"TensorFlow CPU-only mode confirmed (v{tf_info['version']})")
+        else:
+            warn(f"TensorFlow unexpectedly sees GPUs: {tf_info['gpus']}")
     except Exception as e:
-        warn(f"tensorflow import failed (optional): {e!r}")
+        warn(f"TensorFlow check failed: {e!r}")
     
-    # xgboost (warn-only)
+    # 5. Other imports (warn-only)
+    print("\n[OTHER IMPORTS]")
     try:
         import xgboost
         ok(f"xgboost (v{xgboost.__version__})")
     except Exception as e:
         warn(f"xgboost import failed (optional): {e!r}")
     
-    # sklearn (warn-only)
     try:
         import sklearn
         ok(f"sklearn (v{sklearn.__version__})")
     except Exception as e:
         warn(f"sklearn import failed (optional): {e!r}")
-    
-    # 4. TensorFlow CPU mode confirmation
-    print("\n[TF CPU MODE]")
-    ok("TensorFlow forced to CPU via CUDA_VISIBLE_DEVICES=-1 in ml_trainer")
-    print("    No cuDNN/GPU workarounds needed (CPU-only execution)")
     
     # 5. Database connectivity (fatal)
     print("\n[DATABASE]")
@@ -1900,22 +1905,21 @@ class BatchWorker:
             raise ValueError(f"Unknown task type: {task_type}")
     
     def _get_queued_batch_items(self, max_items: int = 10) -> List[dict]:
-        """Get multiple queued items for parallel processing, filtered by WORKER_BACKEND.
+        """Get multiple queued items for parallel processing.
         
-        Uses atomic claim to prevent race conditions between workers.
+        Single-container mode: no backend filtering - worker handles all job types.
+        Uses atomic claim to prevent race conditions.
         """
         items = []
-        backend_filter = WORKER_BACKEND if WORKER_BACKEND else None
         for _ in range(max_items):
-            item = BatchJobRepository.claim_next_queued_item_atomic(backend=backend_filter)
+            # No backend filter - single worker handles all job types
+            item = BatchJobRepository.claim_next_queued_item_atomic(backend=None)
             if item:
-                # Enhanced diagnostic: show model_type vs task_type and expected backend
                 _config = json.loads(item.get('config_json', '{}') or '{}')
                 _model_type = _config.get('model_type') or item.get('task_type', '')
-                _expected = backend_for_model(_model_type)
                 logger.info(
-                    "ATOMIC_CLAIMED id=%s task_type=%s db_backend=%s model_type=%s expected_backend=%s worker_backend=%s",
-                    item.get('id'), item.get('task_type'), item.get('backend'), _model_type, _expected, WORKER_BACKEND or 'legacy'
+                    "ATOMIC_CLAIMED id=%s task_type=%s model_type=%s",
+                    item.get('id'), item.get('task_type'), _model_type
                 )
                 items.append(item)
             else:
@@ -1934,24 +1938,8 @@ class BatchWorker:
         
         logger.info(f"JOB_START job_id={item_id} ticker={symbol} type={task_type} gpu={gpu_index}")
         
-        # Fail-fast invariant check (job already claimed atomically)
-        status, expected_backend, validation_error = validate_job_backend(item, WORKER_BACKEND)
-        if status == 'job_mismatch':
-            config = json.loads(item.get('config_json', '{}') or '{}')
-            model_type = config.get('model_type') or task_type
-            logger.error(
-                "JOB_MISMATCH job_id=%s ticker=%s task_type=%s model_type=%s job_backend=%s expected_backend=%s worker_backend=%s reason=%s",
-                item_id, symbol, task_type, model_type, item.get('backend'), expected_backend, WORKER_BACKEND, validation_error
-            )
-            BatchJobRepository.fail_job_item(item_id, f"Backend mismatch: {validation_error}")
-            return (item_id, validation_error, False)
-        elif status == 'worker_mismatch':
-            logger.warning(f"WORKER_MISMATCH job_id={item_id}: {validation_error}")
-            BatchJobRepository.release_job_without_retry(item_id)
-            logger.info(f"Released job {item_id} back to queue (attempt not counted)")
-            return (item_id, validation_error, False)
-        
-        # Validation passed - confirm start and increment attempts
+        # Single-container mode: no backend validation needed - worker handles all types
+        # Confirm start and increment attempts
         BatchJobRepository.confirm_job_start(item_id)
         
         start_time = time.time()
@@ -2082,26 +2070,8 @@ class BatchWorker:
                     
                     logger.info(f"JOB_START job_id={item_id} ticker={symbol} type={task_type}")
                     
-                    # Job already atomically claimed by _get_queued_batch_items()
-                    # Fail-fast invariant check: validate backend matches model
-                    status, expected_backend, validation_error = validate_job_backend(item, WORKER_BACKEND)
-                    if status == 'job_mismatch':
-                        job_config = json.loads(item.get('config_json', '{}') or '{}')
-                        model_type = job_config.get('model_type') or task_type
-                        logger.error(
-                            "JOB_MISMATCH job_id=%s ticker=%s task_type=%s model_type=%s job_backend=%s expected_backend=%s worker_backend=%s reason=%s",
-                            item_id, symbol, task_type, model_type, item.get('backend'), expected_backend, WORKER_BACKEND, validation_error
-                        )
-                        BatchJobRepository.fail_job_item(item_id, f"Backend mismatch: {validation_error}")
-                        continue
-                    elif status == 'worker_mismatch':
-                        # Wrong worker claimed job - release without counting as attempt
-                        logger.warning(f"WORKER_MISMATCH job_id={item_id}: {validation_error}")
-                        BatchJobRepository.release_job_without_retry(item_id)
-                        logger.info(f"Released job {item_id} back to queue (attempt not counted)")
-                        continue
-                    
-                    # Validation passed - confirm start and increment attempts
+                    # Single-container mode: no backend validation needed
+                    # Confirm start and increment attempts
                     BatchJobRepository.confirm_job_start(item_id)
                     
                     start_time = time.time()
@@ -2305,47 +2275,28 @@ def main():
     worker = BatchWorker(poll_interval=args.poll_interval, max_attempts=args.max_attempts)
     
     if args.once:
-        backend_filter = WORKER_BACKEND if WORKER_BACKEND else None
-        item = BatchJobRepository.claim_next_queued_item_atomic(backend=backend_filter)
+        # Single-container mode: no backend filter needed
+        item = BatchJobRepository.claim_next_queued_item_atomic(backend=None)
         if item:
-            # Enhanced diagnostic: show model_type vs task_type and expected backend
             _config = json.loads(item.get('config_json', '{}') or '{}')
             _model_type = _config.get('model_type') or item.get('task_type', '')
-            _expected = backend_for_model(_model_type)
             logger.info(
-                "ATOMIC_CLAIMED id=%s task_type=%s db_backend=%s model_type=%s expected_backend=%s worker_backend=%s",
-                item.get('id'), item.get('task_type'), item.get('backend'), _model_type, _expected, WORKER_BACKEND or 'legacy'
+                "ATOMIC_CLAIMED id=%s task_type=%s model_type=%s",
+                item.get('id'), item.get('task_type'), _model_type
             )
             
-            # Fail-fast invariant check (job already claimed atomically)
-            status, expected_backend, validation_error = validate_job_backend(item, WORKER_BACKEND)
-            if status == 'job_mismatch':
-                once_config = json.loads(item.get('config_json', '{}') or '{}')
-                once_model_type = once_config.get('model_type') or item.get('task_type', '')
-                logger.error(
-                    "JOB_MISMATCH job_id=%s ticker=%s task_type=%s model_type=%s job_backend=%s expected_backend=%s worker_backend=%s reason=%s",
-                    item['id'], item.get('symbol'), item.get('task_type'), once_model_type,
-                    item.get('backend'), expected_backend, WORKER_BACKEND, validation_error
-                )
-                BatchJobRepository.fail_job_item(item['id'], f"Backend mismatch: {validation_error}")
-                print(f"Job backend mismatch - failed with reason: {validation_error}")
-            elif status == 'worker_mismatch':
-                logger.warning(f"WORKER_MISMATCH job_id={item['id']}: {validation_error}")
-                BatchJobRepository.release_job_without_retry(item['id'])
-                print(f"Worker mismatch - released job back to queue")
-            else:
-                # Validation passed - confirm start and increment attempts
-                BatchJobRepository.confirm_job_start(item['id'])
-                try:
-                    result = worker.process_job_item(item)
-                    summary = worker._generate_summary(result)
-                    BatchJobRepository.complete_job_item(item['id'], result, summary)
-                    print(f"Completed: {summary}")
-                except Exception as e:
-                    tb_str = traceback.format_exc()
-                    logger.exception(f"Job {item['id']} failed")
-                    BatchJobRepository.fail_job_item(item['id'], str(e), traceback_str=tb_str)
-                    print(f"Failed: {e}")
+            # Confirm start and process
+            BatchJobRepository.confirm_job_start(item['id'])
+            try:
+                result = worker.process_job_item(item)
+                summary = worker._generate_summary(result)
+                BatchJobRepository.complete_job_item(item['id'], result, summary)
+                print(f"Completed: {summary}")
+            except Exception as e:
+                tb_str = traceback.format_exc()
+                logger.exception(f"Job {item['id']} failed")
+                BatchJobRepository.fail_job_item(item['id'], str(e), traceback_str=tb_str)
+                print(f"Failed: {e}")
         else:
             print("No queued jobs")
     else:

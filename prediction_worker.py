@@ -240,6 +240,22 @@ def main():
     )
     args = parser.parse_args()
     
+    # PyTorch GPU confirmation at startup
+    import torch
+    if torch.cuda.is_available():
+        torch.backends.cudnn.benchmark = True
+        logger.info(f"[TORCH] GPU enabled: {torch.cuda.get_device_name(0)}")
+    else:
+        logger.warning("[TORCH] CUDA not available, using CPU")
+    
+    # TensorFlow CPU confirmation (loaded lazily via ml_trainer)
+    try:
+        from utils.tf_cpu_guard import get_tf_device_info
+        tf_info = get_tf_device_info()
+        logger.info(f"[TF] CPU-only mode: {tf_info['cpu_only_mode']}, GPUs: {tf_info['gpus']}")
+    except Exception as e:
+        logger.debug(f"[TF] Device info not available: {e}")
+    
     worker = PredictionWorker(poll_interval=args.poll_interval)
     
     try:

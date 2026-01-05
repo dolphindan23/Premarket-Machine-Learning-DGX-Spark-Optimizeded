@@ -34,10 +34,9 @@ def check_gpu_compatibility() -> dict:
     _gpu_checked = True
     
     try:
-        # Suppress TensorFlow warnings during check
-        os.environ.setdefault('TF_CPP_MIN_LOG_LEVEL', '2')
-        
-        import tensorflow as tf
+        # Use tf_cpu_guard for CPU-only TensorFlow
+        from utils.tf_cpu_guard import force_tf_cpu
+        tf = force_tf_cpu()
         
         gpus = tf.config.list_physical_devices('GPU')
         
@@ -118,9 +117,11 @@ def get_device_info() -> dict:
         info['error'] = result['error']
     
     try:
-        import tensorflow as tf
-        info['tf_version'] = tf.__version__
-        info['gpus_visible'] = len(tf.config.list_physical_devices('GPU'))
+        from utils.tf_cpu_guard import get_tf_device_info
+        tf_info = get_tf_device_info()
+        info['tf_version'] = tf_info['version']
+        info['tf_cpu_only'] = tf_info['cpu_only_mode']
+        info['gpus_visible'] = len(tf_info['gpus'])
     except:
         pass
     

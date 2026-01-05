@@ -8,7 +8,8 @@ import logging
 from typing import Optional, Callable
 
 try:
-    import tensorflow as tf
+    from utils.tf_cpu_guard import force_tf_cpu
+    tf = force_tf_cpu()
     from tensorflow import keras
     TF_AVAILABLE = True
 except ImportError:

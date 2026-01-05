@@ -1,0 +1,135 @@
+Yes — there are a couple **extra safeguards** that make this rock-solid:
+
+1. **Force PyTorch to use GPU when available (and fail loudly if it can’t)**
+2. Install **CPU-only TensorFlow** (so it literally cannot load CUDA/cuDNN even if it “sees” a GPU)
+3. Make sure TF CPU forcing happens **before any TensorFlow initialization** in both workers
+
+Here’s what to tell the agent to do.
+
+---
+
+## 1) Install *CPU-only* TensorFlow (recommended)
+
+In your `Dockerfile.ngc`, do **one** of these patterns (pick A or B):
+
+### A) Explicit CPU-only TF package
+
+```bash
+pip install --no-cache-dir tensorflow-cpu==2.20.*
+```
+
+### B) If the base image already has tensorflow (GPU variant) — remove it and replace
+
+```bash
+pip uninstall -y tensorflow tensorflow-gpu nvidia-cudnn-cu* nvidia-cublas-cu* nvidia-cuda-runtime-cu* || true
+pip install --no-cache-dir tensorflow-cpu==2.20.*
+```
+
+Why this matters: `tensorflow-cpu` avoids the whole “TF tries to touch CUDA and conflicts” class of issues. Even if TF sees CUDA libs, it won’t use them.
+
+**Important:** If any of your code depends on `tf2onnx` or related extras, keep them, but still use `tensorflow-cpu`.
+
+---
+
+## 2) Force TF CPU at runtime too (belt + suspenders)
+
+Even with `tensorflow-cpu`, add runtime forcing as a guard.
+
+### Put this in a dedicated early module (best practice)
+
+Create something like: `utils/tf_cpu_guard.py`
+
+```python
+# utils/tf_cpu_guard.py
+import os
+
+def force_tf_cpu():
+    # Must run before importing tensorflow anywhere else in the process
+    os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
+    # DON'T set CUDA_VISIBLE_DEVICES=-1 if you need PyTorch GPU in same process
+
+    import tensorflow as tf
+    try:
+        tf.config.set_visible_devices([], "GPU")
+    except Exception:
+        pass
+    return tf
+```
+
+Then in any place that uses TF, do:
+
+```python
+from utils.tf_cpu_guard import force_tf_cpu
+tf = force_tf_cpu()
+```
+
+This ensures TF is “GPU-blind” even if someone accidentally installed GPU TF later.
+
+---
+
+## 3) Make PyTorch prefer GPU and log it clearly
+
+In worker startup (batch_worker.py and prediction_worker.py), add a short check early (after imports are okay):
+
+```python
+import torch
+if torch.cuda.is_available():
+    torch.backends.cudnn.benchmark = True
+    device = torch.device("cuda:0")
+    print(f"[TORCH] GPU enabled: {torch.cuda.get_device_name(0)}")
+else:
+    print("[TORCH] WARNING: CUDA not available, using CPU")
+```
+
+If you want it to **hard fail** when GPU isn’t present (only in environments where you expect GPU):
+
+```python
+assert torch.cuda.is_available(), "CUDA not available for PyTorch"
+```
+
+---
+
+## 4) Don’t use `CUDA_VISIBLE_DEVICES=-1` globally
+
+You *can* force TF CPU using `CUDA_VISIBLE_DEVICES=-1`, but **that will also hide GPU from PyTorch in the same process** if set at process level.
+
+So: **do not** set `CUDA_VISIBLE_DEVICES=-1` in docker-compose env for the worker if you want PyTorch GPU.
+
+Use the TF guard (`tf.config.set_visible_devices([], "GPU")`) instead.
+
+---
+
+## 5) Add a “sanity print” to self-test
+
+Update `python batch_worker.py --self-test` to print:
+
+* PyTorch: `torch.cuda.is_available()` + GPU name
+* TF: `tf.config.list_physical_devices('GPU')` should be `[]`
+* TF: `tf.config.list_physical_devices('CPU')` should show CPU(s)
+
+That’s your “done and verified” output.
+
+---
+
+## 6) Make sure TF isn’t imported too early by accident
+
+This is a sneaky one: if some other module imports TF before your guard runs, TF might initialize first.
+
+Tell the agent to:
+
+* grep for early TF imports:
+
+  * `grep -R "import tensorflow" -n .`
+* ensure any TF import path goes through the guard module, or at least happens **after** the guard executes.
+
+---
+
+### TL;DR instruction to the agent
+
+* Use `tensorflow-cpu` in Dockerfile.ngc (preferred).
+* Use `tf.config.set_visible_devices([], "GPU")` immediately after TF import (guard module).
+* Don’t set `CUDA_VISIBLE_DEVICES=-1` in compose, because it will kill PyTorch GPU too.
+* Add PyTorch GPU confirmation + optional hard fail.
+* Self-test prints should confirm: **Torch GPU = yes, TF GPU = none**.
+
+If you paste your `Dockerfile.ngc` and where TensorFlow is imported (`utils/ml_trainer.py` or whatever it is now), I’ll point to the exact lines to change so the guard can’t be bypassed.

@@ -22,7 +22,8 @@ def set_global_seed(seed: int):
     np.random.seed(seed)
     
     try:
-        import tensorflow as tf
+        from utils.tf_cpu_guard import force_tf_cpu
+        tf = force_tf_cpu()
         tf.random.set_seed(seed)
     except ImportError:
         pass
