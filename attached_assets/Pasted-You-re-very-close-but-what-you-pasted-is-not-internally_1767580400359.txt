@@ -1,0 +1,174 @@
+You’re **very close**, but what you pasted is **not internally consistent yet**.
+
+### What’s correct
+
+* **Conceptually:** “single-container = PyTorch uses GPU, TensorFlow forced to CPU” ✅
+* **Technique:** `tf.config.set_visible_devices([], 'GPU')` **can work** ✅ (as long as it runs immediately after TF import and before any TF GPU initialization happens)
+
+### What’s not correct right now
+
+You still have **both architectures mixed together**:
+
+* Your text says: **single worker / no WORKER_BACKEND / single PyTorch container**
+* But your pasted `docker-compose.yml` still includes:
+
+  * `batch_worker_torch` (with `WORKER_BACKEND: torch`)
+  * `batch_worker_tf` (with `WORKER_BACKEND: tf`)
+  * plus `prediction_worker`
+  * plus `web`
+
+That’s **not** “single-container mode.” That’s still the **two-worker mode**, and it will keep causing confusion about which worker is actually executing jobs.
+
+---
+
+## What I recommend you do right now (clean + done)
+
+### Option 1 (what you said you want): **Single-container mode**
+
+Keep **only** these services:
+
+* `web`
+* `batch_worker` (single worker using the PyTorch container image)
+* `prediction_worker` (optional, if you actually need it separate)
+
+And delete the two worker services:
+
+* `batch_worker_torch`
+* `batch_worker_tf`
+
+#### Minimal compose snippet (example)
+
+```yaml
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.ngc
+    image: premarketml-ngc:25.12
+    container_name: premarketml_web
+    working_dir: /workspace
+    volumes:
+      - ./:/workspace
+    env_file:
+      - .env
+    ports:
+      - "8501:8501"
+    gpus: all
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      STREAMLIT_SERVER_ADDRESS: 0.0.0.0
+      STREAMLIT_SERVER_PORT: "8501"
+      TZ: ${TZ:-America/Los_Angeles}
+    ipc: host
+    shm_size: "8g"
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    command: >
+      bash -lc "streamlit run app.py --server.address 0.0.0.0 --server.port 8501"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health').read()\""]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  batch_worker:
+    image: premarketml-ngc:25.12
+    container_name: premarketml_batch_worker
+    working_dir: /workspace
+    volumes:
+      - ./:/workspace
+    env_file:
+      - .env
+    gpus: all
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      TZ: ${TZ:-America/Los_Angeles}
+    ipc: host
+    shm_size: "8g"
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    depends_on:
+      web:
+        condition: service_healthy
+    command: >
+      bash -lc "python batch_worker.py"
+    restart: unless-stopped
+
+  prediction_worker:
+    image: premarketml-ngc:25.12
+    container_name: premarketml_prediction_worker
+    working_dir: /workspace
+    volumes:
+      - ./:/workspace
+    env_file:
+      - .env
+    gpus: all
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      TZ: ${TZ:-America/Los_Angeles}
+    ipc: host
+    shm_size: "8g"
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    depends_on:
+      web:
+        condition: service_healthy
+    command: >
+      bash -lc "python prediction_worker.py"
+    restart: unless-stopped
+```
+
+That matches the architecture you said you want.
+
+---
+
+## One important caution about `tf.config.set_visible_devices([], 'GPU')`
+
+It only works if:
+
+* TF is imported **once**
+* and no TF GPU initialization happened before you call it
+
+If you ever see TF log lines like “Created device /GPU:0” before your call, then you’re too late.
+
+**Best practice** (most bulletproof) is still:
+
+* `os.environ["CUDA_VISIBLE_DEVICES"] = "-1"` **before** importing TF
+  But if you need PyTorch to keep CUDA, you’d only do that *inside the TF path* before importing TF (not globally).
+
+---
+
+## How to verify it’s actually correct (no guessing)
+
+Inside the running `batch_worker` container:
+
+### 1) PyTorch should see GPU:
+
+```bash
+docker compose exec batch_worker python -c "import torch; print(torch.cuda.is_available()); print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else None)"
+```
+
+### 2) TensorFlow should see NO GPU:
+
+```bash
+docker compose exec batch_worker python -c "import tensorflow as tf; print(tf.config.list_physical_devices('GPU'))"
+```
+
+Expected output: `[]`
+
+---
+
+## Bottom line
+
+* Your **description** is correct ✅
+* Your **compose file** is still a hybrid (single + dual worker) ❌
+  To be “correct for now” and finally done, pick one architecture and remove the other.
+
+If your goal is “just be done with this,” **delete `batch_worker_torch` and `batch_worker_tf`** and run the single `batch_worker` from the PyTorch image, with TF forced CPU in code.
