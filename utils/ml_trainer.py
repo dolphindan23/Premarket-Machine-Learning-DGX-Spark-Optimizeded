@@ -21,17 +21,38 @@ _layers_module = None
 
 def _ensure_tf():
     """
-    Lazy-load TensorFlow. Only imports when actually needed.
-    This allows the module to be imported in PyTorch-only containers.
+    Lazy-load TensorFlow in CPU-only mode. Only imports when actually needed.
+    This allows the module to be imported in PyTorch GPU containers while
+    forcing TensorFlow to use CPU only (avoiding cuDNN/GPU conflicts).
+    
+    Uses tf.config.set_visible_devices([], 'GPU') AFTER import to hide GPUs
+    from TensorFlow without affecting PyTorch's CUDA access.
     """
     global _tf_module, _keras_module, _layers_module
     if _tf_module is not None:
         return _tf_module, _keras_module, _layers_module
     
     try:
+        # Reduce TF log noise
+        os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
+        
         import tensorflow as tf
         from tensorflow import keras
         from tensorflow.keras import layers
+        
+        # Force TensorFlow to CPU-only AFTER import
+        # This hides GPUs from TF without affecting PyTorch's CUDA access
+        try:
+            tf.config.set_visible_devices([], 'GPU')
+            logger.info("TensorFlow initialized (CPU-only mode via set_visible_devices)")
+        except RuntimeError as e:
+            # Devices already initialized - log but continue
+            logger.warning(f"TensorFlow GPU hiding failed (already initialized?): {e}")
+        
+        # Confirm CPU-only mode
+        visible_devices = tf.config.get_visible_devices()
+        logger.info(f"TensorFlow visible devices: {visible_devices}")
+        
         _tf_module = tf
         _keras_module = keras
         _layers_module = layers
@@ -39,7 +60,7 @@ def _ensure_tf():
     except ImportError:
         raise ImportError(
             "TensorFlow is required for LSTM/GRU/BiLSTM models. "
-            "This code should only run in the TF worker container."
+            "Install with: pip install tensorflow"
         )
 
 

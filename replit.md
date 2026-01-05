@@ -70,27 +70,30 @@ The application is 100% local-only, prioritizing data privacy and performance. T
 - **Kaggle**: S&P 500, MAANNG, and NASDAQ datasets.
 - **CSV file uploads**: Manual data import.
 
-## GB10 / Blackwell GPU Compatibility (TensorFlow Workers)
+## Single-Container GPU Architecture
 
-If running on NVIDIA GB10 (Blackwell), TensorFlow RNN layers may crash with cuDNN fused kernels.
-Use these environment variables for the TF batch worker:
+The batch worker runs in a single PyTorch NGC container with:
+- **PyTorch**: GPU-accelerated (XGBoost, RandomForest, Transformer, Ensemble models)
+- **TensorFlow**: CPU-only (LSTM, GRU, BiLSTM models)
 
-### Required (GB10)
-- `DISABLE_CUDNN_RNN=1` — forces fallback RNN implementation
+TensorFlow is forced to CPU via `tf.config.set_visible_devices([], 'GPU')` after TF import in `utils/ml_trainer.py`.
+This hides GPUs from TensorFlow without affecting PyTorch's CUDA access, avoiding cuDNN conflicts on GB10/Blackwell.
 
-### Recommended (GB10)
-- `TF_XLA_FLAGS=--tf_xla_auto_jit=0` — avoids XLA/PTX compilation issues on newer GPUs
-- `TF_FORCE_GPU_ALLOW_GROWTH=true` — reduces OOM risk from pre-allocation
+### Docker Compose Configuration
+```yaml
+batch_worker:
+  image: premarketml-ngc:25.12
+  gpus: all
+  environment:
+    NVIDIA_VISIBLE_DEVICES: all
+    NVIDIA_DRIVER_CAPABILITIES: compute,utility
+  command: bash -lc "python batch_worker.py"
+```
 
-### Optional
-- `TF_CPP_MIN_LOG_LEVEL=2` — reduces TensorFlow log noise
-
-### Worker Backend Configuration
-- `WORKER_BACKEND=tf` — TensorFlow worker (LSTM, GRU, BiLSTM models)
-- `WORKER_BACKEND=torch` — PyTorch worker (XGBoost, RandomForest, Transformer, Ensemble models)
+No `WORKER_BACKEND` environment variable needed - single worker handles all job types.
 
 ### Validation
-Run self-test before starting workers:
+Run self-test before starting:
 ```bash
 python batch_worker.py --self-test
 ```
@@ -101,16 +104,15 @@ python batch_worker.py --self-test
 
 1. Verify worker config:
 ```bash
-WORKER_BACKEND=tf DISABLE_CUDNN_RNN=1 python batch_worker.py --self-test
+python batch_worker.py --self-test
 ```
 
 2. Confirm queue health:
 ```bash
 python scripts/queue_status.py
 ```
-(Expect NULL backend count = 0)
 
 3. Run a minimal batch:
-- Run 1 ticker with `technical_analysis` only (fast, no RNN)
-- Then run 1 ticker with `lstm_prediction` (validates RNN path)
+- Run 1 ticker with `technical_analysis` only (fast, no GPU)
+- Then run 1 ticker with `lstm_prediction` (validates TF CPU mode)
 - Only after those succeed, run multi-ticker / overnight batches

@@ -1,0 +1,104 @@
+Here’s exactly what to tell the Replit agent. Copy/paste this.
+
+---
+
+## Message to Replit agent (do this exactly)
+
+**Goal:** simplify to **one image** (PyTorch NGC) for all services, and force **TensorFlow CPU-only inside that same image**. Remove the separate TF worker/image entirely.
+
+### 1) Update `docker-compose.yml` to single image + single worker
+
+* **Delete** the `batch_worker_tf` service completely.
+* **Keep one batch worker** (call it `batch_worker`), using the **same image as web** (`premarketml-ngc:25.12`).
+* **Do not** build/use `docker/Dockerfile.worker.tf` anymore.
+
+**Compose changes:**
+
+* Remove `gpus: all` from any service that doesn’t need GPU (optional), but it’s fine to keep it on for consistency.
+* The key is: **TensorFlow must not see the GPU even if the container has GPU access.**
+
+### 2) Force TensorFlow to CPU in the container via env vars
+
+In the **batch worker service** (and optionally `prediction_worker` too), set:
+
+* `CUDA_VISIBLE_DEVICES: ""`  *(empty string)*
+* `NVIDIA_VISIBLE_DEVICES: "none"` *(stronger, blocks CUDA visibility)*
+* `TF_CPP_MIN_LOG_LEVEL: "2"` *(optional noise reduction)*
+
+This ensures:
+
+* PyTorch can still use GPU **if you allow it**
+* But TensorFlow is hard-forced to CPU
+
+**Important detail:** if you want PyTorch GPU + TF CPU in the *same* worker, don’t set `NVIDIA_VISIBLE_DEVICES=none` globally or you’ll kill PyTorch GPU too. Instead do CPU forcing **in code** (next section) or in a TF-only subprocess. So:
+
+**Option A (best): code-level TF CPU forcing (recommended)**
+
+* In the TensorFlow trainer import path (before importing TF), set:
+
+  * `os.environ["CUDA_VISIBLE_DEVICES"] = "-1"`
+  * then import tensorflow
+    This forces TF CPU while leaving the container GPU available for PyTorch.
+
+**Option B (compose-only): TF-only worker has no GPU**
+
+* If you *must* do it with compose only, keep TF work in a TF-only service with `NVIDIA_VISIBLE_DEVICES=none`. But you said you want to remove the second worker—so use Option A.
+
+### 3) Make the code enforce TF CPU-only before TensorFlow imports
+
+Tell the agent:
+
+* Find the earliest point where TF is imported (likely `TensorFlowTrainer` / `tf_trainer.py` / `model_trainer.py`)
+* **Before importing TensorFlow**, add:
+
+```python
+import os
+os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
+os.environ["TF_ENABLE_ONEDNN_OPTS"] = "1"  # optional
+```
+
+Then import TF.
+
+This is the cleanest “one container” solution:
+
+* PyTorch/XGBoost can use GPU normally
+* TensorFlow will **always** use CPU, no matter what
+
+### 4) Remove double-worker routing complexity
+
+* Ensure there is **only one worker** polling jobs.
+* `WORKER_BACKEND` can be removed or set to `torch` (but worker should still handle TF tasks; it just runs TF on CPU).
+* Confirm `task_type` routing doesn’t require multiple worker types anymore.
+
+### 5) Confirm with a log line
+
+Add a single log line at TF init:
+
+* Print TF visible devices after forcing CPU:
+
+```python
+import tensorflow as tf
+print("TF devices:", tf.config.list_physical_devices())
+```
+
+Expected: only CPU shows up.
+
+---
+
+## Minimal compose target (what it should look like conceptually)
+
+* `web` uses `premarketml-ngc:25.12`
+* `batch_worker` uses `premarketml-ngc:25.12`
+* `prediction_worker` uses `premarketml-ngc:25.12`
+* **No** `batch_worker_tf`
+* **No** TF worker Dockerfile
+
+---
+
+## One-line explanation for the agent (why)
+
+“TensorFlow GPU on GB10/Blackwell is unstable in our setup; PyTorch batch worker runs fine. We want a single PyTorch NGC image and we hard-force TensorFlow to CPU in code before TF import so the rest of the system stays GPU-accelerated.”
+
+---
+
+If you want, paste your current `docker-compose.yml` path + your TF trainer file name(s), and I’ll give you the **exact diff** (compose + the exact Python file + exact insertion line).
