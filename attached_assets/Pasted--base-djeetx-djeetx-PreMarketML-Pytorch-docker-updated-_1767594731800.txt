@@ -1,0 +1,303 @@
+(base) djeetx@djeetx:~/PreMarketML-Pytorch-docker-updated-v2/PMML_ptorch_docker_v2$ docker compose up -d --force-recreate
+[+] Running 2/3
+ ⠦ Container premarketml_web                Waiting                                                                                                                7.7s 
+[+] Running 2/3emarketml_batch_worker       Recreated                                                                                           ⠧[+][+] Running 3/3etml_web                Waiting                                                                    [+[+] [+[+] Running 1/3 
+ ✔ Container premarketml_web                Healthy                                                                                           10.9s  ✔ Container premarketml_batch_worker       Started                                                                                           11.1s  ✔ Container premarketml_prediction_worker  Started                                                                                           11.1s 
+(base) djeetx@djeetx:~/PreMarketML-Pytorch-docker-updated-v2/PMML_ptorch_docker_v2$ docker exec -it premarketml_batch_worker printenv | grep ALPHAVANTAGE
+(base) djeetx@djeetx:~/PreMarketML-Pytorch-docker-updated-v2/PMML_ptorch_docker_v2$ nano .env
+(base) djeetx@djeetx:~/PreMarketML-Pytorch-docker-updated-v2/PMML_ptorch_docker_v2$ ./start_all.sh
+[start_all] Using: docker compose
+[start_all] Removing any existing containers with known names (ignore errors)...
+[start_all] Building + starting containers...
+[+] Building 0.7s (14/14) FINISHED                                                                                                                                      
+ => [internal] load local bake definitions                                                                                                                         0.0s
+ => => reading from stdin 613B                                                                                                                                     0.0s
+ => [internal] load build definition from Dockerfile.ngc                                                                                                           0.0s
+ => => transferring dockerfile: 1.01kB                                                                                                                             0.0s
+ => [internal] load metadata for nvcr.io/nvidia/pytorch:25.12-py3                                                                                                  0.5s
+ => [auth] nvidia/pytorch:pull token for nvcr.io                                                                                                                   0.0s
+ => [internal] load .dockerignore                                                                                                                                  0.0s
+ => => transferring context: 2B                                                                                                                                    0.0s
+ => [1/6] FROM nvcr.io/nvidia/pytorch:25.12-py3@sha256:1dc787f5c6264fcc1c99809f99b84823e73ed4588d5a581b94290fc2a8fecff8                                            0.0s
+ => [internal] load build context                                                                                                                                  0.0s
+ => => transferring context: 48B                                                                                                                                   0.0s
+ => CACHED [2/6] WORKDIR /workspace                                                                                                                                0.0s
+ => CACHED [3/6] RUN apt-get update && apt-get install -y --no-install-recommends     curl     ca-certificates  && rm -rf /var/lib/apt/lists/*                     0.0s
+ => CACHED [4/6] COPY requirements.container.txt /tmp/requirements.container.txt                                                                                   0.0s
+ => CACHED [5/6] RUN pip install --no-cache-dir -r /tmp/requirements.container.txt                                                                                 0.0s
+ => CACHED [6/6] RUN python - <<'PY'                                                                                                                               0.0s
+ => exporting to image                                                                                                                                             0.0s
+ => => exporting layers                                                                                                                                            0.0s
+ => => writing image sha256:a64ee4fe818094f1ac6acf2cf2127125d4ec68b640f53646a4f33ceca6046037                                                                       0.0s
+ => => naming to docker.io/library/premarketml-ngc:25.12                                                                                                           0.0s
+ => resolving provenance for metadata file                                                                                                                         0.0s
+[+] Running 4/4
+ ✔ premarketml-ngc:25.12                    Built                                                                                                                  0.0s 
+ ✔ Container premarketml_web                Healthy                                                                                                               10.9s 
+ ✔ Container premarketml_batch_worker       Started                                                                                                               11.1s 
+ ✔ Container premarketml_prediction_worker  Started                                                                                                               11.1s 
+[start_all] Waiting for Streamlit health...
+[start_all] Web is healthy.
+[start_all] Services:
+NAME                            IMAGE                   COMMAND                  SERVICE             CREATED          STATUS                    PORTS
+premarketml_batch_worker        premarketml-ngc:25.12   "/opt/nvidia/nvidia_…"   batch_worker        12 seconds ago   Up Less than a second     6006/tcp, 8888/tcp
+premarketml_prediction_worker   premarketml-ngc:25.12   "/opt/nvidia/nvidia_…"   prediction_worker   12 seconds ago   Up Less than a second     6006/tcp, 8888/tcp
+premarketml_web                 premarketml-ngc:25.12   "/opt/nvidia/nvidia_…"   web                 12 seconds ago   Up 11 seconds (healthy)   6006/tcp, 8888/tcp, 0.0.0.0:8501->8501/tcp, [::]:8501->8501/tcp
+[start_all] Logs (Ctrl+C to stop tailing)...
+premarketml_web  | 
+premarketml_web  | =============
+premarketml_web  | == PyTorch ==
+premarketml_web  | =============
+premarketml_web  | 
+premarketml_web  | NVIDIA Release 25.12 (build 245654591)
+premarketml_web  | PyTorch Version 2.10.0a0+b4e4ee8
+premarketml_web  | Container image Copyright (c) 2025, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+premarketml_web  | Copyright (c) 2014-2024 Facebook Inc.
+premarketml_web  | Copyright (c) 2011-2014 Idiap Research Institute (Ronan Collobert)
+premarketml_web  | Copyright (c) 2012-2014 Deepmind Technologies    (Koray Kavukcuoglu)
+premarketml_web  | Copyright (c) 2011-2012 NEC Laboratories America (Koray Kavukcuoglu)
+premarketml_web  | Copyright (c) 2011-2013 NYU                      (Clement Farabet)
+premarketml_web  | Copyright (c) 2006-2010 NEC Laboratories America (Ronan Collobert, Leon Bottou, Iain Melvin, Jason Weston)
+premarketml_web  | Copyright (c) 2006      Idiap Research Institute (Samy Bengio)
+premarketml_web  | Copyright (c) 2001-2004 Idiap Research Institute (Ronan Collobert, Samy Bengio, Johnny Mariethoz)
+premarketml_web  | Copyright (c) 2015      Google Inc.
+premarketml_web  | Copyright (c) 2015      Yangqing Jia
+premarketml_web  | Copyright (c) 2013-2016 The Caffe contributors
+premarketml_web  | All rights reserved.
+premarketml_web  | 
+premarketml_web  | Various files include modifications (c) NVIDIA CORPORATION & AFFILIATES.  All rights reserved.
+premarketml_web  | 
+premarketml_web  | GOVERNING TERMS: The software and materials are governed by the NVIDIA Software License Agreement
+premarketml_web  | (found at https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-software-license-agreement/)
+premarketml_web  | and the Product-Specific Terms for NVIDIA AI Products
+premarketml_web  | (found at https://www.nvidia.com/en-us/agreements/enterprise-software/product-specific-terms-for-ai-products/).
+premarketml_web  | 
+premarketml_web  | NOTE: CUDA Forward Compatibility mode ENABLED.
+premarketml_web  |   Using CUDA 13.1 driver version 590.44.01 with kernel driver version 580.95.05.
+premarketml_web  |   See https://docs.nvidia.com/deploy/cuda-compatibility/ for details.
+premarketml_web  | 
+premarketml_web  | 
+premarketml_web  | Collecting usage statistics. To deactivate, set browser.gatherUsageStats to false.
+premarketml_web  | 
+premarketml_web  | 
+premarketml_web  |   You can now view your Streamlit app in your browser.
+premarketml_web  | 
+premarketml_web  |   URL: http://0.0.0.0:8501
+premarketml_web  | 
+premarketml_prediction_worker  | 
+premarketml_prediction_worker  | =============
+premarketml_prediction_worker  | == PyTorch ==
+premarketml_prediction_worker  | =============
+premarketml_prediction_worker  | 
+premarketml_prediction_worker  | NVIDIA Release 25.12 (build 245654591)
+premarketml_prediction_worker  | PyTorch Version 2.10.0a0+b4e4ee8
+premarketml_prediction_worker  | Container image Copyright (c) 2025, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+premarketml_prediction_worker  | Copyright (c) 2014-2024 Facebook Inc.
+premarketml_prediction_worker  | Copyright (c) 2011-2014 Idiap Research Institute (Ronan Collobert)
+premarketml_prediction_worker  | Copyright (c) 2012-2014 Deepmind Technologies    (Koray Kavukcuoglu)
+premarketml_prediction_worker  | Copyright (c) 2011-2012 NEC Laboratories America (Koray Kavukcuoglu)
+premarketml_prediction_worker  | Copyright (c) 2011-2013 NYU                      (Clement Farabet)
+premarketml_prediction_worker  | Copyright (c) 2006-2010 NEC Laboratories America (Ronan Collobert, Leon Bottou, Iain Melvin, Jason Weston)
+premarketml_prediction_worker  | Copyright (c) 2006      Idiap Research Institute (Samy Bengio)
+premarketml_prediction_worker  | Copyright (c) 2001-2004 Idiap Research Institute (Ronan Collobert, Samy Bengio, Johnny Mariethoz)
+premarketml_prediction_worker  | Copyright (c) 2015      Google Inc.
+premarketml_prediction_worker  | Copyright (c) 2015      Yangqing Jia
+premarketml_prediction_worker  | Copyright (c) 2013-2016 The Caffe contributors
+premarketml_prediction_worker  | All rights reserved.
+premarketml_prediction_worker  | 
+premarketml_prediction_worker  | Various files include modifications (c) NVIDIA CORPORATION & AFFILIATES.  All rights reserved.
+premarketml_prediction_worker  | 
+premarketml_prediction_worker  | GOVERNING TERMS: The software and materials are governed by the NVIDIA Software License Agreement
+premarketml_prediction_worker  | (found at https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-software-license-agreement/)
+premarketml_prediction_worker  | and the Product-Specific Terms for NVIDIA AI Products
+premarketml_prediction_worker  | (found at https://www.nvidia.com/en-us/agreements/enterprise-software/product-specific-terms-for-ai-products/).
+premarketml_batch_worker       | 
+premarketml_batch_worker       | =============
+premarketml_batch_worker       | == PyTorch ==
+premarketml_batch_worker       | =============
+premarketml_batch_worker       | 
+premarketml_batch_worker       | NVIDIA Release 25.12 (build 245654591)
+premarketml_batch_worker       | PyTorch Version 2.10.0a0+b4e4ee8
+premarketml_batch_worker       | Container image Copyright (c) 2025, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+premarketml_batch_worker       | Copyright (c) 2014-2024 Facebook Inc.
+premarketml_batch_worker       | Copyright (c) 2011-2014 Idiap Research Institute (Ronan Collobert)
+premarketml_batch_worker       | Copyright (c) 2012-2014 Deepmind Technologies    (Koray Kavukcuoglu)
+premarketml_batch_worker       | Copyright (c) 2011-2012 NEC Laboratories America (Koray Kavukcuoglu)
+premarketml_batch_worker       | Copyright (c) 2011-2013 NYU                      (Clement Farabet)
+premarketml_batch_worker       | Copyright (c) 2006-2010 NEC Laboratories America (Ronan Collobert, Leon Bottou, Iain Melvin, Jason Weston)
+premarketml_batch_worker       | Copyright (c) 2006      Idiap Research Institute (Samy Bengio)
+premarketml_batch_worker       | Copyright (c) 2001-2004 Idiap Research Institute (Ronan Collobert, Samy Bengio, Johnny Mariethoz)
+premarketml_batch_worker       | Copyright (c) 2015      Google Inc.
+premarketml_batch_worker       | Copyright (c) 2015      Yangqing Jia
+premarketml_batch_worker       | Copyright (c) 2013-2016 The Caffe contributors
+premarketml_batch_worker       | All rights reserved.
+premarketml_batch_worker       | 
+premarketml_batch_worker       | Various files include modifications (c) NVIDIA CORPORATION & AFFILIATES.  All rights reserved.
+premarketml_batch_worker       | 
+premarketml_batch_worker       | GOVERNING TERMS: The software and materials are governed by the NVIDIA Software License Agreement
+premarketml_batch_worker       | (found at https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-software-license-agreement/)
+premarketml_batch_worker       | and the Product-Specific Terms for NVIDIA AI Products
+premarketml_batch_worker       | (found at https://www.nvidia.com/en-us/agreements/enterprise-software/product-specific-terms-for-ai-products/).
+premarketml_prediction_worker  | 
+premarketml_prediction_worker  | NOTE: CUDA Forward Compatibility mode ENABLED.
+premarketml_prediction_worker  |   Using CUDA 13.1 driver version 590.44.01 with kernel driver version 580.95.05.
+premarketml_prediction_worker  |   See https://docs.nvidia.com/deploy/cuda-compatibility/ for details.
+premarketml_prediction_worker  | 
+premarketml_batch_worker       | 
+premarketml_batch_worker       | NOTE: CUDA Forward Compatibility mode ENABLED.
+premarketml_batch_worker       |   Using CUDA 13.1 driver version 590.44.01 with kernel driver version 580.95.05.
+premarketml_batch_worker       |   See https://docs.nvidia.com/deploy/cuda-compatibility/ for details.
+premarketml_batch_worker       | 
+premarketml_prediction_worker  | 2026-01-05 06:23:54,048 - INFO - [TORCH] GPU enabled: NVIDIA GB10
+premarketml_batch_worker       | /usr/local/lib/python3.12/dist-packages/keras/src/export/tf2onnx_lib.py:8: FutureWarning: In the future `np.object` will be defined as the corresponding NumPy scalar.
+premarketml_batch_worker       |   if not hasattr(np, "object"):
+premarketml_prediction_worker  | /usr/local/lib/python3.12/dist-packages/keras/src/export/tf2onnx_lib.py:8: FutureWarning: In the future `np.object` will be defined as the corresponding NumPy scalar.
+premarketml_prediction_worker  |   if not hasattr(np, "object"):
+premarketml_batch_worker       | TF Logical GPUs: 0
+premarketml_batch_worker       | 2026-01-05 06:23:55,566 - INFO - Detected DGX Spark environment: nvidia gb10
+premarketml_batch_worker       | 2026-01-05 06:23:55,566 - INFO - ComputeOrchestrator initialized. Environment: dgx_local
+premarketml_batch_worker       | 2026-01-05 06:23:55,566 - INFO - Compute orchestrator initialized. Environment: dgx_local
+premarketml_batch_worker       | 2026-01-05 06:23:55,566 - INFO - Batch worker started. Poll interval: 30s
+premarketml_prediction_worker  | 2026-01-05 06:23:55,627 - INFO - TensorFlow CPU-only mode enabled. GPUs: [], CPUs: [PhysicalDevice(name='/physical_device:CPU:0', device_type='CPU')]
+premarketml_prediction_worker  | 2026-01-05 06:23:55,627 - INFO - [TF] CPU-only mode: True, GPUs: []
+premarketml_prediction_worker  | 2026-01-05 06:23:55,637 - INFO - Detected DGX Spark environment: nvidia gb10
+premarketml_prediction_worker  | 2026-01-05 06:23:55,637 - INFO - ComputeOrchestrator initialized. Environment: dgx_local
+premarketml_prediction_worker  | 2026-01-05 06:23:55,637 - INFO - Compute orchestrator initialized. Environment: dgx_local
+premarketml_prediction_worker  | 2026-01-05 06:23:55,650 - INFO - Price provider initialized
+premarketml_prediction_worker  | 2026-01-05 06:23:55,650 - INFO - Prediction worker started. Poll interval: 10s
+premarketml_web                | 2026-01-05 06:24:21.065 Please replace `use_container_width` with `width`.
+premarketml_web                | 
+premarketml_web                | `use_container_width` will be removed after 2025-12-31.
+premarketml_web                | 
+premarketml_web                | For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+premarketml_web                | 2026-01-05 06:24:22.109 Please replace `use_container_width` with `width`.
+premarketml_web                | 
+premarketml_web                | `use_container_width` will be removed after 2025-12-31.
+premarketml_web                | 
+premarketml_web                | For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+premarketml_web                | 2026-01-05 06:24:24.233 Please replace `use_container_width` with `width`.
+premarketml_web                | 
+premarketml_web                | `use_container_width` will be removed after 2025-12-31.
+premarketml_web                | 
+premarketml_web                | For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+premarketml_web                | 2026-01-05 06:24:24.487 Please replace `use_container_width` with `width`.
+premarketml_web                | 
+premarketml_web                | `use_container_width` will be removed after 2025-12-31.
+premarketml_web                | 
+premarketml_web                | For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+premarketml_web                | 2026-01-05 06:24:33.115 Please replace `use_container_width` with `width`.
+premarketml_web                | 
+premarketml_web                | `use_container_width` will be removed after 2025-12-31.
+premarketml_web                | 
+premarketml_web                | For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+premarketml_web                | 2026-01-05 06:24:33.354 Please replace `use_container_width` with `width`.
+premarketml_web                | 
+premarketml_web                | `use_container_width` will be removed after 2025-12-31.
+premarketml_web                | 
+premarketml_web                | For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+premarketml_web                | 2026-01-05 06:24:44.282 Please replace `use_container_width` with `width`.
+premarketml_web                | 
+premarketml_web                | `use_container_width` will be removed after 2025-12-31.
+premarketml_web                | 
+premarketml_web                | For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+premarketml_web                | 2026-01-05 06:24:44.545 Please replace `use_container_width` with `width`.
+premarketml_web                | 
+premarketml_web                | `use_container_width` will be removed after 2025-12-31.
+premarketml_web                | 
+premarketml_web                | For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+premarketml_web                | 2026-01-05 06:24:48.588 Please replace `use_container_width` with `width`.
+premarketml_web                | 
+premarketml_web                | `use_container_width` will be removed after 2025-12-31.
+premarketml_web                | 
+premarketml_web                | For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+premarketml_web                | 2026-01-05 06:24:48.834 Please replace `use_container_width` with `width`.
+premarketml_web                | 
+premarketml_web                | `use_container_width` will be removed after 2025-12-31.
+premarketml_web                | 
+premarketml_web                | For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+premarketml_web                | 2026-01-05 06:24:49.084 Please replace `use_container_width` with `width`.
+premarketml_web                | 
+premarketml_web                | `use_container_width` will be removed after 2025-12-31.
+premarketml_web                | 
+premarketml_web                | For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+premarketml_web                | 2026-01-05 06:24:49.336 Please replace `use_container_width` with `width`.
+premarketml_web                | 
+premarketml_web                | `use_container_width` will be removed after 2025-12-31.
+premarketml_web                | 
+premarketml_web                | For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+premarketml_batch_worker       | 2026-01-05 06:24:55,577 - INFO - JOB_START job_id=c5b359a8 ticker=META type=lstm_prediction
+premarketml_batch_worker       | 2026-01-05 06:24:55,596 - INFO - Using explicitly selected backend 'dgx_local' for lstm_prediction
+premarketml_batch_worker       | 2026-01-05 06:24:55,601 - INFO - Processing lstm_prediction for META (GPU 0, backend: dgx_local)
+premarketml_batch_worker       | 2026-01-05 06:24:55.601 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+premarketml_batch_worker       | 2026-01-05 06:24:55.602 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+premarketml_batch_worker       | 2026-01-05 06:24:55.602 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+premarketml_batch_worker       | 2026-01-05 06:24:55.602 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+premarketml_batch_worker       | 2026-01-05 06:24:55.606 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+premarketml_batch_worker       | 2026-01-05 06:24:55.606 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+premarketml_batch_worker       | 2026-01-05 06:24:55.615 
+premarketml_batch_worker       |   Warning: to view this Streamlit app on a browser, run it with the following
+premarketml_batch_worker       |   command:
+premarketml_batch_worker       | 
+premarketml_batch_worker       |     streamlit run batch_worker.py [ARGUMENTS]
+premarketml_batch_worker       | 2026-01-05 06:24:55.615 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+premarketml_batch_worker       | 2026-01-05 06:24:55.615 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+premarketml_batch_worker       | 2026-01-05 06:24:55,615 - WARNING - Alpha Vantage fetch failed for META: ALPHAVANTAGE_API_KEY not found in environment variables
+premarketml_web                | 2026-01-05 06:24:55.659 Please replace `use_container_width` with `width`.
+premarketml_web                | 
+premarketml_web                | `use_container_width` will be removed after 2025-12-31.
+premarketml_web                | 
+premarketml_web                | For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+premarketml_web                | 2026-01-05 06:24:55.919 Please replace `use_container_width` with `width`.
+premarketml_web                | 
+premarketml_web                | `use_container_width` will be removed after 2025-12-31.
+premarketml_web                | 
+premarketml_web                | For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+premarketml_web                | 2026-01-05 06:24:56.080 Please replace `use_container_width` with `width`.
+premarketml_web                | 
+premarketml_web                | `use_container_width` will be removed after 2025-12-31.
+premarketml_web                | 
+premarketml_web                | For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+premarketml_web                | 2026-01-05 06:24:56.319 Please replace `use_container_width` with `width`.
+premarketml_web                | 
+premarketml_web                | `use_container_width` will be removed after 2025-12-31.
+premarketml_web                | 
+premarketml_web                | For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+premarketml_web                | 2026-01-05 06:24:58.858 Please replace `use_container_width` with `width`.
+premarketml_web                | 
+premarketml_web                | `use_container_width` will be removed after 2025-12-31.
+premarketml_web                | 
+premarketml_web                | For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+premarketml_web                | 2026-01-05 06:24:59.115 Please replace `use_container_width` with `width`.
+premarketml_web                | 
+premarketml_web                | `use_container_width` will be removed after 2025-12-31.
+premarketml_web                | 
+premarketml_web                | For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+premarketml_batch_worker       | 2026-01-05 06:25:05,591 - WARNING - No price data found for META from any source
+premarketml_batch_worker       | 2026-01-05 06:25:05,591 - WARNING - price_provider validation failed for META: ['No price data found for ticker META']
+premarketml_batch_worker       | 2026-01-05 06:25:05,591 - ERROR - Job c5b359a8 failed on all backends: ValueError: Could not fetch valid OHLCV data for META from any source
+premarketml_batch_worker       | 2026-01-05 06:25:05,592 - WARNING - Job c5b359a8 failed (attempt 1/3), will retry: ValueError: Could not fetch valid OHLCV data for META from any source
+premarketml_batch_worker       | 2026-01-05 06:25:05,610 - INFO - JOB_END job_id=c5b359a8 ticker=META status=requeued duration=10.00s
+premarketml_batch_worker       | 2026-01-05 06:25:06,613 - INFO - JOB_START job_id=c5b359a8 ticker=META type=lstm_prediction
+premarketml_batch_worker       | 2026-01-05 06:25:06,632 - INFO - Using explicitly selected backend 'dgx_local' for lstm_prediction
+premarketml_batch_worker       | 2026-01-05 06:25:06,632 - INFO - Processing lstm_prediction for META (GPU 0, backend: dgx_local)
+premarketml_batch_worker       | 2026-01-05 06:25:06,632 - WARNING - Alpha Vantage fetch failed for META: ALPHAVANTAGE_API_KEY not found in environment variables
+premarketml_web                | 2026-01-05 06:25:09.499 Please replace `use_container_width` with `width`.
+premarketml_web                | 
+premarketml_web                | `use_container_width` will be removed after 2025-12-31.
+premarketml_web                | 
+premarketml_web                | For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+premarketml_web                | 2026-01-05 06:25:09.743 Please replace `use_container_width` with `width`.
+premarketml_web                | 
+premarketml_web                | `use_container_width` will be removed after 2025-12-31.
+premarketml_web                | 
+premarketml_web                | For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+premarketml_batch_worker       | 2026-01-05 06:25:16,374 - WARNING - No price data found for META from any source
+premarketml_batch_worker       | 2026-01-05 06:25:16,374 - WARNING - price_provider validation failed for META: ['No price data found for ticker META']
+premarketml_batch_worker       | 2026-01-05 06:25:16,374 - ERROR - Job c5b359a8 failed on all backends: ValueError: Could not fetch valid OHLCV data for META from any source
+premarketml_batch_worker       | 2026-01-05 06:25:16,375 - WARNING - Job c5b359a8 failed (attempt 2/3), will retry: ValueError: Could not fetch valid OHLCV data for META from any source
+premarketml_batch_worker       | 2026-01-05 06:25:16,393 - INFO - JOB_END job_id=c5b359a8 ticker=META status=requeued duration=9.74s
+premarketml_batch_worker       | 2026-01-05 06:25:17,396 - INFO - JOB_START job_id=c5b359a8 ticker=META type=lstm_prediction
+premarketml_batch_worker       | 2026-01-05 06:25:17,415 - INFO - Using explicitly selected backend 'dgx_local' for lstm_prediction
+premarketml_batch_worker       | 2026-01-05 06:25:17,415 - INFO - Processing lstm_prediction for META (GPU 0, backend: dgx_local)
+premarketml_batch_worker       | 2026-01-05 06:25:17,415 - WARNING - Alpha Vantage fetch failed for META: ALPHAVANTAGE_API_KEY not found in environment variables
+premarketml_web                | 2026-01-05 06:25:20.120 Please replace `use_container_width` with `width`.

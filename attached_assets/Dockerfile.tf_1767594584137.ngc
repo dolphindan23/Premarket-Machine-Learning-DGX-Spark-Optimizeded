@@ -1,0 +1,35 @@
+FROM nvcr.io/nvidia/tensorflow:25.02-tf2-py3
+
+WORKDIR /workspace
+
+# Optional but useful
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+ && rm -rf /var/lib/apt/lists/*
+
+# Install your app deps
+COPY local_requirements.txt /tmp/local_requirements.txt
+
+# IMPORTANT:
+# local_requirements.txt / pyproject currently includes "tensorflow>=2.20.0"
+# That can override the container's TF 2.17.0 and potentially break GPU support.
+# So we install requirements but SKIP tensorflow.
+RUN python - <<'PY'
+import re, pathlib, sys
+src = pathlib.Path("/tmp/local_requirements.txt").read_text().splitlines()
+out = []
+for line in src:
+    s=line.strip()
+    if not s or s.startswith("#"):
+        out.append(line); continue
+    if re.match(r"^tensorflow(\W|$)", s, re.I):
+        continue
+    out.append(line)
+pathlib.Path("/tmp/local_requirements.no_tf.txt").write_text("\n".join(out) + "\n")
+print("Wrote /tmp/local_requirements.no_tf.txt")
+PY
+
+RUN pip install --no-cache-dir -r /tmp/local_requirements.no_tf.txt
+
+# sanity check at build time (optional)
+RUN python -c "import tensorflow as tf; print('TF', tf.__version__); print('GPU', tf.config.list_physical_devices('GPU'))"

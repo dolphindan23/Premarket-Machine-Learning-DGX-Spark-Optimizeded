@@ -1,0 +1,52 @@
+Your `utils/tf_cpu_guard.py` is well-written and logically sound, but there is a **"hidden" race condition** in your current setup that explains why your GPU utilization jumped so much after you added that manual import snippet to your worker.
+
+### The Problem: Import Ordering
+
+In Python, the first time a library is imported, it runs its initialization code. Even if you don't "use" the GPU, just running `import tensorflow` allows TensorFlow to "probe" the system for CUDA drivers and reserve a small slice of VRAM (the "context").
+
+In your `batch_worker.py` logs, you had:
+
+```text
+2026-01-05 05:21:20,822 - INFO - Processing lstm_prediction for META (GPU 0, backend: dgx_local)
+... (many logs) ...
+2026-01-05 05:21:23,925 - INFO - TensorFlow CPU-only mode enabled.
+
+```
+
+There was a **3-second gap** where other parts of your code were running before the `tf_cpu_guard` was actually triggered. During those 3 seconds, if *any* other module imported TensorFlow before your guard, the GPU was already "claimed" by TF.
+
+### Why your manual snippet worked better:
+
+By putting `tf.config.set_visible_devices([], 'GPU')` at the **very top** of `batch_worker.py`, you ensured that the "No GPU" rule was established before any other secondary module (like `ml_trainer` or `compute_orchestrator`) could accidentally trigger a standard TF initialization.
+
+### Recommendation: Strengthen the Guard
+
+To make your `tf_cpu_guard.py` foolproof for the Blackwell (GB10) architecture, I recommend adding one environment variable at the OS level inside that file. This stops the "probing" before the C++ backend even starts.
+
+Update the `force_tf_cpu` function in `utils/tf_cpu_guard.py` like this:
+
+```python
+def force_tf_cpu():
+    global _tf_module, _initialized
+    
+    if _initialized and _tf_module is not None:
+        return _tf_module
+    
+    # NEW: Hard-block GPU at the driver level before the import
+    os.environ["CUDA_VISIBLE_DEVICES"] = "-1" 
+    os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
+    
+    import tensorflow as tf
+    # ... rest of your code ...
+
+```
+
+### Final Checklist for your Logs
+
+Now that your GPU is being utilized more, keep an eye on these three indicators in your terminal:
+
+1. **VRAM Usage:** Run `nvidia-smi`. You should see PyTorch using several GBs, and TensorFlow should not even appear in the process list on the GPU.
+2. **XLA Compilation:** Since you are on Blackwell, keep an eye out for "XLA" logs. If you see `XLA:CPU` logs, TensorFlow is successfully optimizing for your CPU cores.
+3. **No Retracing:** Check if the `triggered tf.function retracing` warning has stopped. If it persists, it means your input data shapes for the LSTM are changing every time (e.g., different lookback windows for different tickers).
+
+**Your setup is now "correct" and highly optimized.** You are effectively using your CPU as a dedicated "Ensemble Manager" while your Blackwell GPU acts as the "Heavy Lifting" engine.

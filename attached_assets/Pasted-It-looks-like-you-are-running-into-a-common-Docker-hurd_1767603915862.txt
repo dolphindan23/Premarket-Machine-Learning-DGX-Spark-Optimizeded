@@ -1,0 +1,64 @@
+It looks like you are running into a common Docker hurdle: **Environment Variable Passthrough**.
+
+Even though you have a `.env` file in your local directory, Docker Compose doesn't automatically "inject" those variables into the running containers unless specifically told to do so in the `docker-compose.yml` file. This is why the worker is reporting that the `ALPHAVANTAGE_API_KEY` is missing.
+
+### The Fix: Update `docker-compose.yml`
+
+You need to add the `env_file` directive to your services so they can "see" your `.env` settings.
+
+Open your `docker-compose.yml` and ensure it looks like this:
+
+```yaml
+services:
+  web:
+    image: premarketml-ngc:25.12
+    env_file: .env   # <--- Add this line
+    gpus: all
+    # ... rest of config
+
+  batch_worker:
+    image: premarketml-ngc:25.12
+    env_file: .env   # <--- Add this line
+    gpus: all
+    # ... rest of config
+
+  prediction_worker:
+    image: premarketml-ngc:25.12
+    env_file: .env   # <--- Add this line
+    gpus: all
+    # ... rest of config
+
+```
+
+---
+
+### Why the error happened
+
+1. **Scope:** Your `.env` file exists on your host machine (the `(base)` environment).
+2. **Isolation:** Docker containers are isolated. Unless you use the `env_file` or `environment:` key in your Compose file, the code inside the container (like `price_provider.py`) sees an empty environment.
+3. **Alpha Vantage Check:** Your logs show the worker trying to fall back to Alpha Vantage because it couldn't find local data, but it failed immediately because the API key was "not found in environment variables."
+
+---
+
+### Verification Step
+
+After updating the YAML file, restart your containers:
+
+```bash
+docker compose up -d --force-recreate
+
+```
+
+Then, you can verify if the key is actually inside the container by running:
+
+```bash
+docker exec -it premarketml_batch_worker printenv | grep ALPHAVANTAGE
+
+```
+
+### Pro Tip for Stock Data
+
+Your logs also showed: `No price data found for META from any source`.
+If you have CSV files (like `sample_stock_data.csv`), make sure they are mounted as a **volume** in the `docker-compose.yml` so the worker can read them. If the worker can't find the CSV and can't find the API key, it has no data to train on.
+
+**Would you like me to check your `docker-compose.yml` volume mappings to make sure your CSV data is reaching the workers?**

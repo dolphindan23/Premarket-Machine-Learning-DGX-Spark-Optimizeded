@@ -4,6 +4,12 @@ import json
 from dotenv import load_dotenv
 load_dotenv()
 
+import torch
+if torch.cuda.is_available():
+    torch.backends.cuda.matmul.allow_tf32 = True
+    torch.backends.cudnn.allow_tf32 = True
+    logger.info("[OPTIMIZATION] Blackwell TF32 enabled for Batch Worker")
+
 from utils.dgx_config import is_dgx_only
 DGX_ONLY = is_dgx_only()
 

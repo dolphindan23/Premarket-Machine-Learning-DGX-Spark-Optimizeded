@@ -1,0 +1,87 @@
+(base) djeetx@djeetx:~/PreMarketML-Pytorch-docker-updated-v2/PMML_ptorch_docker_v2$ ls -la .env && head -3 .env
+-rw-rw-r-- 1 djeetx djeetx 3801 Jan  4 20:26 .env
+# =============================================================================
+# PreMarketML Environment Configuration
+# =============================================================================
+(base) djeetx@djeetx:~/PreMarketML-Pytorch-docker-updated-v2/PMML_ptorch_docker_v2$ nano docker-compose.yml
+(base) djeetx@djeetx:~/PreMarketML-Pytorch-docker-updated-v2/PMML_ptorch_docker_v2$ docker exec -it premarketml_batch_worker printenv | grep ALPHAVANTAGE
+(base) djeetx@djeetx:~/PreMarketML-Pytorch-docker-updated-v2/PMML_ptorch_docker_v2$ docker compose down
+yaml: line 2: did not find expected key
+(base) djeetx@djeetx:~/PreMarketML-Pytorch-docker-updated-v2/PMML_ptorch_docker_v2$ nano docker-compose.yml
+(base) djeetx@djeetx:~/PreMarketML-Pytorch-docker-updated-v2/PMML_ptorch_docker_v2$ cat docker-compose.yml
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.ngc
+    image: premarketml-ngc:25.12
+    container_name: premarketml_web
+    working_dir: /workspace
+    volumes:
+      - ./:/workspace
+    ports:
+      - "8501:8501"
+    gpus: all
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      # Optional: keep Streamlit quieter / consistent
+      STREAMLIT_SERVER_ADDRESS: 0.0.0.0
+      STREAMLIT_SERVER_PORT: "8501"
+    ipc: host
+    shm_size: "8g"
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    command: >
+      bash -lc "streamlit run app.py --server.address 0.0.0.0 --server.port 8501"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health').read()\""]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  batch_worker:
+    image: premarketml-ngc:25.12
+    container_name: premarketml_batch_worker
+    working_dir: /workspace
+    volumes:
+      - ./:/workspace
+    gpus: all
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+    ipc: host
+    shm_size: "8g"
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    depends_on:
+      web:
+        condition: service_healthy
+    command: >
+      bash -lc "python batch_worker.py"
+    restart: unless-stopped
+
+  prediction_worker:
+    image: premarketml-ngc:25.12
+    container_name: premarketml_prediction_worker
+    working_dir: /workspace
+    volumes:
+      - ./:/workspace
+    gpus: all
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+    ipc: host
+    shm_size: "8g"
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    depends_on:
+      web:
+        condition: service_healthy
+    command: >
+      bash -lc "python prediction_worker.py"
+    restart: unless-stopped

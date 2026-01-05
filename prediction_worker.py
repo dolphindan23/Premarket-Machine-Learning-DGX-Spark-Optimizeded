@@ -244,7 +244,9 @@ def main():
     import torch
     if torch.cuda.is_available():
         torch.backends.cudnn.benchmark = True
-        logger.info(f"[TORCH] GPU enabled: {torch.cuda.get_device_name(0)}")
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
+        logger.info(f"[TORCH] GPU enabled and TF32 optimized: {torch.cuda.get_device_name(0)}")
     else:
         logger.warning("[TORCH] CUDA not available, using CPU")
     
