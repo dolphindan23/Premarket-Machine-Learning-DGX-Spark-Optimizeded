@@ -1,0 +1,21 @@
+{
+  "run_id": "eb76a236-bdd6-4ded-9157-359844f9b93b",
+  "schedule_name": "daily_debate",
+  "run_key": "2025-12-18",
+  "as_of": "2025-12-18T01:35:54.589960+00:00Z",
+  "tickers": [
+    "NVDA",
+    "TSLA",
+    "AAPL",
+    "META",
+    "AMZN"
+  ],
+  "highlights": {
+    "up": 0,
+    "down": 0,
+    "neutral": 0,
+    "top_signals": []
+  },
+  "artifact_count": 5,
+  "generated_at": "2025-12-18T08:04:58.413054Z"
+}
