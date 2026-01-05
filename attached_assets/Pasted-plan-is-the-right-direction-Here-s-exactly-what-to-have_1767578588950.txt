@@ -1,0 +1,71 @@
+plan is the right direction. Here’s exactly what to have them implement (copy/paste to the agent), including a concrete code patch + quick verification commands.
+
+Tell the Replit agent to do this (exact implementation)
+A) Add TF CPU-forcing at the very top of utils/ml_trainer.py
+
+This must run before any TensorFlow / Keras import happens anywhere in that process.
+
+Patch (recommended):
+
+# utils/ml_trainer.py
+
+import os
+
+# ---- Force TensorFlow to CPU-only (must be set BEFORE importing tensorflow/keras) ----
+# This prevents TF from touching CUDA/cuDNN even if the container has GPU access.
+os.environ.setdefault("CUDA_VISIBLE_DEVICES", "-1")
+os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
+
+# Optional: reduces noisy TF optimizations logs; keep or remove
+# os.environ.setdefault("TF_ENABLE_ONEDNN_OPTS", "1")
+
+
+Then later (where TF is actually imported), immediately after import add a confirmation log:
+
+import tensorflow as tf
+logger.info("TensorFlow visible devices: %s", tf.config.list_physical_devices())
+
+
+Important: If there are any other modules importing TensorFlow before utils/ml_trainer.py is imported, this won’t work. So…
+
+B) Ensure no earlier TF import happens (common gotcha)
+
+Ask the agent to search for any early imports like these and eliminate/relocate them so TF is imported only after the env var is set:
+
+import tensorflow as tf
+
+from tensorflow import keras
+
+import keras
+
+from keras...
+
+Commands for them:
+
+grep -RIn --exclude-dir=.venv --exclude-dir=node_modules "import tensorflow\|from tensorflow\|import keras\|from keras" .
+
+
+If TF imports happen in another file that runs earlier than utils/ml_trainer.py, the agent should move the CPU-forcing block to the earliest entrypoint instead (often batch_worker.py or wherever the process starts), like:
+
+# batch_worker.py (top of file)
+import os
+os.environ.setdefault("CUDA_VISIBLE_DEVICES", "-1")
+
+
+(But only do that if you truly want TF CPU everywhere in that process.)
+
+C) Remove any “TF GPU required” assertions / checks
+
+If you have a function like assert_gpu_available() that currently checks TensorFlow GPU, change it so it only validates PyTorch GPU (since TF is now intentionally CPU).
+
+Example logic:
+
+Keep: torch.cuda.is_available() check (if you want torch GPU)
+
+Remove: tf.config.list_physical_devices('GPU') requirement
+
+D) Keep docker-compose as single-image/single-worker
+
+If your compose is already the “pytorch NGC everywhere” setup, leave it.
+
+Do not add CUDA_VISIBLE_DEVICES="" or NVIDIA_VISIBLE_DEVICES=none in compose if you still want PyTorch GPU — those settings would block GPU globally.

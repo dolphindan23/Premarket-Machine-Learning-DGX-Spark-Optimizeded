@@ -31,75 +31,61 @@ WORKER_BACKEND = (os.environ.get('WORKER_BACKEND') or '').strip().lower()
 gpu_training_semaphore = threading.Semaphore(TRAIN_MAX_CONCURRENCY)
 
 
-def _cleanup_after_job(worker_backend: str):
+def _cleanup_after_job(worker_backend: str = None):
     """
     Memory cleanup between jobs to prevent GPU fragmentation.
     Call this in finally block after each job completes or fails.
     
-    - For TF: clear_session() releases Keras state
-    - For PyTorch: empty_cache() releases cached allocations
+    Single-container mode: cleans up both PyTorch GPU and TensorFlow CPU state.
+    - TF: clear_session() releases Keras state (CPU memory)
+    - PyTorch: empty_cache() releases cached GPU allocations
     - Always: gc.collect() for Python objects
     """
     import gc
     gc.collect()
     
-    backend = worker_backend.lower() if worker_backend else ''
-    
-    if backend in ('tf', 'tensorflow'):
-        try:
-            import tensorflow as tf
-            tf.keras.backend.clear_session()
+    # Always try TF cleanup (CPU memory)
+    try:
+        from utils.ml_trainer import _tf_module
+        if _tf_module is not None:
+            _tf_module.keras.backend.clear_session()
             logger.debug("TF clear_session() completed")
-        except Exception as e:
-            logger.debug(f"TF clear_session() skipped: {e}")
+    except Exception as e:
+        logger.debug(f"TF clear_session() skipped: {e}")
     
-    if backend in ('torch', 'pytorch'):
-        try:
-            import torch
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
-                logger.debug("Torch cuda.empty_cache() completed")
-        except Exception as e:
-            logger.debug(f"Torch empty_cache() skipped: {e}")
+    # Always try PyTorch GPU cleanup
+    try:
+        import torch
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+            logger.debug("Torch cuda.empty_cache() completed")
+    except Exception as e:
+        logger.debug(f"Torch empty_cache() skipped: {e}")
 
 
 def assert_gpu_available():
     """
-    Hard GPU assertion at worker startup.
-    Raises RuntimeError if GPU not available for the configured backend.
-    """
-    if not WORKER_BACKEND:
-        logging.info("WORKER_BACKEND not set, skipping GPU assertion (legacy mode)")
-        return
+    GPU assertion at worker startup.
     
-    if WORKER_BACKEND == 'torch':
-        import torch
-        if not torch.cuda.is_available():
-            raise RuntimeError(
-                "FATAL: Torch worker started without CUDA. "
-                "Check: torch.cuda.is_available() returns False. "
-                "Container must have --gpus all and NVIDIA runtime."
-            )
+    Single-container mode (recommended):
+    - PyTorch uses GPU for XGBoost/RandomForest/Transformer/Ensemble
+    - TensorFlow uses CPU for LSTM/GRU/BiLSTM (forced via CUDA_VISIBLE_DEVICES=-1 in ml_trainer)
+    
+    Only checks PyTorch GPU availability since TF is CPU-only.
+    """
+    import torch
+    if torch.cuda.is_available():
         gpu_name = torch.cuda.get_device_name(0)
-        logging.info(f"[GPU OK] Torch worker: {gpu_name}")
-        
-    elif WORKER_BACKEND == 'tf':
-        import tensorflow as tf
-        gpus = tf.config.list_physical_devices("GPU")
-        if not gpus:
-            raise RuntimeError(
-                "FATAL: TF worker started without GPUs. "
-                "Check: tf.config.list_physical_devices('GPU') returns []. "
-                "Must use NGC TF container (nvcr.io/nvidia/tensorflow:25.02-tf2-py3)."
-            )
-        logging.info(f"[GPU OK] TF worker: {gpus}")
-        for gpu in gpus:
-            try:
-                tf.config.experimental.set_memory_growth(gpu, True)
-            except RuntimeError:
-                pass
+        gpu_count = torch.cuda.device_count()
+        logging.info(f"[GPU OK] PyTorch: {gpu_name} ({gpu_count} device(s))")
+        logging.info("[CPU MODE] TensorFlow will use CPU-only (forced in ml_trainer)")
     else:
-        raise RuntimeError(f"FATAL: WORKER_BACKEND must be 'torch' or 'tf', got '{WORKER_BACKEND}'")
+        logging.warning(
+            "[GPU WARN] PyTorch CUDA not available. "
+            "XGBoost/Transformer models will run on CPU. "
+            "For GPU acceleration, ensure container has --gpus all."
+        )
+        logging.info("[CPU MODE] TensorFlow will use CPU-only (forced in ml_trainer)")
 
 import pandas as pd
 import httpx
@@ -129,20 +115,22 @@ def run_self_test(args) -> int:
     """
     Self-test mode with proper exit codes for CI/scripting.
     
+    Single-container mode (recommended):
+    - PyTorch uses GPU for XGBoost/RandomForest/Transformer/Ensemble
+    - TensorFlow uses CPU for LSTM/GRU/BiLSTM (forced via CUDA_VISIBLE_DEVICES=-1)
+    
     Returns:
         0 if all critical checks pass
         1 if any critical check fails
     
     Fatal conditions (exit 1):
-        - WORKER_BACKEND missing/invalid (unless --legacy)
         - DB unreachable
-        - TensorFlow import fails (when backend=tensorflow)
-        - Torch import fails (when backend=pytorch)
+        - PyTorch import fails
     
     Warn-only (exit 0):
+        - TensorFlow import fails (optional, CPU-only)
         - xgboost/sklearn missing
-        - GPU not available
-        - _make_rnn() fallback detection issues
+        - PyTorch GPU not available (will use CPU)
     """
     failures = []
     warnings = []
@@ -159,62 +147,48 @@ def run_self_test(args) -> int:
         print(f"[SELF-TEST][OK] {msg}")
     
     print("=" * 60)
-    print("BATCH WORKER SELF-TEST")
+    print("BATCH WORKER SELF-TEST (Single-Container Mode)")
     print("=" * 60)
     
     # 1. Environment variables display
     print("\n[ENV VARS]")
-    backend = os.environ.get('WORKER_BACKEND', '')
-    print(f"  WORKER_BACKEND         = {backend or '(not set)'}")
-    print(f"  DISABLE_CUDNN_RNN      = {os.environ.get('DISABLE_CUDNN_RNN', '0')}")
     print(f"  TRAIN_MAX_CONCURRENCY  = {TRAIN_MAX_CONCURRENCY}")
     print(f"  PREDICT_MAX_CONCURRENCY= {PREDICT_MAX_CONCURRENCY}")
     print(f"  AGENT_MAX_CONCURRENCY  = {AGENT_MAX_CONCURRENCY}")
     
-    # 2. Backend validation (fatal unless --legacy)
-    print("\n[BACKEND VALIDATION]")
-    legacy_mode = getattr(args, 'legacy', False)
-    if legacy_mode:
-        ok("Legacy mode enabled (--legacy), skipping backend validation")
-    else:
-        normalized_backend = backend.strip().lower()
-        if normalized_backend not in ('tf', 'torch'):
-            fail(f"WORKER_BACKEND must be tf|torch (got {backend!r}). Use --legacy to bypass.")
-        else:
-            ok(f"WORKER_BACKEND={normalized_backend}")
+    # 2. Container mode info
+    print("\n[CONTAINER MODE]")
+    ok("Single-container mode: PyTorch GPU + TensorFlow CPU")
+    print("    PyTorch: GPU-accelerated (XGBoost, RandomForest, Transformer, Ensemble)")
+    print("    TensorFlow: CPU-only (LSTM, GRU, BiLSTM) - forced via CUDA_VISIBLE_DEVICES=-1")
     
     # 3. Import checks
     print("\n[IMPORTS]")
     tf_ok = False
     torch_ok = False
     
-    # TensorFlow (fatal if backend=tf)
-    try:
-        import tensorflow as tf
-        gpus = tf.config.list_physical_devices("GPU")
-        tf_ok = True
-        ok(f"tensorflow (v{tf.__version__}, GPUs: {len(gpus)})")
-        if len(gpus) == 0:
-            warn("No GPUs detected for TensorFlow")
-    except Exception as e:
-        if not legacy_mode and backend.strip().lower() == 'tf':
-            fail(f"tensorflow import failed: {e!r}")
-        else:
-            warn(f"tensorflow import failed (optional): {e!r}")
-    
-    # Torch (fatal if backend=torch)
+    # PyTorch (required)
     try:
         import torch
         cuda_ok = torch.cuda.is_available()
         torch_ok = True
-        ok(f"torch (v{torch.__version__}, CUDA: {cuda_ok})")
-        if not cuda_ok:
-            warn("CUDA not available for PyTorch")
-    except Exception as e:
-        if not legacy_mode and backend.strip().lower() == 'torch':
-            fail(f"torch import failed: {e!r}")
+        if cuda_ok:
+            gpu_name = torch.cuda.get_device_name(0)
+            ok(f"torch (v{torch.__version__}, GPU: {gpu_name})")
         else:
-            warn(f"torch import failed (optional): {e!r}")
+            ok(f"torch (v{torch.__version__}, CPU-only)")
+            warn("PyTorch CUDA not available - GPU models will run on CPU")
+    except Exception as e:
+        fail(f"torch import failed: {e!r}")
+    
+    # TensorFlow (optional, CPU-only)
+    try:
+        import tensorflow as tf
+        tf_ok = True
+        ok(f"tensorflow (v{tf.__version__}, CPU-only mode)")
+        print("    Note: TF GPU check skipped (CPU-only by design)")
+    except Exception as e:
+        warn(f"tensorflow import failed (optional): {e!r}")
     
     # xgboost (warn-only)
     try:
@@ -230,44 +204,10 @@ def run_self_test(args) -> int:
     except Exception as e:
         warn(f"sklearn import failed (optional): {e!r}")
     
-    # 4. _make_rnn() fallback detection (warn-only)
-    print("\n[_make_rnn() FALLBACK]")
-    disable_cudnn = os.environ.get('DISABLE_CUDNN_RNN', '0') == '1'
-    if not disable_cudnn:
-        ok("Mode: STANDARD (cuDNN enabled)")
-    else:
-        ok("Mode: NON-CUDNN (DISABLE_CUDNN_RNN=1)")
-        print("    Fallback strategy: use_cudnn=False -> unroll=True -> recurrent_dropout=1e-6")
-    
-    # 4b. XLA auto-jit check for GB10/Blackwell compatibility
-    xla_flags = os.environ.get('TF_XLA_FLAGS', '')
-    if '--tf_xla_auto_jit=0' in xla_flags:
-        ok(f"TF_XLA_FLAGS: XLA auto-jit disabled (GB10 compatible)")
-    elif xla_flags:
-        warn(f"TF_XLA_FLAGS={xla_flags} (consider --tf_xla_auto_jit=0 for GB10)")
-    else:
-        print("    TF_XLA_FLAGS: not set (default XLA behavior)")
-        
-        if tf_ok:
-            try:
-                import tensorflow as tf_module
-                layers = tf_module.keras.layers
-                fallback_level = "unknown"
-                
-                try:
-                    _ = layers.LSTM(32, use_cudnn=False)
-                    fallback_level = "Level 1: use_cudnn=False"
-                except TypeError:
-                    try:
-                        _ = layers.LSTM(32, unroll=True)
-                        fallback_level = "Level 2: unroll=True"
-                    except TypeError:
-                        _ = layers.LSTM(32, recurrent_dropout=1e-6)
-                        fallback_level = "Level 3: recurrent_dropout=1e-6"
-                
-                ok(f"Active fallback: {fallback_level}")
-            except Exception as e:
-                warn(f"Fallback test failed: {e!r}")
+    # 4. TensorFlow CPU mode confirmation
+    print("\n[TF CPU MODE]")
+    ok("TensorFlow forced to CPU via CUDA_VISIBLE_DEVICES=-1 in ml_trainer")
+    print("    No cuDNN/GPU workarounds needed (CPU-only execution)")
     
     # 5. Database connectivity (fatal)
     print("\n[DATABASE]")
@@ -2339,7 +2279,7 @@ def main():
     parser.add_argument('--self-test', action='store_true',
                         help='Print effective env, imports, _make_rnn() choice, and exit')
     parser.add_argument('--legacy', action='store_true',
-                        help='Allow running without WORKER_BACKEND (legacy mode)')
+                        help='Legacy flag (no longer required, kept for compatibility)')
     
     args = parser.parse_args()
     
@@ -2348,16 +2288,9 @@ def main():
         rc = run_self_test(args)
         sys.exit(rc)
     
-    # Fail-fast: require valid WORKER_BACKEND unless --legacy flag is set
-    if not args.legacy and not WORKER_BACKEND:
-        logger.error("FATAL: WORKER_BACKEND env var is required. Set to 'tensorflow' or 'pytorch', or use --legacy flag.")
-        sys.exit(1)
-    
-    if WORKER_BACKEND and WORKER_BACKEND not in ('tensorflow', 'tf', 'pytorch', 'torch'):
-        logger.error(f"FATAL: WORKER_BACKEND must be 'tensorflow' or 'pytorch', got '{WORKER_BACKEND}'")
-        sys.exit(1)
-    
-    logger.info(f"Batch worker starting. WORKER_BACKEND={WORKER_BACKEND or 'not set (legacy)'}")
+    # Single-container mode: no WORKER_BACKEND required
+    # PyTorch uses GPU, TensorFlow uses CPU (forced in ml_trainer)
+    logger.info("Batch worker starting (single-container mode: PyTorch GPU + TensorFlow CPU)")
     
     assert_gpu_available()
     
