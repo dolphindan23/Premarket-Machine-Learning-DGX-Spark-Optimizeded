@@ -1,0 +1,53 @@
+# PreMarketML Conda Environment
+# Create with: conda env create -f environment.yml
+# Activate with: conda activate premarketml
+#
+# NOTE: PostgreSQL is OPTIONAL - the app works fully with local SQLite databases.
+# Only configure PostgreSQL if you need shared/remote database access.
+#
+# Optional PostgreSQL Setup (if needed):
+#   sudo -u postgres psql
+#   CREATE DATABASE premarketml;
+#   CREATE USER premarketml_user WITH PASSWORD 'your_password';
+#   GRANT ALL PRIVILEGES ON DATABASE premarketml TO premarketml_user;
+#   \c premarketml
+#   GRANT ALL ON SCHEMA public TO premarketml_user;
+
+name: premarketml
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  - python=3.11
+  - pip
+  - numpy
+  - pandas
+  - scikit-learn
+  - plotly
+  - pillow
+  - openpyxl
+  - python-dotenv
+  # PostgreSQL (optional - only if using remote database)
+  # - psycopg2
+  # - postgresql
+  - pip:
+    - bcrypt>=5.0.0
+    - curl-cffi==0.13.0
+    - fastapi>=0.121.2
+    - httpx>=0.27.0
+    - kaggle>=1.8.2
+    - kagglehub>=0.3.13
+    - kaleido>=1.2.0
+    - markdown>=3.10
+    - openai>=2.8.0
+    - pydantic>=2.12.4
+    - PyJWT>=2.10.0
+    - python-multipart>=0.0.20
+    - streamlit>=1.51.0
+    - stripe>=14.0.1
+    - ta>=0.11.0
+    - tensorflow>=2.20.0
+    - uvicorn>=0.38.0
+    - weasyprint>=62.0
+    - xgboost>=3.1.1
+    - yfinance>=0.2.66
