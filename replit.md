@@ -79,7 +79,17 @@ TensorFlow is forced to CPU via:
 1. **tensorflow-cpu package** in requirements.container.txt (cannot use GPU even if present)
 2. **utils/tf_cpu_guard.py** module that calls `tf.config.set_visible_devices([], 'GPU')` after import
 
-This avoids cuDNN/GPU conflicts on GB10/Blackwell while keeping PyTorch GPU-accelerated.
+**Important:** tf_cpu_guard does NOT set CUDA_VISIBLE_DEVICES (which would hide GPUs from PyTorch too).
+
+### Blackwell GB10 Optimizations
+PyTorch TF32 is enabled for optimal Tensor Core performance:
+```python
+torch.backends.cuda.matmul.allow_tf32 = True
+torch.backends.cudnn.allow_tf32 = True
+torch.backends.cudnn.benchmark = True
+```
+
+This avoids cuDNN/GPU conflicts on GB10/Blackwell while keeping PyTorch GPU-accelerated with TF32.
 
 ### Docker Compose Configuration
 ```yaml
