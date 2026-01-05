@@ -1,0 +1,27 @@
+FROM nvcr.io/nvidia/pytorch:25.12-py3
+
+WORKDIR /workspace
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
+# Install all app deps (includes TensorFlow via pip)
+COPY requirements.container.txt /tmp/requirements.container.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.container.txt
+
+# Build sanity check (prints only; warnings OK)
+# TensorFlow-CPU is installed - it cannot use GPU even if CUDA is present
+RUN python - <<'PY'
+import sys
+print("python", sys.version)
+import torch
+print("torch", torch.__version__, "cuda_available", torch.cuda.is_available(), "gpu_count", torch.cuda.device_count())
+import tensorflow as tf
+print("tf", tf.__version__, "(CPU-only build)")
+print("tf gpus:", tf.config.list_physical_devices("GPU"))
+print("tf cpus:", tf.config.list_physical_devices("CPU"))
+PY
+
+CMD ["bash", "-lc", "streamlit run app.py --server.address 0.0.0.0 --server.port 8501"]

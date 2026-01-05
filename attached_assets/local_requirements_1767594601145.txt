@@ -1,0 +1,61 @@
+# PreMarketML - Stock Market AI Predictor (Local Install)
+# Python 3.11+ required
+# Install with: pip install -r local_requirements.txt
+
+# Core Web Framework
+streamlit>=1.40.0
+fastapi>=0.115.0
+uvicorn>=0.32.0
+python-multipart>=0.0.12
+
+# Data Processing
+numpy>=1.26.0
+pandas>=2.2.0
+openpyxl>=3.1.0
+
+# Machine Learning
+tensorflow>=2.18.0
+scikit-learn>=1.5.0
+xgboost>=2.1.0
+
+# Technical Analysis & Finance
+ta>=0.11.0
+yfinance>=0.2.50
+
+# Visualization
+plotly>=5.24.0
+kaleido>=0.2.1
+pillow>=10.4.0
+
+# PDF/Report Generation
+weasyprint>=62.0
+markdown>=3.7
+
+# API & HTTP
+httpx>=0.27.0
+curl-cffi>=0.7.0
+pydantic>=2.9.0
+
+# Data Sources
+kaggle>=1.6.0
+kagglehub>=0.3.0
+
+# Utilities
+python-dotenv>=1.0.0
+bcrypt>=4.2.0
+PyJWT>=2.9.0
+
+# AI Integration (optional - for OpenAI features)
+openai>=1.50.0
+
+# Database (required for PostgreSQL)
+psycopg2-binary>=2.9.9
+
+# Payment (optional - only needed for Stripe)
+# stripe>=11.0.0
+
+# GPU/DGX Spark (install manually based on your CUDA version)
+# torch>=2.4.0
+# torchvision>=0.19.0
+ ultralytics>=8.3.0
+ pynvml>=11.5.0

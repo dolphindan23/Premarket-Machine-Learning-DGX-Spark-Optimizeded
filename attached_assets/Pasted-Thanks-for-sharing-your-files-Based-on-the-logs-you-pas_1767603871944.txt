@@ -1,0 +1,77 @@
+Thanks for sharing your files. Based on the logs you pasted earlier and the `requirements.container.txt` you just provided, there is a **major optimization error** in your current setup that explains why your performance improved so much after using that snippet.
+
+### The Problem: Your Requirements are "Too Successful"
+
+In your `requirements.container.txt`, you have:
+
+```text
+numpy>=2.3.4
+tensorflow
+
+```
+
+And in your `replit.md`, you mention:
+
+> "PyTorch GPU container (`premarketml-ngc:25.12`) handles all model types."
+
+**Here is the conflict:**
+The NVIDIA PyTorch NGC container is a finely-tuned environment where `numpy` and other libraries are pre-compiled for the **Blackwell (GB10)** architecture. By running `pip install tensorflow` inside a PyTorch container, you are likely:
+
+1. **Breaking the NumPy build:** TensorFlow usually forces a specific version of NumPy. If it downgrades or changes the pre-installed NVIDIA version, your PyTorch performance will drop.
+2. **VRAM "Ghosting":** Even though you only want TF on the CPU, a standard `pip install tensorflow` command pulls the GPU-enabled version. When it initializes, it "scans" the GPU, causing that contention I mentioned earlier.
+
+---
+
+### The "Blackwell-Ready" Optimization Strategy
+
+To keep your logs clean and your GPU utilization high on that **GB10** card, you should make these three specific changes:
+
+#### 1. Update your `requirements.container.txt`
+
+Change `tensorflow` to `tensorflow-cpu`. This ensures that the GPU-scanning logic isn't even included in the TensorFlow binary, preventing it from ever "fighting" PyTorch for the Blackwell hardware.
+
+```text
+# Change this:
+tensorflow
+# To this:
+tensorflow-cpu
+
+```
+
+#### 2. Fix the "Retracing" Warning in `batch_worker.py`
+
+The log showed `5 out of the last 9 calls... triggered tf.function retracing`. On a CPU, this is a massive performance killer.
+This usually happens in your `LSTM` training loop. Make sure your input data has a **fixed shape**.
+
+#### 3. Streamlit UI Fix (Before it breaks)
+
+As seen in your logs, the `use_container_width` warning is appearing constantly. This slows down the `web` container logs.
+In `app.py`, use a global search and replace:
+
+* **Find:** `use_container_width=True`
+* **Replace with:** `width="stretch"`
+
+---
+
+### Verification: Is it "Correct" now?
+
+Your logs are **correct in intent but inefficient in execution**.
+
+**Your current logs show:**
+
+* **Worker:** Attempting to use GPU optimizations for a CPU-bound task.
+* **TensorFlow:** Retracing functions (wasting CPU cycles).
+* **PyTorch:** Successfully using the GB10, but previously hindered by TF's presence.
+
+**After applying the `tensorflow-cpu` change and the import snippet:**
+Your logs should look like this (The "Gold Standard"):
+
+```text
+INFO - [TORCH] GPU enabled: NVIDIA GB10
+INFO - [TF] No GPU devices found. Running on PhysicalDevice:CPU:0
+INFO - Starting PyTorch Training (GPU Utilization: 85%)
+INFO - Starting TensorFlow Ensemble (CPU Utilization: 40%)
+
+```
+
+**Would you like me to look at your `utils/tf_cpu_guard.py`?** I can check if it's handling the Blackwell architecture specifically, or if it needs a more modern check for the 25.12 container series.

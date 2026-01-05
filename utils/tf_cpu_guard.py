@@ -39,7 +39,9 @@ def force_tf_cpu():
     
     if _initialized and _tf_module is not None:
         return _tf_module
-    
+
+    # NOTE: Do NOT set CUDA_VISIBLE_DEVICES here - it would hide GPUs from PyTorch too!
+    # We only use tf.config.set_visible_devices() which only affects TensorFlow.
     os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
     
     import tensorflow as tf

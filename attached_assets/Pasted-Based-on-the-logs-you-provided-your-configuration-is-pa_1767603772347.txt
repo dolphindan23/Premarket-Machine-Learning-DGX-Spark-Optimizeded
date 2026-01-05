@@ -1,0 +1,69 @@
+Based on the logs you provided, your configuration is **partially correct** but shows some conflicting behavior between your intentions and how the frameworks are actually behaving.
+
+Here is the breakdown of what the logs reveal:
+
+### 1. PyTorch (Correct)
+
+PyTorch is correctly detecting and using your GPU.
+
+* **Evidence:** `premarketml_prediction_worker | 2026-01-05 05:21:20,653 - INFO - [TORCH] GPU enabled: NVIDIA GB10`
+* **Status:** **PASSED.** It has successfully initialized on the Blackwell (GB10) hardware.
+
+### 2. TensorFlow (Mixed Results)
+
+This is where the discrepancy lies. You want TensorFlow on the **CPU only**, but your logs show it trying to optimize for the **GPU**.
+
+* **The Good:** The worker successfully forced a CPU-only state:
+`premarketml_prediction_worker | 2026-01-05 05:21:22,219 - INFO - TensorFlow CPU-only mode enabled. GPUs: [], CPUs: [PhysicalDevice(name='/physical_device:CPU:0', ...)]`
+* **The Problem:** The `batch_worker` is still attempting to use GPU-specific logic for TensorFlow:
+`premarketml_batch_worker | 2026-01-05 05:21:23,927 - INFO - Using tf.data pipeline for optimal GPU throughput`
+* **Status:** **PARTIAL.** While TensorFlow is physically running on the CPU (as it reports no GPUs detected), your code logic is still trying to trigger "GPU throughput" optimizations.
+
+---
+
+### Issues to Address
+
+#### A. The "Retracing" Warning
+
+At the very end of your logs, you see a warning about **tf.function retracing**.
+
+> `5 out of the last 9 calls to <function...one_step_on_data_distributed> triggered tf.function retracing.`
+
+This usually happens when you pass different sized Tensors or different Python objects to a TensorFlow function repeatedly. Since you are running on the **CPU**, this retracing will be significantly slower than on a GPU and can cause your program to "hang" or stutter during training/inference.
+
+#### B. Streamlit Deprecation
+
+You have several warnings regarding `use_container_width`.
+
+* **Fix:** In your `web` container code, search for `use_container_width=True` and replace it with `width='stretch'`. This won't break the app now, but it will stop working after 2025.
+
+---
+
+### Recommended Fix for "TensorFlow on CPU"
+
+To ensure the `batch_worker` doesn't get confused by the presence of the Blackwell GPU (which PyTorch is using), you should explicitly hide the GPU from TensorFlow in your `batch_worker.py` script.
+
+Add this snippet to the very top of your entry point script:
+
+```python
+import os
+import tensorflow as tf
+
+# Force TensorFlow to ignore all GPUs
+tf.config.set_visible_devices([], 'GPU')
+
+# Verify it worked
+logical_gpus = tf.config.list_logical_devices('GPU')
+print(f"TF Logical GPUs: {len(logical_gpus)}") # Should be 0
+
+```
+
+### Summary Table
+
+| Framework | Goal | Actual Status | Action Needed |
+| --- | --- | --- | --- |
+| **PyTorch** | GPU | **Active (NVIDIA GB10)** | None |
+| **TensorFlow** | CPU | **Active (CPU:0)** | Clean up "GPU throughput" code logic |
+| **Streamlit** | UI | **Functional** | Update `use_container_width` to `width='stretch'` |
+
+**Would you like me to help you rewrite the specific part of your `batch_worker` that handles the `tf.data` pipeline to be better optimized for CPU-only execution?**

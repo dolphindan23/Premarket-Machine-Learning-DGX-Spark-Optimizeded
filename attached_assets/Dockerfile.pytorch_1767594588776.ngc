@@ -1,0 +1,16 @@
+FROM nvcr.io/nvidia/pytorch:25.12-py3
+
+WORKDIR /workspace
+
+# Basic OS utilities
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+ && rm -rf /var/lib/apt/lists/*
+
+# Install Python deps (NO TensorFlow here)
+COPY local_requirements.txt /tmp/local_requirements.txt
+RUN pip install --no-cache-dir -r /tmp/local_requirements.txt
+
+# Optional: quick sanity check at build time
+# (Comment out if you prefer quieter builds)
+RUN python -c "import torch; print('torch', torch.__version__); print('cuda', torch.cuda.is_available())"
