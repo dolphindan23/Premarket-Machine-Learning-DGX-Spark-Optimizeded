@@ -4,11 +4,16 @@ import json
 from dotenv import load_dotenv
 load_dotenv()
 
-import torch
-if torch.cuda.is_available():
-    torch.backends.cuda.matmul.allow_tf32 = True
-    torch.backends.cudnn.allow_tf32 = True
-    logger.info("[OPTIMIZATION] Blackwell TF32 enabled for Batch Worker")
+# Blackwell (GB10) TF32 optimization - enable before any PyTorch operations
+# Only runs in Docker container where PyTorch is available
+try:
+    import torch
+    if torch.cuda.is_available():
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
+        torch.backends.cudnn.benchmark = True
+except ImportError:
+    pass  # PyTorch not available (e.g., Replit dev environment)
 
 from utils.dgx_config import is_dgx_only
 DGX_ONLY = is_dgx_only()
