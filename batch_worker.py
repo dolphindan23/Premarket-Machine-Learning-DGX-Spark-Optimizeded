@@ -75,23 +75,26 @@ def assert_gpu_available():
     
     Only checks PyTorch GPU availability since TF is CPU-only by design.
     """
-    import torch
-    if torch.cuda.is_available():
-        gpu_name = torch.cuda.get_device_name(0)
-        gpu_count = torch.cuda.device_count()
-        # Blackwell (GB10) TF32 optimization for Tensor Cores
-        torch.backends.cuda.matmul.allow_tf32 = True
-        torch.backends.cudnn.allow_tf32 = True
-        torch.backends.cudnn.benchmark = True
-        logging.info(f"[GPU OK] PyTorch: {gpu_name} ({gpu_count} device(s)) - TF32 enabled")
-        logging.info("[CPU MODE] TensorFlow will use CPU-only (forced in ml_trainer)")
-    else:
-        logging.warning(
-            "[GPU WARN] PyTorch CUDA not available. "
-            "XGBoost/Transformer models will run on CPU. "
-            "For GPU acceleration, ensure container has --gpus all."
-        )
-        logging.info("[CPU MODE] TensorFlow will use CPU-only (forced in ml_trainer)")
+    try:
+        import torch
+        if torch.cuda.is_available():
+            gpu_name = torch.cuda.get_device_name(0)
+            gpu_count = torch.cuda.device_count()
+            # Blackwell (GB10) TF32 optimization for Tensor Cores
+            torch.backends.cuda.matmul.allow_tf32 = True
+            torch.backends.cudnn.allow_tf32 = True
+            torch.backends.cudnn.benchmark = True
+            logging.info(f"[GPU OK] PyTorch: {gpu_name} ({gpu_count} device(s)) - TF32 enabled")
+            logging.info("[CPU MODE] TensorFlow will use CPU-only (forced in ml_trainer)")
+        else:
+            logging.warning(
+                "[GPU WARN] PyTorch CUDA not available. "
+                "XGBoost/Transformer models will run on CPU. "
+                "For GPU acceleration, ensure container has --gpus all."
+            )
+            logging.info("[CPU MODE] TensorFlow will use CPU-only (forced in ml_trainer)")
+    except ImportError:
+        logging.warning("[GPU WARN] PyTorch not installed - running without GPU support")
 
 import pandas as pd
 import httpx
@@ -2243,13 +2246,6 @@ class BatchWorker:
 
 
 def main():
-    
-    import torch     #may need to be removed
-    if torch.cuda.is_available():
-        torch.backends.cuda.matmul.allow_tf32 = True
-        torch.backends.cudnn.allow_tf32 = True
-        logger.info("[OPTIMIZATION] Blackwell TF32 enabled for Batch Worker")
-    
     parser = argparse.ArgumentParser(description='Batch ML/AI Analysis Worker')
     parser.add_argument('--poll-interval', type=int, default=30,
                         help='Seconds between polling for new jobs (default: 30)')

@@ -240,15 +240,18 @@ def main():
     )
     args = parser.parse_args()
     
-    # PyTorch GPU confirmation at startup
-    import torch
-    if torch.cuda.is_available():
-        torch.backends.cudnn.benchmark = True
-        torch.backends.cuda.matmul.allow_tf32 = True
-        torch.backends.cudnn.allow_tf32 = True
-        logger.info(f"[TORCH] GPU enabled and TF32 optimized: {torch.cuda.get_device_name(0)}")
-    else:
-        logger.warning("[TORCH] CUDA not available, using CPU")
+    # PyTorch GPU confirmation at startup (only in Docker container)
+    try:
+        import torch
+        if torch.cuda.is_available():
+            torch.backends.cudnn.benchmark = True
+            torch.backends.cuda.matmul.allow_tf32 = True
+            torch.backends.cudnn.allow_tf32 = True
+            logger.info(f"[TORCH] GPU enabled and TF32 optimized: {torch.cuda.get_device_name(0)}")
+        else:
+            logger.warning("[TORCH] CUDA not available, using CPU")
+    except ImportError:
+        logger.warning("[TORCH] PyTorch not installed - running without GPU support")
     
     # TensorFlow CPU confirmation (loaded lazily via ml_trainer)
     try:

@@ -1168,7 +1168,7 @@ class ModelTrainer:
             validation_steps = None
             
             if use_tfdata:
-                logger.info("Using tf.data pipeline for optimal GPU throughput")
+                logger.info("Using tf.data pipeline for optimal CPU throughput")
                 train_ds, val_ds, X_test, y_test, steps_per_epoch, validation_steps = self.prepare_dataset(
                     df, lookback, batch_size, ticker=ticker, use_total_return=use_total_return
                 )
