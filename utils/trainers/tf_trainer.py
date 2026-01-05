@@ -1,8 +1,8 @@
 # utils/trainers/tf_trainer.py
 """
 TensorFlow trainer for LSTM/GRU/BiLSTM models.
-This module should ONLY be imported in the TF worker container.
-TensorFlow is imported lazily inside methods, not at module level.
+Uses tensorflow-cpu and tf_cpu_guard for CPU-only execution.
+This avoids cuDNN/GPU conflicts while keeping PyTorch GPU-accelerated.
 """
 
 import logging
@@ -14,8 +14,8 @@ class TFTrainer:
     """
     Trainer class for TensorFlow/Keras models (LSTM, GRU, BiLSTM).
     
-    IMPORTANT: This class lazy-imports TensorFlow to avoid loading it
-    in the PyTorch worker container where TF would be CPU-only.
+    Uses tensorflow-cpu package + tf_cpu_guard for CPU-only execution.
+    This runs in the same PyTorch NGC container as other models.
     """
     
     def __init__(self, model_type: str):
@@ -23,42 +23,27 @@ class TFTrainer:
         self._tf = None
         self._keras = None
     
-    def _ensure_tf_gpu(self):
+    def _ensure_tf_cpu(self):
         """
-        Lazy-load TensorFlow and verify GPU is available.
-        Raises RuntimeError if no GPU visible (expected in NGC TF container).
+        Lazy-load TensorFlow in CPU-only mode via tf_cpu_guard.
         """
         if self._tf is not None:
             return
         
-        import tensorflow as tf
-        self._tf = tf
-        self._keras = tf.keras
+        from utils.tf_cpu_guard import force_tf_cpu
+        self._tf = force_tf_cpu()
+        self._keras = self._tf.keras
         
-        gpus = tf.config.list_physical_devices("GPU")
-        if not gpus:
-            raise RuntimeError(
-                "TFTrainer: No GPU visible to TensorFlow. "
-                "Expected NGC TF GPU container (nvcr.io/nvidia/tensorflow:25.02-tf2-py3). "
-                "Check: tf.config.list_physical_devices('GPU') returns []"
-            )
-        
-        logger.info(f"TFTrainer initialized with GPU: {gpus}")
-        
-        for gpu in gpus:
-            try:
-                tf.config.experimental.set_memory_growth(gpu, True)
-            except RuntimeError as e:
-                logger.warning(f"Could not set memory growth for {gpu}: {e}")
+        logger.info("TFTrainer initialized (CPU-only mode)")
     
     def train_and_predict(self, df, config: dict, **kwargs):
         """
         Train a TF/Keras model and return predictions.
         
-        This method lazy-imports TensorFlow and calls the existing
+        This method lazy-imports TensorFlow (CPU-only) and calls the existing
         training logic from ml_trainer.
         """
-        self._ensure_tf_gpu()
+        self._ensure_tf_cpu()
         
         from utils.ml_trainer import ModelTrainer
         
@@ -70,5 +55,5 @@ class TFTrainer:
     
     def predict(self, model, X, **kwargs):
         """Run prediction using a trained TF/Keras model."""
-        self._ensure_tf_gpu()
+        self._ensure_tf_cpu()
         return model.predict(X, **kwargs)

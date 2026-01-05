@@ -21,37 +21,20 @@ _layers_module = None
 
 def _ensure_tf():
     """
-    Lazy-load TensorFlow in CPU-only mode. Only imports when actually needed.
-    This allows the module to be imported in PyTorch GPU containers while
-    forcing TensorFlow to use CPU only (avoiding cuDNN/GPU conflicts).
+    Lazy-load TensorFlow in CPU-only mode using the tf_cpu_guard module.
     
-    Uses tf.config.set_visible_devices([], 'GPU') AFTER import to hide GPUs
-    from TensorFlow without affecting PyTorch's CUDA access.
+    This ensures TensorFlow never touches GPU, avoiding cuDNN conflicts
+    while keeping PyTorch GPU-accelerated in the same process.
     """
     global _tf_module, _keras_module, _layers_module
     if _tf_module is not None:
         return _tf_module, _keras_module, _layers_module
     
     try:
-        # Reduce TF log noise
-        os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
-        
-        import tensorflow as tf
+        from utils.tf_cpu_guard import force_tf_cpu
+        tf = force_tf_cpu()
         from tensorflow import keras
         from tensorflow.keras import layers
-        
-        # Force TensorFlow to CPU-only AFTER import
-        # This hides GPUs from TF without affecting PyTorch's CUDA access
-        try:
-            tf.config.set_visible_devices([], 'GPU')
-            logger.info("TensorFlow initialized (CPU-only mode via set_visible_devices)")
-        except RuntimeError as e:
-            # Devices already initialized - log but continue
-            logger.warning(f"TensorFlow GPU hiding failed (already initialized?): {e}")
-        
-        # Confirm CPU-only mode
-        visible_devices = tf.config.get_visible_devices()
-        logger.info(f"TensorFlow visible devices: {visible_devices}")
         
         _tf_module = tf
         _keras_module = keras
@@ -60,7 +43,7 @@ def _ensure_tf():
     except ImportError:
         raise ImportError(
             "TensorFlow is required for LSTM/GRU/BiLSTM models. "
-            "Install with: pip install tensorflow"
+            "Install with: pip install tensorflow-cpu"
         )
 
 

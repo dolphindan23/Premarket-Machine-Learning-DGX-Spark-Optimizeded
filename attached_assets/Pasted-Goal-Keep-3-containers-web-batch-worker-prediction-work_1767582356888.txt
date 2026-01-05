@@ -1,0 +1,172 @@
+Goal: Keep 3 containers (web, batch_worker, prediction_worker). Use the PyTorch NGC image for all three. Force TensorFlow to CPU-only at process startup in batch_worker and prediction_worker (and optionally web), without breaking PyTorch CUDA.
+
+1) Docker-compose: keep 3 services, one image, no tf worker
+
+DO NOT add a separate TF worker container.
+
+DO NOT remove prediction_worker.
+
+All 3 services should use premarketml-ngc:25.12.
+
+My “gold” compose (this is correct). Only add TZ + env_file back if needed:
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.ngc
+    image: premarketml-ngc:25.12
+    container_name: premarketml_web
+    working_dir: /workspace
+    volumes:
+      - ./:/workspace
+    env_file:
+      - .env
+    ports:
+      - "8501:8501"
+    gpus: all
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      TZ: ${TZ:-America/Los_Angeles}
+      STREAMLIT_SERVER_ADDRESS: 0.0.0.0
+      STREAMLIT_SERVER_PORT: "8501"
+    ipc: host
+    shm_size: "8g"
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    command: >
+      bash -lc "streamlit run app.py --server.address 0.0.0.0 --server.port 8501"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health').read()\""]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  batch_worker:
+    image: premarketml-ngc:25.12
+    container_name: premarketml_batch_worker
+    working_dir: /workspace
+    volumes:
+      - ./:/workspace
+    env_file:
+      - .env
+    gpus: all
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      TZ: ${TZ:-America/Los_Angeles}
+    ipc: host
+    shm_size: "8g"
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    depends_on:
+      web:
+        condition: service_healthy
+    command: >
+      bash -lc "python batch_worker.py"
+    restart: unless-stopped
+
+  prediction_worker:
+    image: premarketml-ngc:25.12
+    container_name: premarketml_prediction_worker
+    working_dir: /workspace
+    volumes:
+      - ./:/workspace
+    env_file:
+      - .env
+    gpus: all
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      TZ: ${TZ:-America/Los_Angeles}
+    ipc: host
+    shm_size: "8g"
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    depends_on:
+      web:
+        condition: service_healthy
+    command: >
+      bash -lc "python prediction_worker.py"
+    restart: unless-stopped
+
+2) Code-level TF CPU-only: do it before any TF import
+
+We need a hard guarantee TF never touches GPU. Two safe ways:
+
+Preferred (simple + reliable): env var before TF import
+
+In the earliest entrypoint code path for workers (batch_worker.py and prediction_worker.py), at the very top before importing anything that might import tensorflow, add:
+
+import os
+os.environ.setdefault("CUDA_VISIBLE_DEVICES", "-1")  # Force TF CPU
+os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
+
+
+Then ensure tensorflow is not imported anywhere before this runs.
+
+Important: This is process-level. It will also hide GPU from TF and anything else using CUDA in that same process.
+So only use this if the worker process doesn’t need GPU for PyTorch. If the worker DOES need PyTorch GPU, use the next option.
+
+Best for “PyTorch GPU + TF CPU in same process”: hide GPUs from TF AFTER importing TF, without touching CUDA env
+
+In the module that owns TF usage (ex: utils/ml_trainer.py) do:
+
+import tensorflow as tf
+try:
+    tf.config.set_visible_devices([], "GPU")
+except Exception:
+    pass
+
+
+And add a log:
+
+print("TF devices:", tf.config.list_physical_devices())
+
+
+This keeps PyTorch CUDA intact in the process.
+
+Key requirement: This must execute immediately after TF import, before any TF GPU initialization or model creation.
+
+3) Remove any “assert TF GPU available” checks
+
+If there is any startup validation that errors when TF sees no GPU, delete/disable it. We WANT TF to report CPU-only.
+
+4) Confirm via self-test output
+
+Update batch_worker.py --self-test (and optionally prediction_worker self-test) to print:
+
+torch.cuda.is_available() (should be True)
+
+tf.config.list_physical_devices('GPU') (should be empty)
+
+tf.config.list_physical_devices('CPU') (should show CPU)
+
+5) Documentation cleanup
+
+Update replit.md to state:
+
+3 containers remain
+
+single image
+
+PyTorch uses GPU
+
+TensorFlow forced CPU-only to avoid cuDNN/GB10 issues
+
+One more “blunder” to explicitly undo
+
+Tell them to remove any of these if they added them:
+
+batch_worker_torch / batch_worker_tf split
+
+WORKER_BACKEND routing requirements
+
+any job routing that assumes separate containers
+
+any gpus: none changes (don’t do that, we still want GPU for PyTorch)
