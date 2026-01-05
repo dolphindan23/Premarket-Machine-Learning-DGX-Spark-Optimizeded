@@ -1,0 +1,72 @@
+{
+  "automation_enabled": false,
+  "templates": {
+    "daily_top25": {
+      "enabled": false,
+      "tickers": [
+        "AAPL",
+        "MSFT",
+        "NVDA",
+        "GOOGL",
+        "AMZN",
+        "META",
+        "TSLA",
+        "BRK-B",
+        "UNH",
+        "XOM",
+        "JNJ",
+        "JPM",
+        "V",
+        "PG",
+        "MA",
+        "HD",
+        "CVX",
+        "MRK",
+        "ABBV",
+        "LLY",
+        "PEP",
+        "KO",
+        "AVGO",
+        "COST",
+        "TMO"
+      ],
+      "description": "Daily analysis of top 25 stocks",
+      "times": [
+        "19:30"
+      ]
+    },
+    "daily_debate": {
+      "enabled": false,
+      "tickers": [
+        "NVDA",
+        "TSLA",
+        "AAPL",
+        "META",
+        "AMZN"
+      ],
+      "description": "Daily multi-agent debate on key stocks",
+      "times": [
+        "10:00"
+      ]
+    },
+    "hourly_hotlist": {
+      "enabled": false,
+      "tickers": [
+        "AAPL",
+        "MSFT",
+        "NVDA",
+        "GOOGL",
+        "AMZN",
+        "META",
+        "TSLA",
+        "JPM",
+        "V",
+        "MA"
+      ],
+      "description": "Hourly updates on hot stocks"
+    }
+  },
+  "timezone": "America/New_York",
+  "last_updated": "2025-12-20T04:16:32.171631",
+  "updated_by": "unknown"
+}
