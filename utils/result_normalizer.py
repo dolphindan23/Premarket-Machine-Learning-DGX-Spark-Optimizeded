@@ -208,6 +208,16 @@ def normalize_prediction_result(
     if current_price:
         current_price = float(current_price)
     
+    model_type = raw.get('model_type')
+    model_label = raw.get('model_label')
+    
+    if model_type and not model_label:
+        try:
+            from utils.model_mapping import get_model_label
+            model_label = get_model_label(model_type)
+        except (ImportError, ValueError):
+            model_label = model_type.upper() if model_type else None
+    
     return {
         "schema_version": 1,
         "ticker": ticker.upper() if ticker else None,
@@ -217,7 +227,9 @@ def normalize_prediction_result(
         "current_price": current_price,
         "predictions": predictions,
         "forecast_days": raw.get('forecast_days', len(predictions)),
-        "model_type": raw.get('model_type', 'lstm'),
+        "model_type": model_type,
+        "model_label": model_label,
+        "analysis_kind": raw.get('analysis_kind', 'prediction'),
         "model_id": raw.get('model_id'),
         "direction": raw.get('direction', 'neutral'),
         "price_change_pct": raw.get('price_change_pct'),

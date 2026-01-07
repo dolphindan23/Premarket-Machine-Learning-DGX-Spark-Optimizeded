@@ -1148,7 +1148,7 @@ with st.sidebar:
                 progress = job.get('progress_pct', 0) or 0
                 epoch = job.get('current_epoch', 0) or 0
                 total_epochs = job.get('total_epochs', 0) or 0
-                model_type = job.get('model_type', 'lstm')
+                model_type = job.get('model_type') or 'unknown'
                 
                 status_icon = "🟡" if status == 'queued' else "🔵" if status == 'running' else "⏸️"
                 st.markdown(f"**{status_icon} {symbol}** ({model_type})")
@@ -3190,13 +3190,18 @@ elif st.session_state.active_tab == "🎯 Predictions":
                                     
                                     data_records = df.to_dict(orient='records')
                                     
+                                    model_type_for_remote = config.get('model_type')
+                                    if not model_type_for_remote:
+                                        st.error("Model type is required. Please select a model type.")
+                                        st.stop()
+                                    
                                     result = remote_client.train_model(
                                         data=data_records,
                                         target_column='Close',
                                         sequence_length=config.get('lookback', 60),
                                         epochs=config.get('epochs', 50),
                                         batch_size=config.get('batch_size', 32),
-                                        model_type=config.get('model_type', 'lstm').upper(),
+                                        model_type=model_type_for_remote.upper(),
                                         hidden_units=config.get('lstm_units_1', 128),
                                         dropout=config.get('dropout_rate', 0.2)
                                     )
@@ -7043,13 +7048,13 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                 label_visibility="collapsed"
             )
             
-            # Initialize preset values
+            # Initialize preset values - model_type left as None to require explicit selection
             preset_tickers = ""
             preset_tasks = []
             preset_lookback = 60
             preset_forecast = 5
             preset_epochs = 50
-            preset_model = "lstm"
+            preset_model = None
             preset_retention = 90
             
             if selected_preset != "none":
@@ -7060,7 +7065,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     preset_lookback = selected_template.get('lookback_days', 60)
                     preset_forecast = selected_template.get('forecast_days', 5)
                     preset_epochs = selected_template.get('epochs', 50)
-                    preset_model = selected_template.get('model_type', 'lstm')
+                    preset_model = selected_template.get('model_type')
                     preset_retention = selected_template.get('retention_days', 90)
                     st.success(f"Loaded: {selected_template['name']}")
         
@@ -9002,10 +9007,11 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                 from batch_scheduler import build_batch_config
                 batch_config = build_batch_config()
             except:
-                batch_config = {"lookback_days": 365, "forecast_days": 5, "epochs": 10, "model_type": "lstm"}
+                batch_config = {"lookback_days": 365, "forecast_days": 5, "epochs": 10, "model_type": "xgboost"}
             
             task_type_labels = {
                 "technical_analysis": "Technical Analysis",
+                "model_prediction": "ML Prediction",
                 "lstm_prediction": "LSTM Prediction",
                 "agent_quick": "AI Quick Analysis",
                 "agent_debate": "Multi-Agent Debate",
@@ -9013,7 +9019,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
             }
             
             template_task_types = {
-                "daily_top25": ["technical_analysis", "lstm_prediction", "agent_quick"],
+                "daily_top25": ["technical_analysis", "model_prediction", "agent_quick"],
                 "daily_debate": ["agent_debate"],
                 "hourly_hotlist": ["agent_quick"]
             }
@@ -9021,10 +9027,11 @@ elif st.session_state.active_tab == "📦 Batch Lab":
             template_params = {}
             for tkey in ["daily_top25", "daily_debate", "hourly_hotlist"]:
                 task_list = template_task_types.get(tkey, [])
-                has_ml = any(t in ["lstm_prediction", "technical_analysis"] for t in task_list)
+                has_ml = any(t in ["lstm_prediction", "model_prediction", "technical_analysis"] for t in task_list)
+                model_type_display = batch_config.get("model_type", "").upper() or "ML Model" if has_ml else "AI-driven"
                 template_params[tkey] = {
                     "task_types": [task_type_labels.get(t, t) for t in task_list],
-                    "model_type": batch_config.get("model_type", "lstm").upper() if has_ml else "AI-driven",
+                    "model_type": model_type_display,
                     "lookback_days": batch_config.get("lookback_days", 365),
                     "forecast_days": batch_config.get("forecast_days", 5),
                     "epochs": batch_config.get("epochs", 10) if has_ml else "N/A"

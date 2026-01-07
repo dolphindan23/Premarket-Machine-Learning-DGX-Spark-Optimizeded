@@ -17,8 +17,8 @@ Environment variables:
     KAGGLE_DATASET: sp100, nasdaq, maang (default: sp100)
     LOOKBACK_DAYS: number of days for training data (default: 365)
     FORECAST_DAYS: number of days to predict (default: 5)
-    EPOCHS: training epochs for LSTM (default: 10)
-    MODEL_TYPE: lstm, gru, xgboost, etc (default: lstm)
+    EPOCHS: training epochs for neural network models (default: 10)
+    MODEL_TYPE: lstm, gru, xgboost, etc (required, no default)
 """
 
 import os
@@ -146,7 +146,11 @@ def build_batch_config() -> Dict[str, Any]:
     
     Note: Scheduled batches default to gpu_server (remote) and are LOCKED to prevent
     fallback to local DGX Spark. Only gpu_server and thor_jetson are allowed.
+    
+    model_type defaults to 'xgboost' for scheduled batches if MODEL_TYPE env var is not set.
+    This can be overridden by template settings via apply_template_settings().
     """
+    model_type = os.getenv("MODEL_TYPE") or "xgboost"
     return {
         "data_source": os.getenv("DATA_SOURCE", "kaggle"),
         "kaggle_dataset": os.getenv("KAGGLE_DATASET", "sp100"),
@@ -154,7 +158,7 @@ def build_batch_config() -> Dict[str, Any]:
         "lookback_days": int(os.getenv("LOOKBACK_DAYS", "365")),
         "forecast_days": int(os.getenv("FORECAST_DAYS", "5")),
         "epochs": int(os.getenv("EPOCHS", "10")),
-        "model_type": os.getenv("MODEL_TYPE", "lstm"),
+        "model_type": model_type,
         "n_estimators": int(os.getenv("N_ESTIMATORS", "100")),
         "prompt_version": os.getenv("PROMPT_VERSION", "agents_v1"),
         "engine": os.getenv("ENGINE", "multi_agent_orchestrator"),
@@ -209,7 +213,14 @@ def enqueue_batch(
     run_key: str = None,
     scheduled_at: datetime = None
 ) -> Optional[str]:
-    """Create a batch with job items and queue it."""
+    """Create a batch with job items and queue it.
+    
+    Note: model_type must be specified in config for prediction tasks (model_prediction or *_prediction).
+    """
+    has_prediction_task = any(t == 'model_prediction' or t.endswith('_prediction') for t in task_types)
+    if has_prediction_task and not config.get('model_type'):
+        logger.error(f"Prediction task requires model_type but config has: {config.get('model_type')}")
+        raise ValueError("model_type is required in config for prediction tasks")
     
     report_run_id = None
     postgres_available = False
@@ -325,7 +336,7 @@ def run_daily():
     schedule_name = "daily_top25"
     
     tickers = get_tickers_from_env(limit=25, default_list=get_daily_tickers())
-    task_types = ["technical_analysis", "lstm_prediction", "agent_quick"]
+    task_types = ["technical_analysis", "model_prediction", "agent_quick"]
     config = apply_template_settings(build_batch_config(), schedule_name)
     
     batch_id = enqueue_batch(
