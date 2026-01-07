@@ -1,0 +1,97 @@
+3) Message to the PreMarketML agent (bundle generator / labeling correctness)
+
+This is the most important one because your labeling issues originate here.
+
+A) Canonical schema rule
+
+Tell them to enforce one normalized structure for predictions and debates, always.
+
+Prediction payload MUST include:
+
+analysis_kind: "prediction"
+
+model_type: "<one of: lstm|gru|bilstm|xgboost|random_forest|transformer|ensemble|...>"
+
+model_label: "<human readable>"
+
+title: "<model_label> Price Prediction" (or just Price Prediction + label separate)
+
+backtest block (optional but consistent)
+
+price_history + indicator_series should be optional / chunked to separate JSON assets if size is an issue
+
+Agent debate payload MUST include:
+
+analysis_kind: "agent_debate"
+
+title: "Agent Debate"
+
+result.status, result.error, etc.
+
+B) Kill the legacy “lstm” fallback
+
+Tell them explicitly:
+
+Remove/disable any code that sets ticker_entry['lstm'] unless the model is actually LSTM.
+
+Ensure ticker_entry["prediction"][model_type] only ever contains that model’s output.
+
+If you need backward compatibility, do it via a server-side mapping layer, not by writing ambiguous keys into the bundle.
+
+C) Fix the “stop_loss / take_profit mismatch” you showed
+
+In your sample, the trader report prints stop loss/take profit in the text, but the structured fields are null.
+
+Tell them:
+
+If analysis.metrics.stop_loss / take_profit exist in the narrative, the structured fields must match.
+
+If you can’t calculate them, don’t print them as if they’re real.
+
+Add a simple validation step:
+if narrative includes “STOP LOSS: $X” but structured stop_loss == null → flag validation error.
+
+D) Add a bundle validation gate (hard fail for label errors)
+
+You already have validation files—tell them to extend it with these checks:
+
+Every prediction entry must have:
+
+model_type in an allowlist
+
+model_label present and correct mapping
+
+analysis_kind == "prediction"
+
+No conflicting keys:
+
+If model_type != "lstm" then lstm_prediction key must not exist (or must be clearly marked legacy-only and not used by clients).
+
+Emit validation_errors.json + set has_validation_issues: true in run_summary.json.
+
+E) Mapping table (tell them to implement exactly once)
+
+Have them define a single mapping:
+
+lstm -> "LSTM"
+
+gru -> "GRU"
+
+bidirectional_lstm -> "BiLSTM"
+
+xgboost -> "XGBoost"
+
+random_forest -> "Random Forest"
+
+transformer -> "Transformer"
+
+ensemble -> "Ensemble"
+
+…and everything (web/mobile) uses that.
+
+A short copy/paste you can send to the PreMarketML agent
+
+Please enforce canonical labeling in bundle generation.
+For every prediction output, write: analysis_kind:"prediction", model_type, model_label (from one mapping table), and title derived from model_label. Do not set any legacy keys like ticker_entry['lstm'] unless the model is actually LSTM.
+Add validation rules that fail/flag bundles if model_label missing or if any legacy “lstm_*” keys exist for non-LSTM models.
+Also fix trader metrics: if stop_loss/take_profit are printed in narrative, structured fields must match (no null mismatch).
