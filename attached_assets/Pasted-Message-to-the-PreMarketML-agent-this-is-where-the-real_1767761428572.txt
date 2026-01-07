@@ -1,0 +1,85 @@
+Message to the PreMarketML agent (this is where the real fix happens)
+
+They found the real root cause: defaults to 'lstm' everywhere + confusing function names + templates hardcoding.
+
+You want them to do this in a strict order:
+
+Phase 1 (safe / minimal breakage): stop “default lstm” and enforce canonical fields
+
+Replace all default fallbacks get(..., 'lstm') with:
+
+None / unknown
+
+OR config.model_type required
+
+Ensure every prediction output includes:
+
+analysis_kind: "prediction"
+
+model_type (required, validated)
+
+model_label (from mapping)
+
+Add validation that flags:
+
+missing model_type/model_label
+
+mismatch between model_type and model_label
+
+presence of legacy lstm_* keys when model_type != lstm
+
+Phase 2 (cleanup / renaming): rename task/function names to stop confusion
+
+_run_lstm_prediction → _run_model_prediction (keep alias for backward compatibility for now)
+
+Task type lstm_prediction → model_prediction / price_prediction (support both temporarily)
+
+Template defaults stop hardcoding 'lstm'
+
+Copy/paste to PreMarketML agent:
+
+Yes — please create the task list and implement the fixes. Priority is eliminating incorrect “default to lstm” labeling at the source.
+
+Phase 1 (must land first, minimal breakage):
+
+Remove/replace defaults to 'lstm' in these locations (do not silently assume LSTM):
+
+batch_worker.py (result.get('model_type','lstm'), config.get('model_type','lstm'))
+
+utils/result_normalizer.py default 'lstm'
+
+api/main.py and DB layer defaults
+
+UI defaults in app.py
+
+Enforce canonical prediction schema in bundle output:
+
+analysis_kind: "prediction" always
+
+model_type required
+
+model_label required, derived from a single authoritative mapping table (one place in code, imported everywhere)
+
+Add validation rules that flag and record in validation_errors.json when:
+
+model_type missing/unknown
+
+model_label missing
+
+model_label doesn’t match mapping for model_type
+
+legacy lstm_* keys appear when model_type != "lstm"
+
+Phase 2 (cleanup after Phase 1 passes):
+
+Rename _run_lstm_prediction → _run_model_prediction (keep backward compatible alias for now)
+
+Rename task type lstm_prediction → model_prediction (support both until clients updated)
+
+Remove hardcoded 'model_type': 'lstm' from default templates in api/db.py
+
+Definition of done:
+
+Run an XGBoost or Ensemble batch: the produced bundle’s prediction entries show correct model_type + model_label, and neither web nor mobile ever display “LSTM” unless it truly is LSTM.
+
+validation_errors.json stays empty on a clean run.
