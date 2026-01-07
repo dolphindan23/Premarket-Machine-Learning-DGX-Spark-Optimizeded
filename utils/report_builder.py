@@ -270,19 +270,21 @@ class ReportBuilder:
             lines.append("")
             lines.append("This analysis used the following machine learning models:")
             lines.append("")
-            model_types = {
-                'lstm': 'LSTM (Long Short-Term Memory) - A neural network that learns patterns in price history',
-                'gru': 'GRU (Gated Recurrent Unit) - Similar to LSTM but faster to train',
-                'bilstm': 'Bidirectional LSTM - Analyzes price data forwards and backwards',
-                'bidirectional_lstm': 'Bidirectional LSTM - Analyzes price data forwards and backwards',
-                'xgboost': 'XGBoost - A powerful decision tree algorithm',
-                'random_forest': 'Random Forest - Combines many decision trees for predictions',
-                'ensemble': 'Ensemble - Combines multiple models for better accuracy'
-            }
-            for m in models:
-                mtype = m.get('type', '').lower()
-                desc = model_types.get(mtype, 'Machine learning model')
-                lines.append(f"- **{mtype.upper()}:** {desc}")
+            try:
+                from utils.model_mapping import get_model_label, get_model_description, is_valid_model_type
+                for m in models:
+                    mtype = m.get('type', '').lower()
+                    if is_valid_model_type(mtype):
+                        label = get_model_label(mtype)
+                        desc = get_model_description(mtype)
+                    else:
+                        label = mtype.upper() if mtype else 'Unknown'
+                        desc = 'Machine learning model'
+                    lines.append(f"- **{label}:** {desc}")
+            except ImportError:
+                for m in models:
+                    mtype = m.get('type', '').lower()
+                    lines.append(f"- **{mtype.upper()}:** Machine learning model")
             lines.append("")
         
         pred_list = predictions.get('predictions', [])

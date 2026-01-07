@@ -79,7 +79,7 @@ class PredictRequest(BaseModel):
     symbol: str = Field(..., description="Stock ticker symbol (e.g., AAPL, NVDA)")
     mode: str = Field(default="quick", description="Prediction mode: 'quick' or 'full'")
     forecast_days: int = Field(default=5, ge=1, le=30, description="Days to forecast")
-    model_type: str = Field(default="lstm", description="Model type: lstm, gru, xgboost, random_forest")
+    model_type: str = Field(..., description="Model type: lstm, gru, xgboost, random_forest (required)")
 
 
 class AnalyzeRequest(BaseModel):

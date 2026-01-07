@@ -333,11 +333,28 @@ class ReportPublisher:
             return None
     
     def generate_lstm_json(self, ticker_dir: Path, result_data: Dict[str, Any], as_of: datetime = None) -> Optional[str]:
-        """Generate lstm.json for AlphaInsight frontend with full model metadata."""
+        """Generate prediction.json for AlphaInsight frontend with full model metadata.
+        
+        Note: Method name kept as 'generate_lstm_json' for backward compatibility,
+        but it now generates a generic prediction.json file that works for all model types.
+        """
         try:
             predictions = result_data.get('predictions', [])
             if not predictions:
                 return None
+            
+            model_type = result_data.get('model_type')
+            if not model_type:
+                logger.warning("generate_lstm_json called without model_type, skipping")
+                return None
+            
+            model_label = result_data.get('model_label')
+            if not model_label:
+                try:
+                    from utils.model_mapping import get_model_label
+                    model_label = get_model_label(model_type)
+                except (ImportError, ValueError):
+                    model_label = model_type.upper() if model_type else 'Unknown'
             
             forecast_days = result_data.get('forecast_days', len(predictions))
             current_price = result_data.get('current_price')
@@ -394,7 +411,6 @@ class ReportPublisher:
             model_id = result_data.get('model_id') or remote_metrics.get('model_id')
             if not model_id:
                 symbol = result_data.get('symbol', 'UNKNOWN').upper()
-                model_type = result_data.get('model_type', 'lstm')
                 model_id = f"{model_type}_{symbol}_{base_date.strftime('%Y%m%d')}"
             
             trained_on_points = (
@@ -407,8 +423,11 @@ class ReportPublisher:
             output = {
                 'ticker': result_data.get('symbol', '').upper(),
                 'fetched_at': now_utc,
-                'source': 'premarketml:lstm',
+                'source': f'premarketml:{model_type}',
                 'model_id': model_id,
+                'model_type': model_type,
+                'model_label': model_label,
+                'analysis_kind': 'prediction',
                 'lookback_days': result_data.get('lookback_days'),
                 'forecast_days': forecast_days,
                 'trained_on_points': int(trained_on_points) if trained_on_points else None,
@@ -420,19 +439,18 @@ class ReportPublisher:
                 'scaler': scaler,
                 'mae_usd': round(float(mae_raw), 4) if mae_raw else None,
                 'asof': timestamp[:10] if timestamp else base_date.strftime('%Y-%m-%d'),
-                'model_type': result_data.get('model_type', 'lstm'),
                 'generated_at': now_utc
             }
             
             output = {k: v for k, v in output.items() if v is not None}
             
-            path = ticker_dir / "lstm.json"
+            path = ticker_dir / "prediction.json"
             with open(path, 'w') as f:
                 json.dump(output, f, separators=(',', ':'))
             logger.info(f"Wrote {path}")
             return str(path)
         except Exception as e:
-            logger.warning(f"Failed to generate lstm.json: {e}")
+            logger.warning(f"Failed to generate prediction.json: {e}")
             return None
     
     def generate_chart_data_json(self, ticker_dir: Path, result_data: Dict[str, Any], as_of: datetime = None) -> Optional[str]:
@@ -970,19 +988,17 @@ class ReportPublisher:
             
             is_prediction_task = task_type.endswith('_prediction') or result_data.get('analysis_kind') == 'prediction'
             if is_prediction_task and result_data.get('predictions'):
-                model_type = result_data.get('model_type', 'lstm')
+                model_type = result_data.get('model_type')
+                if not model_type:
+                    continue
                 
-                # Map model_type to display label for AlphaInsight
-                model_label_map = {
-                    'lstm': 'LSTM',
-                    'gru': 'GRU',
-                    'bidirectional_lstm': 'BiLSTM',
-                    'transformer': 'Transformer',
-                    'xgboost': 'XGBoost',
-                    'random_forest': 'Random Forest',
-                    'ensemble': 'Ensemble'
-                }
-                model_label = model_label_map.get(model_type, model_type.upper())
+                model_label = result_data.get('model_label')
+                if not model_label:
+                    try:
+                        from utils.model_mapping import get_model_label
+                        model_label = get_model_label(model_type)
+                    except (ImportError, ValueError):
+                        model_label = model_type.upper() if model_type else 'Unknown'
                 
                 prediction_entry = {
                     'current_price': result_data.get('current_price'),

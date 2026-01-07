@@ -119,7 +119,9 @@ class APIJobProcessor:
         if self.trainer is None:
             raise RuntimeError("ML Trainer not available")
         
-        model_type = config.get('model_type', 'lstm')
+        model_type = config.get('model_type')
+        if not model_type:
+            raise ValueError("model_type is required in job config but was not provided")
         forecast_days = config.get('forecast_days', 5)
         lookback = 60 if mode == 'quick' else 90
         epochs = 30 if mode == 'quick' else 50

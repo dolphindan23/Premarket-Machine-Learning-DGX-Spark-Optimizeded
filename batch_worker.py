@@ -730,10 +730,10 @@ class BatchWorker:
                     summary = result.get('summary', '')[:500] if result.get('summary') else None
                     engine = 'multi_agent_orchestrator'
                     
-                elif task_type == 'lstm_prediction':
+                elif task_type in ('lstm_prediction', 'model_prediction') or task_type.endswith('_prediction'):
                     direction = result.get('direction')
                     summary = f"{result.get('direction', 'neutral').upper()} ({result.get('price_change_pct', 0):+.2f}%)"
-                    engine = result.get('model_type', 'lstm')
+                    engine = result.get('model_type')  # Required - no default
                     
                 elif task_type == 'technical_analysis':
                     rsi = result.get('indicators', {}).get('rsi')
@@ -877,7 +877,9 @@ class BatchWorker:
         lookback = config.get('lookback_days', 60)
         forecast_days = config.get('forecast_days', 5)
         epochs = config.get('epochs', 50)
-        model_type = config.get('model_type', 'lstm')
+        model_type = config.get('model_type')
+        if not model_type:
+            raise ValueError("model_type is required in config but was not provided")
         
         close_col = None
         for col in ['close', 'Close', 'adj_close', 'Adj Close']:
@@ -989,17 +991,21 @@ class BatchWorker:
         price_history = self._extract_price_history(df_copy)
         indicator_series = self._extract_indicator_series(df_copy)
         
+        from utils.model_mapping import get_model_label, is_rnn_model, is_tree_model
+        
         return {
             'symbol': symbol,
-            'task_type': 'lstm_prediction',
+            'task_type': 'model_prediction',
             'model_type': model_type,
+            'model_label': get_model_label(model_type),
+            'analysis_kind': 'prediction',
             'timestamp': datetime.now().isoformat(),
             'current_price': last_price,
             'predictions': pred_prices,
             'forecast_days': forecast_days,
             'lookback_days': lookback,
-            'training_epochs': result.get('metrics', {}).get('epochs_trained', epochs) if model_type in ['lstm', 'gru', 'bidirectional_lstm', 'transformer', 'ensemble'] else None,
-            'n_estimators': config.get('n_estimators', 100) if model_type in ['xgboost', 'random_forest', 'ensemble'] else None,
+            'training_epochs': result.get('metrics', {}).get('epochs_trained', epochs) if is_rnn_model(model_type) else None,
+            'n_estimators': config.get('n_estimators', 100) if is_tree_model(model_type) else None,
             'training_loss': training_loss,
             'price_change_pct': ((pred_prices[-1] - last_price) / last_price * 100) if pred_prices else None,
             'direction': 'bullish' if pred_prices and pred_prices[-1] > last_price else 'bearish',
@@ -1108,9 +1114,11 @@ class BatchWorker:
         
         raise ValueError(f"Could not fetch valid OHLCV data for {symbol} from any source")
     
-    def _run_lstm_prediction(self, symbol: str, df: 'pd.DataFrame', config: dict, 
+    def _run_model_prediction(self, symbol: str, df: 'pd.DataFrame', config: dict, 
                                batch_id: Optional[str] = None, gpu_index: int = 0) -> dict:
-        model_type = config.get('model_type', 'lstm')
+        model_type = config.get('model_type')
+        if not model_type:
+            raise ValueError("model_type is required in config but was not provided")
         lookback = config.get('lookback_days', 60)
         resolved_backend = config.get('_resolved_backend', 'auto')
         job_timeout_s = config.get('job_timeout_s', 1800)  # 30 min default
@@ -1610,10 +1618,13 @@ class BatchWorker:
             chart_capabilities.append('backtest')
             backtest_with_dates['metrics'] = metrics
         
+        from utils.model_mapping import get_model_label, is_rnn_model, is_tree_model
+        
         result_payload = {
             'symbol': symbol,
-            'task_type': f'{model_type}_prediction',
+            'task_type': 'model_prediction',
             'model_type': model_type,
+            'model_label': get_model_label(model_type),
             'analysis_kind': 'prediction',
             'chart_capabilities': chart_capabilities,
             'timestamp': datetime.now().isoformat(),
@@ -1621,8 +1632,8 @@ class BatchWorker:
             'predictions': pred_prices,
             'forecast_days': forecast_days,
             'lookback_days': lookback,
-            'training_epochs': epochs if model_type in ['lstm', 'gru', 'bidirectional_lstm', 'transformer', 'ensemble'] else None,
-            'n_estimators': n_estimators if model_type in ['xgboost', 'random_forest', 'ensemble'] else None,
+            'training_epochs': epochs if is_rnn_model(model_type) else None,
+            'n_estimators': n_estimators if is_tree_model(model_type) else None,
             'training_loss': training_loss,
             'price_change_pct': ((pred_prices[-1] - last_price) / last_price * 100) if pred_prices else None,
             'direction': 'bullish' if pred_prices and pred_prices[-1] > last_price else 'bearish',
@@ -1645,6 +1656,9 @@ class BatchWorker:
         logger.info(f"POST_TRAIN_DONE ticker={symbol} model_type={model_type} predictions={len(pred_prices)}")
         
         return result_payload
+    
+    # Backward-compatible alias
+    _run_lstm_prediction = _run_model_prediction
     
     def _run_agent_analysis(self, symbol: str, df: 'pd.DataFrame', config: dict) -> dict:
         enable_fallback = config.get('allow_fallback', True)
@@ -1890,14 +1904,17 @@ class BatchWorker:
         df = self._fetch_stock_data(symbol, merged_config)
         logger.info(f"Fetched {len(df)} data points for {symbol}")
         
-        # Route ALL *_prediction task types to _run_lstm_prediction (which handles all model types)
+        # Route ALL *_prediction task types to _run_model_prediction (which handles all model types)
         if task_type.endswith('_prediction'):
             # Extract model_type from task_type (e.g., 'xgboost_prediction' -> 'xgboost')
             inferred_model_type = task_type.replace('_prediction', '')
-            if 'model_type' not in merged_config:
+            if inferred_model_type == 'lstm' or inferred_model_type == 'model':
+                # For 'lstm_prediction' or 'model_prediction', use config's model_type
+                pass
+            elif 'model_type' not in merged_config:
                 merged_config['model_type'] = inferred_model_type
             logger.info(f"Processing {task_type} for {symbol} (GPU {gpu_index}, backend: {resolved_backend}, route: ml_prediction, model_type: {merged_config.get('model_type')})")
-            return self._run_lstm_prediction(symbol, df, merged_config, batch_id=batch_id, gpu_index=gpu_index)
+            return self._run_model_prediction(symbol, df, merged_config, batch_id=batch_id, gpu_index=gpu_index)
         elif task_type == 'agent_analysis':
             return self._run_agent_analysis(symbol, df, merged_config)
         elif task_type == 'agent_quick':
