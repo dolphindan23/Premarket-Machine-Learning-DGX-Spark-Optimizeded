@@ -73,14 +73,14 @@ AI_INTEGRATIONS_OPENAI_BASE_URL=https://api.openai.com/v1
 # OLLAMA LLM SERVERS
 # =============================================================================
 # Main Ollama server for LLM inference
-OLLAMA_BASE_URL=https://gpuserv.croptech.ai
+OLLAMA_BASE_URL=https://ollama.gpu.server.base.url
 OLLAMA_MODEL=qwen3:8b
 
 # GPU Server Ollama (x86 RTX A4500 for heavy LLMs)
-OLLAMA_GPU_SERV_URL=https://gpuserv.croptech.ai
+OLLAMA_GPU_SERV_URL=https://ollama.gpu.compute.server.api
 
 # Thor Jetson (Vision models, chart analysis)
-OLLAMA_THOR_URL=https://ollama.croptech.ai
+OLLAMA_THOR_URL=https://ollama.your.own.service.api
 OLLAMA_THOR_DEFAULT_MODEL=qwen3:8b
 
 # Local Ollama (if running locally)
@@ -89,8 +89,8 @@ OLLAMA_LOCAL_URL=http://127.0.0.1:11434
 # =============================================================================
 # REMOTE COMPUTE SERVER
 # =============================================================================
-# Remote GPU server for ML training offloading
-REMOTE_COMPUTE_URL=https://gpuserv-compute.croptech.ai
+# Remote GPU server for ML training offloading 
+REMOTE_COMPUTE_URL=https://compute.your.own.server
 REMOTE_COMPUTE_TOKEN=your_remote_compute_token
 ```
 
@@ -112,7 +112,7 @@ STRIPE_WEBHOOK_SECRET=whsec_xxxxx
 ADMIN_EMAIL=admin@yourdomain.com
 
 # Tester secret for premium feature access during testing
-TESTER_SECRET=premarketml2025
+TESTER_SECRET=enter-if-needed
 ```
 
 ### Optional Variables - Batch Scheduler
