@@ -1,0 +1,98 @@
+Why this is likely the real root cause
+1) Duplicate IDs across rounds is a classic “tie generator”
+
+If generate_debate_json() appends:
+
+{'id': 'bull', recommendation: 'BUY'} twice
+
+{'id': 'bear', recommendation: 'SELL'} twice
+
+…then any downstream code that:
+
+dedupes by id (Map/object key overwrite), or
+
+counts only first/last per id, or
+
+treats id as a unique “vote source”
+
+…will collapse that to one bull + one bear every time → 1v1 (always balanced).
+
+Then if your “other analysts” are somewhat noisy and often split, your UI ends up showing 2 vs 2 frequently.
+
+This is exactly the kind of “looks like model behavior, but it’s actually a data-shape bug” issue.
+
+2) Hardcoded BUY/SELL is not automatically wrong, but it can mask the bug
+
+Hardcoding Bull=BUY and Bear=SELL is fine if they’re meant to be “roles” (not independent analysts).
+
+But if your “momentum score” is literally computed by tallying recommendation, then Bull/Bear will always cancel and contribute 0 net signal.
+
+So:
+
+Hardcoding is not the root cause of 2v2 by itself
+
+Duplicate IDs across rounds absolutely can be
+
+The correct fix (choose one)
+Option A (best): Keep only the FINAL round bull + bear in the agents list
+
+If max_rounds=2, you should not emit 2 bull agents and 2 bear agents.
+
+Tell the agent:
+
+pick the last element of bull_reports and bear_reports
+
+emit exactly one bull and one bear
+
+This aligns with “the debate got refined, show the final stance”.
+
+Option B: Keep all rounds, but make IDs unique and don’t count them as votes
+
+If you want to show debate evolution, emit:
+
+bull_r1, bull_r2
+
+bear_r1, bear_r2
+
+…and in the score calculation, only count:
+
+final round, or
+
+a weighted vote (e.g., r2 weight > r1)
+
+What to tell the agent to verify (so you don’t fix the wrong thing)
+
+Ask them to check the exact point where “2 vs 2” is computed:
+
+Is it computed in mobile UI?
+
+Or in web backend from the debate JSON?
+
+Does it tally recommendation fields?
+
+Does it dedupe agents by id?
+
+If they find any of these patterns, the diagnosis is basically confirmed:
+
+const unique = new Map(agents.map(a => [a.id, a]))
+
+reduce((acc, a) => acc[a.id] = a, {})
+
+keyExtractor = item.id in a FlatList used for vote counting
+
+SQL/JSON transform that assumes unique IDs
+
+Minimal “safe” output contract you want
+
+For each report, debate payload should have:
+
+agents[] where each id is unique
+
+or at least unique within “vote-eligible” agents
+
+a separate explicit field for scoring:
+
+"debate_score": { "bull": 2, "bear": 1, "winner": "bull" }
+
+
+That prevents UI from guessing.
