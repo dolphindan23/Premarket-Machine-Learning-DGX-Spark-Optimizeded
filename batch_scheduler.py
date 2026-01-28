@@ -309,6 +309,10 @@ def apply_template_settings(batch_config: Dict[str, Any], template_key: str) -> 
     
     if template.get("compute_backend"):
         batch_config["compute_backend"] = template["compute_backend"]
+    if template.get("ml_compute_backend"):
+        batch_config["ml_compute_backend"] = template["ml_compute_backend"]
+    if template.get("ai_compute_backend"):
+        batch_config["ai_compute_backend"] = template["ai_compute_backend"]
     if template.get("backend_locked") is not None:
         batch_config["backend_locked"] = template["backend_locked"]
     if template.get("lookback_days"):

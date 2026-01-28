@@ -9229,33 +9229,56 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     has_ai_tasks = any(t in selected_task_ids for t in ['agent_quick', 'agent_debate'])
                     has_ml_tasks = any(t in selected_task_ids for t in ['lstm_prediction', 'technical_analysis'])
                     
-                    backend_row_top = st.columns([2, 1, 1])
+                    backend_row_top = st.columns([2, 2, 1])
                     with backend_row_top[0]:
-                        backend_options = [
+                        ml_backend_options = [
                             ("dgx_local", "⚡ DGX Spark (Local)"),
-                            ("thor_jetson", "🤖 Jetson Thor"),
-                            ("gpu_server", "🖥️ GPU Server")
+                            ("gpu_server", "🖥️ GPU Server"),
+                            ("thor_jetson", "🤖 Thor Jetson"),
+                            ("auto", "🔄 Auto")
                         ]
-                        saved_backend = template_data.get("compute_backend", "dgx_local")
-                        backend_idx = next((i for i, b in enumerate(backend_options) if b[0] == saved_backend), 0)
-                        compute_backend = st.selectbox(
-                            "Compute Backend",
-                            options=backend_options,
-                            index=backend_idx,
+                        saved_ml_backend = template_data.get("ml_compute_backend", template_data.get("compute_backend", "dgx_local"))
+                        ml_backend_idx = next((i for i, b in enumerate(ml_backend_options) if b[0] == saved_ml_backend), 0)
+                        ml_compute_backend = st.selectbox(
+                            "ML Backend" if has_ml_tasks else "ML Backend (N/A)",
+                            options=ml_backend_options,
+                            index=ml_backend_idx,
                             format_func=lambda x: x[1],
-                            key=f"template_backend_{template_key}",
-                            help="Select which compute system to use for this template"
+                            key=f"template_ml_backend_{template_key}",
+                            help="Where to run ML training (LSTM, XGBoost)",
+                            disabled=not has_ml_tasks
                         )
-                        selected_backend = compute_backend[0]
+                        selected_ml_backend = ml_compute_backend[0]
                     with backend_row_top[1]:
+                        ai_backend_options = [
+                            ("dgx_local", "⚡ DGX Spark (Local)"),
+                            ("gpu_server", "🖥️ GPU Server"),
+                            ("thor_jetson", "🤖 Thor Jetson"),
+                            ("auto", "🔄 Auto")
+                        ]
+                        saved_ai_backend = template_data.get("ai_compute_backend", template_data.get("compute_backend", "dgx_local"))
+                        ai_backend_idx = next((i for i, b in enumerate(ai_backend_options) if b[0] == saved_ai_backend), 0)
+                        ai_compute_backend = st.selectbox(
+                            "AI/Debate Backend" if has_ai_tasks else "AI Backend (N/A)",
+                            options=ai_backend_options,
+                            index=ai_backend_idx,
+                            format_func=lambda x: x[1],
+                            key=f"template_ai_backend_{template_key}",
+                            help="Where to run AI agents and debates (GPU Server recommended for debates)",
+                            disabled=not has_ai_tasks
+                        )
+                        selected_ai_backend = ai_compute_backend[0]
+                    with backend_row_top[2]:
                         saved_locked = template_data.get("backend_locked", True)
                         backend_locked = st.checkbox(
-                            "🔒 Lock Backend",
+                            "🔒 Lock",
                             value=saved_locked,
                             key=f"template_backend_lock_{template_key}",
-                            help="When locked, uses ONLY the selected backend (no fallback)"
+                            help="When locked, uses ONLY selected backends (no fallback)"
                         )
-                    with backend_row_top[2]:
+                    
+                    backend_row2 = st.columns([2, 2, 1])
+                    with backend_row2[0]:
                         if has_ai_tasks:
                             saved_agent_type = template_data.get("agent_type", "quick")
                             agent_type = st.selectbox(
@@ -9435,6 +9458,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     if not template_times:
                         template_times = current_times
                 
+                primary_backend = selected_ml_backend if has_ml_tasks else selected_ai_backend
                 updated_templates[template_key] = {
                     "enabled": template_enabled,
                     "tickers": new_tickers,
@@ -9449,7 +9473,9 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     "model_type": ml_model_type,
                     "epochs": epochs_val,
                     "hour_position": hour_position,
-                    "compute_backend": selected_backend,
+                    "compute_backend": primary_backend,
+                    "ml_compute_backend": selected_ml_backend,
+                    "ai_compute_backend": selected_ai_backend,
                     "backend_locked": backend_locked
                 }
                 if template_key in ["daily_top25", "daily_debate"]:
