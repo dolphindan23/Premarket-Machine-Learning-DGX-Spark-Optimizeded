@@ -20,7 +20,7 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-BUNDLE_VERSION = "1.0.0"
+BUNDLE_VERSION = "1.1.0"
 REPORTS_BASE_DIR = "reports"
 BUNDLES_BASE_DIR = "bundles"
 
@@ -114,10 +114,13 @@ class ExportBundleGenerator:
             return None
     
     def _create_manifest(self) -> Dict[str, Any]:
-        """Create the bundle manifest."""
+        """Create the bundle manifest with complete hyperparameters."""
+        from utils.training_config_schema import get_all_hyperparameters_dict
+        all_hyperparams = get_all_hyperparameters_dict(self.config)
+        
         return {
             "bundle_version": BUNDLE_VERSION,
-            "schema_version": 1,
+            "schema_version": 2,
             "generated_at": datetime.utcnow().isoformat() + "Z",
             "generator": "PreMarketML Export Bundle Generator",
             "run": {
@@ -140,14 +143,29 @@ class ExportBundleGenerator:
                 "prompt_version": self.config.get("prompt_version"),
                 "dataset_version": self.config.get("dataset_version"),
                 "data_source": self.config.get("data_source"),
-                "kaggle_dataset": self.config.get("kaggle_dataset")
+                "kaggle_dataset": self.config.get("kaggle_dataset"),
+                "ml_compute_backend": self.config.get("ml_compute_backend"),
+                "ai_compute_backend": self.config.get("ai_compute_backend"),
             },
             "model_params": {
                 "model_type": self.config.get("model_type"),
-                "lookback_days": self.config.get("lookback_days"),
+                "lookback_days": self.config.get("lookback_days", self.config.get("lookback")),
                 "forecast_days": self.config.get("forecast_days"),
-                "epochs": self.config.get("epochs")
+                "epochs": self.config.get("epochs"),
+                "batch_size": self.config.get("batch_size"),
+                "lstm_units": self.config.get("lstm_units"),
+                "dropout_rate": self.config.get("dropout_rate"),
+                "learning_rate": self.config.get("learning_rate"),
             },
+            "tree_model_params": {
+                "xgboost_n_estimators": self.config.get("xgboost_n_estimators"),
+                "xgboost_max_depth": self.config.get("xgboost_max_depth"),
+                "xgboost_learning_rate": self.config.get("xgboost_learning_rate"),
+                "rf_n_estimators": self.config.get("rf_n_estimators"),
+                "rf_max_depth": self.config.get("rf_max_depth"),
+            },
+            "ensemble_config": self.config.get("ensemble_config"),
+            "hyperparameters": all_hyperparams,
             "contents": {
                 "tickers": len(self.tickers),
                 "expected_files_per_ticker": ["report.json", "report.html", "report.pdf", "chart_data.json", "price_history.json", "indicators.json", "lstm.json"]
@@ -155,7 +173,10 @@ class ExportBundleGenerator:
         }
     
     def _generate_run_summary(self) -> Dict[str, Any]:
-        """Generate a run summary from individual ticker reports."""
+        """Generate a run summary from individual ticker reports with complete hyperparameters."""
+        from utils.training_config_schema import get_all_hyperparameters_dict
+        all_hyperparams = get_all_hyperparameters_dict(self.config)
+        
         summary = {
             "run_id": self.run_id,
             "schedule_name": self.schedule_name,
@@ -168,6 +189,32 @@ class ExportBundleGenerator:
                 "bearish": 0,
                 "neutral": 0,
                 "unknown": 0
+            },
+            "hyperparameters": all_hyperparams,
+            "training_config": {
+                "model_type": self.config.get("model_type"),
+                "epochs": self.config.get("epochs"),
+                "batch_size": self.config.get("batch_size"),
+                "lookback_days": self.config.get("lookback_days", self.config.get("lookback")),
+                "forecast_days": self.config.get("forecast_days"),
+                "lstm_units": self.config.get("lstm_units"),
+                "dropout_rate": self.config.get("dropout_rate"),
+                "learning_rate": self.config.get("learning_rate"),
+                "xgboost_n_estimators": self.config.get("xgboost_n_estimators"),
+                "xgboost_max_depth": self.config.get("xgboost_max_depth"),
+                "xgboost_learning_rate": self.config.get("xgboost_learning_rate"),
+                "rf_n_estimators": self.config.get("rf_n_estimators"),
+                "rf_max_depth": self.config.get("rf_max_depth"),
+                "ensemble_config": self.config.get("ensemble_config"),
+            },
+            "data_source": {
+                "source": self.config.get("data_source"),
+                "dataset": self.config.get("kaggle_dataset", self.config.get("dataset_name")),
+            },
+            "compute_config": {
+                "ml_backend": self.config.get("ml_compute_backend", self.config.get("compute_backend")),
+                "ai_backend": self.config.get("ai_compute_backend"),
+                "llm_model": self.config.get("llm_model", self.config.get("deep_llm_model")),
             }
         }
         

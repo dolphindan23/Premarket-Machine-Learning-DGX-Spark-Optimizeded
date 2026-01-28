@@ -8012,6 +8012,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         st.caption(f"Source: {batch_config.get('data_source', 'N/A')}")
                     
                     st.markdown("---")
+                    st.markdown("**Batch Timing**")
                     info_cols = st.columns(4)
                     with info_cols[0]:
                         st.caption(f"**Created:** {selected_batch.get('created_at', 'Unknown')}")
@@ -8024,6 +8025,39 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     with info_cols[3]:
                         epochs = batch_config.get('epochs', 'N/A')
                         st.caption(f"**Epochs:** {epochs}")
+                    
+                    st.markdown("---")
+                    st.markdown("**All Hyperparameters**")
+                    from utils.training_config_schema import format_hyperparameters_for_display
+                    hp_display = format_hyperparameters_for_display(batch_config)
+                    
+                    hp_col1, hp_col2, hp_col3 = st.columns(3)
+                    with hp_col1:
+                        st.markdown("**Core Settings**")
+                        for key, val in hp_display.get('core', {}).items():
+                            st.caption(f"{key}: **{val}**")
+                    
+                    with hp_col2:
+                        model_type_lower = batch_config.get('model_type', 'lstm').lower() if batch_config.get('model_type') else 'lstm'
+                        if model_type_lower in ['lstm', 'gru', 'bidirectional_lstm', 'conv1d_lstm', 'transformer']:
+                            st.markdown("**Neural Network**")
+                            for key, val in hp_display.get('neural_network', {}).items():
+                                st.caption(f"{key}: **{val}**")
+                        elif hp_display.get('tree_models'):
+                            st.markdown("**Tree Models**")
+                            for key, val in hp_display.get('tree_models', {}).items():
+                                st.caption(f"{key}: **{val}**")
+                    
+                    with hp_col3:
+                        if hp_display.get('ensemble'):
+                            st.markdown("**Ensemble**")
+                            for key, val in hp_display.get('ensemble', {}).items():
+                                st.caption(f"{key}: **{val}**")
+                        elif hp_display.get('compute'):
+                            st.markdown("**Compute**")
+                            for key, val in hp_display.get('compute', {}).items():
+                                if val and val != 'N/A':
+                                    st.caption(f"{key}: **{val}**")
                 
                 st.markdown("---")
                 st.markdown("### Step 2: Bundle Options")
@@ -8067,9 +8101,12 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                 task_types = list(set(r.get('task_type', 'unknown') for r in batch_results))
                                 
                                 with zipfile.ZipFile(bundle_path, 'w', zipfile.ZIP_DEFLATED) as zf:
+                                    from utils.training_config_schema import get_all_hyperparameters_dict
+                                    all_hyperparams = get_all_hyperparameters_dict(batch_config)
+                                    
                                     manifest = {
-                                        "bundle_version": "1.0",
-                                        "schema_version": 1,
+                                        "bundle_version": "1.1",
+                                        "schema_version": 2,
                                         "schedule_name": schedule_name,
                                         "run_key": run_key,
                                         "source_batch_id": selected_batch_id,
@@ -8081,6 +8118,34 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                         "contents": {
                                             "ticker_count": len(tickers),
                                             "job_count": len(batch_results)
+                                        },
+                                        "hyperparameters": all_hyperparams,
+                                        "training_config": {
+                                            "model_type": batch_config.get('model_type', 'lstm'),
+                                            "epochs": batch_config.get('epochs', 50),
+                                            "batch_size": batch_config.get('batch_size', 64),
+                                            "lookback_days": batch_config.get('lookback_days', batch_config.get('lookback', 60)),
+                                            "forecast_days": batch_config.get('forecast_days', 5),
+                                            "lstm_units": batch_config.get('lstm_units', 128),
+                                            "dropout_rate": batch_config.get('dropout_rate', 0.2),
+                                            "learning_rate": batch_config.get('learning_rate', 0.001),
+                                            "xgboost_n_estimators": batch_config.get('xgboost_n_estimators', 200),
+                                            "xgboost_max_depth": batch_config.get('xgboost_max_depth', 6),
+                                            "xgboost_learning_rate": batch_config.get('xgboost_learning_rate', 0.1),
+                                            "rf_n_estimators": batch_config.get('rf_n_estimators', 200),
+                                            "rf_max_depth": batch_config.get('rf_max_depth', 15),
+                                            "ensemble_config": batch_config.get('ensemble_config'),
+                                        },
+                                        "data_source": {
+                                            "source": batch_config.get('data_source'),
+                                            "dataset": batch_config.get('kaggle_dataset', batch_config.get('dataset_name')),
+                                        },
+                                        "compute_config": {
+                                            "ml_backend": batch_config.get('ml_compute_backend', batch_config.get('compute_backend', 'auto')),
+                                            "ai_backend": batch_config.get('ai_compute_backend', 'auto'),
+                                            "llm_model": batch_config.get('llm_model', batch_config.get('deep_llm_model')),
+                                            "engine": batch_config.get('engine'),
+                                            "provider": batch_config.get('provider', 'ollama'),
                                         }
                                     }
                                     zf.writestr("manifest.json", json.dumps(manifest, indent=2, default=str))
@@ -8097,7 +8162,24 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                         "total_tickers": len(tickers),
                                         "total_jobs": len(batch_results),
                                         "task_types": task_types,
-                                        "generated_at": dt_now.now().isoformat() + "Z"
+                                        "generated_at": dt_now.now().isoformat() + "Z",
+                                        "hyperparameters": all_hyperparams,
+                                        "training_config": {
+                                            "model_type": batch_config.get('model_type', 'lstm'),
+                                            "epochs": batch_config.get('epochs', 50),
+                                            "batch_size": batch_config.get('batch_size', 64),
+                                            "lookback_days": batch_config.get('lookback_days', batch_config.get('lookback', 60)),
+                                            "forecast_days": batch_config.get('forecast_days', 5),
+                                            "lstm_units": batch_config.get('lstm_units', 128),
+                                            "dropout_rate": batch_config.get('dropout_rate', 0.2),
+                                            "learning_rate": batch_config.get('learning_rate', 0.001),
+                                            "xgboost_n_estimators": batch_config.get('xgboost_n_estimators', 200),
+                                            "xgboost_max_depth": batch_config.get('xgboost_max_depth', 6),
+                                            "xgboost_learning_rate": batch_config.get('xgboost_learning_rate', 0.1),
+                                            "rf_n_estimators": batch_config.get('rf_n_estimators', 200),
+                                            "rf_max_depth": batch_config.get('rf_max_depth', 15),
+                                            "ensemble_config": batch_config.get('ensemble_config'),
+                                        }
                                     }
                                     zf.writestr("run_summary.json", json.dumps(run_summary, indent=2, default=str))
                                     
@@ -8778,8 +8860,12 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                             item_config = {}
                     
                     if item_config:
-                        with st.expander("📊 Batch Parameters", expanded=False):
-                            param_cols = st.columns(4)
+                        with st.expander("📊 Batch Parameters & Hyperparameters", expanded=False):
+                            from utils.training_config_schema import format_hyperparameters_for_display, get_all_hyperparameters_dict
+                            hp_display = format_hyperparameters_for_display(item_config)
+                            
+                            st.markdown("**Core Training Parameters**")
+                            param_cols = st.columns(5)
                             with param_cols[0]:
                                 model_type = item_config.get('model_type', 'N/A')
                                 st.markdown(f"**Model:** {model_type.upper() if model_type != 'N/A' else 'N/A'}")
@@ -8787,12 +8873,65 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                 epochs = item_config.get('epochs', 'N/A')
                                 st.markdown(f"**Epochs:** {epochs}")
                             with param_cols[2]:
+                                batch_size = item_config.get('batch_size', 'N/A')
+                                st.markdown(f"**Batch Size:** {batch_size}")
+                            with param_cols[3]:
                                 lookback = item_config.get('lookback_days', 'N/A')
                                 st.markdown(f"**Lookback:** {lookback} days")
-                            with param_cols[3]:
+                            with param_cols[4]:
                                 forecast = item_config.get('forecast_days', 'N/A')
                                 st.markdown(f"**Forecast:** {forecast} days")
                             
+                            model_type_lower = item_config.get('model_type', 'lstm').lower() if item_config.get('model_type') else 'lstm'
+                            
+                            if model_type_lower in ['lstm', 'gru', 'bidirectional_lstm', 'conv1d_lstm', 'transformer']:
+                                st.markdown("---")
+                                st.markdown("**Neural Network Hyperparameters**")
+                                nn_cols = st.columns(3)
+                                with nn_cols[0]:
+                                    st.markdown(f"**LSTM Units:** {item_config.get('lstm_units', 128)}")
+                                with nn_cols[1]:
+                                    st.markdown(f"**Dropout Rate:** {item_config.get('dropout_rate', 0.2)}")
+                                with nn_cols[2]:
+                                    st.markdown(f"**Learning Rate:** {item_config.get('learning_rate', 0.001)}")
+                            
+                            if model_type_lower in ['xgboost', 'random_forest', 'ensemble']:
+                                st.markdown("---")
+                                st.markdown("**Tree Model Hyperparameters**")
+                                tree_cols = st.columns(5)
+                                with tree_cols[0]:
+                                    st.markdown(f"**XGB Estimators:** {item_config.get('xgboost_n_estimators', 200)}")
+                                with tree_cols[1]:
+                                    st.markdown(f"**XGB Max Depth:** {item_config.get('xgboost_max_depth', 6)}")
+                                with tree_cols[2]:
+                                    st.markdown(f"**XGB LR:** {item_config.get('xgboost_learning_rate', 0.1)}")
+                                with tree_cols[3]:
+                                    st.markdown(f"**RF Estimators:** {item_config.get('rf_n_estimators', 200)}")
+                                with tree_cols[4]:
+                                    st.markdown(f"**RF Max Depth:** {item_config.get('rf_max_depth', 15)}")
+                            
+                            if model_type_lower == 'ensemble':
+                                st.markdown("---")
+                                st.markdown("**Ensemble Configuration**")
+                                ensemble_cfg = item_config.get('ensemble_config', {})
+                                if isinstance(ensemble_cfg, str):
+                                    try:
+                                        ensemble_cfg = json.loads(ensemble_cfg)
+                                    except:
+                                        ensemble_cfg = {}
+                                ens_cols = st.columns(4)
+                                with ens_cols[0]:
+                                    st.markdown(f"**Ensemble Type:** {ensemble_cfg.get('ensemble_type', 'voting').title()}")
+                                with ens_cols[1]:
+                                    st.markdown(f"**Vote Type:** {ensemble_cfg.get('vote_type', 'soft').title()}")
+                                with ens_cols[2]:
+                                    st.markdown(f"**Voting Weights:** {ensemble_cfg.get('voting_weights', 'N/A')}")
+                                with ens_cols[3]:
+                                    if ensemble_cfg.get('ensemble_type') == 'stacking':
+                                        st.markdown(f"**Meta Model:** {ensemble_cfg.get('stacking_meta_model', 'ridge')}")
+                            
+                            st.markdown("---")
+                            st.markdown("**Data & Compute**")
                             param_cols2 = st.columns(5)
                             with param_cols2[0]:
                                 data_source = item_config.get('data_source', 'N/A')
@@ -8818,6 +8957,10 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                 }
                                 backend_display = backend_labels.get(compute_backend, compute_backend)
                                 st.markdown(f"**Backend:** {backend_display}")
+                            
+                            st.markdown("---")
+                            with st.expander("📄 Raw Config JSON", expanded=False):
+                                st.json(get_all_hyperparameters_dict(item_config))
                 
                 if not results:
                     st.warning("No results found for this batch.")
@@ -9892,9 +10035,39 @@ elif st.session_state.active_tab == "📄 Full Report":
                         if freshness_badges:
                             st.markdown("**Data Freshness:** " + " | ".join(freshness_badges), unsafe_allow_html=True)
                     st.markdown(f"**Created:** {bundle['created_at']}")
-                    if bundle['config']:
-                        with st.expander("Bundle Config"):
-                            st.json(bundle['config'])
+                    
+                    if bundle_config:
+                        from utils.training_config_schema import format_hyperparameters_for_display
+                        hp_display = format_hyperparameters_for_display(bundle_config)
+                        
+                        with st.expander("📊 Hyperparameters", expanded=False):
+                            hp_cols = st.columns(3)
+                            with hp_cols[0]:
+                                st.markdown("**Core Settings**")
+                                for key, val in hp_display.get('core', {}).items():
+                                    st.caption(f"{key}: **{val}**")
+                            with hp_cols[1]:
+                                if hp_display.get('neural_network'):
+                                    st.markdown("**Neural Network**")
+                                    for key, val in hp_display.get('neural_network', {}).items():
+                                        st.caption(f"{key}: **{val}**")
+                                elif hp_display.get('tree_models'):
+                                    st.markdown("**Tree Models**")
+                                    for key, val in hp_display.get('tree_models', {}).items():
+                                        st.caption(f"{key}: **{val}**")
+                            with hp_cols[2]:
+                                if hp_display.get('ensemble'):
+                                    st.markdown("**Ensemble**")
+                                    for key, val in hp_display.get('ensemble', {}).items():
+                                        st.caption(f"{key}: **{val}**")
+                                elif hp_display.get('compute'):
+                                    st.markdown("**Compute**")
+                                    for key, val in hp_display.get('compute', {}).items():
+                                        if val and val != 'N/A':
+                                            st.caption(f"{key}: **{val}**")
+                        
+                        with st.expander("📄 Full Config JSON", expanded=False):
+                            st.json(bundle_config)
                 
                 with col_actions:
                     if bundle['file_path'] and os.path.exists(bundle['file_path']):

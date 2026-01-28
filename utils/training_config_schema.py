@@ -464,3 +464,136 @@ def create_config_from_ui(
         logger.info(adj)
     
     return config
+
+
+def format_hyperparameters_for_display(config: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Format hyperparameters from a batch/training config into a structured display format.
+    Returns a dictionary with categorized hyperparameters for UI display.
+    """
+    if not config or not isinstance(config, dict):
+        config = {}
+    
+    model_type = config.get('model_type', 'lstm').lower() if config.get('model_type') else 'lstm'
+    
+    display = {
+        'core': {
+            'Model Type': (config.get('model_type', 'N/A') or 'N/A').upper(),
+            'Epochs': config.get('epochs', 'N/A'),
+            'Batch Size': config.get('batch_size', 'N/A'),
+            'Lookback (days)': config.get('lookback_days', config.get('lookback', 'N/A')),
+            'Forecast (days)': config.get('forecast_days', 'N/A'),
+        },
+        'neural_network': {},
+        'tree_models': {},
+        'ensemble': {},
+        'data_source': {
+            'Data Source': config.get('data_source', 'N/A'),
+            'Dataset': config.get('kaggle_dataset', config.get('dataset_name', 'N/A')),
+        },
+        'compute': {
+            'ML Backend': config.get('ml_compute_backend', config.get('compute_backend', 'auto')),
+            'AI Backend': config.get('ai_compute_backend', 'auto'),
+            'LLM Model': config.get('llm_model', config.get('deep_llm_model', 'N/A')),
+        }
+    }
+    
+    if model_type in ['lstm', 'gru', 'bidirectional_lstm', 'conv1d_lstm', 'transformer']:
+        display['neural_network'] = {
+            'LSTM Units': config.get('lstm_units', 128),
+            'Dropout Rate': config.get('dropout_rate', 0.2),
+            'Learning Rate': config.get('learning_rate', 0.001),
+        }
+    
+    if model_type in ['xgboost', 'ensemble']:
+        display['tree_models']['XGBoost Estimators'] = config.get('xgboost_n_estimators', 200)
+        display['tree_models']['XGBoost Max Depth'] = config.get('xgboost_max_depth', 6)
+        display['tree_models']['XGBoost LR'] = config.get('xgboost_learning_rate', 0.1)
+    
+    if model_type in ['random_forest', 'ensemble']:
+        display['tree_models']['RF Estimators'] = config.get('rf_n_estimators', 200)
+        display['tree_models']['RF Max Depth'] = config.get('rf_max_depth', 15)
+    
+    if model_type == 'ensemble':
+        ensemble_cfg = config.get('ensemble_config', {})
+        if isinstance(ensemble_cfg, str):
+            try:
+                import json
+                ensemble_cfg = json.loads(ensemble_cfg)
+            except:
+                ensemble_cfg = {}
+        
+        display['ensemble'] = {
+            'Ensemble Type': (ensemble_cfg.get('ensemble_type', 'voting') or 'voting').title(),
+            'Vote Type': (ensemble_cfg.get('vote_type', 'soft') or 'soft').title(),
+            'Voting Weights': ensemble_cfg.get('voting_weights', 'N/A'),
+        }
+        
+        if ensemble_cfg.get('ensemble_type') == 'stacking':
+            display['ensemble']['Meta Model'] = ensemble_cfg.get('stacking_meta_model', 'ridge')
+            display['ensemble']['CV Folds'] = ensemble_cfg.get('stacking_cv_folds', 5)
+        elif ensemble_cfg.get('ensemble_type') == 'bagging':
+            display['ensemble']['Bagging Estimators'] = ensemble_cfg.get('bagging_n_estimators', 10)
+            display['ensemble']['Sample Fraction'] = ensemble_cfg.get('bagging_max_samples', 0.8)
+    
+    display = {k: v for k, v in display.items() if v}
+    
+    return display
+
+
+def get_all_hyperparameters_dict(config: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Extract all hyperparameters from a config dict into a flat dictionary.
+    Used for storing complete hyperparameter records in exports.
+    """
+    if not config or not isinstance(config, dict):
+        config = {}
+    
+    model_type = config.get('model_type', 'lstm').lower() if config.get('model_type') else 'lstm'
+    
+    params = {
+        'model_type': config.get('model_type', 'lstm'),
+        'epochs': config.get('epochs', 50),
+        'batch_size': config.get('batch_size', 64),
+        'lookback_days': config.get('lookback_days', config.get('lookback', 60)),
+        'forecast_days': config.get('forecast_days', 5),
+        'lstm_units': config.get('lstm_units', 128),
+        'dropout_rate': config.get('dropout_rate', 0.2),
+        'learning_rate': config.get('learning_rate', 0.001),
+        'xgboost_n_estimators': config.get('xgboost_n_estimators', 200),
+        'xgboost_max_depth': config.get('xgboost_max_depth', 6),
+        'xgboost_learning_rate': config.get('xgboost_learning_rate', 0.1),
+        'rf_n_estimators': config.get('rf_n_estimators', 200),
+        'rf_max_depth': config.get('rf_max_depth', 15),
+        'batch_autotune': config.get('batch_autotune', False),
+        'data_source': config.get('data_source'),
+        'kaggle_dataset': config.get('kaggle_dataset', config.get('dataset_name')),
+        'ml_compute_backend': config.get('ml_compute_backend', config.get('compute_backend', 'auto')),
+        'ai_compute_backend': config.get('ai_compute_backend', 'auto'),
+        'llm_model': config.get('llm_model', config.get('deep_llm_model')),
+        'vision_model': config.get('vision_model'),
+        'engine': config.get('engine'),
+        'provider': config.get('provider', 'ollama'),
+        'prompt_version': config.get('prompt_version'),
+    }
+    
+    if model_type == 'ensemble':
+        ensemble_cfg = config.get('ensemble_config', {})
+        if isinstance(ensemble_cfg, str):
+            try:
+                import json
+                ensemble_cfg = json.loads(ensemble_cfg)
+            except:
+                ensemble_cfg = {}
+        
+        params['ensemble_type'] = ensemble_cfg.get('ensemble_type', 'voting')
+        params['voting_weights'] = ensemble_cfg.get('voting_weights')
+        params['vote_type'] = ensemble_cfg.get('vote_type', 'soft')
+        params['bagging_n_estimators'] = ensemble_cfg.get('bagging_n_estimators', 10)
+        params['bagging_max_samples'] = ensemble_cfg.get('bagging_max_samples', 0.8)
+        params['stacking_meta_model'] = ensemble_cfg.get('stacking_meta_model', 'ridge')
+        params['stacking_cv_folds'] = ensemble_cfg.get('stacking_cv_folds', 5)
+    
+    params = {k: v for k, v in params.items() if v is not None}
+    
+    return params
