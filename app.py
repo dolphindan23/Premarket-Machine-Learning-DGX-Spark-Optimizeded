@@ -9296,9 +9296,9 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     if has_ai_tasks:
                         fallback_deep = ["qwen3:8b", "llama3.1:8b", "mistral:7b", "gemma2:9b", "deepseek-r1:8b"]
                         fallback_quick = ["phi4-mini-reasoning:3.8b", "llama3.2:latest", "qwen3:1.7b", "gemma2:2b"]
-                        if selected_backend == "thor_jetson":
+                        if selected_ai_backend == "thor_jetson":
                             backend_models = st.session_state.get('ollama_config', {}).get('thor_models', [])
-                        elif selected_backend == "gpu_server":
+                        elif selected_ai_backend == "gpu_server":
                             backend_models = st.session_state.get('ollama_config', {}).get('gpu_serv_models', [])
                         else:
                             backend_models = st.session_state.get('ollama_config', {}).get('local_models', [])
