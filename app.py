@@ -3790,6 +3790,54 @@ elif st.session_state.active_tab == "🎯 Predictions":
                             
                             st.success("✓ Predictions generated!")
                             
+                            try:
+                                from utils.prediction_tracker_db import log_prediction_run
+                                
+                                alpha = st.session_state.get('alpha_data', {})
+                                symbol = alpha.get('symbol', '') or st.session_state.get('ticker_symbol', 'Unknown')
+                                model_config = st.session_state.get('model_config', {})
+                                model_type = model_config.get('model_type', 'lstm')
+                                
+                                if 'predicted_price' in predictions.columns:
+                                    pred_prices = predictions['predicted_price'].tolist()
+                                    pred_dates = predictions.index.strftime('%Y-%m-%d').tolist() if hasattr(predictions.index, 'strftime') else [str(d) for d in predictions.index]
+                                    
+                                    current_close = df_filtered['close'].iloc[-1] if 'close' in df_filtered.columns else None
+                                    
+                                    quantiles = None
+                                    if 'uncertainty' in predictions.columns:
+                                        uncertainties = predictions['uncertainty'].tolist()
+                                        quantiles = {
+                                            'p10': [p - u for p, u in zip(pred_prices, uncertainties)],
+                                            'p50': pred_prices,
+                                            'p90': [p + u for p, u in zip(pred_prices, uncertainties)]
+                                        }
+                                    
+                                    forecast_days = len(pred_prices)
+                                    horizons = ['1D']
+                                    if forecast_days >= 5:
+                                        horizons.append('5D')
+                                    if forecast_days >= 10:
+                                        horizons.append('10D')
+                                    if forecast_days >= 20:
+                                        horizons.append('20D')
+                                    
+                                    log_prediction_run(
+                                        symbol=symbol,
+                                        model_type=model_type,
+                                        config=model_config,
+                                        predictions=pred_prices,
+                                        prediction_dates=pred_dates,
+                                        y0=current_close,
+                                        current_price=current_close,
+                                        horizons=horizons,
+                                        quantiles=quantiles,
+                                        tags=['single', model_type],
+                                        source='single'
+                                    )
+                            except Exception as e:
+                                pass
+                            
                             if prediction_elapsed < 60:
                                 prediction_time_str = f"{prediction_elapsed:.1f} seconds"
                             elif prediction_elapsed < 3600:
