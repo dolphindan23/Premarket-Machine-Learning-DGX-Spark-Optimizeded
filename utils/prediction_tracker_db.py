@@ -89,7 +89,8 @@ def init_database():
                 tags_json TEXT,
                 
                 batch_job_id TEXT,
-                bundle_id TEXT
+                bundle_id TEXT,
+                source TEXT DEFAULT 'batch'
             )
         """)
         
@@ -159,7 +160,8 @@ def init_database():
             ("forecast_days", "INTEGER DEFAULT 5"),
             ("lookback", "INTEGER"),
             ("current_price", "REAL"),
-            ("tags_json", "TEXT")
+            ("tags_json", "TEXT"),
+            ("source", "TEXT DEFAULT 'batch'")
         ]:
             try:
                 cursor.execute(f"ALTER TABLE prediction_runs ADD COLUMN {col_def[0]} {col_def[1]}")
@@ -191,7 +193,8 @@ class PredictionTrackerRepository:
         tags: List[str] = None,
         batch_job_id: str = None,
         bundle_id: str = None,
-        timeframe: str = "1d"
+        timeframe: str = "1d",
+        source: str = "batch"
     ) -> str:
         """
         Create a new prediction run. Returns run_id.
@@ -238,13 +241,13 @@ class PredictionTrackerRepository:
                 (id, created_at, as_of_ts, symbol, timeframe, model_type, model_version,
                  engine, params_json, params_hash, dataset_ref_json, dataset_hash,
                  y0, current_price, forecast_days, lookback, compute_backend,
-                 training_duration_ms, notes, tags_json, batch_job_id, bundle_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 training_duration_ms, notes, tags_json, batch_job_id, bundle_id, source)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 run_id, now, as_of_ts, symbol.upper(), timeframe, model_type, model_version,
                 engine, params_json, params_hash, dataset_ref_json, dataset_hash,
                 y0, current_price, forecast_days, lookback, compute_backend,
-                training_duration_ms, notes, tags_json, batch_job_id, bundle_id
+                training_duration_ms, notes, tags_json, batch_job_id, bundle_id, source
             ))
             
             if tags:
@@ -882,7 +885,8 @@ def log_prediction_run(
     batch_job_id: str = None,
     bundle_id: str = None,
     notes: str = None,
-    tags: List[str] = None
+    tags: List[str] = None,
+    source: str = "batch"
 ) -> str:
     """
     High-level convenience function to log a complete prediction run.
@@ -944,7 +948,8 @@ def log_prediction_run(
         batch_job_id=batch_job_id,
         bundle_id=bundle_id,
         notes=notes,
-        tags=tags
+        tags=tags,
+        source=source
     )
     
     if predictions and prediction_dates:
