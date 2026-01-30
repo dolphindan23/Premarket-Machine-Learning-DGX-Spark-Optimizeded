@@ -109,6 +109,10 @@ from utils.batch_jobs_db import BatchJobRepository, init_database
 from utils.prediction_jobs_db import PredictionJobRepository, init_database as init_prediction_db
 from utils.price_provider import get_price_provider
 from utils.ohlcv_validator import validate_ohlcv, MIN_ROWS_REQUIRED
+from utils.prediction_tracker_db import (
+    PredictionTrackerRepository,
+    init_database as init_prediction_tracker_db
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -339,6 +343,7 @@ def reconcile_final_decision(result_dict: dict) -> dict:
 class BatchWorker:
     
     CACHE_CLEANUP_INTERVAL_SECONDS = 3600
+    SETTLEMENT_INTERVAL_SECONDS = 300
     
     def __init__(self, poll_interval: int = 30, max_attempts: int = 3):
         self.poll_interval = poll_interval
@@ -351,6 +356,7 @@ class BatchWorker:
         self._current_ollama_url = None
         self.compute_orchestrator = None
         self.last_cache_cleanup = 0
+        self.last_settlement_run = 0
         self._setup_compute_orchestrator()
     
     def _setup_compute_orchestrator(self):
@@ -361,6 +367,96 @@ class BatchWorker:
             logger.info(f"Compute orchestrator initialized. Environment: {self.compute_orchestrator.environment}")
         except Exception as e:
             logger.warning(f"Could not load ComputeOrchestrator: {e}")
+    
+    def _maybe_run_settlement_worker(self):
+        """
+        Periodically settle prediction runs against actual prices.
+        
+        This worker finds predictions where target_ts has passed and y_actual is NULL,
+        fetches the actual price at that date, and computes accuracy metrics.
+        """
+        now = time.time()
+        if now - self.last_settlement_run < self.SETTLEMENT_INTERVAL_SECONDS:
+            return
+        
+        self.last_settlement_run = now
+        
+        try:
+            unsettled = PredictionTrackerRepository.get_unsettled_predictions(limit=50)
+            
+            if not unsettled:
+                return
+            
+            logger.info(f"[Settlement] Found {len(unsettled)} predictions to settle")
+            
+            symbols_to_settle = {}
+            for item in unsettled:
+                symbol = item['symbol']
+                if symbol not in symbols_to_settle:
+                    symbols_to_settle[symbol] = []
+                symbols_to_settle[symbol].append(item)
+            
+            price_provider = get_price_provider()
+            settled_count = 0
+            failed_count = 0
+            
+            for symbol, items in symbols_to_settle.items():
+                try:
+                    df = price_provider.get_price_data(symbol)
+                    if df is None or df.empty:
+                        logger.warning(f"[Settlement] No price data for {symbol}, skipping {len(items)} items")
+                        failed_count += len(items)
+                        continue
+                    
+                    df['date'] = pd.to_datetime(df['date']).dt.date
+                    price_by_date = df.set_index('date')['close'].to_dict()
+                    
+                    for item in items:
+                        try:
+                            target_ts = item['target_ts']
+                            if target_ts:
+                                target_date = pd.to_datetime(target_ts).date()
+                            else:
+                                logger.warning(f"[Settlement] No target_ts for {item['run_id']}/{item['horizon']}")
+                                failed_count += 1
+                                continue
+                            
+                            y_actual = price_by_date.get(target_date)
+                            
+                            if y_actual is None:
+                                available_dates = sorted(price_by_date.keys())
+                                closest_dates = [d for d in available_dates if d <= target_date]
+                                if closest_dates:
+                                    y_actual = price_by_date.get(closest_dates[-1])
+                            
+                            if y_actual is not None:
+                                success = PredictionTrackerRepository.settle_prediction(
+                                    run_id=item['run_id'],
+                                    horizon=item['horizon'],
+                                    y_actual=float(y_actual),
+                                    price_source='price_provider'
+                                )
+                                if success:
+                                    settled_count += 1
+                                else:
+                                    failed_count += 1
+                            else:
+                                logger.debug(f"[Settlement] No price found for {symbol} at {target_date}")
+                                failed_count += 1
+                                
+                        except Exception as e:
+                            logger.warning(f"[Settlement] Failed to settle {item['run_id']}/{item['horizon']}: {e}")
+                            failed_count += 1
+                            
+                except Exception as e:
+                    logger.warning(f"[Settlement] Failed to get price data for {symbol}: {e}")
+                    failed_count += len(items)
+            
+            if settled_count > 0:
+                logger.info(f"[Settlement] Completed: {settled_count} settled, {failed_count} failed")
+                
+        except Exception as e:
+            logger.error(f"[Settlement] Worker error: {e}")
         
     def _process_prediction_job(self, job: dict) -> bool:
         """
@@ -2053,10 +2149,13 @@ class BatchWorker:
         logger.info(f"Batch worker started. Poll interval: {self.poll_interval}s")
         init_database()
         init_prediction_db()
+        init_prediction_tracker_db()
         
         while self.running:
             try:
                 self._maybe_run_cache_cleanup()
+                
+                self._maybe_run_settlement_worker()
                 
                 self._check_scheduled_batches()
                 
