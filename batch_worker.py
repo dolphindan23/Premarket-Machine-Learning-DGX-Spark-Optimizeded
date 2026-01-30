@@ -111,7 +111,8 @@ from utils.price_provider import get_price_provider
 from utils.ohlcv_validator import validate_ohlcv, MIN_ROWS_REQUIRED
 from utils.prediction_tracker_db import (
     PredictionTrackerRepository,
-    init_database as init_prediction_tracker_db
+    init_database as init_prediction_tracker_db,
+    log_prediction_run
 )
 
 logging.basicConfig(
@@ -1750,6 +1751,67 @@ class BatchWorker:
         
         check_timeout("post_train_done")
         logger.info(f"POST_TRAIN_DONE ticker={symbol} model_type={model_type} predictions={len(pred_prices)}")
+        
+        try:
+            if pred_prices and len(pred_prices) > 0:
+                from datetime import timedelta
+                
+                last_date_str = df['date'].iloc[-1] if 'date' in df.columns else datetime.now().strftime('%Y-%m-%d')
+                if isinstance(last_date_str, str):
+                    last_date = pd.to_datetime(last_date_str)
+                else:
+                    last_date = pd.to_datetime(last_date_str)
+                
+                prediction_dates = []
+                for i in range(len(pred_prices)):
+                    pred_date = last_date + timedelta(days=i + 1)
+                    while pred_date.weekday() >= 5:
+                        pred_date += timedelta(days=1)
+                    prediction_dates.append(pred_date.strftime('%Y-%m-%dT00:00:00Z'))
+                
+                default_horizons = ['1D']
+                if len(pred_prices) >= 5:
+                    default_horizons.append('5D')
+                if len(pred_prices) >= 10:
+                    default_horizons.append('10D')
+                if len(pred_prices) >= 20:
+                    default_horizons.append('20D')
+                
+                batch_job_id = config.get('batch_job_id') or config.get('_batch_id')
+                
+                training_duration_ms = int(training_time * 1000) if training_time else None
+                
+                dataset_ref = {
+                    'source': 'batch_worker',
+                    'data_points': len(df),
+                    'date_range': {
+                        'start': str(df['date'].iloc[0]) if 'date' in df.columns and len(df) > 0 else None,
+                        'end': str(df['date'].iloc[-1]) if 'date' in df.columns and len(df) > 0 else None
+                    }
+                }
+                
+                run_id = log_prediction_run(
+                    symbol=symbol,
+                    model_type=model_type,
+                    config=config,
+                    predictions=pred_prices,
+                    prediction_dates=prediction_dates,
+                    y0=last_price,
+                    current_price=last_price,
+                    metrics=metrics,
+                    horizons=default_horizons,
+                    dataset_ref=dataset_ref,
+                    compute_backend=config.get('ml_compute_backend', 'auto'),
+                    training_duration_ms=training_duration_ms,
+                    batch_job_id=batch_job_id,
+                    tags=['batch', model_type]
+                )
+                
+                result_payload['prediction_run_id'] = run_id
+                logger.info(f"PREDICTION_TRACKED ticker={symbol} run_id={run_id} horizons={default_horizons}")
+                
+        except Exception as e:
+            logger.warning(f"Failed to log prediction run for {symbol}: {e}")
         
         return result_payload
     
