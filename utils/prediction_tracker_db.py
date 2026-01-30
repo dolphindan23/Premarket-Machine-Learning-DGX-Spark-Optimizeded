@@ -744,6 +744,125 @@ class PredictionTrackerRepository:
             """, (cutoff,))
             conn.commit()
             return cursor.rowcount
+    
+    @staticmethod
+    def get_recent_runs(
+        limit: int = 50,
+        symbol: str = None,
+        model_type: str = None
+    ) -> List[Dict]:
+        """
+        Get recent prediction runs with predictions and settlements for UI display.
+        
+        Returns runs in format expected by the Prediction Tracker UI:
+        {
+            'run_id': str,
+            'symbol': str,
+            'model_type': str,
+            'created_at': str,
+            'y0': float,
+            'predictions': List[float],
+            'prediction_dates': List[str],
+            'settlements': List[Dict],
+            'config': Dict,
+            'direction': str
+        }
+        """
+        conditions = []
+        params = []
+        
+        if symbol:
+            conditions.append("r.symbol = ?")
+            params.append(symbol.upper())
+        if model_type:
+            conditions.append("r.model_type = ?")
+            params.append(model_type)
+        
+        where_clause = " AND ".join(conditions) if conditions else "1=1"
+        
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            
+            cursor.execute(f"""
+                SELECT 
+                    r.id as run_id,
+                    r.symbol,
+                    r.model_type,
+                    r.created_at,
+                    r.y0,
+                    r.current_price,
+                    r.forecast_days,
+                    r.params_json
+                FROM prediction_runs r
+                WHERE {where_clause}
+                ORDER BY r.created_at DESC
+                LIMIT ?
+            """, params + [limit])
+            
+            runs = []
+            for row in cursor.fetchall():
+                run = dict(row)
+                run_id = run['run_id']
+                
+                cursor.execute("""
+                    SELECT t, day_offset, y_hat, p10, p50, p90
+                    FROM prediction_points
+                    WHERE run_id = ?
+                    ORDER BY day_offset ASC
+                """, (run_id,))
+                points = cursor.fetchall()
+                
+                predictions = []
+                prediction_dates = []
+                p10_values = []
+                p90_values = []
+                for p in points:
+                    predictions.append(p['y_hat'])
+                    prediction_dates.append(p['t'])
+                    p10_values.append(p['p10'] if p['p10'] is not None else None)
+                    p90_values.append(p['p90'] if p['p90'] is not None else None)
+                
+                run['predictions'] = predictions
+                run['prediction_dates'] = prediction_dates
+                
+                has_quantiles = any(v is not None for v in p10_values)
+                if has_quantiles:
+                    run['p10'] = p10_values
+                    run['p90'] = p90_values
+                
+                cursor.execute("""
+                    SELECT 
+                        horizon,
+                        target_ts as target_date,
+                        y_hat as predicted_price,
+                        y_actual as actual_price,
+                        abs_err,
+                        pct_err,
+                        direction_ok,
+                        CASE WHEN y_actual IS NOT NULL THEN 'settled' ELSE 'pending' END as status
+                    FROM prediction_settlements
+                    WHERE run_id = ?
+                    ORDER BY horizon ASC
+                """, (run_id,))
+                run['settlements'] = [dict(s) for s in cursor.fetchall()]
+                
+                if run.get('params_json'):
+                    try:
+                        run['config'] = json.loads(run['params_json'])
+                    except:
+                        run['config'] = {}
+                else:
+                    run['config'] = {}
+                
+                y0 = run.get('y0', 0)
+                if predictions and y0 and y0 > 0:
+                    run['direction'] = 'bullish' if predictions[-1] > y0 else 'bearish'
+                else:
+                    run['direction'] = 'neutral'
+                
+                runs.append(run)
+            
+            return runs
 
 
 def log_prediction_run(

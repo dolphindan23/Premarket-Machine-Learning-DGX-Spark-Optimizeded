@@ -2865,7 +2865,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
     show_data_indicator()
     st.markdown("---")
     
-    pred_options = ["🧠 Train Model", "🔮 Make Predictions", "📜 History", "💾 Saved Models"]
+    pred_options = ["🧠 Train Model", "🔮 Make Predictions", "📜 History", "💾 Saved Models", "📊 Tracker"]
     pred_index = pred_options.index(st.session_state.predictions_subtab) if st.session_state.predictions_subtab in pred_options else 0
     selected_pred = st.radio(
         "Prediction Options",
@@ -4488,6 +4488,545 @@ elif st.session_state.active_tab == "🎯 Predictions":
         - **Set Active**: Switch between trained models for predictions
         - Train different architectures (LSTM, GRU, BiLSTM) and compare results
         """)
+    
+    elif st.session_state.predictions_subtab == "📊 Tracker":
+        st.subheader("📊 Prediction Tracker")
+        st.caption("Track model predictions over time and measure accuracy against actual prices")
+        
+        from utils.prediction_tracker_db import PredictionTrackerRepository, init_database as init_tracker_db
+        
+        try:
+            init_tracker_db()
+        except Exception:
+            pass
+        
+        tracker_col_filters, tracker_col_stats = st.columns([3, 1])
+        
+        with tracker_col_filters:
+            filter_col1, filter_col2, filter_col3 = st.columns([1, 1, 1])
+            with filter_col1:
+                tracker_symbol_filter = st.text_input(
+                    "Filter by Symbol",
+                    value="",
+                    placeholder="e.g., AAPL",
+                    key="tracker_symbol_filter"
+                )
+            with filter_col2:
+                tracker_model_filter = st.selectbox(
+                    "Filter by Model",
+                    ["All Models", "lstm", "gru", "bidirectional_lstm", "xgboost", "random_forest", "ensemble", "transformer"],
+                    key="tracker_model_filter"
+                )
+            with filter_col3:
+                tracker_status_filter = st.selectbox(
+                    "Settlement Status",
+                    ["All", "Pending", "Partially Settled", "Fully Settled"],
+                    key="tracker_status_filter"
+                )
+        
+        with tracker_col_stats:
+            st.metric("Total Runs", "0", help="Total prediction runs tracked")
+        
+        symbol_filter = tracker_symbol_filter.upper().strip() if tracker_symbol_filter else None
+        model_filter = tracker_model_filter if tracker_model_filter != "All Models" else None
+        
+        runs = PredictionTrackerRepository.get_recent_runs(
+            limit=100,
+            symbol=symbol_filter,
+            model_type=model_filter
+        )
+        
+        if tracker_status_filter == "Pending":
+            runs = [r for r in runs if not r.get('settlements') or len([s for s in r.get('settlements', []) if s.get('status') == 'settled']) == 0]
+        elif tracker_status_filter == "Partially Settled":
+            runs = [r for r in runs if r.get('settlements') and 0 < len([s for s in r.get('settlements', []) if s.get('status') == 'settled']) < len(r.get('settlements', []))]
+        elif tracker_status_filter == "Fully Settled":
+            runs = [r for r in runs if r.get('settlements') and len([s for s in r.get('settlements', []) if s.get('status') == 'settled']) == len(r.get('settlements', []))]
+        
+        with tracker_col_stats:
+            st.metric("Total Runs", len(runs), help="Filtered prediction runs")
+        
+        tracker_left, tracker_center, tracker_right = st.columns([1, 2, 1])
+        
+        with tracker_left:
+            st.markdown("### 📋 Prediction Runs")
+            st.markdown("""
+            <style>
+            .tracker-run-card {
+                background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+                border: 1px solid #0f3460;
+                border-radius: 8px;
+                padding: 12px;
+                margin-bottom: 8px;
+                cursor: pointer;
+                transition: all 0.2s ease;
+            }
+            .tracker-run-card:hover {
+                border-color: #00d9ff;
+                box-shadow: 0 0 10px rgba(0, 217, 255, 0.3);
+            }
+            .tracker-run-card.selected {
+                border-color: #00d9ff;
+                background: linear-gradient(135deg, #0f3460 0%, #1a1a2e 100%);
+            }
+            .run-symbol {
+                font-size: 1.2em;
+                font-weight: bold;
+                color: #00d9ff;
+            }
+            .run-model {
+                color: #888;
+                font-size: 0.85em;
+            }
+            .run-date {
+                color: #666;
+                font-size: 0.75em;
+            }
+            .settlement-badge {
+                display: inline-block;
+                padding: 2px 6px;
+                border-radius: 4px;
+                font-size: 0.7em;
+                margin-left: 4px;
+            }
+            .badge-pending { background: #ff9800; color: #000; }
+            .badge-partial { background: #2196f3; color: #fff; }
+            .badge-settled { background: #4caf50; color: #fff; }
+            </style>
+            """, unsafe_allow_html=True)
+            
+            if 'selected_tracker_run' not in st.session_state:
+                st.session_state.selected_tracker_run = None
+            
+            if not runs:
+                st.info("No prediction runs found. Train models in the 'Train Model' tab to start tracking predictions.")
+            else:
+                for run in runs[:20]:
+                    run_id = run.get('run_id', 'unknown')
+                    symbol = run.get('symbol', 'N/A')
+                    model_type = run.get('model_type', 'unknown')
+                    created_at = run.get('created_at', '')
+                    settlements = run.get('settlements', [])
+                    settled_count = len([s for s in settlements if s.get('status') == 'settled'])
+                    total_horizons = len(settlements)
+                    
+                    if total_horizons == 0:
+                        badge_class = "badge-pending"
+                        badge_text = "Pending"
+                    elif settled_count == total_horizons:
+                        badge_class = "badge-settled"
+                        badge_text = f"Settled ({settled_count}/{total_horizons})"
+                    else:
+                        badge_class = "badge-partial"
+                        badge_text = f"Partial ({settled_count}/{total_horizons})"
+                    
+                    direction = run.get('direction', 'neutral')
+                    direction_icon = "🟢" if direction == 'bullish' else "🔴" if direction == 'bearish' else "⚪"
+                    
+                    date_display = ""
+                    if created_at:
+                        try:
+                            from datetime import datetime as dt
+                            parsed = dt.fromisoformat(created_at.replace('Z', '+00:00'))
+                            date_display = parsed.strftime("%b %d, %H:%M")
+                        except:
+                            date_display = created_at[:16]
+                    
+                    is_selected = st.session_state.selected_tracker_run == run_id
+                    
+                    btn_label = f"{direction_icon} {symbol} | {model_type.upper()}"
+                    if st.button(btn_label, key=f"tracker_run_{run_id}", use_container_width=True):
+                        st.session_state.selected_tracker_run = run_id
+                        st.rerun()
+                    
+                    st.caption(f"{date_display} | {badge_text}")
+        
+        with tracker_center:
+            st.markdown("### 📈 Prediction vs Actual")
+            
+            selected_run_id = st.session_state.get('selected_tracker_run')
+            
+            if selected_run_id:
+                selected_run = next((r for r in runs if r.get('run_id') == selected_run_id), None)
+                
+                if selected_run:
+                    import plotly.graph_objects as go
+                    from plotly.subplots import make_subplots
+                    
+                    predictions = selected_run.get('predictions', [])
+                    prediction_dates = selected_run.get('prediction_dates', [])
+                    y0 = selected_run.get('y0', 0)
+                    settlements = selected_run.get('settlements', [])
+                    
+                    fig = go.Figure()
+                    
+                    if predictions and prediction_dates:
+                        p10_values = selected_run.get('p10', [])
+                        p90_values = selected_run.get('p90', [])
+                        has_uncertainty = p10_values and p90_values and any(v is not None for v in p10_values)
+                        
+                        if has_uncertainty:
+                            p10_clean = [v if v is not None else predictions[i] for i, v in enumerate(p10_values)]
+                            p90_clean = [v if v is not None else predictions[i] for i, v in enumerate(p90_values)]
+                            
+                            fig.add_trace(go.Scatter(
+                                x=prediction_dates + prediction_dates[::-1],
+                                y=p90_clean + p10_clean[::-1],
+                                fill='toself',
+                                fillcolor='rgba(0, 217, 255, 0.15)',
+                                line=dict(color='rgba(0, 217, 255, 0.3)', width=1),
+                                name='90% Confidence',
+                                hoverinfo='skip',
+                                showlegend=True
+                            ))
+                        
+                        fig.add_trace(go.Scatter(
+                            x=prediction_dates,
+                            y=predictions,
+                            mode='lines+markers',
+                            name='Predicted',
+                            line=dict(color='#00d9ff', width=2),
+                            marker=dict(size=8, symbol='circle')
+                        ))
+                        
+                        if y0:
+                            from datetime import datetime as dt, timedelta
+                            try:
+                                first_pred_date = dt.fromisoformat(prediction_dates[0].replace('Z', '+00:00'))
+                                base_date = (first_pred_date - timedelta(days=1)).isoformat()
+                                
+                                fig.add_trace(go.Scatter(
+                                    x=[base_date] + prediction_dates,
+                                    y=[y0] + predictions,
+                                    mode='lines',
+                                    name='Prediction Path',
+                                    line=dict(color='#00d9ff', width=1, dash='dot'),
+                                    showlegend=False
+                                ))
+                            except:
+                                pass
+                        
+                        actual_dates = []
+                        actual_prices = []
+                        for s in settlements:
+                            if s.get('status') == 'settled' and s.get('actual_price'):
+                                actual_dates.append(s.get('target_date'))
+                                actual_prices.append(s.get('actual_price'))
+                        
+                        if actual_dates and actual_prices:
+                            fig.add_trace(go.Scatter(
+                                x=actual_dates,
+                                y=actual_prices,
+                                mode='lines+markers',
+                                name='Actual',
+                                line=dict(color='#ff6b6b', width=2),
+                                marker=dict(size=8, symbol='diamond')
+                            ))
+                        
+                        for s in settlements:
+                            target_date = s.get('target_date')
+                            horizon = s.get('horizon', '')
+                            status = s.get('status', 'pending')
+                            actual_price = s.get('actual_price')
+                            pct_err = s.get('pct_err')
+                            direction_ok = s.get('direction_ok')
+                            
+                            if status == 'settled':
+                                if direction_ok:
+                                    marker_color = '#4caf50'
+                                else:
+                                    marker_color = '#f44336'
+                            else:
+                                marker_color = '#ff9800'
+                            marker_symbol = 'star' if status == 'settled' else 'circle-open'
+                            
+                            pred_idx = None
+                            horizon_days = int(horizon.replace('D', '')) if horizon.endswith('D') else 1
+                            if horizon_days <= len(predictions):
+                                pred_idx = horizon_days - 1
+                            
+                            if pred_idx is not None and pred_idx < len(predictions):
+                                predicted_price = predictions[pred_idx]
+                                
+                                if status == 'settled' and actual_price:
+                                    fig.add_trace(go.Scatter(
+                                        x=[prediction_dates[pred_idx], prediction_dates[pred_idx]],
+                                        y=[predicted_price, actual_price],
+                                        mode='lines',
+                                        line=dict(color='rgba(255, 107, 107, 0.5)', width=2, dash='dash'),
+                                        showlegend=False,
+                                        hoverinfo='skip'
+                                    ))
+                                    
+                                    error_label = f"{horizon}: {pct_err:+.1f}%" if pct_err else f"{horizon}"
+                                    fig.add_trace(go.Scatter(
+                                        x=[prediction_dates[pred_idx]],
+                                        y=[actual_price],
+                                        mode='markers+text',
+                                        name=f'{horizon} Actual',
+                                        marker=dict(size=10, color='#ff6b6b', symbol='diamond'),
+                                        text=[error_label],
+                                        textposition='top right',
+                                        textfont=dict(size=10, color='#ff6b6b'),
+                                        showlegend=False,
+                                        hovertemplate=f'{horizon} Actual: %{{y:.2f}}<br>Error: {pct_err:+.1f}%<extra></extra>' if pct_err else f'{horizon} Actual: %{{y:.2f}}<extra></extra>'
+                                    ))
+                                
+                                fig.add_trace(go.Scatter(
+                                    x=[prediction_dates[pred_idx]],
+                                    y=[predicted_price],
+                                    mode='markers',
+                                    name=f'{horizon} Target',
+                                    marker=dict(size=12, color=marker_color, symbol=marker_symbol, line=dict(width=2, color='white')),
+                                    showlegend=False,
+                                    hovertemplate=f'{horizon} Predicted: %{{y:.2f}}<extra></extra>'
+                                ))
+                    
+                    fig.update_layout(
+                        template='plotly_dark',
+                        paper_bgcolor='rgba(26, 26, 46, 0.9)',
+                        plot_bgcolor='rgba(15, 52, 96, 0.5)',
+                        margin=dict(l=50, r=50, t=50, b=50),
+                        height=400,
+                        legend=dict(
+                            orientation='h',
+                            yanchor='bottom',
+                            y=1.02,
+                            xanchor='right',
+                            x=1
+                        ),
+                        xaxis=dict(
+                            title='Date',
+                            gridcolor='rgba(255,255,255,0.1)',
+                            showgrid=True
+                        ),
+                        yaxis=dict(
+                            title='Price ($)',
+                            gridcolor='rgba(255,255,255,0.1)',
+                            showgrid=True
+                        ),
+                        title=dict(
+                            text=f"{selected_run.get('symbol', 'N/A')} - {selected_run.get('model_type', '').upper()} Prediction",
+                            font=dict(size=16)
+                        )
+                    )
+                    
+                    st.plotly_chart(fig, use_container_width=True)
+                else:
+                    st.info("Select a prediction run from the left panel to view the chart")
+            else:
+                st.info("Select a prediction run from the left panel to view the chart")
+                
+                st.markdown("""
+                #### How Prediction Tracking Works
+                
+                1. **Train a model** in the Train Model tab
+                2. **Predictions are logged** automatically with settlement horizons (1D, 5D, 10D, 20D)
+                3. **Settlement worker** runs every 5 minutes to check if target dates have passed
+                4. **Actual prices** are fetched and compared against predictions
+                5. **Metrics** (absolute error, percentage error, direction accuracy) are calculated
+                """)
+        
+        with tracker_right:
+            st.markdown("### 📋 Run Details")
+            
+            selected_run_id = st.session_state.get('selected_tracker_run')
+            
+            if selected_run_id:
+                selected_run = next((r for r in runs if r.get('run_id') == selected_run_id), None)
+                
+                if selected_run:
+                    st.markdown(f"**Symbol:** {selected_run.get('symbol', 'N/A')}")
+                    st.markdown(f"**Model:** {selected_run.get('model_type', 'N/A').upper()}")
+                    st.markdown(f"**Created:** {selected_run.get('created_at', 'N/A')[:16]}")
+                    st.markdown(f"**Y0 (Base Price):** ${selected_run.get('y0', 0):.2f}")
+                    
+                    predictions = selected_run.get('predictions', [])
+                    if predictions:
+                        st.markdown(f"**Forecast Days:** {len(predictions)}")
+                        st.markdown(f"**Final Prediction:** ${predictions[-1]:.2f}")
+                        
+                        y0 = selected_run.get('y0', predictions[0])
+                        if y0 > 0:
+                            change_pct = ((predictions[-1] - y0) / y0) * 100
+                            change_color = "green" if change_pct > 0 else "red"
+                            st.markdown(f"**Predicted Change:** <span style='color:{change_color}'>{change_pct:+.2f}%</span>", unsafe_allow_html=True)
+                    
+                    st.markdown("---")
+                    st.markdown("#### Settlement Status")
+                    
+                    settlements = selected_run.get('settlements', [])
+                    if settlements:
+                        for s in settlements:
+                            horizon = s.get('horizon', 'N/A')
+                            status = s.get('status', 'pending')
+                            target_date = s.get('target_date', 'N/A')
+                            
+                            if status == 'settled':
+                                actual = s.get('actual_price', 0)
+                                pct_err = s.get('pct_err', 0)
+                                direction_ok = s.get('direction_ok', False)
+                                
+                                dir_icon = "✅" if direction_ok else "❌"
+                                err_color = "green" if abs(pct_err) < 2 else "orange" if abs(pct_err) < 5 else "red"
+                                
+                                st.markdown(f"""
+                                **{horizon}** {dir_icon}  
+                                Target: {target_date[:10]}  
+                                Actual: ${actual:.2f}  
+                                Error: <span style='color:{err_color}'>{pct_err:+.2f}%</span>
+                                """, unsafe_allow_html=True)
+                            else:
+                                st.markdown(f"""
+                                **{horizon}** ⏳  
+                                Target: {target_date[:10]}  
+                                Status: Pending
+                                """)
+                    else:
+                        st.info("No settlement horizons configured")
+                    
+                    st.markdown("---")
+                    st.markdown("#### Configuration")
+                    
+                    config = selected_run.get('config', {})
+                    if config:
+                        with st.expander("View Parameters", expanded=False):
+                            import json
+                            st.json(config)
+            else:
+                st.info("Select a run to view details")
+        
+        st.markdown("---")
+        
+        st.subheader("📊 Performance Scoreboard")
+        
+        stats = PredictionTrackerRepository.get_stats()
+        
+        perf_col1, perf_col2, perf_col3, perf_col4 = st.columns(4)
+        
+        with perf_col1:
+            st.metric(
+                "Total Runs",
+                stats.get('total_runs', 0),
+                help="Total prediction runs tracked"
+            )
+        
+        with perf_col2:
+            settled = stats.get('settled_count', 0)
+            pending = stats.get('pending_settlement', 0)
+            st.metric(
+                "Settled / Pending",
+                f"{settled} / {pending}",
+                help="Settled settlement points vs pending"
+            )
+        
+        with perf_col3:
+            direction_acc = stats.get('overall_direction_accuracy')
+            if direction_acc is not None:
+                acc_pct = direction_acc * 100
+                acc_color = "normal" if acc_pct >= 50 else "inverse"
+                st.metric(
+                    "Direction Accuracy",
+                    f"{acc_pct:.1f}%",
+                    help="Percentage of predictions that correctly predicted price direction"
+                )
+            else:
+                st.metric("Direction Accuracy", "N/A", help="No settled predictions yet")
+        
+        with perf_col4:
+            st.metric(
+                "Tracked Symbols",
+                stats.get('unique_symbols', 0),
+                help="Number of unique symbols with predictions"
+            )
+        
+        model_perf_col1, model_perf_col2 = st.columns([1, 1])
+        
+        with model_perf_col1:
+            st.markdown("#### Model Comparison")
+            
+            from utils.prediction_tracker_db import get_connection as get_tracker_connection
+            
+            try:
+                with get_tracker_connection() as conn:
+                    cursor = conn.cursor()
+                    cursor.execute("""
+                        SELECT 
+                            r.model_type,
+                            COUNT(DISTINCT r.id) as run_count,
+                            COUNT(s.id) as total_settlements,
+                            SUM(CASE WHEN s.y_actual IS NOT NULL THEN 1 ELSE 0 END) as settled_count,
+                            AVG(CASE WHEN s.direction_ok = 1 THEN 1.0 WHEN s.direction_ok = 0 THEN 0.0 ELSE NULL END) as direction_accuracy,
+                            AVG(ABS(s.pct_err)) as avg_abs_pct_err
+                        FROM prediction_runs r
+                        LEFT JOIN prediction_settlements s ON r.id = s.run_id
+                        GROUP BY r.model_type
+                        ORDER BY run_count DESC
+                    """)
+                    
+                    model_stats = cursor.fetchall()
+                    
+                    if model_stats:
+                        import pandas as pd
+                        model_df = pd.DataFrame([dict(row) for row in model_stats])
+                        
+                        model_df['direction_accuracy'] = model_df['direction_accuracy'].apply(
+                            lambda x: f"{x*100:.1f}%" if x is not None else "N/A"
+                        )
+                        model_df['avg_abs_pct_err'] = model_df['avg_abs_pct_err'].apply(
+                            lambda x: f"{x:.2f}%" if x is not None else "N/A"
+                        )
+                        
+                        model_df.columns = ['Model', 'Runs', 'Settlements', 'Settled', 'Dir. Accuracy', 'Avg. Error']
+                        
+                        st.dataframe(model_df, use_container_width=True, hide_index=True)
+                    else:
+                        st.info("No model performance data available yet")
+            except Exception as e:
+                st.info("Model comparison data not available")
+        
+        with model_perf_col2:
+            st.markdown("#### Top Performers by Direction Accuracy")
+            
+            try:
+                with get_tracker_connection() as conn:
+                    cursor = conn.cursor()
+                    cursor.execute("""
+                        SELECT 
+                            r.symbol,
+                            r.model_type,
+                            COUNT(s.id) as settlements,
+                            AVG(CASE WHEN s.direction_ok = 1 THEN 1.0 ELSE 0.0 END) as direction_accuracy,
+                            AVG(ABS(s.pct_err)) as avg_abs_pct_err
+                        FROM prediction_runs r
+                        JOIN prediction_settlements s ON r.id = s.run_id
+                        WHERE s.y_actual IS NOT NULL
+                        GROUP BY r.symbol, r.model_type
+                        HAVING COUNT(s.id) >= 2
+                        ORDER BY direction_accuracy DESC, avg_abs_pct_err ASC
+                        LIMIT 10
+                    """)
+                    
+                    top_performers = cursor.fetchall()
+                    
+                    if top_performers:
+                        import pandas as pd
+                        perf_df = pd.DataFrame([dict(row) for row in top_performers])
+                        
+                        perf_df['direction_accuracy'] = perf_df['direction_accuracy'].apply(
+                            lambda x: f"{x*100:.1f}%" if x is not None else "N/A"
+                        )
+                        perf_df['avg_abs_pct_err'] = perf_df['avg_abs_pct_err'].apply(
+                            lambda x: f"{x:.2f}%" if x is not None else "N/A"
+                        )
+                        
+                        perf_df.columns = ['Symbol', 'Model', 'Settlements', 'Dir. Accuracy', 'Avg. Error']
+                        
+                        st.dataframe(perf_df, use_container_width=True, hide_index=True)
+                    else:
+                        st.info("Need at least 2 settled predictions per symbol/model combo to show top performers")
+            except Exception as e:
+                st.info("Top performers data not available")
     
     st.markdown("---")
     from utils.educational_content import get_predictions_education, render_education_section
