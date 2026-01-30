@@ -168,6 +168,8 @@ def init_database():
             except sqlite3.OperationalError:
                 pass
         
+        cursor.execute("UPDATE prediction_runs SET source = 'batch' WHERE source IS NULL")
+        
         conn.commit()
 
 
@@ -752,7 +754,8 @@ class PredictionTrackerRepository:
     def get_recent_runs(
         limit: int = 50,
         symbol: str = None,
-        model_type: str = None
+        model_type: str = None,
+        source: str = None
     ) -> List[Dict]:
         """
         Get recent prediction runs with predictions and settlements for UI display.
@@ -768,7 +771,8 @@ class PredictionTrackerRepository:
             'prediction_dates': List[str],
             'settlements': List[Dict],
             'config': Dict,
-            'direction': str
+            'direction': str,
+            'source': str
         }
         """
         conditions = []
@@ -780,6 +784,9 @@ class PredictionTrackerRepository:
         if model_type:
             conditions.append("r.model_type = ?")
             params.append(model_type)
+        if source:
+            conditions.append("r.source = ?")
+            params.append(source)
         
         where_clause = " AND ".join(conditions) if conditions else "1=1"
         
@@ -795,7 +802,8 @@ class PredictionTrackerRepository:
                     r.y0,
                     r.current_price,
                     r.forecast_days,
-                    r.params_json
+                    r.params_json,
+                    r.source
                 FROM prediction_runs r
                 WHERE {where_clause}
                 ORDER BY r.created_at DESC
