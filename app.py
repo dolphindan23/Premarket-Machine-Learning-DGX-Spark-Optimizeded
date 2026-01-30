@@ -4566,6 +4566,15 @@ elif st.session_state.active_tab == "🎯 Predictions":
                     key="tracker_model_filter"
                 )
             with filter_col3:
+                tracker_source_filter = st.selectbox(
+                    "Source",
+                    ["All Sources", "batch", "single"],
+                    format_func=lambda x: "📦 Batch" if x == "batch" else "🎯 Single" if x == "single" else "All Sources",
+                    key="tracker_source_filter"
+                )
+            
+            filter_col4, _ = st.columns([1, 2])
+            with filter_col4:
                 tracker_status_filter = st.selectbox(
                     "Settlement Status",
                     ["All", "Pending", "Partially Settled", "Fully Settled"],
@@ -4577,11 +4586,13 @@ elif st.session_state.active_tab == "🎯 Predictions":
         
         symbol_filter = tracker_symbol_filter.upper().strip() if tracker_symbol_filter else None
         model_filter = tracker_model_filter if tracker_model_filter != "All Models" else None
+        source_filter = tracker_source_filter if tracker_source_filter != "All Sources" else None
         
         runs = PredictionTrackerRepository.get_recent_runs(
             limit=100,
             symbol=symbol_filter,
-            model_type=model_filter
+            model_type=model_filter,
+            source=source_filter
         )
         
         if tracker_status_filter == "Pending":
@@ -4640,6 +4651,9 @@ elif st.session_state.active_tab == "🎯 Predictions":
             .badge-pending { background: #ff9800; color: #000; }
             .badge-partial { background: #2196f3; color: #fff; }
             .badge-settled { background: #4caf50; color: #fff; }
+            .source-badge { display: inline-block; padding: 1px 5px; border-radius: 3px; font-size: 0.65em; margin-left: 4px; }
+            .source-batch { background: #9c27b0; color: #fff; }
+            .source-single { background: #ff5722; color: #fff; }
             </style>
             """, unsafe_allow_html=True)
             
@@ -4654,6 +4668,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                     symbol = run.get('symbol', 'N/A')
                     model_type = run.get('model_type', 'unknown')
                     created_at = run.get('created_at', '')
+                    source = run.get('source', 'batch')
                     settlements = run.get('settlements', [])
                     settled_count = len([s for s in settlements if s.get('status') == 'settled'])
                     total_horizons = len(settlements)
@@ -4682,12 +4697,14 @@ elif st.session_state.active_tab == "🎯 Predictions":
                     
                     is_selected = st.session_state.selected_tracker_run == run_id
                     
+                    source_icon = "📦" if source == 'batch' else "🎯"
                     btn_label = f"{direction_icon} {symbol} | {model_type.upper()}"
                     if st.button(btn_label, key=f"tracker_run_{run_id}", use_container_width=True):
                         st.session_state.selected_tracker_run = run_id
                         st.rerun()
                     
-                    st.caption(f"{date_display} | {badge_text}")
+                    source_label = "Batch" if source == 'batch' else "Single"
+                    st.caption(f"{source_icon} {source_label} | {date_display} | {badge_text}")
         
         with tracker_center:
             st.markdown("### 📈 Prediction vs Actual")
