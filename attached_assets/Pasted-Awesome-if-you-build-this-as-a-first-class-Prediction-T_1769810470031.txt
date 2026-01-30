@@ -1,0 +1,390 @@
+Awesome — if you build this as a **first-class “Prediction Tracker” subsystem** (not just logs), you’ll end up with something that’s:
+
+* **auditable** (dates, model, params, dataset snapshot)
+* **settleable** (auto-compare vs actuals at horizons)
+* **chartable** (overlay predicted curves vs historical/current price)
+* **UI-ready** (a tab that feels like a Bloomberg “model accountability” panel)
+
+Below is a concrete implementation blueprint you can drop into PreMarketML with minimal churn.
+
+---
+
+# 0) Design principle
+
+Treat each prediction as an immutable **Run** with:
+
+* a **fingerprint** (model + params + data snapshot)
+* a **predicted curve** (points)
+* a **settlement schedule** (horizons that become scorable over time)
+
+Then you build UI around:
+
+* **runs list**
+* **overlay chart**
+* **performance scoreboard**
+* **filters**
+
+---
+
+# 1) SQLite schema (3 tables + 2 small helpers)
+
+You can keep this in a dedicated SQLite file (like `batch_jobs.db`) or add tables to the same DB. I recommend **a separate DB** for isolation:
+
+`prediction_tracking.db`
+
+### A) `prediction_runs` (one row per prediction event)
+
+Stores metadata + “why this run is unique”.
+
+```sql
+CREATE TABLE IF NOT EXISTS prediction_runs (
+  id TEXT PRIMARY KEY,                       -- uuid/nanoid
+  created_at TEXT NOT NULL,                  -- ISO timestamptz
+  as_of_ts TEXT NOT NULL,                    -- prediction generated time
+  symbol TEXT NOT NULL,
+  timeframe TEXT NOT NULL,                   -- "1d", "1h", etc.
+
+  model_id TEXT NOT NULL,                    -- "4d-v3"
+  model_version TEXT,                        -- git sha / semantic version
+  engine TEXT,                               -- "pytorch", "ollama", "xgb"
+  
+  -- Full parameter blob, but also a hash so we can group runs by identical config
+  params_json TEXT NOT NULL,                 -- JSON string
+  params_hash TEXT NOT NULL,                 -- sha256(params_json canonicalized)
+
+  -- Optional: what data was used
+  dataset_ref_json TEXT,                     -- JSON (kaggle slug, bundle id, window, etc.)
+  dataset_hash TEXT,                         -- sha256 of dataset_ref_json canonicalized
+
+  -- Baseline price at run time (for direction checks)
+  y0 REAL,                                   -- price at as_of_ts
+  notes TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_runs_symbol_time ON prediction_runs(symbol, as_of_ts DESC);
+CREATE INDEX IF NOT EXISTS idx_runs_model_time ON prediction_runs(model_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_runs_params_hash ON prediction_runs(params_hash);
+```
+
+### B) `prediction_points` (predicted curve for chart overlays)
+
+This is what makes the UI feel premium.
+
+```sql
+CREATE TABLE IF NOT EXISTS prediction_points (
+  run_id TEXT NOT NULL,
+  t TEXT NOT NULL,                           -- predicted timestamp
+  y_hat REAL NOT NULL,                       -- predicted price
+  p10 REAL,
+  p50 REAL,
+  p90 REAL,
+  PRIMARY KEY (run_id, t),
+  FOREIGN KEY(run_id) REFERENCES prediction_runs(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_points_run_time ON prediction_points(run_id, t);
+```
+
+### C) `prediction_settlements` (actuals + metrics per horizon)
+
+Auto-filled later by the worker.
+
+```sql
+CREATE TABLE IF NOT EXISTS prediction_settlements (
+  run_id TEXT NOT NULL,
+  horizon TEXT NOT NULL,                     -- "1D", "5D", "20D" etc
+  target_ts TEXT NOT NULL,
+
+  y_hat REAL NOT NULL,                       -- predicted value at target (interpolated or exact)
+  y_actual REAL,                             -- fill when known
+
+  abs_err REAL,
+  pct_err REAL,
+  direction_ok INTEGER,                      -- 1/0
+
+  settled_at TEXT,
+  PRIMARY KEY (run_id, horizon),
+  FOREIGN KEY(run_id) REFERENCES prediction_runs(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_settlement_due ON prediction_settlements(target_ts) WHERE y_actual IS NULL;
+```
+
+### D) Optional helpers (worth it)
+
+These make performance queries cheap:
+
+* `prediction_tags` (tag runs like “mag7_daily”, “earnings_week”, “vix_spike”)
+* `prediction_metrics_daily` (materialized rollups per model/symbol) — you can add later.
+
+---
+
+# 2) Canonical hashing (so “same params” really means same params)
+
+If you want reliable grouping, canonicalize JSON before hashing:
+
+* stable key ordering
+* no whitespace
+* consistent floats formatting if possible
+
+Pseudo:
+
+```ts
+function canonicalJson(obj: any): string {
+  return JSON.stringify(sortKeysDeep(obj));
+}
+function sha256hex(s: string): string { ... }
+```
+
+Store both:
+
+* `params_json` (for audit)
+* `params_hash` (for grouping/filtering)
+
+Same for `dataset_ref_json`.
+
+---
+
+# 3) Logging hook: “every prediction creates a run”
+
+Wherever you currently produce predictions (reports, model endpoints, debate, etc.), add a single call:
+
+`logPredictionRun({symbol, timeframe, asOf, model, params, curvePoints, horizons})`
+
+### What to save from day 1
+
+* `params_json`: EVERYTHING that affects output:
+
+  * lookback window
+  * feature toggles
+  * training seed
+  * scaling mode
+  * inference temperature (if LLM)
+  * ensemble members
+  * any prompt template IDs
+* `dataset_ref_json`: enough to reproduce context:
+
+  * bars source + range used
+  * report bundle id (if used)
+  * “today list” source version
+  * instrument meta version
+
+### y0 baseline
+
+At log-time: get the **actual price at as_of_ts** from your price DB and store as `y0`. It enables directional scoring later even if actual price changes.
+
+---
+
+# 4) Horizons + settlement computation
+
+You want settlements even if you store curves.
+
+**Rule:** create settlement rows at log time, and fill actuals later.
+
+Example horizons for daily models:
+
+* `1D`, `5D`, `20D`
+  For hourly:
+* `1H`, `4H`, `24H`
+
+### How to compute `target_ts`
+
+* Use market calendar logic (trading days) if you can.
+* MVP: “next bar close timestamps” from your bars table.
+
+### How to compute `y_hat` at target_ts
+
+* If your curve includes exact target timestamp: use it.
+* Else interpolate between nearest points (linear is fine for MVP).
+
+---
+
+# 5) Settlement worker (add to your existing batch_worker)
+
+Add a new job loop:
+
+1. Find due settlements:
+
+```sql
+SELECT run_id, horizon, target_ts, y_hat
+FROM prediction_settlements
+WHERE y_actual IS NULL AND target_ts <= ?
+ORDER BY target_ts ASC
+LIMIT 500;
+```
+
+2. Fetch actual price from your historical bars storage
+
+* daily close for `1D` etc
+* last close prior to/at `target_ts` for intraday
+
+3. Compute metrics:
+
+* `abs_err = abs(y_actual - y_hat)`
+* `pct_err = abs_err / NULLIF(y_actual, 0)`
+* `direction_ok = sign(y_hat - y0) == sign(y_actual - y0)`
+
+Update settlement row.
+
+**Important:** you need `y0` from `prediction_runs`. Join it during settlement.
+
+---
+
+# 6) API endpoints (minimal set to power the tab)
+
+### Create run (internal)
+
+`POST /api/predictions/runs`
+
+* used by your model/report pipeline
+* accepts metadata + points + horizons
+
+### List runs (history)
+
+`GET /api/predictions/runs?symbol=TSLA&limit=50&model_id=...&from=...&to=...`
+
+Return: run rows + “settled_count/total_horizons” + basic aggregate errors.
+
+### Run detail
+
+`GET /api/predictions/runs/:id`
+Return:
+
+* run metadata
+* points
+* settlements
+
+### Overlay payload (best for chart)
+
+`GET /api/predictions/overlay?symbol=TSLA&from=...&to=...&max_runs=10`
+Return:
+
+* actual price series (from your existing historical DB)
+* predicted curves (points grouped by run)
+* settlement markers
+
+This endpoint is what makes the tab feel fast and “terminal-like”.
+
+---
+
+# 7) UI: new main tab next to Full Report
+
+Tab name: **Prediction Tracker**
+
+### Layout (high signal, low clutter)
+
+**Left panel (list):**
+
+* search symbol
+* filter: timeframe, model, “only settled”
+* list items:
+
+  * symbol, as_of date/time
+  * model_id
+  * quick score chips: `MAPE`, `Dir%`, `# settled`
+
+**Main panel (chart):**
+
+* actual price line/candles
+* overlay predicted curves (last N runs)
+* toggle:
+
+  * show uncertainty band (p10–p90) if available
+  * show settlement markers
+
+**Right panel (details):**
+
+* run fingerprint:
+
+  * params (collapsed JSON viewer)
+  * dataset snapshot
+  * model version
+* settlement table:
+
+  * horizon, y_hat, y_actual, pct_err, direction_ok
+
+### “Terminal Noir” fit
+
+Keep it Bloomberg-like:
+
+* dense but structured
+* small chips
+* faint overlays
+* on-hover detail tooltips
+
+---
+
+# 8) Performance metrics you can compute cheap (and show immediately)
+
+Per model + symbol:
+
+* Directional accuracy last 20 settled
+* Median APE (better than mean for outliers)
+* Worst miss (max pct_err)
+* Drift: average (y_hat - y_actual)
+
+These can be computed on the fly at first; later roll up nightly.
+
+---
+
+# 9) Clean agent task list (copy/paste for your Replit agent)
+
+### Backend tasks
+
+1. Create `prediction_tracking.db` and migrations for the 3 tables + indexes.
+2. Add `predictionStore.ts`:
+
+   * `createRun()`
+   * `insertPoints()`
+   * `createSettlements()`
+   * `listRuns()`, `getRunDetail()`, `getOverlay()`
+3. Hook into existing prediction generation pipeline:
+
+   * call `createRun()` whenever a forecast is produced
+4. Add settlement loop in `batch_worker`:
+
+   * query due settlements
+   * pull actuals from bars store
+   * compute metrics + update
+5. Add API routes:
+
+   * `/api/predictions/runs` (POST, GET)
+   * `/api/predictions/runs/:id`
+   * `/api/predictions/overlay`
+6. Add basic tests:
+
+   * log run with points
+   * settle with known bar data
+   * overlay returns expected shapes
+
+### Frontend tasks
+
+1. Add new main tab: **Prediction Tracker**
+2. Build 3-panel view (list, chart, details)
+3. Implement overlay chart:
+
+   * load actual series + predicted curves from `/overlay`
+4. Add filters + search + max runs slider
+5. Add run detail pane + settlement table
+
+---
+
+# 10) Two MVP options (pick the one that matches your current output)
+
+### MVP A (fastest): horizons-only
+
+* store only run metadata + settlement rows
+* no curve points yet
+* UI shows predicted targets vs actuals as markers
+
+### MVP B (best): curve + horizons
+
+* store points for overlays
+* settle horizons for scoring
+* UI feels instantly “premium terminal”
+
+Given your goal (“chart them all out”), I’d do **MVP B** from the start.
+
+---
+
+If you tell me **where predictions are currently generated** in your codebase (file/module name + what the output object looks like), I’ll write the exact **TypeScript storage module + route handlers + settlement worker loop** in the style you’re already using (same DB helper patterns, same logging conventions, etc.).

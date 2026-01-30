@@ -1,0 +1,188 @@
+You can add a **Prediction Registry + Backtest Ledger** to PreMarketML: every time a symbol gets “tested” (forecast run), you persist the inputs + outputs + model version, then automatically “settle” that run later with actual prices. That gives you a permanent history and makes charting trivial.
+
+Here’s a concrete, buildable design.
+
+---
+
+## 1) What to track (minimum fields that make the history useful)
+
+Each “test” (run) should store:
+
+* **who/what**: `user_id`, `symbol`, `timeframe` (1D/1H/etc)
+* **when**: `as_of_ts` (timestamp when prediction was generated)
+* **forecast target(s)**: horizon(s) like `+1D`, `+5D`, `+20D` (store multiple in one run)
+* **predicted path**: either a single target price per horizon or a full time series (recommended)
+* **context** (so you can compare runs later):
+
+  * `model_id` (e.g., `4d-v3`, `transformer-mag7-v2`)
+  * `features_hash` / `dataset_version`
+  * `prompt_hash` / `bundle_id` if the run is based on a specific report bundle
+  * `confidence` / `quantiles` (p10/p50/p90) if you have them
+
+Then later you record:
+
+* **actual realized prices** at each horizon
+* **error metrics**: MAE/MAPE, directional accuracy, hit rate, etc.
+
+---
+
+## 2) Database schema (Postgres) that scales + charts well
+
+### Table A: `prediction_runs` (one row per “test”)
+
+* `id` (uuid)
+* `user_id` (nullable if system-generated)
+* `symbol`
+* `timeframe` (enum/text)
+* `as_of_ts` (timestamptz)
+* `model_id`
+* `model_version`
+* `input_ref` (jsonb: bundle_id, dataset_version, feature flags)
+* `created_at`
+
+Indexes:
+
+* `(symbol, as_of_ts desc)`
+* `(user_id, created_at desc)`
+* `(model_id, created_at desc)`
+
+### Table B: `prediction_points` (optional but best for charting)
+
+Stores the predicted *curve* as points.
+
+* `run_id` (fk)
+* `t` (timestamptz)  ← predicted timestamp
+* `y_hat` (numeric)
+* `p10` (numeric, nullable)
+* `p50` (numeric, nullable)
+* `p90` (numeric, nullable)
+* primary key: `(run_id, t)`
+
+Index:
+
+* `(run_id, t)`
+
+### Table C: `prediction_settlements` (actuals + metrics per horizon)
+
+* `run_id` (fk)
+* `horizon` (text like `1D`, `5D`, `20D`)
+* `target_ts` (timestamptz)
+* `y_actual` (numeric, nullable until known)
+* `abs_err`, `pct_err`, `direction_ok` (nullable until known)
+* primary key: `(run_id, horizon)`
+
+Index:
+
+* `(target_ts)` for “what needs settling now?”
+
+**Why split like this?**
+
+* Runs: “event log”
+* Points: “chartable predicted line”
+* Settlements: “backtest truth + score”
+
+---
+
+## 3) The “settlement job” (how you build history automatically)
+
+When a prediction run is created, you also insert settlement rows for the horizons you care about.
+
+Example horizons: `1D, 5D, 20D` (or `1H, 4H, 1D` depending on your cadence).
+
+A scheduled worker does:
+
+1. Find settlement rows where `target_ts <= now()` and `y_actual IS NULL`
+2. Fetch actual close (or VWAP) from your price table (you already have bars)
+3. Compute metrics:
+
+   * `abs_err = abs(y_actual - y_hat)`
+   * `pct_err = abs_err / y_actual`
+   * `direction_ok = sign(y_hat - y0) == sign(y_actual - y0)`
+4. Update the settlement row
+
+This turns “predictions” into “scored predictions” over time with no manual work.
+
+---
+
+## 4) API endpoints that make this usable in UI fast
+
+### Create a run
+
+`POST /v1/predictions/run`
+Body:
+
+* `symbol`, `timeframe`, `as_of_ts`
+* `model_id`, `model_version`
+* `points[]` (predicted curve) OR `horizons[]` (single targets)
+* optional `quantiles`
+
+Returns: `run_id`
+
+### Get history list (for a symbol)
+
+`GET /v1/predictions/history?symbol=TSLA&limit=50`
+Returns runs + summary metrics (settled horizons count, avg error, etc.)
+
+### Get run detail (for chart)
+
+`GET /v1/predictions/run/:id`
+Returns:
+
+* metadata
+* `points[]`
+* `settlements[]`
+
+### Chart overlay data (fast path)
+
+`GET /v1/predictions/overlay?symbol=TSLA&from=...&to=...`
+Returns:
+
+* actual price series
+* a list of predicted curves (each run becomes a line)
+* (optional) only show the last N runs to avoid clutter
+
+---
+
+## 5) UI charting that looks sick and stays readable
+
+In your chart view for a symbol:
+
+* **Base line:** actual price (candles or line)
+* **Overlay:** each prediction run is a faint line starting at its `as_of_ts`
+* **Hover:** show run metadata (model, version, created_at, horizons, p50)
+* **Filter chips:**
+
+  * timeframe (1D/1H)
+  * model selector
+  * “show only last 5 runs”
+  * “only runs with settlement complete”
+* **Score badge:** directional accuracy + MAPE for last 20 runs
+
+This becomes a “model accountability” screen — super high impact for PreMarketML.
+
+---
+
+## 6) Implementation shortcut if you want MVP in 1–2 passes
+
+If you want the simplest thing first:
+
+1. Store **only** `prediction_runs` with:
+
+   * `predictions_jsonb` containing `{ horizon: price }`
+2. Store `prediction_settlements`
+3. Skip `prediction_points` until you’re ready to render curves
+
+Then later migrate to `prediction_points` for full chart overlays.
+
+---
+
+## 7) Nice-to-have upgrades (worth it for PreMarketML)
+
+* **Model lineage**: store `git_sha`, `weights_checksum`, or `prompt_hash` so you can prove what produced a forecast.
+* **Ensembles**: allow multiple model outputs per run (store `model_outputs[]` in jsonb or a `prediction_models` join table).
+* **Calibration charts**: if you store quantiles, you can test whether p90 contains reality ~90% of the time.
+* **“Tested count” per symbol**: simple aggregate over `prediction_runs`.
+
+---
+
+If you tell me how your “test” is generated today (endpoint name + what it outputs: single target vs full series), I’ll write the exact Postgres migrations + TypeScript DB helpers + the settlement worker skeleton in the style you’re already using in PreMarketML.
