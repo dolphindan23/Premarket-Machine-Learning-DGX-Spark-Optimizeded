@@ -8294,6 +8294,13 @@ elif st.session_state.active_tab == "📦 Batch Lab":
         batch_xgboost_subsample = 0.8
         batch_xgboost_colsample = 0.8
         batch_xgboost_reg_lambda = 1.0
+        batch_xgboost_gamma = 0.0
+        batch_xgboost_min_child_weight = 1
+        batch_xgboost_reg_alpha = 0.0
+        batch_xgboost_early_stopping_rounds = 10
+        batch_rf_max_features = 'sqrt'
+        batch_rf_min_samples_leaf = 1
+        batch_rf_bootstrap = True
         
         with st.expander("⚙️ Advanced Training Options", expanded=False):
             st.caption("Fine-tune model behavior for experienced users")
@@ -8355,9 +8362,40 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         "Column Subsample", 0.5, 1.0, 0.8, 0.05, key='batch_adv_xgboost_colsample_bytree',
                         help=hp_help.get('xgboost_colsample_bytree', {}).get('help', "Fraction of features per tree")
                     )
+                    batch_xgboost_gamma = st.slider(
+                        "Gamma (Min Split Loss)", 0.0, 5.0, 0.0, 0.1, key='batch_adv_xgboost_gamma',
+                        help=hp_help.get('xgboost_gamma', {}).get('help', "Minimum loss reduction for split")
+                    )
+                    batch_xgboost_min_child_weight = st.slider(
+                        "Min Child Weight", 1, 10, 1, 1, key='batch_adv_xgboost_min_child_weight',
+                        help=hp_help.get('xgboost_min_child_weight', {}).get('help', "Minimum sum of instance weight in child")
+                    )
                     batch_xgboost_reg_lambda = st.slider(
                         "L2 Regularization", 0.0, 10.0, 1.0, 0.5, key='batch_adv_xgboost_reg_lambda',
                         help=hp_help.get('xgboost_reg_lambda', {}).get('help', "L2 regularization term")
+                    )
+                    batch_xgboost_reg_alpha = st.slider(
+                        "L1 Regularization", 0.0, 10.0, 0.0, 0.5, key='batch_adv_xgboost_reg_alpha',
+                        help=hp_help.get('xgboost_reg_alpha', {}).get('help', "L1 regularization term")
+                    )
+                    batch_xgboost_early_stopping_rounds = st.slider(
+                        "Early Stopping Rounds", 0, 50, 10, 5, key='batch_adv_xgboost_early_stopping_rounds',
+                        help=hp_help.get('xgboost_early_stopping_rounds', {}).get('help', "Rounds without improvement before stopping (0=disabled)")
+                    )
+                
+                if ml_model_type[0] in ['random_forest', 'ensemble']:
+                    st.markdown("**Random Forest Advanced**")
+                    batch_rf_max_features = st.selectbox(
+                        "Max Features", ['sqrt', 'log2', 'auto', '0.5', '0.75', '1.0'], index=0, key='batch_adv_rf_max_features',
+                        help=hp_help.get('rf_max_features', {}).get('help', "Number of features to consider for best split")
+                    )
+                    batch_rf_min_samples_leaf = st.slider(
+                        "Min Samples per Leaf", 1, 20, 1, 1, key='batch_adv_rf_min_samples_leaf',
+                        help=hp_help.get('rf_min_samples_leaf', {}).get('help', "Minimum samples required at leaf node")
+                    )
+                    batch_rf_bootstrap = st.checkbox(
+                        "Bootstrap Sampling", value=True, key='batch_adv_rf_bootstrap',
+                        help=hp_help.get('rf_bootstrap', {}).get('help', "Sample with replacement when building trees")
                     )
         
         ensemble_type = 'voting'
@@ -8642,7 +8680,14 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         'rnn_dense_activation': batch_rnn_dense_activation,
                         'xgboost_subsample': batch_xgboost_subsample,
                         'xgboost_colsample_bytree': batch_xgboost_colsample,
-                        'xgboost_reg_lambda': batch_xgboost_reg_lambda
+                        'xgboost_gamma': batch_xgboost_gamma,
+                        'xgboost_min_child_weight': batch_xgboost_min_child_weight,
+                        'xgboost_reg_lambda': batch_xgboost_reg_lambda,
+                        'xgboost_reg_alpha': batch_xgboost_reg_alpha,
+                        'xgboost_early_stopping_rounds': batch_xgboost_early_stopping_rounds,
+                        'rf_max_features': batch_rf_max_features,
+                        'rf_min_samples_leaf': batch_rf_min_samples_leaf,
+                        'rf_bootstrap': batch_rf_bootstrap
                     }
                     
                     # Calculate scheduled datetime (convert local to UTC for storage)
