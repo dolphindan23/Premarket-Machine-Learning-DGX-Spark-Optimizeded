@@ -3112,6 +3112,77 @@ elif st.session_state.active_tab == "🎯 Predictions":
                 )
                 if lookback > 180:
                     st.caption("⚠️ Long lookback may dilute recent signals")
+                
+                # Advanced Hyperparameters Toggle (v1.1.0)
+                with st.expander("⚙️ Advanced Options", expanded=False):
+                    st.caption("Fine-tune model behavior for experienced users")
+                    
+                    adv_col1, adv_col2 = st.columns(2)
+                    
+                    with adv_col1:
+                        # Common training params
+                        seed = st.number_input(
+                            "Random Seed", value=42, min_value=1, max_value=99999, key='adv_seed',
+                            help=hp_help.get('seed', {}).get('help', "Random seed for reproducibility")
+                        )
+                        
+                        loss_function = st.selectbox(
+                            "Loss Function", ['mse', 'mae', 'huber'], index=0, key='adv_loss_function',
+                            help=hp_help.get('loss_function', {}).get('help', "Loss function for training")
+                        )
+                        
+                        # Model-specific advanced params
+                        if selected_model_type in ['lstm', 'gru', 'bidirectional_lstm']:
+                            st.markdown("**RNN Advanced**")
+                            rnn_gradient_clipnorm = st.slider(
+                                "Gradient Clip Norm", 0.0, 5.0, 1.0, 0.1, key='adv_rnn_gradient_clipnorm',
+                                help=hp_help.get('rnn_gradient_clipnorm', {}).get('help', "Maximum gradient norm")
+                            )
+                            rnn_weight_decay = st.slider(
+                                "Weight Decay", 0.0, 0.1, 0.0, 0.001, key='adv_rnn_weight_decay',
+                                help=hp_help.get('rnn_weight_decay', {}).get('help', "L2 regularization strength")
+                            )
+                            rnn_dense_activation = st.selectbox(
+                                "Dense Activation", ['relu', 'leaky_relu', 'swish', 'gelu'], index=0, key='adv_rnn_dense_activation',
+                                help=hp_help.get('rnn_dense_activation', {}).get('help', "Activation function for dense layers")
+                            )
+                    
+                    with adv_col2:
+                        # Early stopping config
+                        early_stopping_enabled = st.checkbox(
+                            "Enable Early Stopping", value=True, key='adv_early_stopping_enabled',
+                            help="Stop training early if validation loss stops improving"
+                        )
+                        early_stopping_patience = st.slider(
+                            "Early Stop Patience", 3, 30, 10, 1, key='adv_early_stopping_patience',
+                            help=hp_help.get('early_stopping_config', {}).get('help', "Epochs without improvement before stopping")
+                        ) if early_stopping_enabled else 10
+                        
+                        # LR scheduler config
+                        lr_scheduler_enabled = st.checkbox(
+                            "Enable LR Scheduler", value=True, key='adv_lr_scheduler_enabled',
+                            help="Reduce learning rate when validation loss plateaus"
+                        )
+                        lr_scheduler_factor = st.slider(
+                            "LR Reduce Factor", 0.1, 0.9, 0.5, 0.1, key='adv_lr_scheduler_factor',
+                            help="Factor to reduce learning rate by"
+                        ) if lr_scheduler_enabled else 0.5
+                        
+                        # XGBoost-specific
+                        if selected_model_type in ['xgboost', 'ensemble']:
+                            st.markdown("**XGBoost Advanced**")
+                            xgboost_subsample = st.slider(
+                                "Row Subsample", 0.5, 1.0, 0.8, 0.05, key='adv_xgboost_subsample',
+                                help=hp_help.get('xgboost_subsample', {}).get('help', "Fraction of samples per tree")
+                            )
+                            xgboost_colsample = st.slider(
+                                "Column Subsample", 0.5, 1.0, 0.8, 0.05, key='adv_xgboost_colsample_bytree',
+                                help=hp_help.get('xgboost_colsample_bytree', {}).get('help', "Fraction of features per tree")
+                            )
+                            xgboost_reg_lambda = st.slider(
+                                "L2 Regularization", 0.0, 10.0, 1.0, 0.5, key='adv_xgboost_reg_lambda',
+                                help=hp_help.get('xgboost_reg_lambda', {}).get('help', "L2 regularization term")
+                            )
             
             st.markdown("---")
             
@@ -3168,6 +3239,38 @@ elif st.session_state.active_tab == "🎯 Predictions":
                         config['n_estimators'] = n_estimators
                         config['max_depth'] = max_depth
                         config['learning_rate'] = learning_rate
+                    
+                    # Add advanced options from UI (v1.1.0)
+                    config['seed'] = st.session_state.get('adv_seed', 42)
+                    config['loss_function'] = st.session_state.get('adv_loss_function', 'mse')
+                    
+                    # Early stopping config
+                    config['early_stopping_config'] = {
+                        'enabled': st.session_state.get('adv_early_stopping_enabled', True),
+                        'patience': st.session_state.get('adv_early_stopping_patience', 10),
+                        'min_delta': 0.0001,
+                        'monitor': 'val_loss'
+                    }
+                    
+                    # LR scheduler config
+                    config['lr_scheduler_config'] = {
+                        'enabled': st.session_state.get('adv_lr_scheduler_enabled', True),
+                        'factor': st.session_state.get('adv_lr_scheduler_factor', 0.5),
+                        'patience': 5,
+                        'min_lr': 1e-5
+                    }
+                    
+                    # RNN advanced params
+                    if selected_model_type in ['lstm', 'gru', 'bidirectional_lstm']:
+                        config['rnn_gradient_clipnorm'] = st.session_state.get('adv_rnn_gradient_clipnorm', 1.0)
+                        config['rnn_weight_decay'] = st.session_state.get('adv_rnn_weight_decay', 0.0)
+                        config['rnn_dense_activation'] = st.session_state.get('adv_rnn_dense_activation', 'relu')
+                    
+                    # XGBoost advanced params
+                    if selected_model_type in ['xgboost', 'ensemble']:
+                        config['xgboost_subsample'] = st.session_state.get('adv_xgboost_subsample', 0.8)
+                        config['xgboost_colsample_bytree'] = st.session_state.get('adv_xgboost_colsample_bytree', 0.8)
+                        config['xgboost_reg_lambda'] = st.session_state.get('adv_xgboost_reg_lambda', 1.0)
                     
                     if run_background:
                         from utils.prediction_jobs_db import PredictionJobRepository
@@ -8178,6 +8281,85 @@ elif st.session_state.active_tab == "📦 Batch Lab":
             if batch_multi_run_enabled:
                 st.warning(f"⚠️ Multi-run multiplies compute time by {batch_multi_run_k}x per ticker. Uses local training only.")
         
+        # Advanced Hyperparameters Toggle (v1.1.0)
+        batch_seed = 42
+        batch_loss_function = 'mse'
+        batch_early_stopping_enabled = True
+        batch_early_stopping_patience = 10
+        batch_lr_scheduler_enabled = True
+        batch_lr_scheduler_factor = 0.5
+        batch_rnn_gradient_clipnorm = 1.0
+        batch_rnn_weight_decay = 0.0
+        batch_rnn_dense_activation = 'relu'
+        batch_xgboost_subsample = 0.8
+        batch_xgboost_colsample = 0.8
+        batch_xgboost_reg_lambda = 1.0
+        
+        with st.expander("⚙️ Advanced Training Options", expanded=False):
+            st.caption("Fine-tune model behavior for experienced users")
+            
+            adv_batch_col1, adv_batch_col2 = st.columns(2)
+            
+            with adv_batch_col1:
+                batch_seed = st.number_input(
+                    "Random Seed", value=42, min_value=1, max_value=99999, key='batch_adv_seed',
+                    help=hp_help.get('seed', {}).get('help', "Random seed for reproducibility")
+                )
+                
+                batch_loss_function = st.selectbox(
+                    "Loss Function", ['mse', 'mae', 'huber'], index=0, key='batch_adv_loss_function',
+                    help=hp_help.get('loss_function', {}).get('help', "Loss function for training")
+                )
+                
+                if is_lstm_type:
+                    st.markdown("**RNN Advanced**")
+                    batch_rnn_gradient_clipnorm = st.slider(
+                        "Gradient Clip Norm", 0.0, 5.0, 1.0, 0.1, key='batch_adv_rnn_gradient_clipnorm',
+                        help=hp_help.get('rnn_gradient_clipnorm', {}).get('help', "Maximum gradient norm")
+                    )
+                    batch_rnn_weight_decay = st.slider(
+                        "Weight Decay", 0.0, 0.1, 0.0, 0.001, key='batch_adv_rnn_weight_decay',
+                        help=hp_help.get('rnn_weight_decay', {}).get('help', "L2 regularization strength")
+                    )
+                    batch_rnn_dense_activation = st.selectbox(
+                        "Dense Activation", ['relu', 'leaky_relu', 'swish', 'gelu'], index=0, key='batch_adv_rnn_dense_activation',
+                        help=hp_help.get('rnn_dense_activation', {}).get('help', "Activation function for dense layers")
+                    )
+            
+            with adv_batch_col2:
+                batch_early_stopping_enabled = st.checkbox(
+                    "Enable Early Stopping", value=True, key='batch_adv_early_stopping_enabled',
+                    help="Stop training early if validation loss stops improving"
+                )
+                batch_early_stopping_patience = st.slider(
+                    "Early Stop Patience", 3, 30, 10, 1, key='batch_adv_early_stopping_patience',
+                    help=hp_help.get('early_stopping_config', {}).get('help', "Epochs without improvement before stopping")
+                ) if batch_early_stopping_enabled else 10
+                
+                batch_lr_scheduler_enabled = st.checkbox(
+                    "Enable LR Scheduler", value=True, key='batch_adv_lr_scheduler_enabled',
+                    help="Reduce learning rate when validation loss plateaus"
+                )
+                batch_lr_scheduler_factor = st.slider(
+                    "LR Reduce Factor", 0.1, 0.9, 0.5, 0.1, key='batch_adv_lr_scheduler_factor',
+                    help="Factor to reduce learning rate by"
+                ) if batch_lr_scheduler_enabled else 0.5
+                
+                if ml_model_type[0] in ['xgboost', 'ensemble']:
+                    st.markdown("**XGBoost Advanced**")
+                    batch_xgboost_subsample = st.slider(
+                        "Row Subsample", 0.5, 1.0, 0.8, 0.05, key='batch_adv_xgboost_subsample',
+                        help=hp_help.get('xgboost_subsample', {}).get('help', "Fraction of samples per tree")
+                    )
+                    batch_xgboost_colsample = st.slider(
+                        "Column Subsample", 0.5, 1.0, 0.8, 0.05, key='batch_adv_xgboost_colsample_bytree',
+                        help=hp_help.get('xgboost_colsample_bytree', {}).get('help', "Fraction of features per tree")
+                    )
+                    batch_xgboost_reg_lambda = st.slider(
+                        "L2 Regularization", 0.0, 10.0, 1.0, 0.5, key='batch_adv_xgboost_reg_lambda',
+                        help=hp_help.get('xgboost_reg_lambda', {}).get('help', "L2 regularization term")
+                    )
+        
         ensemble_type = 'voting'
         ensemble_voting_weights = 'lstm:0.4,xgboost:0.35,rf:0.25'
         ensemble_vote_type = 'soft'
@@ -8439,7 +8621,28 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         'data_days': data_days,
                         'multi_run_enabled': batch_multi_run_enabled,
                         'multi_run_k': batch_multi_run_k if batch_multi_run_enabled else 1,
-                        'seed_base': batch_seed_base
+                        'seed_base': batch_seed_base,
+                        # Advanced options (v1.1.0)
+                        'seed': batch_seed,
+                        'loss_function': batch_loss_function,
+                        'early_stopping_config': {
+                            'enabled': batch_early_stopping_enabled,
+                            'patience': batch_early_stopping_patience,
+                            'min_delta': 0.0001,
+                            'monitor': 'val_loss'
+                        },
+                        'lr_scheduler_config': {
+                            'enabled': batch_lr_scheduler_enabled,
+                            'factor': batch_lr_scheduler_factor,
+                            'patience': 5,
+                            'min_lr': 1e-5
+                        },
+                        'rnn_gradient_clipnorm': batch_rnn_gradient_clipnorm,
+                        'rnn_weight_decay': batch_rnn_weight_decay,
+                        'rnn_dense_activation': batch_rnn_dense_activation,
+                        'xgboost_subsample': batch_xgboost_subsample,
+                        'xgboost_colsample_bytree': batch_xgboost_colsample,
+                        'xgboost_reg_lambda': batch_xgboost_reg_lambda
                     }
                     
                     # Calculate scheduled datetime (convert local to UTC for storage)
