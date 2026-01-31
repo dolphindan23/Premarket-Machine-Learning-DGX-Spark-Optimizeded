@@ -772,19 +772,23 @@ class ModelTrainer:
             model = self._build_transformer_model(input_shape, config)
             return model
         
-        elif model_type == 'gru':
+        # Get dense activation from config (v1.1.0)
+        dense_activation = config.get('rnn_dense_activation', 'relu')
+        dropout_rate = config.get('dropout_rate', 0.2)
+        
+        if model_type == 'gru':
             model = keras.Sequential([
                 layers.Conv1D(filters=64, kernel_size=3, activation='relu', input_shape=input_shape),
                 layers.MaxPooling1D(pool_size=2),
                 
                 self._make_rnn(layers.GRU, config.get('lstm_units_1', 128), return_sequences=True),
-                layers.Dropout(config.get('dropout_rate', 0.2)),
+                layers.Dropout(dropout_rate),
                 
                 self._make_rnn(layers.GRU, config.get('lstm_units_2', 64), return_sequences=False),
-                layers.Dropout(config.get('dropout_rate', 0.2)),
+                layers.Dropout(dropout_rate),
                 
-                layers.Dense(32, activation='relu'),
-                layers.Dropout(config.get('dropout_rate', 0.2)),
+                layers.Dense(32, activation=dense_activation),
+                layers.Dropout(dropout_rate),
                 
                 layers.Dense(1, dtype='float32')
             ])
@@ -795,13 +799,13 @@ class ModelTrainer:
                 layers.MaxPooling1D(pool_size=2),
                 
                 layers.Bidirectional(self._make_rnn(layers.LSTM, config.get('lstm_units_1', 128), return_sequences=True)),
-                layers.Dropout(config.get('dropout_rate', 0.2)),
+                layers.Dropout(dropout_rate),
                 
                 layers.Bidirectional(self._make_rnn(layers.LSTM, config.get('lstm_units_2', 64), return_sequences=False)),
-                layers.Dropout(config.get('dropout_rate', 0.2)),
+                layers.Dropout(dropout_rate),
                 
-                layers.Dense(32, activation='relu'),
-                layers.Dropout(config.get('dropout_rate', 0.2)),
+                layers.Dense(32, activation=dense_activation),
+                layers.Dropout(dropout_rate),
                 
                 layers.Dense(1, dtype='float32')
             ])
@@ -812,19 +816,43 @@ class ModelTrainer:
                 layers.MaxPooling1D(pool_size=2),
                 
                 self._make_rnn(layers.LSTM, config.get('lstm_units_1', 128), return_sequences=True),
-                layers.Dropout(config.get('dropout_rate', 0.2)),
+                layers.Dropout(dropout_rate),
                 
                 self._make_rnn(layers.LSTM, config.get('lstm_units_2', 64), return_sequences=False),
-                layers.Dropout(config.get('dropout_rate', 0.2)),
+                layers.Dropout(dropout_rate),
                 
-                layers.Dense(32, activation='relu'),
-                layers.Dropout(config.get('dropout_rate', 0.2)),
+                layers.Dense(32, activation=dense_activation),
+                layers.Dropout(dropout_rate),
                 
                 layers.Dense(1, dtype='float32')
             ])
         
-        optimizer = keras.optimizers.Adam(learning_rate=0.001)
-        loss = keras.losses.MeanSquaredError()
+        # Get RNN advanced parameters (v1.1.0)
+        learning_rate = config.get('learning_rate', 0.001)
+        gradient_clipnorm = config.get('rnn_gradient_clipnorm', 1.0)
+        weight_decay = config.get('rnn_weight_decay', 0.0)
+        loss_function = config.get('loss_function', 'mse')
+        
+        # Configure optimizer with gradient clipping and weight decay
+        if weight_decay > 0:
+            optimizer = keras.optimizers.AdamW(
+                learning_rate=learning_rate,
+                weight_decay=weight_decay,
+                clipnorm=gradient_clipnorm if gradient_clipnorm > 0 else None
+            )
+        else:
+            optimizer = keras.optimizers.Adam(
+                learning_rate=learning_rate,
+                clipnorm=gradient_clipnorm if gradient_clipnorm > 0 else None
+            )
+        
+        # Loss function selection
+        loss_map = {
+            'mse': keras.losses.MeanSquaredError(),
+            'mae': keras.losses.MeanAbsoluteError(),
+            'huber': keras.losses.Huber(),
+        }
+        loss = loss_map.get(loss_function, keras.losses.MeanSquaredError())
         
         model.compile(
             optimizer=optimizer,
@@ -1216,11 +1244,46 @@ class ModelTrainer:
             if progress_bar and status_text:
                 callbacks.append(ProgressCallback(progress_bar, status_text, epochs))
             
-            callbacks.append(keras.callbacks.EarlyStopping(
-                monitor='val_loss',
-                patience=10,
-                restore_best_weights=True
-            ))
+            # Early stopping config (v1.1.0)
+            early_stop_cfg = config.get('early_stopping_config', {})
+            if isinstance(early_stop_cfg, str):
+                try:
+                    early_stop_cfg = json.loads(early_stop_cfg)
+                except:
+                    early_stop_cfg = {}
+            early_stop_enabled = early_stop_cfg.get('enabled', True) if early_stop_cfg else True
+            early_stop_patience = early_stop_cfg.get('patience', 10) if early_stop_cfg else 10
+            early_stop_min_delta = early_stop_cfg.get('min_delta', 0.0001) if early_stop_cfg else 0.0001
+            early_stop_monitor = early_stop_cfg.get('monitor', 'val_loss') if early_stop_cfg else 'val_loss'
+            
+            if early_stop_enabled:
+                callbacks.append(keras.callbacks.EarlyStopping(
+                    monitor=early_stop_monitor,
+                    patience=early_stop_patience,
+                    min_delta=early_stop_min_delta,
+                    restore_best_weights=True
+                ))
+            
+            # Learning rate scheduler config (v1.1.0)
+            lr_sched_cfg = config.get('lr_scheduler_config', {})
+            if isinstance(lr_sched_cfg, str):
+                try:
+                    lr_sched_cfg = json.loads(lr_sched_cfg)
+                except:
+                    lr_sched_cfg = {}
+            lr_sched_enabled = lr_sched_cfg.get('enabled', True) if lr_sched_cfg else True
+            lr_factor = lr_sched_cfg.get('factor', 0.5) if lr_sched_cfg else 0.5
+            lr_patience = lr_sched_cfg.get('patience', 5) if lr_sched_cfg else 5
+            lr_min = lr_sched_cfg.get('min_lr', 1e-5) if lr_sched_cfg else 1e-5
+            
+            if lr_sched_enabled:
+                callbacks.append(keras.callbacks.ReduceLROnPlateau(
+                    monitor='val_loss',
+                    factor=lr_factor,
+                    patience=lr_patience,
+                    min_lr=lr_min,
+                    verbose=0
+                ))
             
             if extra_callbacks:
                 callbacks.extend(extra_callbacks)
@@ -1364,9 +1427,21 @@ class ModelTrainer:
         """
         try:
             lookback = config.get('lookback', 60)
-            n_estimators = config.get('n_estimators', 100)
-            max_depth = config.get('max_depth', 6)
-            learning_rate = config.get('learning_rate', 0.1)
+            
+            # Core XGBoost parameters
+            n_estimators = config.get('xgboost_n_estimators', config.get('n_estimators', 200))
+            max_depth = config.get('xgboost_max_depth', config.get('max_depth', 6))
+            learning_rate = config.get('xgboost_learning_rate', config.get('learning_rate', 0.1))
+            
+            # Advanced XGBoost parameters (v1.1.0)
+            subsample = config.get('xgboost_subsample', 0.8)
+            colsample_bytree = config.get('xgboost_colsample_bytree', 0.8)
+            gamma = config.get('xgboost_gamma', 0.0)
+            min_child_weight = config.get('xgboost_min_child_weight', 1)
+            reg_lambda = config.get('xgboost_reg_lambda', 1.0)
+            reg_alpha = config.get('xgboost_reg_alpha', 0.0)
+            early_stopping_rounds = config.get('xgboost_early_stopping_rounds', 25)
+            seed = config.get('seed', 42)
             
             device, tree_method = get_xgboost_device()
             
@@ -1395,15 +1470,22 @@ class ModelTrainer:
                 n_estimators=n_estimators,
                 max_depth=max_depth,
                 learning_rate=learning_rate,
+                subsample=subsample,
+                colsample_bytree=colsample_bytree,
+                gamma=gamma,
+                min_child_weight=min_child_weight,
+                reg_lambda=reg_lambda,
+                reg_alpha=reg_alpha,
                 device=device,
                 tree_method=tree_method,
                 objective='reg:squarederror',
-                random_state=42
+                random_state=seed
             )
             
             model.fit(
                 X_train, y_train,
                 eval_set=[(X_test, y_test)],
+                early_stopping_rounds=early_stopping_rounds if early_stopping_rounds > 0 else None,
                 verbose=False
             )
             
@@ -1466,8 +1548,17 @@ class ModelTrainer:
         """
         try:
             lookback = config.get('lookback', 60)
-            n_estimators = config.get('n_estimators', 100)
-            max_depth = config.get('max_depth', 10)
+            
+            # Core Random Forest parameters
+            n_estimators = config.get('rf_n_estimators', config.get('n_estimators', 200))
+            max_depth = config.get('rf_max_depth', config.get('max_depth', 15))
+            
+            # Advanced Random Forest parameters (v1.1.0)
+            max_features = config.get('rf_max_features', 'sqrt')
+            min_samples_leaf = config.get('rf_min_samples_leaf', 10)
+            min_samples_split = config.get('rf_min_samples_split', 2)
+            bootstrap = config.get('rf_bootstrap', True)
+            seed = config.get('seed', 42)
             
             if status_text:
                 status_text.text(f"Preparing data (lookback={lookback})...")
@@ -1492,8 +1583,12 @@ class ModelTrainer:
             model = RandomForestRegressor(
                 n_estimators=n_estimators,
                 max_depth=max_depth,
+                max_features=max_features,
+                min_samples_leaf=min_samples_leaf,
+                min_samples_split=min_samples_split,
+                bootstrap=bootstrap,
                 n_jobs=-1,
-                random_state=42
+                random_state=seed
             )
             
             model.fit(X_train, y_train)
