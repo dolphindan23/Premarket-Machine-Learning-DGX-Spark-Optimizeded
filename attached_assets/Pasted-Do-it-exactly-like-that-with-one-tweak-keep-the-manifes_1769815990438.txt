@@ -1,0 +1,238 @@
+Do it exactly like that, with one tweak: **keep the manifest “bundle_kind” as `"report"`** (because it’s still a report bundle) and add a **capabilities/flags field** that says predictions are included. Otherwise you’ll end up with confusing semantics (“bundle_kind says prediction_history but it also contains reports”).
+
+Below is the clean, copy-paste plan you can give both agents (PreMarketML + alphainsight.live), **no more questions needed**.
+
+---
+
+## Decision
+
+### ✅ Use a toggle + combined bundle (default off)
+
+* Export remains a normal **report bundle**
+* If user checks “Include Prediction History”, the ZIP gets an extra `predictions/` folder
+* AlphaInsight importer treats predictions as **optional attachments** to a report bundle
+
+Later you *can* add “Export predictions only” as a separate bundle type, but MVP = combined is fastest.
+
+---
+
+# 1) Final bundle structure (backward compatible)
+
+```
+bundle.zip/
+├── manifest.json
+├── run_summary.json                 (optional)
+├── index.json                       (optional but recommended)
+├── {TICKER}/
+│   ├── report.json                  (required)
+│   ├── report.html                  (optional)
+│   └── report.pdf                   (optional)
+└── predictions/                     (NEW, only if toggle enabled)
+    ├── index.json
+    └── runs/
+        ├── <run_id>.json
+        └── ...
+```
+
+### Manifest changes (minimal)
+
+Keep required fields **exactly** as-is, add optional fields:
+
+```json
+{
+  "schedule_name": "daily_mags7",
+  "run_key": "2026-01-30",
+
+  "bundle_version": "1.1",
+  "bundle_kind": "report",
+
+  "created_at": "2026-01-30T09:30:00Z",
+  "includes": {
+    "predictions": true
+  }
+}
+```
+
+* If toggle off: `"includes": { "predictions": false }` or omit `includes` entirely.
+
+---
+
+# 2) Prediction export payload spec (simple + useful)
+
+## `predictions/index.json`
+
+Purpose: AlphaInsight can list quickly without opening every run file.
+
+```json
+{
+  "schema_version": "v1",
+  "symbols": [
+    { "symbol": "TSLA", "timeframe": "1D", "run_count": 128, "last_run_at": "2026-01-30T09:30:00Z" }
+  ],
+  "runs": [
+    {
+      "id": "run_01HABC...",
+      "symbol": "TSLA",
+      "timeframe": "1D",
+      "as_of_ts": "2026-01-30T09:30:00Z",
+      "model_id": "4d-v3",
+      "model_version": "3.2.1",
+      "path": "predictions/runs/run_01HABC....json"
+    }
+  ]
+}
+```
+
+## `predictions/runs/<run_id>.json`
+
+```json
+{
+  "schema_version": "v1",
+  "id": "run_01HABC...",
+  "symbol": "TSLA",
+  "timeframe": "1D",
+  "as_of_ts": "2026-01-30T09:30:00Z",
+  "base_price": 412.35,
+
+  "model": { "id": "4d-v3", "version": "3.2.1" },
+
+  "points": [
+    { "t": "2026-01-31T00:00:00Z", "y_hat": 418.1, "p10": 401.0, "p50": 418.1, "p90": 438.2 }
+  ],
+
+  "settlements": [
+    { "horizon": "1D", "target_ts": "2026-01-31T00:00:00Z", "y_actual": null, "abs_err": null, "pct_err": null, "direction_ok": null }
+  ]
+}
+```
+
+**Notes**
+
+* Keep timestamps ISO-8601 UTC `Z`
+* Keep numeric fields as numbers (not strings)
+
+---
+
+# 3) Where the toggle should go (do this, no bikeshedding)
+
+### ✅ Export modal / “Full Report Export” section
+
+Label:
+**Include Prediction History (adds past model runs to this export)**
+
+Helper text:
+“Adds `predictions/` to the ZIP so AlphaInsight can chart past forecasts vs actuals.”
+
+Default: **off**
+Persist: remember last selection per user (nice but optional)
+
+---
+
+# 4) What to tell the PreMarketML agent (exact tasks)
+
+### PreMarketML Agent Task List
+
+1. **UI**
+
+* Add checkbox in Export UI: `includePredictionHistory` (default false)
+
+2. **Export generator update**
+
+* If unchecked: generate bundle exactly as today
+* If checked:
+
+  * Create `predictions/` folder
+  * Write `predictions/index.json`
+  * Write `predictions/runs/<run_id>.json` for included runs
+
+3. **History data functions**
+
+* Add DB read helpers:
+
+  * `listPredictionRunsForSymbols(symbols, timeframe?, from?, to?, limitPerSymbol?)`
+  * `getPredictionRun(runId)` (with points + settlements)
+* Add a “reasonable default” filter:
+
+  * Only export runs for tickers included in the bundle
+  * Date range default = last 90 days (or last N runs per symbol like 50) to avoid huge ZIPs
+
+4. **Manifest update**
+
+* Add optional fields:
+
+  * `bundle_version: "1.1"`
+  * `bundle_kind: "report"`
+  * `includes.predictions = true|false`
+
+5. **Validation**
+
+* Ensure bundle still valid if predictions absent
+* Ensure at least one `{TICKER}/report.json` exists (existing rule)
+
+---
+
+# 5) What to tell the AlphaInsight.live agent (exact tasks)
+
+### AlphaInsight.live Agent Task List
+
+1. **Importer**
+
+* Continue importing reports exactly as today
+* Additionally:
+
+  * Detect `predictions/` folder if present
+  * Load `predictions/index.json`
+  * Store prediction run JSONs (either in object storage or DB)
+
+2. **Indexing**
+
+* Create/extend tables for quick query:
+
+  * `prediction_runs_index` (run_id, symbol, timeframe, as_of_ts, model_id, model_version, bundle_run_key, created_at)
+  * (optional) store full JSON blob per run; better: store file path + cache layer
+
+3. **API**
+
+* `GET /v1/predictions/history?symbol=TSLA&timeframe=1D&limit=50`
+* `GET /v1/predictions/run/:id`
+* `GET /v1/predictions/overlay?symbol=TSLA&timeframe=1D&from=...&to=...` (optional MVP)
+
+4. **UI**
+
+* In ticker detail page:
+
+  * “Prediction History” section
+  * chart overlay: actual vs predicted runs (last 5 by default)
+  * run list with model + time + horizon settlement status
+
+5. **Backward compatibility**
+
+* If `predictions/` missing: UI hides section gracefully
+
+---
+
+# 6) One important constraint (so this doesn’t explode ZIP size)
+
+Tell PreMarketML agent to implement **one** of these caps (pick the simplest):
+
+* **Cap by count**: max 50 runs per ticker
+* **Cap by time**: last 90 days
+* **Cap by bytes**: stop when predictions payload > X MB (harder)
+
+**Best MVP:** max 50 runs per ticker (fast + predictable).
+
+---
+
+## Quick answer to the agent’s question about “separate bundle vs combined”
+
+**Combined, opt-in folder** is the right call right now:
+
+* zero new upload flows
+* same importer path
+* bundling remains consistent with your current system
+
+Later, if you want “predictions-only exports,” add `bundle_kind: "prediction_history"` and skip ticker folders. Not needed today.
+
+---
+
+If you want, paste the current `manifest.json` example and whatever you call your exporter function (file names), and I’ll write the exact pseudo-code for `exportBundle({ includePredictionHistory })` in your project’s style.
