@@ -27,6 +27,21 @@ All machine learning tasks are executed locally. PyTorch uses GPU for XGBoost/Ra
 - **Background Job System**: Implements a "Run in background" toggle for predictions, queuing jobs to SQLite and processing them with a background worker for real-time progress tracking.
 - **AI Debate Optimizations**: Features an OllamaClient wrapper, evidence pack builder, phase-parallel debate runner, and debate caching.
 - **DGX Spark Optimizations**: Includes `tf.data` pipeline, batch autotune, mixed precision, resource-aware concurrency, structured logging, and unified job specifications.
+- **Hyperparameter Tuning System (v1.1.0)**: Comprehensive training configuration with 50+ parameters across all model types, featuring collapsible "Advanced Training Options" UI panels in both Predictions and Batch Lab tabs.
+
+### Hyperparameter Tuning System v1.1.0 Details
+The TrainingConfigSchema v1.1.0 provides comprehensive hyperparameter configuration:
+
+**Core Parameters:** epochs, batch_size, lookback_days, forecast_days, learning_rate, dropout
+**Loss & Metrics:** loss_function (mse/mae/huber), validation_metric
+**Early Stopping:** enabled, patience, min_delta, monitor
+**LR Scheduler:** enabled, factor, patience, min_lr
+**RNN-Specific:** gradient_clipnorm, weight_decay, dense_activation, num_layers
+**XGBoost-Specific:** subsample, colsample_bytree, gamma, min_child_weight, reg_lambda, reg_alpha, early_stopping_rounds
+**Random Forest-Specific:** max_features, min_samples_leaf, bootstrap
+**Ensemble:** ensemble_type (voting/bagging/stacking/blend), voting_weights
+
+All trainers use `config.get(key, default)` pattern for backward compatibility with older configs.
 
 ### System Design Choices
 The application is 100% local-only, prioritizing data privacy and performance. There are no external authentication, payment processing, or cloud dependencies. The compute orchestrator manages task distribution across local GPU resources. The system also includes advanced optimizations for DGX Spark, such as pipeline versioning, Parquet-first data format, hybrid cuDF preprocessing, and XLA toggling for training stability.

@@ -132,7 +132,7 @@ def render_dividend_panel(ticker_dir: Path, symbol: str):
                     "Date": div.get("ex_date", "N/A"),
                     "Amount": f"${div.get('amount', 0):.4f}"
                 })
-            st.dataframe(hist_data, hide_index=True, use_container_width=True)
+            st.dataframe(hist_data, hide_index=True, width="stretch")
 
 if 'cache_checked' not in st.session_state:
     cache_result = startup_cache_check()
@@ -906,7 +906,7 @@ def show_data_indicator():
             
             st.success(f"✅ **{alpha['symbol']}** - {alpha['company_name']} | {len(alpha['cleaned_df']):,} days | Last: ${alpha['last_close']:.2f} ({alpha['last_date']}) | Source: {source}{timestamp_str}")
         with col2:
-            if st.button("🗑️ Clear", type="secondary", use_container_width=True, key='clear_data_banner', help="Clear loaded data"):
+            if st.button("🗑️ Clear", type="secondary", width="stretch", key='clear_data_banner', help="Clear loaded data"):
                 st.session_state.alpha_data.update({
                     'symbol': '',
                     'company_name': '',
@@ -1002,7 +1002,7 @@ current_user = get_current_user()
 
 
 with st.sidebar:
-    st.image("attached_assets/THE-premarketml-thumbnail_1767200383649.png", use_container_width=True)
+    st.image("attached_assets/THE-premarketml-thumbnail_1767200383649.png", width="stretch")
     st.title("📈 Stock AI Predictor")
     st.markdown("---")
     
@@ -1159,7 +1159,7 @@ with st.sidebar:
                 else:
                     st.caption(f"Status: {status}")
                 
-                if st.button("🛑 Cancel", key=f"cancel_job_{job_id}", use_container_width=True):
+                if st.button("🛑 Cancel", key=f"cancel_job_{job_id}", width="stretch"):
                     PredictionJobRepository.set_cancel_flag(job_id)
                     st.success(f"Cancel requested for job {job_id[:8]}...")
                     import time as time_mod
@@ -1168,7 +1168,7 @@ with st.sidebar:
                 
                 st.markdown("---")
         
-        if st.button("🔄 Refresh", key="refresh_jobs_sidebar", use_container_width=True):
+        if st.button("🔄 Refresh", key="refresh_jobs_sidebar", width="stretch"):
             st.rerun()
     
     st.markdown("---")
@@ -1197,7 +1197,7 @@ with header_col1:
     st.title("🤖 AI Stock Market Prediction Dashboard")
     st.markdown("*Powered by LSTM Neural Networks with Monte Carlo Dropout*")
 with header_col2:
-    st.image("attached_assets/THE-premarketml-cover_photo_1767200824805.png", use_container_width=True)
+    st.image("attached_assets/THE-premarketml-cover_photo_1767200824805.png", width="stretch")
 
 if DGX_ONLY:
     st.info("⚡ **DGX-Only Mode** — All compute runs locally on DGX Spark. Remote backends are disabled.")
@@ -1404,7 +1404,7 @@ if st.session_state.active_tab == "📚 Quick Start":
             cols = st.columns(cols_per_row)
             for j, (img_path, caption) in enumerate(row_images):
                 with cols[j]:
-                    st.image(img_path, caption=caption, use_container_width=True)
+                    st.image(img_path, caption=caption, width="stretch")
     else:
         st.info("No gallery images found. Add screenshots to the `gallery/` folder.")
     
@@ -1579,7 +1579,7 @@ elif st.session_state.active_tab == "🌍 Market Overview":
                 display_df['avg_rank'] = display_df['avg_rank'].apply(lambda x: f"{x:.1f}")
                 display_df.columns = ['Rank', 'Symbol', 'Company', 'Times Trended', 'Best Rank', 'Avg Rank', 'Max Price', 'Market Cap']
                 
-                st.dataframe(display_df, use_container_width=True, hide_index=True)
+                st.dataframe(display_df, width="stretch", hide_index=True)
                 
                 st.download_button(
                     "📥 Download Trending Data (CSV)",
@@ -1751,7 +1751,7 @@ elif st.session_state.active_tab == "🌍 Market Overview":
                 template="plotly_dark"
             )
             
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, width="stretch")
             
             st.markdown("---")
             st.markdown("#### 📊 Sector Details")
@@ -1866,7 +1866,7 @@ elif st.session_state.active_tab == "📥 Get Data":
                         key='stock_search'
                     )
                 
-                    search_button = st.button("🔍 Search", type="secondary", use_container_width=True, key='search_btn')
+                    search_button = st.button("🔍 Search", type="secondary", width="stretch", key='search_btn')
                 
                     if search_button and search_query and len(search_query) >= 1:
                         with st.spinner(f"Searching for '{search_query}'..."):
@@ -1895,7 +1895,7 @@ elif st.session_state.active_tab == "📥 Get Data":
                                 with col2:
                                     st.markdown(f"{match['name']}")
                                 with col3:
-                                    if st.button("Select", key=f"select_{match['symbol']}", use_container_width=True):
+                                    if st.button("Select", key=f"select_{match['symbol']}", width="stretch"):
                                         st.session_state.alpha_data['symbol'] = match['symbol']
                                         st.session_state.alpha_data['company_name'] = match['name']
                                         st.session_state.selected_symbol = match['symbol']
@@ -1928,7 +1928,7 @@ elif st.session_state.active_tab == "📥 Get Data":
                 
                     outputsize = 'full' if 'Full' in data_range else 'compact'
                 
-                    if st.button("📥 Fetch Data", type="primary", use_container_width=True, key='fetch_data_btn'):
+                    if st.button("📥 Fetch Data", type="primary", width="stretch", key='fetch_data_btn'):
                         if not symbol_input:
                             st.error("Please enter a ticker symbol")
                         else:
@@ -1959,7 +1959,7 @@ elif st.session_state.active_tab == "📥 Get Data":
                                     st.success(f"✅ Successfully fetched {len(df)} days of data for {symbol_input.upper()}. Data cleaned and ready — proceed to **Technical Charts** or **Predictions** tabs!")
                                 
                                     st.markdown("### 📊 Data Preview")
-                                    st.dataframe(df.tail(20), use_container_width=True)
+                                    st.dataframe(df.tail(20), width="stretch")
                                 
                                     st.markdown("### 📈 Quick Stats")
                                     col1, col2, col3, col4 = st.columns(4)
@@ -1979,7 +1979,7 @@ elif st.session_state.active_tab == "📥 Get Data":
                                         data=csv,
                                         file_name=f"{symbol_input.upper()}_data_{datetime.now().strftime('%Y%m%d')}.csv",
                                         mime="text/csv",
-                                        use_container_width=True
+                                        width="stretch"
                                     )
                                 
                                 
@@ -2001,7 +2001,7 @@ elif st.session_state.active_tab == "📥 Get Data":
                     key='quote_symbol_input'
                 )
             
-                if st.button("📊 Get Quote", type="primary", use_container_width=True, key='get_quote_btn'):
+                if st.button("📊 Get Quote", type="primary", width="stretch", key='get_quote_btn'):
                     if not quote_symbol:
                         st.error("Please enter a ticker symbol")
                     else:
@@ -2058,7 +2058,7 @@ elif st.session_state.active_tab == "📥 Get Data":
                     key='overview_symbol_input'
                 )
             
-                if st.button("🔍 Get Company Info", type="primary", use_container_width=True, key='get_overview_btn'):
+                if st.button("🔍 Get Company Info", type="primary", width="stretch", key='get_overview_btn'):
                     if not overview_symbol:
                         st.error("Please enter a ticker symbol")
                     else:
@@ -2220,7 +2220,7 @@ elif st.session_state.active_tab == "📥 Get Data":
             if df_raw is not None:
                 try:
                     st.subheader("Raw Data Preview")
-                    st.dataframe(df_raw.head(10), use_container_width=True)
+                    st.dataframe(df_raw.head(10), width="stretch")
                     
                     st.subheader("Column Information")
                     col_info = pd.DataFrame({
@@ -2229,9 +2229,9 @@ elif st.session_state.active_tab == "📥 Get Data":
                         'Non-Null': df_raw.count().values,
                         'Sample': [str(df_raw[col].iloc[0])[:50] if len(df_raw) > 0 else '' for col in df_raw.columns]
                     })
-                    st.dataframe(col_info, use_container_width=True)
+                    st.dataframe(col_info, width="stretch")
                     
-                    if st.button("🤖 Clean with AI Agent", type="primary", use_container_width=True, key='clean_data_btn'):
+                    if st.button("🤖 Clean with AI Agent", type="primary", width="stretch", key='clean_data_btn'):
                         with st.spinner("AI is analyzing your data and identifying required columns..."):
                             cleaner = CSVCleaner()
                             result = cleaner.clean_csv(df_raw, filename=filename)
@@ -2261,14 +2261,14 @@ elif st.session_state.active_tab == "📥 Get Data":
                     if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
                         st.markdown("---")
                         st.subheader("✨ Cleaned Data")
-                        st.dataframe(st.session_state.cleaned_df.head(20), use_container_width=True)
+                        st.dataframe(st.session_state.cleaned_df.head(20), width="stretch")
                         
                         st.subheader("📋 Cleaning Report")
                         if 'cleaning_report' in st.session_state:
                             st.info(st.session_state.cleaning_report)
                         
                         st.subheader("📊 Data Statistics")
-                        st.dataframe(st.session_state.cleaned_df.describe(), use_container_width=True)
+                        st.dataframe(st.session_state.cleaned_df.describe(), width="stretch")
                         
                         csv = st.session_state.cleaned_df.to_csv(index=False)
                         st.download_button(
@@ -2276,7 +2276,7 @@ elif st.session_state.active_tab == "📥 Get Data":
                             data=csv,
                             file_name=f"cleaned_stock_data_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
                             mime="text/csv",
-                            use_container_width=True
+                            width="stretch"
                         )
                         
                 except Exception as e:
@@ -2341,7 +2341,7 @@ elif st.session_state.active_tab == "📥 Get Data":
             with col_status:
                 st.success("✅ Kaggle API connected")
             with col_refresh:
-                if st.button("🔄 Force Refresh", key="kaggle_refresh_btn", use_container_width=True, help="Re-download latest data from Kaggle"):
+                if st.button("🔄 Force Refresh", key="kaggle_refresh_btn", width="stretch", help="Re-download latest data from Kaggle"):
                     with st.spinner("Downloading latest data from Kaggle..."):
                         try:
                             fetcher = get_kaggle_fetcher()
@@ -2371,9 +2371,9 @@ elif st.session_state.active_tab == "📥 Get Data":
                 
                 col_load, col_browse = st.columns(2)
                 with col_load:
-                    load_sp500_btn = st.button("📥 Load Stock Data", type="primary", use_container_width=True, key="kaggle_load_sp500")
+                    load_sp500_btn = st.button("📥 Load Stock Data", type="primary", width="stretch", key="kaggle_load_sp500")
                 with col_browse:
-                    browse_sp500_btn = st.button("📋 Browse All S&P 500", use_container_width=True, key="kaggle_browse_sp500", help="Load the full list of S&P 500 stocks (may take a moment)")
+                    browse_sp500_btn = st.button("📋 Browse All S&P 500", width="stretch", key="kaggle_browse_sp500", help="Load the full list of S&P 500 stocks (may take a moment)")
                 
                 if browse_sp500_btn:
                     with st.spinner("Loading S&P 500 symbol list..."):
@@ -2443,7 +2443,7 @@ elif st.session_state.active_tab == "📥 Get Data":
                                 st.success(f"✅ Loaded {len(stock_df)} days of {symbol_to_load} data!")
                                 
                                 st.markdown("### 📊 Data Preview")
-                                st.dataframe(stock_df.tail(10), use_container_width=True)
+                                st.dataframe(stock_df.tail(10), width="stretch")
                                 
                                 cols = st.columns(4)
                                 with cols[0]:
@@ -2489,7 +2489,7 @@ elif st.session_state.active_tab == "📥 Get Data":
                 if selected_maanng:
                     st.markdown(f"**Selected:** {maanng_companies[selected_maanng]} ({selected_maanng})")
                     
-                    if st.button("📥 Load Stock Data", type="primary", use_container_width=True, key="kaggle_load_maanng"):
+                    if st.button("📥 Load Stock Data", type="primary", width="stretch", key="kaggle_load_maanng"):
                         with st.spinner(f"Loading {selected_maanng} data..."):
                             try:
                                 fetcher = get_kaggle_fetcher()
@@ -2519,7 +2519,7 @@ elif st.session_state.active_tab == "📥 Get Data":
                                     st.success(f"✅ Loaded {len(stock_df)} days of {company_name_full} data!")
                                     
                                     st.markdown("### 📊 Data Preview")
-                                    st.dataframe(stock_df.tail(10), use_container_width=True)
+                                    st.dataframe(stock_df.tail(10), width="stretch")
                                     
                                     cols = st.columns(4)
                                     with cols[0]:
@@ -2552,9 +2552,9 @@ elif st.session_state.active_tab == "📥 Get Data":
                 
                 col_load, col_browse = st.columns(2)
                 with col_load:
-                    load_nasdaq_btn = st.button("📥 Load Stock Data", type="primary", use_container_width=True, key="kaggle_load_nasdaq")
+                    load_nasdaq_btn = st.button("📥 Load Stock Data", type="primary", width="stretch", key="kaggle_load_nasdaq")
                 with col_browse:
-                    browse_nasdaq_btn = st.button("📋 Browse All NASDAQ", use_container_width=True, key="kaggle_browse_nasdaq", help="Load the full list of 3,300+ NASDAQ stocks (may take a moment)")
+                    browse_nasdaq_btn = st.button("📋 Browse All NASDAQ", width="stretch", key="kaggle_browse_nasdaq", help="Load the full list of 3,300+ NASDAQ stocks (may take a moment)")
                 
                 if browse_nasdaq_btn:
                     with st.spinner("Loading NASDAQ symbol list (3,300+ stocks)..."):
@@ -2618,7 +2618,7 @@ elif st.session_state.active_tab == "📥 Get Data":
                                 st.success(f"✅ Loaded {len(stock_df)} days of {symbol_to_load} data!")
                                 
                                 st.markdown("### 📊 Data Preview")
-                                st.dataframe(stock_df.tail(10), use_container_width=True)
+                                st.dataframe(stock_df.tail(10), width="stretch")
                                 
                                 cols = st.columns(4)
                                 with cols[0]:
@@ -2777,7 +2777,7 @@ elif st.session_state.active_tab == "📊 Technical Charts":
                 
                 advanced_fig = create_advanced_chart(df_display, symbol)
                 if advanced_fig:
-                    st.plotly_chart(advanced_fig, use_container_width=True, key="explorer_advanced_chart")
+                    st.plotly_chart(advanced_fig, width="stretch", key="explorer_advanced_chart")
                 
                 st.markdown("---")
                 
@@ -2787,11 +2787,11 @@ elif st.session_state.active_tab == "📊 Technical Charts":
                 
                 with col_perf1:
                     if cumulative_fig:
-                        st.plotly_chart(cumulative_fig, use_container_width=True, key="explorer_cumulative_chart")
+                        st.plotly_chart(cumulative_fig, width="stretch", key="explorer_cumulative_chart")
                 
                 with col_perf2:
                     if drawdown_fig:
-                        st.plotly_chart(drawdown_fig, use_container_width=True, key="explorer_drawdown_chart")
+                        st.plotly_chart(drawdown_fig, width="stretch", key="explorer_drawdown_chart")
                 
                 st.markdown("---")
                 
@@ -2799,12 +2799,12 @@ elif st.session_state.active_tab == "📊 Technical Charts":
                 
                 with col_vol:
                     if volatility_fig:
-                        st.plotly_chart(volatility_fig, use_container_width=True, key="explorer_volatility_chart")
+                        st.plotly_chart(volatility_fig, width="stretch", key="explorer_volatility_chart")
                 
                 with col_heat:
                     heatmap_fig = create_returns_heatmap(df)
                     if heatmap_fig:
-                        st.plotly_chart(heatmap_fig, use_container_width=True, key="explorer_heatmap_chart")
+                        st.plotly_chart(heatmap_fig, width="stretch", key="explorer_heatmap_chart")
                     else:
                         st.info("Monthly heatmap requires date-indexed data")
             
@@ -2852,13 +2852,13 @@ elif st.session_state.active_tab == "📊 Technical Charts":
                 else:
                     fig = viz.create_ohlc(df, indicators)
                 
-                st.plotly_chart(fig, use_container_width=True)
+                st.plotly_chart(fig, width="stretch")
                 
                 show_volume = st.checkbox("Show Volume Chart", key='show_volume_chart')
                 
                 if show_volume:
                     volume_fig = viz.create_volume_chart(df)
-                    st.plotly_chart(volume_fig, use_container_width=True)
+                    st.plotly_chart(volume_fig, width="stretch")
             
             else:
                 st.subheader("📋 Data Table")
@@ -2868,9 +2868,9 @@ elif st.session_state.active_tab == "📊 Technical Charts":
                 show_indicators = st.checkbox("Include Technical Indicators", value=True, key="show_table_indicators")
                 
                 if show_indicators:
-                    st.dataframe(df_with_ind.tail(100), use_container_width=True)
+                    st.dataframe(df_with_ind.tail(100), width="stretch")
                 else:
-                    st.dataframe(df.tail(100), use_container_width=True)
+                    st.dataframe(df.tail(100), width="stretch")
                 
                 csv_data = df_with_ind.to_csv() if show_indicators else df.to_csv()
                 st.download_button(
@@ -3202,7 +3202,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                 preview_config['n_layers'] = n_layers
             architecture = nn_viz.get_architecture_from_config(preview_config)
             preview_fig = nn_viz.create_network_diagram(architecture, title="🔮 Your Neural Network Architecture")
-            st.plotly_chart(preview_fig, use_container_width=True)
+            st.plotly_chart(preview_fig, width="stretch")
             
             st.markdown("---")
             
@@ -3220,7 +3220,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                 help="Queue the training job to run in the background. You can switch tabs without losing progress."
             )
             
-            if st.button("🚀 Start Training", type="primary", use_container_width=True, key='start_training_btn'):
+            if st.button("🚀 Start Training", type="primary", width="stretch", key='start_training_btn'):
                     config = {
                         'model_type': selected_model_type,
                         'lstm_units_1': lstm_units_1,
@@ -3419,12 +3419,12 @@ elif st.session_state.active_tab == "🎯 Predictions":
                                     with col1:
                                         st.subheader("Training Loss")
                                         fig_loss = trainer.plot_training_history(hist, 'loss')
-                                        st.plotly_chart(fig_loss, use_container_width=True)
+                                        st.plotly_chart(fig_loss, width="stretch")
                                     
                                     with col2:
                                         st.subheader("Validation Loss")
                                         fig_val = trainer.plot_training_history(hist, 'val_loss')
-                                        st.plotly_chart(fig_val, use_container_width=True)
+                                        st.plotly_chart(fig_val, width="stretch")
                                 else:
                                     st.info("No epoch/loss curve for this model type (e.g., XGBoost).")
                                 
@@ -3481,7 +3481,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                         'Training Loss': loss,
                         'Validation Loss': val_loss if val_loss else [0] * len(loss)
                     })
-                    st.dataframe(metrics_df, use_container_width=True)
+                    st.dataframe(metrics_df, width="stretch")
             
             st.markdown("---")
             
@@ -3531,11 +3531,11 @@ elif st.session_state.active_tab == "🎯 Predictions":
                             with job_col2:
                                 try:
                                     if job['status'] == 'running':
-                                        if st.button("⏸️ Pause", key=f"pause_{job['id']}", use_container_width=True):
+                                        if st.button("⏸️ Pause", key=f"pause_{job['id']}", width="stretch"):
                                             PredictionJobRepository.set_pause_flag(job['id'])
                                             st.rerun()
                                     elif job['status'] == 'paused':
-                                        if st.button("▶️ Resume", key=f"resume_{job['id']}", use_container_width=True):
+                                        if st.button("▶️ Resume", key=f"resume_{job['id']}", width="stretch"):
                                             PredictionJobRepository.clear_pause_flag(job['id'])
                                             st.rerun()
                                     else:
@@ -3545,7 +3545,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                             
                             with job_col3:
                                 try:
-                                    if st.button("🛑 Cancel", key=f"cancel_{job['id']}", use_container_width=True):
+                                    if st.button("🛑 Cancel", key=f"cancel_{job['id']}", width="stretch"):
                                         PredictionJobRepository.set_cancel_flag(job['id'])
                                         st.rerun()
                                 except Exception:
@@ -3795,7 +3795,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
             if xgboost_blocked:
                 st.warning("XGBoost is currently supported for Ensemble and Batch Lab only. The Monte Carlo uncertainty pipeline is optimized for neural models (LSTM/GRU/BiLSTM).")
             
-            if st.button("🔮 Generate Predictions", type="primary", use_container_width=True, key='generate_predictions_btn', disabled=custom_days_insufficient or xgboost_blocked):
+            if st.button("🔮 Generate Predictions", type="primary", width="stretch", key='generate_predictions_btn', disabled=custom_days_insufficient or xgboost_blocked):
                 if custom_days_insufficient:
                     st.error("❌ Cannot generate predictions - insufficient data for the selected custom range.")
                 elif 'trained_model' not in st.session_state:
@@ -4135,7 +4135,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                                     forecast_fig = predictor.plot_future_forecast(predictions, last_date)
                                     
                                     if forecast_fig:
-                                        st.plotly_chart(forecast_fig, use_container_width=True)
+                                        st.plotly_chart(forecast_fig, width="stretch")
                                         
                                         st.markdown("### 📈 Future Price Targets")
                                         forecast_df = pd.DataFrame({
@@ -4143,7 +4143,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                                             'Predicted Price': [f"${p:.2f}" for p in future_data['predictions']],
                                             'Uncertainty': [f"±${u:.2f}" for u in future_data['uncertainties']]
                                         })
-                                        st.dataframe(forecast_df, use_container_width=True)
+                                        st.dataframe(forecast_df, width="stretch")
                                         
                                         final_forecast = future_data['predictions'][-1]
                                         current_price = predictions['close'].iloc[-1]
@@ -4159,11 +4159,11 @@ elif st.session_state.active_tab == "🎯 Predictions":
                             st.subheader("📊 Historical Predictions vs Actual")
                             
                             fig = predictor.plot_predictions(predictions, actual_data=df_filtered)
-                            st.plotly_chart(fig, use_container_width=True)
+                            st.plotly_chart(fig, width="stretch")
                             
                             st.markdown("---")
                             st.subheader("📋 Prediction Details")
-                            st.dataframe(predictions.tail(20), use_container_width=True)
+                            st.dataframe(predictions.tail(20), width="stretch")
                             
                             csv = predictions.to_csv(index=False)
                             st.download_button(
@@ -4298,7 +4298,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                     
                     st.dataframe(
                         df_history,
-                        use_container_width=True,
+                        width="stretch",
                         hide_index=True,
                         column_config={
                             'ID': st.column_config.TextColumn('ID', width='small'),
@@ -4426,7 +4426,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                                 showlegend=True
                             )
                             
-                            st.plotly_chart(forecast_fig, use_container_width=True)
+                            st.plotly_chart(forecast_fig, width="stretch")
                         
                         col_del1, col_del2 = st.columns([4, 1])
                         with col_del2:
@@ -4490,7 +4490,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                         data=csv_data,
                         file_name=f"prediction_history_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
                         mime="text/csv",
-                        use_container_width=True
+                        width="stretch"
                     )
                 
                 with col2:
@@ -4501,7 +4501,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                         data=json_data,
                         file_name=f"prediction_history_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json",
                         mime="application/json",
-                        use_container_width=True
+                        width="stretch"
                     )
                 
                 st.markdown("---")
@@ -4649,7 +4649,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                     compare_df = pd.DataFrame(comparison)
                     display_cols = ['id', 'symbol', 'model_type', 'val_loss', 'val_mae', 'epochs', 'lookback']
                     available_cols = [c for c in display_cols if c in compare_df.columns]
-                    st.dataframe(compare_df[available_cols], use_container_width=True)
+                    st.dataframe(compare_df[available_cols], width="stretch")
                     
                     if st.button("Clear Comparison", key="clear_compare"):
                         st.session_state.compare_models = []
@@ -4828,7 +4828,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                     
                     source_icon = "📦" if source == 'batch' else "🎯"
                     btn_label = f"{direction_icon} {symbol} | {model_type.upper()}"
-                    if st.button(btn_label, key=f"tracker_run_{run_id}", use_container_width=True):
+                    if st.button(btn_label, key=f"tracker_run_{run_id}", width="stretch"):
                         st.session_state.selected_tracker_run = run_id
                         st.rerun()
                     
@@ -5005,7 +5005,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                         )
                     )
                     
-                    st.plotly_chart(fig, use_container_width=True)
+                    st.plotly_chart(fig, width="stretch")
                 else:
                     st.info("Select a prediction run from the left panel to view the chart")
             else:
@@ -5173,7 +5173,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                         
                         model_df.columns = ['Model', 'Runs', 'Settlements', 'Settled', 'Dir. Accuracy', 'Avg. Error']
                         
-                        st.dataframe(model_df, use_container_width=True, hide_index=True)
+                        st.dataframe(model_df, width="stretch", hide_index=True)
                     else:
                         st.info("No model performance data available yet")
             except Exception as e:
@@ -5216,7 +5216,7 @@ elif st.session_state.active_tab == "🎯 Predictions":
                         
                         perf_df.columns = ['Symbol', 'Model', 'Settlements', 'Dir. Accuracy', 'Avg. Error']
                         
-                        st.dataframe(perf_df, use_container_width=True, hide_index=True)
+                        st.dataframe(perf_df, width="stretch", hide_index=True)
                     else:
                         st.info("Need at least 2 settled predictions per symbol/model combo to show top performers")
             except Exception as e:
@@ -5352,7 +5352,7 @@ elif st.session_state.active_tab == "📈 Market Insights":
                     ma_data.append({"Indicator": "SMA 200", "Value": f"${sma_200:.2f}", "Price vs MA": f"{color} {status}"})
                 
                 if ma_data:
-                    st.dataframe(pd.DataFrame(ma_data), hide_index=True, use_container_width=True)
+                    st.dataframe(pd.DataFrame(ma_data), hide_index=True, width="stretch")
             
             with col_ind2:
                 st.markdown("##### Momentum Indicators")
@@ -5379,7 +5379,7 @@ elif st.session_state.active_tab == "📈 Market Insights":
                     momentum_data.append({"Indicator": "MACD", "Value": f"{macd:.4f}", "Signal": f"{color} {signal}"})
                 
                 if momentum_data:
-                    st.dataframe(pd.DataFrame(momentum_data), hide_index=True, use_container_width=True)
+                    st.dataframe(pd.DataFrame(momentum_data), hide_index=True, width="stretch")
             
             st.markdown("---")
             
@@ -5543,26 +5543,26 @@ elif st.session_state.active_tab == "📈 Market Insights":
                 
                 st.subheader("📈 Cumulative Returns")
                 if cumulative_fig:
-                    st.plotly_chart(cumulative_fig, use_container_width=True, key="insights_cumulative_chart")
+                    st.plotly_chart(cumulative_fig, width="stretch", key="insights_cumulative_chart")
                 
                 col_charts1, col_charts2 = st.columns(2)
                 
                 with col_charts1:
                     st.subheader("📉 Drawdown Analysis")
                     if drawdown_fig:
-                        st.plotly_chart(drawdown_fig, use_container_width=True, key="insights_drawdown_chart")
+                        st.plotly_chart(drawdown_fig, width="stretch", key="insights_drawdown_chart")
                 
                 with col_charts2:
                     st.subheader("📊 Volatility & Distribution")
                     if volatility_fig:
-                        st.plotly_chart(volatility_fig, use_container_width=True, key="insights_volatility_chart")
+                        st.plotly_chart(volatility_fig, width="stretch", key="insights_volatility_chart")
                 
                 st.markdown("---")
                 
                 st.subheader("📅 Monthly Returns Heatmap")
                 heatmap_fig = create_returns_heatmap(df)
                 if heatmap_fig:
-                    st.plotly_chart(heatmap_fig, use_container_width=True, key="insights_heatmap_chart")
+                    st.plotly_chart(heatmap_fig, width="stretch", key="insights_heatmap_chart")
                 else:
                     st.info("Monthly heatmap requires data with proper date index.")
                 
@@ -5585,7 +5585,7 @@ elif st.session_state.active_tab == "📈 Market Insights":
                 }
                 
                 metrics_df = pd.DataFrame(list(metrics_summary.items()), columns=['Metric', 'Value'])
-                st.dataframe(metrics_df, hide_index=True, use_container_width=True)
+                st.dataframe(metrics_df, hide_index=True, width="stretch")
                 
                 ContextManager.update_performance_metrics(
                     symbol=symbol,
@@ -5763,7 +5763,7 @@ elif st.session_state.active_tab == "💹 Options Lab":
                 st.caption(f"Symbol: {default_symbol}")
     
     # Calculate button that updates all sections
-    if st.button("🔄 Calculate All", type="primary", use_container_width=True, key='unified_calc_btn'):
+    if st.button("🔄 Calculate All", type="primary", width="stretch", key='unified_calc_btn'):
         spec = OptionSpec(
             spot=spot_price,
             strike=strike_price,
@@ -5927,8 +5927,8 @@ elif st.session_state.active_tab == "💹 Options Lab":
         # Display persisted charts if available
         if st.session_state.options_state.get('greeks_charts'):
             charts = st.session_state.options_state['greeks_charts']
-            st.plotly_chart(charts['delta_gamma_fig'], use_container_width=True)
-            st.plotly_chart(charts['theta_fig'], use_container_width=True)
+            st.plotly_chart(charts['delta_gamma_fig'], width="stretch")
+            st.plotly_chart(charts['theta_fig'], width="stretch")
     
     # IV Solver
     with st.expander("🎯 Implied Volatility Solver", expanded=False):
@@ -6043,7 +6043,7 @@ elif st.session_state.active_tab == "💹 Options Lab":
             
             # Display persisted surface chart if available
             if st.session_state.options_state.get('scenario_chart') and st.session_state.options_state['scenario_chart'].get('type') == 'surface':
-                st.plotly_chart(st.session_state.options_state['scenario_chart']['fig'], use_container_width=True)
+                st.plotly_chart(st.session_state.options_state['scenario_chart']['fig'], width="stretch")
         
         else:  # Time Decay Curve
             td_max_days = st.number_input("Max Days to Analyze", value=90, min_value=10, max_value=365, key='td_days')
@@ -6088,7 +6088,7 @@ elif st.session_state.active_tab == "💹 Options Lab":
             
             # Display persisted time decay chart if available
             if st.session_state.options_state.get('scenario_chart') and st.session_state.options_state['scenario_chart'].get('type') == 'decay':
-                st.plotly_chart(st.session_state.options_state['scenario_chart']['fig'], use_container_width=True)
+                st.plotly_chart(st.session_state.options_state['scenario_chart']['fig'], width="stretch")
     
     # Strategy Builder (separate section - different workflow)
     with st.expander("📈 Multi-Leg Strategy Builder", expanded=False):
@@ -6106,7 +6106,7 @@ elif st.session_state.active_tab == "💹 Options Lab":
             leg_premium = st.number_input("Premium", value=5.0, min_value=0.0, step=0.1, key='leg_premium')
         with col_leg5:
             st.markdown("<br>", unsafe_allow_html=True)
-            if st.button("➕ Add", use_container_width=True, key='add_leg_btn'):
+            if st.button("➕ Add", width="stretch", key='add_leg_btn'):
                 st.session_state.options_state['strategy_legs'].append({
                     'option_type': leg_type,
                     'strike': leg_strike,
@@ -6194,7 +6194,7 @@ elif st.session_state.active_tab == "💹 Options Lab":
             # Display persisted strategy payoff if available
             if st.session_state.options_state.get('strategy_payoff'):
                 payoff = st.session_state.options_state['strategy_payoff']
-                st.plotly_chart(payoff['fig'], use_container_width=True)
+                st.plotly_chart(payoff['fig'], width="stretch")
                 
                 col_s1, col_s2, col_s3 = st.columns(3)
                 with col_s1:
@@ -6354,13 +6354,13 @@ elif st.session_state.active_tab == "🤖 AI Agents":
         col_btn1, col_btn2, col_btn3, col_btn4 = st.columns(4)
         
         with col_btn1:
-            run_full = st.button("🚀 Run Full Analysis", type="primary", use_container_width=True)
+            run_full = st.button("🚀 Run Full Analysis", type="primary", width="stretch")
         with col_btn2:
-            run_quick = st.button("⚡ Quick Technical", use_container_width=True)
+            run_quick = st.button("⚡ Quick Technical", width="stretch")
         with col_btn3:
-            test_connection = st.button("🔌 Test Connection", use_container_width=True)
+            test_connection = st.button("🔌 Test Connection", width="stretch")
         with col_btn4:
-            test_models = st.button("🧪 Test Models", use_container_width=True)
+            test_models = st.button("🧪 Test Models", width="stretch")
         
         warmup_models = st.checkbox("🔥 Warm up models before test (loads models into GPU memory)", value=True, key="warmup_checkbox")
         allow_model_fallback = st.checkbox(
@@ -6510,7 +6510,7 @@ elif st.session_state.active_tab == "🤖 AI Agents":
         
         if st.session_state.analysis_running:
             st.warning("🔄 **Analysis in progress...** Click the button below to stop.")
-            if st.button("🛑 EMERGENCY STOP", type="primary", use_container_width=True):
+            if st.button("🛑 EMERGENCY STOP", type="primary", width="stretch"):
                 st.session_state.analysis_stop_requested = True
                 st.warning("⏹️ Stop requested - waiting for current stage to finish...")
                 st.rerun()
@@ -6853,7 +6853,7 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                     data=json_file,
                     file_name=json_filename,
                     mime="application/json",
-                    use_container_width=True
+                    width="stretch"
                 )
             
             with col_exp2:
@@ -6864,7 +6864,7 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                     data=md_file,
                     file_name=md_filename,
                     mime="text/markdown",
-                    use_container_width=True
+                    width="stretch"
                 )
             
             st.caption("💡 **Tip:** The exported file includes a 'Prediction Influence' section that documents whether ML predictions were used.")
@@ -6897,7 +6897,7 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                     key="ai_agents_include_predictions"
                 )
             
-            if st.button("📦 Create Bundle ZIP", type="secondary", use_container_width=True, key="ai_agents_bundle_btn"):
+            if st.button("📦 Create Bundle ZIP", type="secondary", width="stretch", key="ai_agents_bundle_btn"):
                 with st.spinner("Generating bundle..."):
                     try:
                         bundle_dir = Path("bundles")
@@ -7079,7 +7079,7 @@ elif st.session_state.active_tab == "🤖 AI Agents":
                         data=bundle_data,
                         file_name=os.path.basename(bundle_path),
                         mime="application/zip",
-                        use_container_width=True,
+                        width="stretch",
                         key="ai_agents_bundle_download"
                     )
                     
@@ -8593,7 +8593,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
             submitted = st.button(
                 "📦 Create Batch Job" if run_timing == "now" else "🗓️ Schedule Batch Job",
                 type="primary",
-                use_container_width=True,
+                width="stretch",
                 disabled=len(validation_errors) > 0,
                 key="submit_batch_btn"
             )
@@ -8965,7 +8965,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                 st.markdown("---")
                 st.markdown("### Step 3: Generate Bundle")
                 
-                if st.button("📦 Create Bundle", type="primary", use_container_width=True, key="bundle_create_btn"):
+                if st.button("📦 Create Bundle", type="primary", width="stretch", key="bundle_create_btn"):
                     with st.spinner("Generating bundle..."):
                         try:
                             batch_results = BatchJobRepository.get_batch_results(selected_batch_id)
@@ -9340,7 +9340,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         data=bundle_data,
                         file_name=os.path.basename(bundle_path),
                         mime="application/zip",
-                        use_container_width=True,
+                        width="stretch",
                         key="bundle_download_btn"
                     )
                     
@@ -9355,7 +9355,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
         
         col_refresh, col_auto, col_stop, col_stats = st.columns([1, 1, 1, 2])
         with col_refresh:
-            if st.button("🔄 Refresh", use_container_width=True):
+            if st.button("🔄 Refresh", width="stretch"):
                 st.rerun()
         
         with col_auto:
@@ -9363,7 +9363,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
             st.session_state.batch_auto_refresh = auto_refresh
         
         with col_stop:
-            if st.button("🛑 Emergency Stop", use_container_width=True, type="primary"):
+            if st.button("🛑 Emergency Stop", width="stretch", type="primary"):
                 cancelled_count = BatchJobRepository.cancel_all_active_jobs()
                 st.session_state.batch_auto_refresh = False
                 if 'batch_auto_refresh_toggle' in st.session_state:
@@ -9445,20 +9445,20 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         
                         if failed > 0:
                             st.warning(f"{failed} job(s) failed")
-                            if st.button("🔄 Retry Failed", key=f"retry_{batch['id']}", use_container_width=True):
+                            if st.button("🔄 Retry Failed", key=f"retry_{batch['id']}", width="stretch"):
                                 retried = BatchJobRepository.retry_failed_items(batch['id'])
                                 st.success(f"Re-queued {retried} failed job(s)")
                                 st.rerun()
                     
                     with col_actions:
                         if status in ['completed', 'completed_with_errors', 'completed_early']:
-                            if st.button("📋 View Reports", key=f"view_{batch['id']}", use_container_width=True):
+                            if st.button("📋 View Reports", key=f"view_{batch['id']}", width="stretch"):
                                 st.session_state.batch_view_id = batch['id']
                                 st.session_state.batch_subtab = "📋 View Reports"
                                 st.rerun()
                         
                         if status in ['queued', 'running']:
-                            if st.button("⏸️ Pause", key=f"pause_{batch['id']}", use_container_width=True):
+                            if st.button("⏸️ Pause", key=f"pause_{batch['id']}", width="stretch"):
                                 BatchJobRepository.pause_batch(batch['id'])
                                 st.rerun()
                             
@@ -9469,7 +9469,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                 st.warning("End batch early? Completed items will be preserved for bundling.")
                                 col_yes, col_no = st.columns(2)
                                 with col_yes:
-                                    if st.button("✅ Yes, End Now", key=f"confirm_yes_{batch['id']}", use_container_width=True):
+                                    if st.button("✅ Yes, End Now", key=f"confirm_yes_{batch['id']}", width="stretch"):
                                         result = BatchJobRepository.end_batch_early(batch['id'])
                                         if result['success']:
                                             st.success(f"Ended early: {result['completed_items']} completed, {result['cancelled_items']} cancelled")
@@ -9478,26 +9478,26 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                         else:
                                             st.error(result.get('error', 'Failed to end batch'))
                                 with col_no:
-                                    if st.button("❌ Cancel", key=f"confirm_no_{batch['id']}", use_container_width=True):
+                                    if st.button("❌ Cancel", key=f"confirm_no_{batch['id']}", width="stretch"):
                                         st.session_state[confirm_key] = False
                                         st.rerun()
                             else:
-                                if st.button("⏩ End Early", key=end_early_key, use_container_width=True, help="Stop batch and bundle completed results"):
+                                if st.button("⏩ End Early", key=end_early_key, width="stretch", help="Stop batch and bundle completed results"):
                                     st.session_state[confirm_key] = True
                                     st.rerun()
                         
                         if status == 'paused':
-                            if st.button("▶️ Resume", key=f"resume_{batch['id']}", use_container_width=True):
+                            if st.button("▶️ Resume", key=f"resume_{batch['id']}", width="stretch"):
                                 BatchJobRepository.resume_batch(batch['id'])
                                 st.rerun()
                         
                         if status in ['draft', 'queued', 'scheduled', 'paused']:
-                            if st.button("❌ Cancel", key=f"cancel_{batch['id']}", use_container_width=True):
+                            if st.button("❌ Cancel", key=f"cancel_{batch['id']}", width="stretch"):
                                 BatchJobRepository.cancel_batch(batch['id'])
                                 st.rerun()
                         
                         if status in ['completed', 'completed_with_errors', 'completed_early', 'cancelled', 'failed']:
-                            if st.button("🗑️ Delete", key=f"delete_{batch['id']}", use_container_width=True):
+                            if st.button("🗑️ Delete", key=f"delete_{batch['id']}", width="stretch"):
                                 BatchJobRepository.delete_batch(batch['id'])
                                 st.rerun()
                     
@@ -9961,7 +9961,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                             fig = go.Figure()
                                             fig.add_trace(go.Scatter(y=preds, mode='lines+markers', name='Prediction'))
                                             fig.update_layout(title=f"{symbol} - {report.get('forecast_days', len(preds))} Day Forecast", xaxis_title="Days Ahead", yaxis_title="Price ($)", height=300)
-                                            st.plotly_chart(fig, use_container_width=True)
+                                            st.plotly_chart(fig, width="stretch")
                                     
                                     elif task_type == 'technical_analysis':
                                         indicators = report.get('indicators', {})
@@ -10438,7 +10438,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
         
         col_refresh, col_info = st.columns([1, 3])
         with col_refresh:
-            if st.button("🔄 Refresh", key="refresh_scheduled", use_container_width=True):
+            if st.button("🔄 Refresh", key="refresh_scheduled", width="stretch"):
                 st.rerun()
         with col_info:
             scheduled_count = len(BatchJobRepository.get_all_batches(status='scheduled', limit=100))
@@ -10499,7 +10499,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     showlegend=True
                 )
                 fig.update_yaxes(autorange="reversed")
-                st.plotly_chart(fig, use_container_width=True)
+                st.plotly_chart(fig, width="stretch")
             
             st.markdown("---")
             st.markdown("### 📋 Scheduled Batch Details")
@@ -10572,7 +10572,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                 label_visibility="collapsed"
                             )
                             
-                            if st.button("💾 Save", key=f"save_resched_{batch['id']}", use_container_width=True):
+                            if st.button("💾 Save", key=f"save_resched_{batch['id']}", width="stretch"):
                                 new_datetime = dt.combine(new_date, new_time)
                                 if BatchJobRepository.update_scheduled_time(batch['id'], new_datetime):
                                     st.success("Rescheduled!")
@@ -10582,17 +10582,17 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         
                         with col_actions:
                             st.markdown("**Actions:**")
-                            if st.button("❌ Cancel", key=f"cancel_sched_{batch['id']}", use_container_width=True):
+                            if st.button("❌ Cancel", key=f"cancel_sched_{batch['id']}", width="stretch"):
                                 BatchJobRepository.cancel_batch(batch['id'])
                                 st.success(f"Cancelled: {batch['name']}")
                                 st.rerun()
                             
-                            if st.button("🗑️ Delete", key=f"delete_sched_{batch['id']}", use_container_width=True, type="secondary"):
+                            if st.button("🗑️ Delete", key=f"delete_sched_{batch['id']}", width="stretch", type="secondary"):
                                 BatchJobRepository.delete_batch(batch['id'])
                                 st.success(f"Deleted: {batch['name']}")
                                 st.rerun()
                             
-                            if st.button("▶️ Run Now", key=f"run_now_{batch['id']}", use_container_width=True, type="primary"):
+                            if st.button("▶️ Run Now", key=f"run_now_{batch['id']}", width="stretch", type="primary"):
                                 BatchJobRepository.activate_scheduled_batch(batch['id'])
                                 st.success("Queued for immediate processing!")
                                 st.rerun()
@@ -10646,7 +10646,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
             
             with add_col3:
                 st.markdown("<br>", unsafe_allow_html=True)
-                if st.button("➕ Add Dataset", type="primary", use_container_width=True, key="add_dataset_btn"):
+                if st.button("➕ Add Dataset", type="primary", width="stretch", key="add_dataset_btn"):
                     if url_input.strip():
                         parsed = ds_manager.parse_dataset_url(url_input.strip())
                         if parsed:
@@ -10707,7 +10707,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                         if st.button(
                             "⏸️ Disable" if ds.enabled else "✅ Enable",
                             key=f"toggle_ds_{i}",
-                            use_container_width=True
+                            width="stretch"
                         ):
                             try:
                                 ds_manager.toggle_dataset(ds.id)
@@ -10715,7 +10715,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                             except Exception as e:
                                 st.error(f"Failed to toggle: {e}")
                         
-                        if st.button("🗑️ Remove", key=f"remove_ds_{i}", use_container_width=True):
+                        if st.button("🗑️ Remove", key=f"remove_ds_{i}", width="stretch"):
                             try:
                                 ds_manager.remove_dataset(ds.id)
                                 st.success(f"Removed: {ds.name}")
@@ -11006,13 +11006,13 @@ elif st.session_state.active_tab == "📄 Full Report":
                             file_name=os.path.basename(bundle['file_path']),
                             mime="application/zip",
                             key=f"dl_bundle_{bundle['id']}",
-                            use_container_width=True
+                            width="stretch"
                         )
                         st.caption(f"Size: {len(bundle_data) / 1024:.1f} KB")
                     else:
                         st.warning("File not found")
                     
-                    if st.button("🔄 Regenerate", key=f"regen_{bundle['id']}", use_container_width=True):
+                    if st.button("🔄 Regenerate", key=f"regen_{bundle['id']}", width="stretch"):
                         st.session_state['regenerate_bundle'] = bundle
                         if bundle['source'] == "ai_agents":
                             st.session_state.active_tab = "🤖 AI Agents"
@@ -11023,7 +11023,7 @@ elif st.session_state.active_tab == "📄 Full Report":
                             st.info("Navigate to Batch Lab Quick Export to regenerate")
                         st.rerun()
                     
-                    if st.button("🗑️ Delete", key=f"del_bundle_{bundle['id']}", use_container_width=True):
+                    if st.button("🗑️ Delete", key=f"del_bundle_{bundle['id']}", width="stretch"):
                         BundleHistoryRepository.delete_bundle(bundle['id'])
                         st.success("Bundle deleted from history")
                         st.rerun()
@@ -11089,7 +11089,7 @@ elif st.session_state.active_tab == "📄 Full Report":
                             file_name=f"{ticker}_report.pdf",
                             mime="application/pdf",
                             key=f"dl_oneoff_pdf_{idx}",
-                            use_container_width=True
+                            width="stretch"
                         )
                     
                     if (report_path / "report.html").exists():
@@ -11101,10 +11101,10 @@ elif st.session_state.active_tab == "📄 Full Report":
                             file_name=f"{ticker}_report.html",
                             mime="text/html",
                             key=f"dl_oneoff_html_{idx}",
-                            use_container_width=True
+                            width="stretch"
                         )
                     
-                    if st.button("📦 Create Bundle", key=f"bundle_oneoff_{idx}", use_container_width=True):
+                    if st.button("📦 Create Bundle", key=f"bundle_oneoff_{idx}", width="stretch"):
                         import zipfile
                         import io
                         import uuid
@@ -11145,7 +11145,7 @@ elif st.session_state.active_tab == "📄 Full Report":
                         st.success(f"Bundle created: {bundle_name}")
                         st.rerun()
                     
-                    if st.button("🗑️ Delete", key=f"del_oneoff_{idx}", use_container_width=True):
+                    if st.button("🗑️ Delete", key=f"del_oneoff_{idx}", width="stretch"):
                         import shutil
                         parent_dir = report_path.parent
                         shutil.rmtree(report_path)
@@ -11200,7 +11200,7 @@ elif st.session_state.active_tab == "🔐 Admin":
                     df = pd.DataFrame(users)
                     df['created_at'] = pd.to_datetime(df['created_at']).dt.strftime('%Y-%m-%d %H:%M')
                     df['updated_at'] = pd.to_datetime(df['updated_at']).dt.strftime('%Y-%m-%d %H:%M')
-                    st.dataframe(df, use_container_width=True)
+                    st.dataframe(df, width="stretch")
                     
                     st.markdown("---")
                     st.subheader("🔧 Modify User")
@@ -11290,7 +11290,7 @@ elif st.session_state.active_tab == "🔐 Admin":
                             results = cur.fetchall()
                             if results:
                                 import pandas as pd
-                                st.dataframe(pd.DataFrame(results), use_container_width=True)
+                                st.dataframe(pd.DataFrame(results), width="stretch")
                             else:
                                 st.info("Query returned no results.")
                     except Exception as e:
