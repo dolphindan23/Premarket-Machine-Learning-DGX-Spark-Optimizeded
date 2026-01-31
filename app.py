@@ -1267,78 +1267,6 @@ tab_subtabs_info = {
     "🔐 Admin": ["User Management", "System Logs"]
 }
 
-tab_tooltips_json = {tab: " • ".join(subtabs) for tab, subtabs in tab_subtabs_info.items() if subtabs}
-
-nav_tooltip_script = f"""
-<script>
-(function() {{
-    const parentDoc = window.parent.document;
-    const tabTooltips = {json.dumps(tab_tooltips_json)};
-    
-    // Inject CSS into parent document
-    if (!parentDoc.getElementById('nav-tooltip-styles')) {{
-        const style = parentDoc.createElement('style');
-        style.id = 'nav-tooltip-styles';
-        style.textContent = `
-            [data-baseweb="radio"] label {{
-                position: relative !important;
-            }}
-            [data-baseweb="radio"] label .nav-tooltip {{
-                position: absolute;
-                bottom: -36px;
-                left: 50%;
-                transform: translateX(-50%) scale(0.95);
-                background: linear-gradient(135deg, rgba(25, 25, 30, 0.98), rgba(35, 35, 45, 0.98));
-                color: #e8e8e8;
-                padding: 8px 14px;
-                border-radius: 8px;
-                font-size: 11px;
-                font-weight: 500;
-                white-space: nowrap;
-                z-index: 99999;
-                pointer-events: none;
-                box-shadow: 0 4px 16px rgba(0,0,0,0.5);
-                border: 1px solid rgba(255,255,255,0.15);
-                opacity: 0;
-                visibility: hidden;
-                transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s;
-                letter-spacing: 0.3px;
-            }}
-            [data-baseweb="radio"] label:hover .nav-tooltip {{
-                opacity: 1;
-                visibility: visible;
-                transform: translateX(-50%) scale(1);
-            }}
-        `;
-        parentDoc.head.appendChild(style);
-    }}
-    
-    function addNavTooltips() {{
-        const radioLabels = parentDoc.querySelectorAll('[data-baseweb="radio"] label');
-        radioLabels.forEach(label => {{
-            if (label.querySelector('.nav-tooltip')) return;
-            const text = label.textContent.trim();
-            for (const [tab, tooltip] of Object.entries(tabTooltips)) {{
-                if (text === tab || text.includes(tab.slice(2))) {{
-                    const tooltipEl = parentDoc.createElement('span');
-                    tooltipEl.className = 'nav-tooltip';
-                    tooltipEl.textContent = tooltip;
-                    label.appendChild(tooltipEl);
-                    break;
-                }}
-            }}
-        }});
-    }}
-    
-    setTimeout(addNavTooltips, 500);
-    setTimeout(addNavTooltips, 1500);
-    const observer = new MutationObserver(() => setTimeout(addNavTooltips, 100));
-    observer.observe(parentDoc.body, {{ childList: true, subtree: true }});
-}})();
-</script>
-"""
-components.html(nav_tooltip_script, height=0)
-
 current_user = get_current_user()
 if current_user and current_user.get('email', '').lower() == 'danquevas@gmail.com':
     tab_options.append("🔐 Admin")
@@ -1368,14 +1296,25 @@ if st.session_state.active_tab not in tab_options:
 
 previous_tab = st.session_state.get('_previous_tab', None)
 
-st.session_state.active_tab = st.radio(
-    "Navigation",
-    tab_options,
-    index=tab_options.index(st.session_state.active_tab) if st.session_state.active_tab in tab_options else 0,
-    key='main_navigation',
-    horizontal=True,
-    label_visibility='collapsed'
-)
+nav_col, info_col = st.columns([20, 1])
+
+with nav_col:
+    st.session_state.active_tab = st.radio(
+        "Navigation",
+        tab_options,
+        index=tab_options.index(st.session_state.active_tab) if st.session_state.active_tab in tab_options else 0,
+        key='main_navigation',
+        horizontal=True,
+        label_visibility='collapsed'
+    )
+
+with info_col:
+    with st.popover("ℹ️", help="View all workspaces and their sections"):
+        st.markdown("##### 📋 Navigation Guide")
+        for tab, subtabs in tab_subtabs_info.items():
+            if subtabs:
+                st.markdown(f"**{tab}**")
+                st.caption(" • ".join(subtabs))
 
 if previous_tab is not None and previous_tab != st.session_state.active_tab:
     components.html(
