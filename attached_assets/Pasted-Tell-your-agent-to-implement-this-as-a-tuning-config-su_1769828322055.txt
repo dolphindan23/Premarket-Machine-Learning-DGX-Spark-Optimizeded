@@ -1,0 +1,233 @@
+Tell your agent to implement this as a **“tuning + config surface”** change, not a bunch of one-off knobs. The goal: **every model run is reproducible**, has **explicit hyperparams stored**, and can optionally be **Optuna-tuned** (Bayesian) with sane finance-safe defaults.
+
+Below is a copy-paste task spec you can drop into SimpleAide / your backend+ML agents.
+
+---
+
+## 1) Create a single, shared Hyperparameter Config schema (source of truth)
+
+**Add a `TrainingConfig` (or `ModelConfig`) object that every model run uses**, regardless of model type.
+
+### A. Common fields (apply to all models)
+
+* `target`: `"next_close" | "next_return" | "next_log_return"` (choose your existing)
+* `featureset_id`: string (or inline features list)
+* `train_start`, `train_end`, `val_start`, `val_end`, `test_start`, `test_end` (date split, no leakage)
+* `cv_scheme`: `"walk_forward" | "blocked_kfold" | "single_split"`
+* `seed`: int
+* `scaler`: `"standard" | "minmax" | "robust" | "none"`
+* `loss`: `"mse" | "huber" | "mae"`
+* `metric`: `"rmse" | "mae" | "directional_accuracy" | "sharpe_like"` (whatever you already compute)
+* `early_stopping`: `{ enabled: bool, patience: int, min_delta: float }`
+
+### B. Model-specific nested configs
+
+* `rnn`: LSTM/GRU/BiLSTM fields
+* `xgb`: XGBoost fields
+* `rf`: Random Forest fields
+* `ensemble`: stacking/voting fields
+
+**Acceptance criteria**
+
+* Every training run stores the **exact config JSON** used.
+* API returns config with run results.
+
+---
+
+## 2) Implement the “Golden Three” as first-class knobs in the UI + API
+
+Even if you do nothing else, implement these and you’ll get the biggest lift.
+
+### RNN “Golden Three”
+
+* `lookback_window` (int): default `22`, allowed `[5, 10, 22, 60]` + custom int bounds (e.g. 5–120)
+* `dropout` (float): default `0.2`, allowed `0.1–0.5`
+* `learning_rate` (float): default `0.001`, allowed `1e-4–1e-2`
+
+### Tree “Golden Three” equivalent
+
+* `min_samples_leaf` (int): default `10`, allowed `5–50`
+* `learning_rate` for XGB (eta): default `0.05`, allowed `0.01–0.3`
+* `max_depth` for XGB: default `4`, allowed `3–10`
+
+**Acceptance criteria**
+
+* These are editable in the training config UI (Batch Lab / Predictions config) and passed through to trainers.
+* Stored in run metadata.
+
+---
+
+## 3) Expand XGBoost + RandomForest hyperparameters (the missing ones)
+
+### XGBoost config (add/confirm support)
+
+* `n_estimators`: 100–1000 (default 400)
+* `max_depth`: 3–10 (default 4)
+* `learning_rate`: 0.01–0.3 (default 0.05)
+* `subsample`: 0.7–0.9 (default 0.8)
+* `colsample_bytree`: 0.7–0.9 (default 0.8) *(strongly recommended in finance)*
+* `gamma`: 0–5 (default 0.0)
+* `min_child_weight`: 1–10 (default 1) *(overfitting control)*
+* `reg_lambda`: 0–5 (default 1)
+* `reg_alpha`: 0–5 (default 0)
+* `objective`: set automatically based on task (regression/classification)
+* **early stopping**: `early_stopping_rounds` (e.g. 25) using a proper validation split / walk-forward fold
+* `eval_metric`: match your metric
+
+### RandomForest config
+
+* `n_estimators`: 100–500 (default 300)
+* `max_features`: `"sqrt" | "log2"` (default `"sqrt"`)
+* `min_samples_leaf`: 5–50 (default 10)
+* `max_depth`: optional cap (default `None` or `10–30` if you want)
+* `bootstrap`: default `true`
+
+**Acceptance criteria**
+
+* Trainer reads these values and uses them directly.
+* Run output includes the chosen values and final tree count (for early stopping cases).
+
+---
+
+## 4) RNN training config: implement the full set (but keep UI “basic/advanced”)
+
+### RNN config fields
+
+* `model_type`: `"lstm" | "gru" | "bilstm"`
+* `lookback_window`: 5–120
+* `hidden_units`: { `min: 32`, `max: 256`, step power-of-2 } default 64
+* `num_layers`: 1–3 default 1
+* `dropout`: 0.1–0.5 default 0.2
+* `batch_size`: 16/32/64 default 32
+* `learning_rate`: 1e-4–1e-2 default 1e-3
+* `epochs`: default 50–200 (but rely on early stopping)
+* `scheduler`: `{ type: "reduce_on_plateau", factor: 0.5, patience: 5, min_lr: 1e-5 }`
+* `dense_activation`: `"relu" | "tanh"` default `"relu"` (keep RNN internal as framework default)
+* `gradient_clipnorm`: default 1.0 (helps with spikes)
+* `weight_decay` (if using AdamW): 0–1e-3
+
+**Acceptance criteria**
+
+* Basic UI shows only: lookback, dropout, lr, batch, epochs.
+* Advanced UI expands to hidden_units, layers, scheduler, clipnorm, etc.
+* Stored & returned.
+
+---
+
+## 5) Add Optuna as an optional mode (Bayesian tuning)
+
+Implement as a **toggle**: `tuning.enabled = true`.
+
+### A. Tuning config shape
+
+`tuning`:
+
+* `enabled`: bool
+* `engine`: `"optuna"`
+* `direction`: `"minimize"` (loss) or `"maximize"` (metric)
+* `n_trials`: 20–200 (default 50)
+* `timeout_seconds`: optional
+* `sampler`: `"tpe"` (default)
+* `pruner`: `"median"` (default)
+* `search_space`: object (explicit bounds per param)
+* `constraints`:
+
+  * cap complexity (e.g., hidden_units * num_layers <= something)
+  * enforce lookback <= 90 (or your choice)
+
+### B. Optuna workflow requirements (finance-safe)
+
+* Use **walk-forward validation** or at least **blocked split**. Do not random-shuffle.
+* Optimize on validation metric only.
+* Retrain best hyperparams on train+val; evaluate once on test.
+* Save:
+
+  * best params
+  * trial history (value + params)
+  * time, seed, dataset hash
+
+**Acceptance criteria**
+
+* New endpoint (or job type) starts a tuning run.
+* Results include best params + metric curve + trial log.
+* “Best params” can be applied to a normal prediction run with one click.
+
+---
+
+## 6) Add ensemble meta-parameters (if you’re doing stacking/voting)
+
+### Weighted Ensemble
+
+* `ensemble.type = "weighted"`
+* `weights`: e.g. `{ lstm: 0.6, xgb: 0.4 }`
+* Constraint: weights sum to 1
+* Optional: auto-fit weights on validation (simple constrained regression)
+
+### Stacking
+
+* `ensemble.type = "stacking"`
+* `base_models`: list
+* `meta_learner`: `"ridge" | "logistic" | "xgb_small"`
+* `blend_ratio`: 0.1–0.3 default 0.2 (holdout for meta learner)
+* Ensure out-of-fold preds for meta training to avoid leakage
+
+**Acceptance criteria**
+
+* Ensemble config stored + reproducible.
+* Meta-learner choice exposed.
+
+---
+
+## 7) Data + leakage hardening (must-do when adding tuning)
+
+Tell the agent: “Hyperparameter tuning is useless if leakage exists.”
+
+**Must implement/confirm:**
+
+* Scaling fitted on train only, applied to val/test.
+* Feature engineering uses only past data (rolling indicators are properly lagged).
+* Lookback slicing doesn’t include future target.
+* Purged/embargo logic if you do overlapping windows (optional but ideal).
+
+**Acceptance criteria**
+
+* Unit test that asserts no future timestamps appear in features for a given target time.
+
+---
+
+## 8) Minimal UI plan (Alpha Insight / PreMarketML)
+
+Where to place:
+
+* **Predictions / Batch Lab**: “Training Settings”
+
+  * Basic toggle: `Default | Custom | Auto-tune (Optuna)`
+  * Basic: lookback, dropout/min_samples_leaf, learning_rate
+  * Advanced accordion: full model-specific fields
+
+Also show on run detail:
+
+* “Hyperparameters used” (render JSON)
+* “Tuning” tab if Optuna was enabled (trial chart/table)
+
+---
+
+## 9) Concrete deliverables checklist for the agent
+
+1. Add `training_config` JSON column to `prediction_runs` (or equivalent) + index on `model_type`.
+2. Update trainers to read config and apply all params (RNN, XGB, RF).
+3. Implement Optuna runner job type:
+
+   * persists trial history
+   * returns best params
+4. Add API endpoints:
+
+   * `POST /v1/predictions/run` (accepts training_config)
+   * `POST /v1/predictions/tune` (accepts tuning config)
+   * `GET /v1/predictions/runs/:id` (returns config + results + tuning summary)
+5. UI: Basic/Advanced settings panel + “Auto-tune” toggle.
+6. Add leakage tests.
+
+---
+
+If you want, I can also give you **a ready-to-paste JSON example** for each model type (LSTM, XGB, RF, Ensemble) that matches this schema so your mobile/web agents can implement the same contract without guessing.
