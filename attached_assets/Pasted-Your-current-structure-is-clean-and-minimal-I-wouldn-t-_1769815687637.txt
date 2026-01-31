@@ -1,0 +1,144 @@
+Your current structure is clean and minimal. I wouldn’t “bloat” it, but there are **3 small additions** that pay off a lot long-term (integrity, forward-compat, and faster indexing) while staying backward compatible.
+
+## What you have now
+
+```
+bundle.zip/
+├── manifest.json        # required: { schedule_name, run_key }
+├── run_summary.json     # optional but recommended
+└── {TICKER}/
+    ├── report.json      # required: at least one ticker
+    ├── report.html      # optional
+    └── report.pdf       # optional
+```
+
+## Add these (high value, low cost)
+
+### 1) Add manifest versioning + kind (future-proof)
+
+Keep the existing keys, just extend the manifest:
+
+**manifest.json**
+
+```json
+{
+  "schedule_name": "daily_mags7",
+  "run_key": "2026-01-30",
+  "bundle_kind": "report", 
+  "bundle_version": "1",
+  "created_at": "2026-01-30T09:30:00Z"
+}
+```
+
+Why: lets AlphaInsight import multiple bundle types (reports vs prediction history) without guessing.
+
+---
+
+### 2) Add an index file (fast listing without opening each report)
+
+This is optional but extremely useful once you have lots of tickers.
+
+**index.json**
+
+```json
+{
+  "tickers": ["AAPL", "MSFT", "NVDA"],
+  "assets": {
+    "AAPL": ["report.json", "report.html"],
+    "MSFT": ["report.json"],
+    "NVDA": ["report.json", "report.pdf"]
+  }
+}
+```
+
+Why: AlphaInsight can quickly render “what’s in the bundle” and validate missing files.
+
+---
+
+### 3) Add a content hash (integrity + caching)
+
+Either:
+
+* put it in `manifest.json`, or
+* add `checksums.json`
+
+**checksums.json**
+
+```json
+{
+  "algorithm": "sha256",
+  "files": {
+    "manifest.json": "…",
+    "run_summary.json": "…",
+    "AAPL/report.json": "…"
+  }
+}
+```
+
+Why: prevents “silent corruption”, enables dedupe, and makes CDN caching safer.
+
+---
+
+## Do you need to add anything else?
+
+Only if you’re hitting specific pain:
+
+* **If you want auditing/debugging:** add `producer` info in manifest:
+
+  * app name, git sha, model version(s)
+* **If you want compatibility guarantees:** add `schema` object:
+
+  * `{ name, version }` for report.json contract
+
+But I’d keep those as optional fields so old importers don’t break.
+
+---
+
+# How this affects Prediction History Bundles
+
+You can keep the **same top-level ZIP conventions** and just change:
+
+* `bundle_kind: "prediction_history"`
+* contents under a folder like `predictions/…` instead of `{TICKER}/report.*`
+
+Example:
+
+```
+bundle.zip/
+├── manifest.json
+├── run_summary.json
+├── index.json
+└── predictions/
+    ├── index.json
+    └── runs/
+        ├── run_<id>.json
+        └── ...
+```
+
+This makes your AlphaInsight importer dead simple: “read manifest → switch on bundle_kind → validate expected folder layout”.
+
+---
+
+## What to tell your agents (copy/paste)
+
+### PreMarketML agent
+
+* Extend `manifest.json` with:
+
+  * `bundle_kind`, `bundle_version`, `created_at`
+* Emit `index.json` at root
+* Optionally emit `checksums.json` (sha256 per file)
+* Keep existing keys and paths untouched for backward compatibility
+
+### AlphaInsight.live agent
+
+* Update importer to:
+
+  * require `schedule_name`, `run_key` (existing)
+  * read optional `bundle_kind` (default `"report"` if missing)
+  * if `index.json` exists, use it for fast listing/validation
+  * if `checksums.json` exists, verify on ingest (warn-only at first)
+
+---
+
+If you want, I can write the exact **v1→v1.1 compatibility rules** (so older bundles import the same) plus the **prediction bundle structure** in the exact same style as your report bundle.

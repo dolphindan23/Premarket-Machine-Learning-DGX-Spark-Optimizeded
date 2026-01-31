@@ -1,0 +1,247 @@
+Yes — export prediction history as **bundles**, and you should **reuse your existing “bundle ZIP” conventions** (manifest + assets + stable IDs), but with a **new bundle type** and a slightly different payload shape (because it’s time-series + settlements, not a single report).
+
+### Recommendation
+
+* Keep **one unified bundle container format** (ZIP layout, manifest, versioning, signatures, upload flow).
+* Add a **new bundle kind**: `prediction_history` (or `predictions_v1`)
+* Inside that bundle, store **prediction runs + points + settlements** in a schema optimized for AlphaInsight to render.
+
+That gives you consistency (importer, storage, caching, entitlement flags) without forcing prediction data to pretend it’s a “report”.
+
+---
+
+# A) Bundle format: same container, new “kind”
+
+### ZIP layout (matches your current exports)
+
+```
+bundle.zip
+  manifest.json
+  predictions/
+    index.json
+    runs/
+      <run_id>.json
+    series/
+      <symbol>__<timeframe>.json    (optional aggregated file)
+  meta/
+    schema.json                     (optional)
+```
+
+### `manifest.json` (key fields)
+
+```json
+{
+  "bundle_version": "1.0",
+  "kind": "prediction_history",
+  "created_at": "2026-01-30T12:34:56Z",
+  "producer": {
+    "app": "premarketml",
+    "git_sha": "abc123",
+    "env": "prod"
+  },
+  "scope": {
+    "symbol": ["TSLA", "NVDA"],
+    "timeframe": ["1D"],
+    "from": "2025-01-01",
+    "to": "2026-01-30"
+  },
+  "schema": {
+    "name": "predictions-bundle",
+    "version": "v1"
+  },
+  "files": [
+    "predictions/index.json",
+    "predictions/runs/run_....json"
+  ],
+  "content_hash": "sha256:..."
+}
+```
+
+---
+
+# B) Prediction payload schema (AlphaInsight-friendly)
+
+### `predictions/index.json`
+
+This lets AlphaInsight list symbols and quickly show stats without opening every run file.
+
+```json
+{
+  "symbols": [
+    {
+      "symbol": "TSLA",
+      "timeframe": "1D",
+      "run_count": 128,
+      "last_run_at": "2026-01-30T09:30:00Z",
+      "summary": {
+        "settled_horizons": 312,
+        "mape_p50": 0.041,
+        "directional_acc": 0.57
+      }
+    }
+  ],
+  "runs": [
+    {
+      "id": "run_01H...",
+      "symbol": "TSLA",
+      "timeframe": "1D",
+      "as_of_ts": "2026-01-30T09:30:00Z",
+      "model_id": "4d-v3",
+      "model_version": "3.2.1",
+      "has_points": true,
+      "horizons": ["1D", "5D", "20D"],
+      "settlement": { "1D": "pending", "5D": "pending", "20D": "pending" },
+      "path": "predictions/runs/run_01H....json"
+    }
+  ]
+}
+```
+
+### `predictions/runs/<run_id>.json`
+
+One run = metadata + predicted points + settlements.
+
+```json
+{
+  "id": "run_01H...",
+  "symbol": "TSLA",
+  "timeframe": "1D",
+  "as_of_ts": "2026-01-30T09:30:00Z",
+  "base_price": 412.35,
+  "model": { "id": "4d-v3", "version": "3.2.1" },
+  "inputs": { "bundle_id": "report_...", "dataset_version": "bars_daily@2026-01-30" },
+
+  "points": [
+    { "t": "2026-01-31T00:00:00Z", "y_hat": 418.10, "p10": 401.0, "p50": 418.1, "p90": 438.2 },
+    { "t": "2026-02-04T00:00:00Z", "y_hat": 427.50, "p10": 395.2, "p50": 427.5, "p90": 460.1 }
+  ],
+
+  "settlements": [
+    { "horizon": "1D", "target_ts": "2026-01-31T00:00:00Z", "y_actual": null, "abs_err": null, "pct_err": null, "direction_ok": null },
+    { "horizon": "5D", "target_ts": "2026-02-04T00:00:00Z", "y_actual": null, "abs_err": null, "pct_err": null, "direction_ok": null }
+  ]
+}
+```
+
+### Optional aggregated file (fast charting)
+
+`predictions/series/TSLA__1D.json` could contain:
+
+* compact runs list
+* downsampled points
+* minimal metadata
+  so AlphaInsight can render without loading 100 separate JSONs.
+
+---
+
+# C) What to tell the PreMarketML agent (exporter side)
+
+Give them this task list:
+
+## PreMarketML agent tasks
+
+1. **Add “Export Prediction History Bundle” command**
+
+   * Inputs: `symbols[]`, `timeframe`, `from`, `to`, `include_points=true`, `include_settlements=true`
+   * Output: ZIP in the same export directory as other bundles
+
+2. **Bundle writer**
+
+   * Reuse your existing ZIP writer + manifest generator
+   * New `kind: prediction_history`
+   * Emit:
+
+     * `predictions/index.json`
+     * `predictions/runs/<run_id>.json` for each run
+     * (optional) `predictions/series/<symbol>__<timeframe>.json`
+
+3. **Schema stability guarantees**
+
+   * `bundle_version` and `schema.version` must be pinned (`v1`)
+   * Run IDs stable (use DB UUID)
+   * ISO8601 timestamps always `Z`
+
+4. **Performance**
+
+   * If `run_count > N` (say 500), auto-generate the aggregated `series/` files and let AlphaInsight prefer them.
+   * Optional downsampling of `points` if high density.
+
+5. **Integrity**
+
+   * Include `content_hash` (sha256 of canonical file list + bytes)
+   * If you already do signing for other bundles, reuse it.
+
+6. **Import compatibility**
+
+   * Ensure manifest includes `scope` and `producer` for auditing.
+   * Ensure a `files[]` list for deterministic ingestion.
+
+---
+
+# D) What to tell the AlphaInsight.live agent (import + UI)
+
+## AlphaInsight.live agent tasks
+
+1. **New bundle kind support**
+
+   * Recognize `kind === "prediction_history"`
+   * Validate `schema.name/version`
+   * Store raw bundle zip + extracted JSON in your existing bundle store
+
+2. **DB tables (or reuse your current bundle indexing)**
+   Minimal indexing tables for fast UI:
+
+   * `prediction_bundle` (bundle id, created_at, scope, producer, hash)
+   * `prediction_run_index` (run_id, symbol, timeframe, as_of_ts, model_id, bundle_id, has_points, horizons, settlement_status)
+   * Optional: store full run JSON in object storage and only index metadata in SQL.
+
+3. **API endpoints for the mobile/web UI**
+
+   * `GET /v1/predictions/symbols` → list symbols/timeframes + summary stats
+   * `GET /v1/predictions/history?symbol=TSLA&timeframe=1D&limit=100`
+   * `GET /v1/predictions/run/:id`
+   * `GET /v1/predictions/overlay?symbol=TSLA&timeframe=1D&from=...&to=...`
+
+     * returns actual series + predicted series overlay
+
+4. **UI**
+
+   * New “Predictions” tab or a section in symbol detail:
+
+     * actual chart + overlay toggles (last 5 / last 20)
+     * run list (timestamp, model, horizon status)
+     * score chips (MAPE, direction %)
+   * Prefer loading `series/<symbol>__<timeframe>.json` if present for speed.
+
+5. **Entitlements**
+
+   * Decide whether prediction history is:
+
+     * always premium, or
+     * free shows last N runs, premium shows full history + quantiles + metrics.
+   * Reuse your existing entitlement resolver (don’t invent a new one).
+
+---
+
+# E) Should it use the exact same structure as report bundles?
+
+**Same outer structure. Different inner schema.**
+In other words:
+
+* ZIP/manifest conventions: **same**
+* storage paths, content hashing, upload/import pipeline: **same**
+* payload JSON objects: **different** (because predictions aren’t “reports”)
+
+This avoids “two export systems” and keeps your agents sane.
+
+---
+
+# F) Naming/versioning that prevents future pain
+
+* `kind`: `prediction_history`
+* `schema.version`: `v1`
+* If you ever change it, bump to `v2` and keep `v1` importers.
+
+---
+
+If you paste (or describe) your current report bundle `manifest.json` + folder layout (just the top-level structure), I can mirror it exactly and give you a drop-in spec that matches your existing exporter/importer conventions line-for-line.
