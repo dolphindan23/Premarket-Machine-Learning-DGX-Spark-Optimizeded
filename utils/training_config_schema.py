@@ -14,7 +14,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-SCHEMA_VERSION = "1.0.0"
+SCHEMA_VERSION = "1.1.0"
 
 
 class ModelType(str, Enum):
@@ -245,8 +245,414 @@ HYPERPARAMETER_HELP = {
         ),
         'options': ['linear', 'ridge', 'xgboost'],
         'default': 'ridge'
+    },
+    # === XGBoost Advanced Parameters ===
+    'xgboost_subsample': {
+        'label': 'XGBoost Subsample',
+        'help': (
+            "Fraction of training data used per boosting round. "
+            "0.7-0.9: reduces overfitting by introducing randomness. "
+            "Lower values = more regularization but may underfit."
+        ),
+        'min': 0.5,
+        'max': 1.0,
+        'default': 0.8,
+        'step': 0.05
+    },
+    'xgboost_colsample_bytree': {
+        'label': 'XGBoost Column Sample',
+        'help': (
+            "Fraction of features used per tree. "
+            "0.7-0.9: helps prevent overfitting on specific features. "
+            "Strongly recommended in finance to avoid overfitting to single indicators."
+        ),
+        'min': 0.5,
+        'max': 1.0,
+        'default': 0.8,
+        'step': 0.05
+    },
+    'xgboost_gamma': {
+        'label': 'XGBoost Gamma',
+        'help': (
+            "Minimum loss reduction to make a split. "
+            "0: no constraint. 1-5: more conservative splits. "
+            "Higher values make the model more conservative."
+        ),
+        'min': 0.0,
+        'max': 5.0,
+        'default': 0.0,
+        'step': 0.1
+    },
+    'xgboost_min_child_weight': {
+        'label': 'XGBoost Min Child Weight',
+        'help': (
+            "Minimum sum of instance weight in a child node. "
+            "Higher values prevent learning very specific patterns. "
+            "1-10: controls overfitting. Use 3-5 for noisy financial data."
+        ),
+        'min': 1,
+        'max': 10,
+        'default': 1,
+        'step': 1
+    },
+    'xgboost_reg_lambda': {
+        'label': 'XGBoost L2 Regularization',
+        'help': (
+            "L2 regularization term on weights (Ridge). "
+            "0: no regularization. 1-5: moderate regularization. "
+            "Helps prevent overfitting to outliers."
+        ),
+        'min': 0.0,
+        'max': 5.0,
+        'default': 1.0,
+        'step': 0.5
+    },
+    'xgboost_reg_alpha': {
+        'label': 'XGBoost L1 Regularization',
+        'help': (
+            "L1 regularization term on weights (Lasso). "
+            "0: no regularization. Encourages sparsity. "
+            "Use if you have many features and want feature selection."
+        ),
+        'min': 0.0,
+        'max': 5.0,
+        'default': 0.0,
+        'step': 0.5
+    },
+    'xgboost_early_stopping_rounds': {
+        'label': 'XGBoost Early Stopping',
+        'help': (
+            "Stop training if validation metric doesn't improve for N rounds. "
+            "25-50: typical range. Prevents overfitting and saves time. "
+            "Set to 0 to disable early stopping."
+        ),
+        'min': 0,
+        'max': 100,
+        'default': 25,
+        'step': 5
+    },
+    # === Random Forest Advanced Parameters ===
+    'rf_max_features': {
+        'label': 'RF Max Features',
+        'help': (
+            "Number of features to consider at each split:\n"
+            "• sqrt: Square root of total features (default, good for classification). "
+            "• log2: Log2 of total features. "
+            "• 0.5-1.0: Fraction of features."
+        ),
+        'options': ['sqrt', 'log2', '0.5', '0.7', '1.0'],
+        'default': 'sqrt'
+    },
+    'rf_min_samples_leaf': {
+        'label': 'RF Min Samples Leaf',
+        'help': (
+            "Minimum samples required at a leaf node. "
+            "5-50: prevents overfitting to single 'weird' market days. "
+            "Higher values = more regularization. Start with 10."
+        ),
+        'min': 1,
+        'max': 50,
+        'default': 10,
+        'step': 5
+    },
+    'rf_min_samples_split': {
+        'label': 'RF Min Samples Split',
+        'help': (
+            "Minimum samples required to split a node. "
+            "2-20: controls tree growth. Higher = shallower trees."
+        ),
+        'min': 2,
+        'max': 20,
+        'default': 2,
+        'step': 2
+    },
+    'rf_bootstrap': {
+        'label': 'RF Bootstrap',
+        'help': (
+            "Whether to use bootstrap samples when building trees. "
+            "True: standard Random Forest with replacement sampling. "
+            "False: use entire dataset for each tree."
+        ),
+        'default': True
+    },
+    # === RNN Advanced Parameters ===
+    'rnn_num_layers': {
+        'label': 'RNN Layers',
+        'help': (
+            "Number of stacked LSTM/GRU layers. "
+            "1: simple patterns, faster training. "
+            "2-3: captures higher-level patterns but increases training time."
+        ),
+        'min': 1,
+        'max': 3,
+        'default': 1,
+        'step': 1
+    },
+    'rnn_gradient_clipnorm': {
+        'label': 'Gradient Clip Norm',
+        'help': (
+            "Maximum gradient norm for clipping. "
+            "1.0: standard, prevents gradient explosion. "
+            "Useful for volatile financial time series with spikes."
+        ),
+        'min': 0.5,
+        'max': 5.0,
+        'default': 1.0,
+        'step': 0.5
+    },
+    'rnn_weight_decay': {
+        'label': 'Weight Decay',
+        'help': (
+            "L2 penalty on weights (AdamW). "
+            "0: no regularization. 1e-4 to 1e-3: typical range. "
+            "Helps prevent overfitting without affecting learning rate."
+        ),
+        'min': 0.0,
+        'max': 0.001,
+        'default': 0.0
+    },
+    'rnn_dense_activation': {
+        'label': 'Dense Layer Activation',
+        'help': (
+            "Activation function for dense output layers:\n"
+            "• relu: Standard, good for most cases. "
+            "• tanh: Bounded output, traditional for RNNs."
+        ),
+        'options': ['relu', 'tanh'],
+        'default': 'relu'
+    },
+    # === LR Scheduler ===
+    'lr_scheduler_enabled': {
+        'label': 'LR Scheduler',
+        'help': (
+            "Enable learning rate scheduling. "
+            "Reduces learning rate when validation loss plateaus."
+        ),
+        'default': True
+    },
+    'lr_scheduler_factor': {
+        'label': 'LR Reduce Factor',
+        'help': (
+            "Factor to reduce learning rate by when triggered. "
+            "0.5: halve the learning rate. 0.1: reduce to 10%."
+        ),
+        'min': 0.1,
+        'max': 0.9,
+        'default': 0.5,
+        'step': 0.1
+    },
+    'lr_scheduler_patience': {
+        'label': 'LR Patience',
+        'help': (
+            "Number of epochs without improvement before reducing LR. "
+            "5-10: typical range."
+        ),
+        'min': 3,
+        'max': 20,
+        'default': 5,
+        'step': 1
+    },
+    'lr_scheduler_min_lr': {
+        'label': 'LR Minimum',
+        'help': "Minimum learning rate after all reductions.",
+        'min': 1e-6,
+        'max': 1e-4,
+        'default': 1e-5
+    },
+    # === Common Training Parameters ===
+    'target': {
+        'label': 'Prediction Target',
+        'help': (
+            "What to predict:\n"
+            "• next_close: Next day's closing price (default). "
+            "• next_return: Percentage return. "
+            "• next_log_return: Log return (better for ML)."
+        ),
+        'options': ['next_close', 'next_return', 'next_log_return'],
+        'default': 'next_close'
+    },
+    'scaler': {
+        'label': 'Data Scaler',
+        'help': (
+            "Normalization method:\n"
+            "• standard: Zero mean, unit variance (best for most cases). "
+            "• minmax: Scale to 0-1 range. "
+            "• robust: Uses median/IQR, handles outliers better. "
+            "• none: No scaling (rare)."
+        ),
+        'options': ['standard', 'minmax', 'robust', 'none'],
+        'default': 'standard'
+    },
+    'loss_function': {
+        'label': 'Loss Function',
+        'help': (
+            "Training objective:\n"
+            "• mse: Mean Squared Error (default). "
+            "• mae: Mean Absolute Error (less sensitive to outliers). "
+            "• huber: Combination, robust to outliers."
+        ),
+        'options': ['mse', 'mae', 'huber'],
+        'default': 'mse'
+    },
+    'validation_metric': {
+        'label': 'Validation Metric',
+        'help': (
+            "Metric for early stopping and model selection:\n"
+            "• rmse: Root Mean Squared Error. "
+            "• mae: Mean Absolute Error. "
+            "• directional_accuracy: % of correct direction predictions."
+        ),
+        'options': ['rmse', 'mae', 'directional_accuracy'],
+        'default': 'rmse'
+    },
+    'seed': {
+        'label': 'Random Seed',
+        'help': (
+            "Seed for reproducibility. "
+            "Same seed = same train/val splits and weight initialization."
+        ),
+        'min': 0,
+        'max': 999999,
+        'default': 42
+    },
+    'early_stopping_enabled': {
+        'label': 'Early Stopping',
+        'help': "Stop training when validation metric stops improving.",
+        'default': True
+    },
+    'early_stopping_patience': {
+        'label': 'Early Stopping Patience',
+        'help': (
+            "Number of epochs without improvement before stopping. "
+            "10-20: typical range. Higher = train longer."
+        ),
+        'min': 5,
+        'max': 50,
+        'default': 10,
+        'step': 5
+    },
+    'early_stopping_min_delta': {
+        'label': 'Early Stopping Min Delta',
+        'help': "Minimum change to qualify as improvement.",
+        'min': 0.0,
+        'max': 0.01,
+        'default': 0.0001
+    },
+    # === Optuna Tuning Parameters ===
+    'tuning_enabled': {
+        'label': 'Auto-Tune (Optuna)',
+        'help': (
+            "Enable Bayesian hyperparameter optimization. "
+            "Automatically finds optimal settings for your data."
+        ),
+        'default': False
+    },
+    'tuning_n_trials': {
+        'label': 'Tuning Trials',
+        'help': (
+            "Number of hyperparameter combinations to try. "
+            "20-50: quick exploration. 100-200: thorough search."
+        ),
+        'min': 10,
+        'max': 200,
+        'default': 50,
+        'step': 10
+    },
+    'tuning_timeout_seconds': {
+        'label': 'Tuning Timeout',
+        'help': "Maximum time for tuning in seconds. 0 = no timeout.",
+        'min': 0,
+        'max': 86400,
+        'default': 0
+    },
+    'tuning_sampler': {
+        'label': 'Tuning Sampler',
+        'help': (
+            "Search algorithm:\n"
+            "• tpe: Tree-structured Parzen Estimator (default, efficient). "
+            "• random: Random search. "
+            "• cmaes: Evolution strategy."
+        ),
+        'options': ['tpe', 'random', 'cmaes'],
+        'default': 'tpe'
+    },
+    'tuning_pruner': {
+        'label': 'Tuning Pruner',
+        'help': (
+            "Early termination of unpromising trials:\n"
+            "• median: Stop if worse than median of completed trials. "
+            "• hyperband: Aggressive early stopping. "
+            "• none: Run all trials to completion."
+        ),
+        'options': ['median', 'hyperband', 'none'],
+        'default': 'median'
     }
 }
+
+
+@dataclass
+class LRSchedulerConfig:
+    """Learning rate scheduler configuration."""
+    enabled: bool = True
+    factor: float = 0.5
+    patience: int = 5
+    min_lr: float = 1e-5
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+    
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'LRSchedulerConfig':
+        if not data:
+            return cls()
+        known_fields = {f for f in cls.__dataclass_fields__}
+        filtered = {k: v for k, v in data.items() if k in known_fields}
+        return cls(**filtered)
+
+
+@dataclass
+class EarlyStoppingConfig:
+    """Early stopping configuration."""
+    enabled: bool = True
+    patience: int = 10
+    min_delta: float = 0.0001
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+    
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'EarlyStoppingConfig':
+        if not data:
+            return cls()
+        known_fields = {f for f in cls.__dataclass_fields__}
+        filtered = {k: v for k, v in data.items() if k in known_fields}
+        return cls(**filtered)
+
+
+@dataclass
+class TuningConfig:
+    """Optuna hyperparameter tuning configuration."""
+    enabled: bool = False
+    n_trials: int = 50
+    timeout_seconds: int = 0
+    direction: str = 'minimize'
+    sampler: str = 'tpe'
+    pruner: str = 'median'
+    search_space: Optional[Dict[str, Any]] = None
+    
+    def to_dict(self) -> Dict[str, Any]:
+        result = asdict(self)
+        if result.get('search_space') is None:
+            result['search_space'] = {}
+        return result
+    
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'TuningConfig':
+        if not data:
+            return cls()
+        known_fields = {f for f in cls.__dataclass_fields__}
+        filtered = {k: v for k, v in data.items() if k in known_fields}
+        return cls(**filtered)
 
 
 @dataclass
@@ -261,6 +667,7 @@ class EnsembleConfig:
     stacking_meta_model: str = 'ridge'
     stacking_cv_folds: int = 5
     blend_weights: Optional[str] = None
+    blend_ratio: float = 0.2
     
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -274,27 +681,69 @@ class EnsembleConfig:
 
 @dataclass 
 class TrainingConfigSchema:
+    # === Core Parameters ===
     schema_version: str = SCHEMA_VERSION
     model_type: str = 'lstm'
     epochs: int = 50
     batch_size: int = 64
     lookback: int = 60
     forecast_days: int = 5
+    
+    # === Common Training Parameters ===
+    target: str = 'next_close'
+    scaler: str = 'standard'
+    loss_function: str = 'mse'
+    validation_metric: str = 'rmse'
+    seed: int = 42
+    
+    # === RNN Parameters (LSTM/GRU/BiLSTM) ===
     lstm_units: int = 128
     dropout_rate: float = 0.2
     learning_rate: float = 0.001
+    rnn_num_layers: int = 1
+    rnn_gradient_clipnorm: float = 1.0
+    rnn_weight_decay: float = 0.0
+    rnn_dense_activation: str = 'relu'
+    
+    # === XGBoost Parameters ===
     xgboost_n_estimators: int = 200
     xgboost_max_depth: int = 6
     xgboost_learning_rate: float = 0.1
+    xgboost_subsample: float = 0.8
+    xgboost_colsample_bytree: float = 0.8
+    xgboost_gamma: float = 0.0
+    xgboost_min_child_weight: int = 1
+    xgboost_reg_lambda: float = 1.0
+    xgboost_reg_alpha: float = 0.0
+    xgboost_early_stopping_rounds: int = 25
+    
+    # === Random Forest Parameters ===
     rf_n_estimators: int = 200
     rf_max_depth: int = 15
+    rf_max_features: str = 'sqrt'
+    rf_min_samples_leaf: int = 10
+    rf_min_samples_split: int = 2
+    rf_bootstrap: bool = True
+    
+    # === Nested Configs ===
     ensemble_config: EnsembleConfig = field(default_factory=EnsembleConfig)
+    lr_scheduler_config: LRSchedulerConfig = field(default_factory=LRSchedulerConfig)
+    early_stopping_config: EarlyStoppingConfig = field(default_factory=EarlyStoppingConfig)
+    tuning_config: TuningConfig = field(default_factory=TuningConfig)
+    
+    # === Runtime ===
     batch_autotune: bool = False
     selected_batch_size: Optional[int] = None
     
     def __post_init__(self):
         if isinstance(self.ensemble_config, dict):
             self.ensemble_config = EnsembleConfig.from_dict(self.ensemble_config)
+        if isinstance(self.lr_scheduler_config, dict):
+            self.lr_scheduler_config = LRSchedulerConfig.from_dict(self.lr_scheduler_config)
+        if isinstance(self.early_stopping_config, dict):
+            self.early_stopping_config = EarlyStoppingConfig.from_dict(self.early_stopping_config)
+        if isinstance(self.tuning_config, dict):
+            self.tuning_config = TuningConfig.from_dict(self.tuning_config)
     
     def validate(self) -> Tuple[bool, List[str]]:
         errors = []
@@ -377,13 +826,31 @@ class TrainingConfigSchema:
     def from_dict(cls, data: Dict[str, Any]) -> 'TrainingConfigSchema':
         data = migrate_config(data)
         
+        # Extract nested configs
         ensemble_data = data.pop('ensemble_config', None)
         ensemble_config = EnsembleConfig.from_dict(ensemble_data) if ensemble_data else EnsembleConfig()
         
-        known_fields = {f for f in cls.__dataclass_fields__ if f != 'ensemble_config'}
+        lr_scheduler_data = data.pop('lr_scheduler_config', None)
+        lr_scheduler_config = LRSchedulerConfig.from_dict(lr_scheduler_data) if lr_scheduler_data else LRSchedulerConfig()
+        
+        early_stopping_data = data.pop('early_stopping_config', None)
+        early_stopping_config = EarlyStoppingConfig.from_dict(early_stopping_data) if early_stopping_data else EarlyStoppingConfig()
+        
+        tuning_data = data.pop('tuning_config', None)
+        tuning_config = TuningConfig.from_dict(tuning_data) if tuning_data else TuningConfig()
+        
+        # Filter to known fields
+        nested_config_fields = {'ensemble_config', 'lr_scheduler_config', 'early_stopping_config', 'tuning_config'}
+        known_fields = {f for f in cls.__dataclass_fields__ if f not in nested_config_fields}
         filtered = {k: v for k, v in data.items() if k in known_fields}
         
-        return cls(ensemble_config=ensemble_config, **filtered)
+        return cls(
+            ensemble_config=ensemble_config,
+            lr_scheduler_config=lr_scheduler_config,
+            early_stopping_config=early_stopping_config,
+            tuning_config=tuning_config,
+            **filtered
+        )
     
     @classmethod
     def get_help_text(cls, field_name: str) -> str:
@@ -402,6 +869,7 @@ def migrate_config(config: Dict[str, Any]) -> Dict[str, Any]:
     migrated = config.copy()
     version = migrated.get('schema_version', '0.0.0')
     
+    # Migration from 0.0.0 to 1.0.0
     if version == '0.0.0':
         if 'sequence_length' in migrated and 'lookback' not in migrated:
             migrated['lookback'] = migrated.pop('sequence_length')
@@ -415,9 +883,73 @@ def migrate_config(config: Dict[str, Any]) -> Dict[str, Any]:
         if 'ensemble_config' not in migrated and migrated.get('model_type') == 'ensemble':
             migrated['ensemble_config'] = EnsembleConfig().to_dict()
         
-        migrated['schema_version'] = SCHEMA_VERSION
-        logger.info(f"Migrated config from v0.0.0 to {SCHEMA_VERSION}")
+        version = '1.0.0'
+        logger.info(f"Migrated config from v0.0.0 to v1.0.0")
     
+    # Migration from 1.0.0 to 1.1.0
+    if version == '1.0.0':
+        # Add new nested configs with defaults
+        if 'lr_scheduler_config' not in migrated:
+            migrated['lr_scheduler_config'] = LRSchedulerConfig().to_dict()
+        if 'early_stopping_config' not in migrated:
+            migrated['early_stopping_config'] = EarlyStoppingConfig().to_dict()
+        if 'tuning_config' not in migrated:
+            migrated['tuning_config'] = TuningConfig().to_dict()
+        
+        # Add common training params with defaults
+        if 'target' not in migrated:
+            migrated['target'] = 'next_close'
+        if 'scaler' not in migrated:
+            migrated['scaler'] = 'standard'
+        if 'loss_function' not in migrated:
+            migrated['loss_function'] = 'mse'
+        if 'validation_metric' not in migrated:
+            migrated['validation_metric'] = 'rmse'
+        if 'seed' not in migrated:
+            migrated['seed'] = 42
+        
+        # Add RNN advanced params
+        if 'rnn_num_layers' not in migrated:
+            migrated['rnn_num_layers'] = 1
+        if 'rnn_gradient_clipnorm' not in migrated:
+            migrated['rnn_gradient_clipnorm'] = 1.0
+        if 'rnn_weight_decay' not in migrated:
+            migrated['rnn_weight_decay'] = 0.0
+        if 'rnn_dense_activation' not in migrated:
+            migrated['rnn_dense_activation'] = 'relu'
+        
+        # Add XGBoost advanced params
+        if 'xgboost_subsample' not in migrated:
+            migrated['xgboost_subsample'] = 0.8
+        if 'xgboost_colsample_bytree' not in migrated:
+            migrated['xgboost_colsample_bytree'] = 0.8
+        if 'xgboost_gamma' not in migrated:
+            migrated['xgboost_gamma'] = 0.0
+        if 'xgboost_min_child_weight' not in migrated:
+            migrated['xgboost_min_child_weight'] = 1
+        if 'xgboost_reg_lambda' not in migrated:
+            migrated['xgboost_reg_lambda'] = 1.0
+        if 'xgboost_reg_alpha' not in migrated:
+            migrated['xgboost_reg_alpha'] = 0.0
+        if 'xgboost_early_stopping_rounds' not in migrated:
+            migrated['xgboost_early_stopping_rounds'] = 25
+        
+        # Add RF advanced params
+        if 'rf_max_features' not in migrated:
+            migrated['rf_max_features'] = 'sqrt'
+        if 'rf_min_samples_leaf' not in migrated:
+            migrated['rf_min_samples_leaf'] = 10
+        if 'rf_min_samples_split' not in migrated:
+            migrated['rf_min_samples_split'] = 2
+        if 'rf_bootstrap' not in migrated:
+            migrated['rf_bootstrap'] = True
+        
+        version = '1.1.0'
+        logger.info(f"Migrated config from v1.0.0 to v1.1.0")
+    
+    migrated['schema_version'] = SCHEMA_VERSION
+    
+    # Fill any missing defaults from HYPERPARAMETER_HELP
     for field_name, field_info in HYPERPARAMETER_HELP.items():
         if field_name not in migrated and 'default' in field_info:
             migrated[field_name] = field_info['default']
@@ -466,10 +998,14 @@ def create_config_from_ui(
     return config
 
 
-def format_hyperparameters_for_display(config: Dict[str, Any]) -> Dict[str, Any]:
+def format_hyperparameters_for_display(config: Dict[str, Any], show_advanced: bool = False) -> Dict[str, Any]:
     """
     Format hyperparameters from a batch/training config into a structured display format.
     Returns a dictionary with categorized hyperparameters for UI display.
+    
+    Args:
+        config: Training configuration dictionary
+        show_advanced: If True, include advanced hyperparameters in the display
     """
     if not config or not isinstance(config, dict):
         config = {}
@@ -483,10 +1019,17 @@ def format_hyperparameters_for_display(config: Dict[str, Any]) -> Dict[str, Any]
             'Batch Size': config.get('batch_size', 'N/A'),
             'Lookback (days)': config.get('lookback_days', config.get('lookback', 'N/A')),
             'Forecast (days)': config.get('forecast_days', 'N/A'),
+            'Target': config.get('target', 'next_close'),
+            'Scaler': config.get('scaler', 'standard'),
+            'Seed': config.get('seed', 42),
         },
         'neural_network': {},
+        'neural_network_advanced': {},
         'tree_models': {},
+        'tree_models_advanced': {},
         'ensemble': {},
+        'training': {},
+        'tuning': {},
         'data_source': {
             'Data Source': config.get('data_source', 'N/A'),
             'Dataset': config.get('kaggle_dataset', config.get('dataset_name', 'N/A')),
@@ -504,21 +1047,40 @@ def format_hyperparameters_for_display(config: Dict[str, Any]) -> Dict[str, Any]
             'Dropout Rate': config.get('dropout_rate', 0.2),
             'Learning Rate': config.get('learning_rate', 0.001),
         }
+        if show_advanced:
+            display['neural_network_advanced'] = {
+                'RNN Layers': config.get('rnn_num_layers', 1),
+                'Gradient Clip': config.get('rnn_gradient_clipnorm', 1.0),
+                'Weight Decay': config.get('rnn_weight_decay', 0.0),
+                'Dense Activation': config.get('rnn_dense_activation', 'relu'),
+            }
     
     if model_type in ['xgboost', 'ensemble']:
         display['tree_models']['XGBoost Estimators'] = config.get('xgboost_n_estimators', 200)
         display['tree_models']['XGBoost Max Depth'] = config.get('xgboost_max_depth', 6)
         display['tree_models']['XGBoost LR'] = config.get('xgboost_learning_rate', 0.1)
+        if show_advanced:
+            display['tree_models_advanced']['XGB Subsample'] = config.get('xgboost_subsample', 0.8)
+            display['tree_models_advanced']['XGB Col Sample'] = config.get('xgboost_colsample_bytree', 0.8)
+            display['tree_models_advanced']['XGB Gamma'] = config.get('xgboost_gamma', 0.0)
+            display['tree_models_advanced']['XGB Min Child Weight'] = config.get('xgboost_min_child_weight', 1)
+            display['tree_models_advanced']['XGB L2 Reg'] = config.get('xgboost_reg_lambda', 1.0)
+            display['tree_models_advanced']['XGB L1 Reg'] = config.get('xgboost_reg_alpha', 0.0)
+            display['tree_models_advanced']['XGB Early Stop'] = config.get('xgboost_early_stopping_rounds', 25)
     
     if model_type in ['random_forest', 'ensemble']:
         display['tree_models']['RF Estimators'] = config.get('rf_n_estimators', 200)
         display['tree_models']['RF Max Depth'] = config.get('rf_max_depth', 15)
+        if show_advanced:
+            display['tree_models_advanced']['RF Max Features'] = config.get('rf_max_features', 'sqrt')
+            display['tree_models_advanced']['RF Min Samples Leaf'] = config.get('rf_min_samples_leaf', 10)
+            display['tree_models_advanced']['RF Min Samples Split'] = config.get('rf_min_samples_split', 2)
+            display['tree_models_advanced']['RF Bootstrap'] = config.get('rf_bootstrap', True)
     
     if model_type == 'ensemble':
         ensemble_cfg = config.get('ensemble_config', {})
         if isinstance(ensemble_cfg, str):
             try:
-                import json
                 ensemble_cfg = json.loads(ensemble_cfg)
             except:
                 ensemble_cfg = {}
@@ -532,10 +1094,52 @@ def format_hyperparameters_for_display(config: Dict[str, Any]) -> Dict[str, Any]
         if ensemble_cfg.get('ensemble_type') == 'stacking':
             display['ensemble']['Meta Model'] = ensemble_cfg.get('stacking_meta_model', 'ridge')
             display['ensemble']['CV Folds'] = ensemble_cfg.get('stacking_cv_folds', 5)
+            display['ensemble']['Blend Ratio'] = ensemble_cfg.get('blend_ratio', 0.2)
         elif ensemble_cfg.get('ensemble_type') == 'bagging':
             display['ensemble']['Bagging Estimators'] = ensemble_cfg.get('bagging_n_estimators', 10)
             display['ensemble']['Sample Fraction'] = ensemble_cfg.get('bagging_max_samples', 0.8)
     
+    # Training configs (early stopping, LR scheduler)
+    if show_advanced:
+        early_stop_cfg = config.get('early_stopping_config', {})
+        if isinstance(early_stop_cfg, str):
+            try:
+                early_stop_cfg = json.loads(early_stop_cfg)
+            except:
+                early_stop_cfg = {}
+        lr_sched_cfg = config.get('lr_scheduler_config', {})
+        if isinstance(lr_sched_cfg, str):
+            try:
+                lr_sched_cfg = json.loads(lr_sched_cfg)
+            except:
+                lr_sched_cfg = {}
+        
+        display['training'] = {
+            'Loss Function': config.get('loss_function', 'mse'),
+            'Validation Metric': config.get('validation_metric', 'rmse'),
+            'Early Stop Enabled': early_stop_cfg.get('enabled', True),
+            'Early Stop Patience': early_stop_cfg.get('patience', 10),
+            'LR Scheduler Enabled': lr_sched_cfg.get('enabled', True),
+            'LR Reduce Factor': lr_sched_cfg.get('factor', 0.5),
+        }
+    
+    # Tuning config
+    tuning_cfg = config.get('tuning_config', {})
+    if isinstance(tuning_cfg, str):
+        try:
+            tuning_cfg = json.loads(tuning_cfg)
+        except:
+            tuning_cfg = {}
+    
+    if tuning_cfg.get('enabled', False):
+        display['tuning'] = {
+            'Auto-Tune': 'Enabled',
+            'Trials': tuning_cfg.get('n_trials', 50),
+            'Sampler': tuning_cfg.get('sampler', 'tpe'),
+            'Pruner': tuning_cfg.get('pruner', 'median'),
+        }
+    
+    # Filter out empty sections
     display = {k: v for k, v in display.items() if v}
     
     return display
@@ -551,20 +1155,47 @@ def get_all_hyperparameters_dict(config: Dict[str, Any]) -> Dict[str, Any]:
     
     model_type = config.get('model_type', 'lstm').lower() if config.get('model_type') else 'lstm'
     
+    # Core params
     params = {
+        'schema_version': config.get('schema_version', SCHEMA_VERSION),
         'model_type': config.get('model_type', 'lstm'),
         'epochs': config.get('epochs', 50),
         'batch_size': config.get('batch_size', 64),
         'lookback_days': config.get('lookback_days', config.get('lookback', 60)),
         'forecast_days': config.get('forecast_days', 5),
+        # Common training params
+        'target': config.get('target', 'next_close'),
+        'scaler': config.get('scaler', 'standard'),
+        'loss_function': config.get('loss_function', 'mse'),
+        'validation_metric': config.get('validation_metric', 'rmse'),
+        'seed': config.get('seed', 42),
+        # RNN params
         'lstm_units': config.get('lstm_units', 128),
         'dropout_rate': config.get('dropout_rate', 0.2),
         'learning_rate': config.get('learning_rate', 0.001),
+        'rnn_num_layers': config.get('rnn_num_layers', 1),
+        'rnn_gradient_clipnorm': config.get('rnn_gradient_clipnorm', 1.0),
+        'rnn_weight_decay': config.get('rnn_weight_decay', 0.0),
+        'rnn_dense_activation': config.get('rnn_dense_activation', 'relu'),
+        # XGBoost params
         'xgboost_n_estimators': config.get('xgboost_n_estimators', 200),
         'xgboost_max_depth': config.get('xgboost_max_depth', 6),
         'xgboost_learning_rate': config.get('xgboost_learning_rate', 0.1),
+        'xgboost_subsample': config.get('xgboost_subsample', 0.8),
+        'xgboost_colsample_bytree': config.get('xgboost_colsample_bytree', 0.8),
+        'xgboost_gamma': config.get('xgboost_gamma', 0.0),
+        'xgboost_min_child_weight': config.get('xgboost_min_child_weight', 1),
+        'xgboost_reg_lambda': config.get('xgboost_reg_lambda', 1.0),
+        'xgboost_reg_alpha': config.get('xgboost_reg_alpha', 0.0),
+        'xgboost_early_stopping_rounds': config.get('xgboost_early_stopping_rounds', 25),
+        # Random Forest params
         'rf_n_estimators': config.get('rf_n_estimators', 200),
         'rf_max_depth': config.get('rf_max_depth', 15),
+        'rf_max_features': config.get('rf_max_features', 'sqrt'),
+        'rf_min_samples_leaf': config.get('rf_min_samples_leaf', 10),
+        'rf_min_samples_split': config.get('rf_min_samples_split', 2),
+        'rf_bootstrap': config.get('rf_bootstrap', True),
+        # Runtime
         'batch_autotune': config.get('batch_autotune', False),
         'data_source': config.get('data_source'),
         'kaggle_dataset': config.get('kaggle_dataset', config.get('dataset_name')),
@@ -577,11 +1208,49 @@ def get_all_hyperparameters_dict(config: Dict[str, Any]) -> Dict[str, Any]:
         'prompt_version': config.get('prompt_version'),
     }
     
+    # Early stopping config
+    early_stop_cfg = config.get('early_stopping_config', {})
+    if isinstance(early_stop_cfg, str):
+        try:
+            early_stop_cfg = json.loads(early_stop_cfg)
+        except:
+            early_stop_cfg = {}
+    if early_stop_cfg:
+        params['early_stopping_enabled'] = early_stop_cfg.get('enabled', True)
+        params['early_stopping_patience'] = early_stop_cfg.get('patience', 10)
+        params['early_stopping_min_delta'] = early_stop_cfg.get('min_delta', 0.0001)
+    
+    # LR scheduler config
+    lr_sched_cfg = config.get('lr_scheduler_config', {})
+    if isinstance(lr_sched_cfg, str):
+        try:
+            lr_sched_cfg = json.loads(lr_sched_cfg)
+        except:
+            lr_sched_cfg = {}
+    if lr_sched_cfg:
+        params['lr_scheduler_enabled'] = lr_sched_cfg.get('enabled', True)
+        params['lr_scheduler_factor'] = lr_sched_cfg.get('factor', 0.5)
+        params['lr_scheduler_patience'] = lr_sched_cfg.get('patience', 5)
+        params['lr_scheduler_min_lr'] = lr_sched_cfg.get('min_lr', 1e-5)
+    
+    # Tuning config
+    tuning_cfg = config.get('tuning_config', {})
+    if isinstance(tuning_cfg, str):
+        try:
+            tuning_cfg = json.loads(tuning_cfg)
+        except:
+            tuning_cfg = {}
+    if tuning_cfg:
+        params['tuning_enabled'] = tuning_cfg.get('enabled', False)
+        params['tuning_n_trials'] = tuning_cfg.get('n_trials', 50)
+        params['tuning_sampler'] = tuning_cfg.get('sampler', 'tpe')
+        params['tuning_pruner'] = tuning_cfg.get('pruner', 'median')
+    
+    # Ensemble config
     if model_type == 'ensemble':
         ensemble_cfg = config.get('ensemble_config', {})
         if isinstance(ensemble_cfg, str):
             try:
-                import json
                 ensemble_cfg = json.loads(ensemble_cfg)
             except:
                 ensemble_cfg = {}
@@ -593,6 +1262,7 @@ def get_all_hyperparameters_dict(config: Dict[str, Any]) -> Dict[str, Any]:
         params['bagging_max_samples'] = ensemble_cfg.get('bagging_max_samples', 0.8)
         params['stacking_meta_model'] = ensemble_cfg.get('stacking_meta_model', 'ridge')
         params['stacking_cv_folds'] = ensemble_cfg.get('stacking_cv_folds', 5)
+        params['blend_ratio'] = ensemble_cfg.get('blend_ratio', 0.2)
     
     params = {k: v for k, v in params.items() if v is not None}
     
