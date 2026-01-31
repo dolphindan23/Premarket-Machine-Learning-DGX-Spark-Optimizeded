@@ -8681,6 +8681,12 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                     inc_technical = st.checkbox("📊 Technical Analysis", value=True, key="bundle_inc_technical")
                     inc_prediction = st.checkbox("🧠 Predictions", value=True, key="bundle_inc_prediction")
                     inc_ai = st.checkbox("🤖 AI Analysis", value=True, key="bundle_inc_ai")
+                    inc_pred_history = st.checkbox(
+                        "📈 Prediction History", 
+                        value=False, 
+                        key="bundle_inc_pred_history",
+                        help="Include past model runs from the Prediction Tracker (adds predictions/ folder)"
+                    )
                 
                 st.markdown("---")
                 st.markdown("### Step 3: Generate Bundle")
@@ -8710,6 +8716,7 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                     
                                     manifest = {
                                         "bundle_version": "1.1",
+                                        "bundle_kind": "report",
                                         "schema_version": 2,
                                         "schedule_name": schedule_name,
                                         "run_key": run_key,
@@ -8719,6 +8726,9 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                         "generator": "PreMarketML Bundle Export",
                                         "tickers": tickers,
                                         "task_types": task_types,
+                                        "includes": {
+                                            "predictions": inc_pred_history
+                                        },
                                         "contents": {
                                             "ticker_count": len(tickers),
                                             "job_count": len(batch_results)
@@ -8752,7 +8762,6 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                             "provider": batch_config.get('provider', 'ollama'),
                                         }
                                     }
-                                    zf.writestr("manifest.json", json.dumps(manifest, indent=2, default=str))
                                     
                                     run_summary = {
                                         "schedule_name": schedule_name,
@@ -9006,6 +9015,19 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                             if chart_data.get("backtest") or chart_data.get("metrics") or chart_data.get("forecast"):
                                                 zf.writestr(f"{ticker}/chart_data.json", json.dumps(chart_data, indent=2, default=str))
                                     
+                                    if inc_pred_history:
+                                        progress_bar.progress(0.95, text="Adding prediction history...")
+                                        from utils.export_bundle import write_prediction_history_to_zip
+                                        pred_runs_count = write_prediction_history_to_zip(
+                                            zf=zf,
+                                            symbols=tickers,
+                                            max_runs_per_symbol=50
+                                        )
+                                        if pred_runs_count > 0:
+                                            manifest["contents"]["prediction_runs"] = pred_runs_count
+                                    
+                                    zf.writestr("manifest.json", json.dumps(manifest, indent=2, default=str))
+                                    
                                     progress_bar.empty()
                                 
                                 BundleHistoryRepository.save_bundle(
@@ -9018,7 +9040,8 @@ elif st.session_state.active_tab == "📦 Batch Lab":
                                         "source_batch_name": selected_batch.get('name'),
                                         "include_technical": inc_technical,
                                         "include_prediction": inc_prediction,
-                                        "include_ai": inc_ai
+                                        "include_ai": inc_ai,
+                                        "include_prediction_history": inc_pred_history
                                     }
                                 )
                                 

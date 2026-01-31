@@ -325,3 +325,142 @@ def list_bundles() -> List[Dict[str, Any]]:
             })
     
     return sorted(bundles, key=lambda x: x["manifest"].get("generated_at", ""), reverse=True)
+
+
+def generate_prediction_history_payload(
+    symbols: List[str],
+    max_runs_per_symbol: int = 50,
+    from_date: str = None,
+    to_date: str = None
+) -> Dict[str, Any]:
+    """
+    Generate prediction history payload for export bundle.
+    
+    Returns dict with:
+        - index: predictions/index.json content
+        - runs: dict of run_id -> run JSON content
+    """
+    from utils.prediction_tracker_db import PredictionTrackerRepository
+    
+    index_data = {
+        "schema_version": "v1",
+        "symbols": [],
+        "runs": []
+    }
+    runs_data = {}
+    
+    for symbol in symbols:
+        symbol_upper = symbol.upper()
+        
+        runs = PredictionTrackerRepository.list_runs(
+            symbol=symbol_upper,
+            limit=max_runs_per_symbol,
+            from_date=from_date,
+            to_date=to_date
+        )
+        
+        if not runs:
+            continue
+        
+        last_run = runs[0] if runs else None
+        symbol_summary = {
+            "symbol": symbol_upper,
+            "timeframe": "1D",
+            "run_count": len(runs),
+            "last_run_at": last_run.get('as_of_ts') if last_run else None
+        }
+        index_data["symbols"].append(symbol_summary)
+        
+        for run in runs:
+            run_id = run.get('id')
+            if not run_id:
+                continue
+            
+            run_detail = PredictionTrackerRepository.get_run_detail(run_id)
+            if not run_detail:
+                continue
+            
+            index_run = {
+                "id": run_id,
+                "symbol": symbol_upper,
+                "timeframe": "1D",
+                "as_of_ts": run_detail.get('as_of_ts'),
+                "model_id": run_detail.get('model_type'),
+                "model_version": run_detail.get('model_version'),
+                "path": f"predictions/runs/{run_id}.json"
+            }
+            index_data["runs"].append(index_run)
+            
+            points = run_detail.get('points', [])
+            formatted_points = []
+            for pt in points:
+                formatted_points.append({
+                    "t": pt.get('t'),
+                    "y_hat": pt.get('y_hat'),
+                    "p10": pt.get('p10'),
+                    "p50": pt.get('p50'),
+                    "p90": pt.get('p90')
+                })
+            
+            settlements = run_detail.get('settlements', [])
+            formatted_settlements = []
+            for s in settlements:
+                formatted_settlements.append({
+                    "horizon": s.get('horizon'),
+                    "target_ts": s.get('target_ts'),
+                    "y_actual": s.get('y_actual'),
+                    "abs_err": s.get('abs_err'),
+                    "pct_err": s.get('pct_err'),
+                    "direction_ok": bool(s.get('direction_ok')) if s.get('direction_ok') is not None else None
+                })
+            
+            run_json = {
+                "schema_version": "v1",
+                "id": run_id,
+                "symbol": symbol_upper,
+                "timeframe": "1D",
+                "as_of_ts": run_detail.get('as_of_ts'),
+                "base_price": run_detail.get('y0') or run_detail.get('current_price'),
+                "model": {
+                    "id": run_detail.get('model_type'),
+                    "version": run_detail.get('model_version')
+                },
+                "points": formatted_points,
+                "settlements": formatted_settlements
+            }
+            runs_data[run_id] = run_json
+    
+    return {
+        "index": index_data,
+        "runs": runs_data
+    }
+
+
+def write_prediction_history_to_zip(
+    zf: zipfile.ZipFile,
+    symbols: List[str],
+    max_runs_per_symbol: int = 50,
+    from_date: str = None,
+    to_date: str = None
+) -> int:
+    """
+    Write prediction history files to an open ZipFile.
+    
+    Returns number of runs written.
+    """
+    payload = generate_prediction_history_payload(
+        symbols=symbols,
+        max_runs_per_symbol=max_runs_per_symbol,
+        from_date=from_date,
+        to_date=to_date
+    )
+    
+    zf.writestr("predictions/index.json", json.dumps(payload["index"], indent=2, default=str))
+    
+    runs_written = 0
+    for run_id, run_data in payload["runs"].items():
+        zf.writestr(f"predictions/runs/{run_id}.json", json.dumps(run_data, indent=2, default=str))
+        runs_written += 1
+    
+    logger.info(f"Wrote {runs_written} prediction runs to bundle")
+    return runs_written
