@@ -1,0 +1,29 @@
+# env / secrets
+.env
+.env.*
+
+# python cache
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+
+# local dirs
+.config/
+.local/
+
+# db / runtime state
+*.db
+data_cache/*.db
+
+# model artifacts
+saved_models/
+*.keras
+*.pkl
+*.joblib
+*.h5
+
+# os/editor
+.DS_Store
+.vscode/
+.idea/

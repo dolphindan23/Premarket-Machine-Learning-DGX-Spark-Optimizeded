@@ -1,8 +1,8 @@
 {
-  "automation_enabled": false,
+  "automation_enabled": true,
   "templates": {
     "daily_top25": {
-      "enabled": false,
+      "enabled": true,
       "tickers": [
         "AAPL",
         "MSFT",
@@ -31,8 +31,26 @@
         "TMO"
       ],
       "description": "Daily analysis of top 25 stocks",
+      "task_types": [
+        "technical_analysis",
+        "lstm_prediction",
+        "agent_debate"
+      ],
+      "agent_type": "debate",
+      "deep_llm_model": "qwen3:8b",
+      "quick_llm_model": "phi4-mini-reasoning:3.8b",
+      "lookback_days": 365,
+      "forecast_days": 5,
+      "monte_carlo_samples": 100,
+      "model_type": "bidirectional_lstm",
+      "epochs": 50,
+      "hour_position": "top",
+      "compute_backend": "dgx_local",
+      "ml_compute_backend": "dgx_local",
+      "ai_compute_backend": "gpu_server",
+      "backend_locked": true,
       "times": [
-        "19:30"
+        "21:00"
       ]
     },
     "daily_debate": {
@@ -45,6 +63,22 @@
         "AMZN"
       ],
       "description": "Daily multi-agent debate on key stocks",
+      "task_types": [
+        "agent_debate"
+      ],
+      "agent_type": "quick",
+      "deep_llm_model": "qwen3:8b",
+      "quick_llm_model": "phi4-mini-reasoning:3.8b",
+      "lookback_days": 365,
+      "forecast_days": 5,
+      "monte_carlo_samples": 100,
+      "model_type": "lstm",
+      "epochs": 10,
+      "hour_position": "top",
+      "compute_backend": "dgx_local",
+      "ml_compute_backend": "dgx_local",
+      "ai_compute_backend": "dgx_local",
+      "backend_locked": true,
       "times": [
         "10:00"
       ]
@@ -63,10 +97,26 @@
         "V",
         "MA"
       ],
-      "description": "Hourly updates on hot stocks"
+      "description": "Hourly updates on hot stocks",
+      "task_types": [
+        "agent_quick"
+      ],
+      "agent_type": "quick",
+      "deep_llm_model": "qwen3:8b",
+      "quick_llm_model": "phi4-mini-reasoning:3.8b",
+      "lookback_days": 365,
+      "forecast_days": 5,
+      "monte_carlo_samples": 100,
+      "model_type": "lstm",
+      "epochs": 10,
+      "hour_position": "top",
+      "compute_backend": "dgx_local",
+      "ml_compute_backend": "dgx_local",
+      "ai_compute_backend": "dgx_local",
+      "backend_locked": true
     }
   },
   "timezone": "America/New_York",
-  "last_updated": "2025-12-20T04:16:32.171631",
+  "last_updated": "2026-01-31T15:29:20.517709",
   "updated_by": "unknown"
 }
