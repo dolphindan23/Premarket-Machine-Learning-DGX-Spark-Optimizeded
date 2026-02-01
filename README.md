@@ -154,3 +154,6 @@ python scripts/queue_status.py
 - Run 1 ticker with `technical_analysis` only (fast, no GPU)
 - Then run 1 ticker with `lstm_prediction` (validates TF CPU mode)
 - Only after those succeed, run multi-ticker / overnight batches
+
+
+Created with love, caffeine, and tears, hook a brotha up! https://buymeacoffee.com/danielcuevas
