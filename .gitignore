@@ -22,6 +22,10 @@ saved_models/
 *.pkl
 *.joblib
 *.h5
+*.zip
+
+# asset dumps
+attached_assets/
 
 # os/editor
 .DS_Store
